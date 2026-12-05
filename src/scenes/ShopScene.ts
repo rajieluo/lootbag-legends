@@ -3,7 +3,7 @@ import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, 
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, REROLL_COST, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, REROLL_COST, WINS_TO_WIN, WIN_GOLD, buy, nextIncome, type RunState, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
@@ -181,7 +181,22 @@ export class ShopScene extends Phaser.Scene {
     let hx = 20;
     const stat = (t: Phaser.GameObjects.Text, gap = 20) => { L(t.setPosition(hx, 40).setOrigin(0, 0.5)); hx += t.width + gap; };
     stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
-    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, hex(C.gold), { fontStyle: 'bold' }));
+    {
+      // Next round's gold under the gold count (Roger): what a loss pays; tap for the breakdown.
+      // Stacked so the header keeps its width. Tutorial gold is scripted, so none there.
+      const gt = text(this, hx, run.tutorial ? 40 : 31, `🪙 ${run.gold}`, 26, hex(C.gold), { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      L(gt);
+      let gw = gt.width;
+      if (!run.tutorial) {
+        const nt = text(this, hx + 2, 62, `+${nextIncome(run, false).total} next`, 15, '#c9a94a', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+        L(nt);
+        gw = Math.max(gw, nt.width + 2);
+        const z = this.add.zone(hx - 8, 0, gw + 16, 80).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => showIncomeInfo(this, run));
+        L(z);
+      }
+      hx += gw + 20;
+    }
     stat(text(this, 0, 0, `❤️ ${run.lives}`, 26));
     stat(text(this, 0, 0, `🏆 ${run.wins}/${WINS_TO_WIN}`, 26), 14);
     // Win streak this run (Roger): fights won in a row, hidden until the first win and after a loss.
@@ -910,6 +925,43 @@ function recipeInfo(id: string): string | null {
   const uses = RECIPES.filter((r) => r.a === id || r.b === id).map((r) => `+ ${name(r.a === id ? r.b : r.a)} → ${name(r.result)}`);
   if (!uses.length) return null;
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
+}
+
+/** Popup: the gold paid at the start of next round, split into its sources. Tap anywhere to close. */
+function showIncomeInfo(scene: Phaser.Scene, run: RunState) {
+  const lose = nextIncome(run, false), win = nextIncome(run, true);
+  const root = scene.add.container(0, 0).setDepth(70);
+  root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
+  const rows: [string, string][] = [
+    [`Round ${lose.round} income`, `🪙 ${lose.base}`],
+    ...lose.items.map((x): [string, string] => [`${x.name} in your backpack`, `🪙 ${x.gold}`]),
+    ['Win bonus (only if you win)', `🪙 ${WIN_GOLD}`],
+  ];
+  const PX = 60, PW = W - 120, ROW = 40;
+  const PH = 120 + rows.length * ROW + 150;
+  const PY = Math.max(24, (H - PH) / 2);
+  const g = scene.add.graphics();
+  g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
+  g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
+  root.add(g);
+  root.add(text(scene, PX + 28, PY + 24, '🪙 Gold next round', 26, '#f3efe0', { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 28, PY + 66, 'Paid after this fight, on top of the gold you keep.', 16, '#a59fc0', { wordWrap: { width: PW - 56 } }));
+  let y = PY + 110;
+  for (const [l, v] of rows) {
+    root.add(text(scene, PX + 28, y, l, 19, '#e7e2f7'));
+    root.add(text(scene, PX + PW - 28, y, v, 19, hex(C.gold), { fontStyle: 'bold' }).setOrigin(1, 0));
+    y += ROW;
+  }
+  const lg = scene.add.graphics();
+  lg.lineStyle(2, 0x3a3550, 1).lineBetween(PX + 24, y + 2, PX + PW - 24, y + 2);
+  root.add(lg);
+  y += 16;
+  for (const [l, inc, col] of [['If you win', win, C.good], ['If you lose', lose, C.bad]] as const) {
+    root.add(text(scene, PX + 28, y, l, 21, hex(col), { fontStyle: 'bold' }));
+    root.add(text(scene, PX + PW - 28, y, `+🪙 ${inc.total}  →  🪙 ${run.gold + inc.total}`, 21, hex(C.gold), { fontStyle: 'bold' }).setOrigin(1, 0));
+    y += 40;
+  }
+  root.add(text(scene, W / 2, PY + PH - 26, 'Tap anywhere to close', 15, '#6b6585').setOrigin(0.5));
 }
 
 /** Popup listing this round's opponent pool. Tap anywhere to close. */
