@@ -19,6 +19,34 @@ export const BENCH_SIZE = 8;
 export const REROLL_COST = 1;
 
 export const incomeFor = (round: number) => Math.min(12, 5 + round);
+/** Extra gold for winning the fight. */
+export const WIN_GOLD = 1;
+
+/** Gold paid at the start of a round, split into its sources (shown in the shop and on the fight result). */
+export interface Income {
+  /** The round this gold is paid for. */
+  round: number;
+  /** Round income (incomeFor). */
+  base: number;
+  /** Items in the backpack that pay gold each round (Lucky Coin), by name. */
+  items: { name: string; gold: number }[];
+  /** Win bonus: WIN_GOLD if won, else 0. */
+  win: number;
+  total: number;
+}
+
+/** The gold the player gets going into the next round, if the coming fight is won or lost. Coins only count from the backpack. */
+export function nextIncome(run: RunState, won: boolean): Income {
+  const round = run.round + 1;
+  const counts = new Map<string, number>();
+  for (const i of run.board.items) {
+    const g = ITEM_BY_ID[i.defId].goldPerRound ?? 0;
+    if (g) counts.set(i.defId, (counts.get(i.defId) ?? 0) + g);
+  }
+  const items = [...counts].map(([id, gold]) => ({ name: ITEM_BY_ID[id].name, gold }));
+  const base = incomeFor(round), win = won ? WIN_GOLD : 0;
+  return { round, base, items, win, total: base + win + items.reduce((s, x) => s + x.gold, 0) };
+}
 
 export interface Owned {
   uid: number;
@@ -443,7 +471,8 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
   };
 }
 
-export function applyResult(run: RunState, setup: BattleSetup): void {
+/** Applies the fight's result. Returns the gold paid for the next round (null when the run ended). */
+export function applyResult(run: RunState, setup: BattleSetup): Income | null {
   const won = setup.result.winner === 0;
   const before = { wins: run.wins, lives: run.lives };
   if (won) run.wins++;
@@ -465,16 +494,17 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   if (!run.test && !run.tutorial) ghosts.record(run, run.round, setup.playerBoard, won, before, matchLog(setup));
   // Consumables on the board were used in this fight (Roger): they're gone afterwards. Storage is untouched.
   run.board.items = run.board.items.filter((i) => !isConsumable(i.defId));
-  if (isOver(run)) return;
+  if (isOver(run)) return null;
+  const income = nextIncome(run, won);
   run.round++;
   run.rerolls = 0;
   // Hektor: the second skill upgrade and the ultimate upgrade arrive with the round.
   grantUpgrades(run.championId, run.round, run.board);
-  const coins = run.board.items.reduce((s, i) => s + (ITEM_BY_ID[i.defId].goldPerRound ?? 0), 0);
-  run.gold += incomeFor(run.round) + coins + (won ? 1 : 0);
+  run.gold += income.total;
   // Tutorial: exactly the gold each scripted round needs.
   if (run.tutorial) run.gold = TUTORIAL_GOLD[run.round] ?? run.gold;
   rollShop(run);
+  return income;
 }
 
 const SAVE_KEY = 'backpack-battler:run:v1';

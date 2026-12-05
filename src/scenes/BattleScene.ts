@@ -1865,7 +1865,7 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed = battle.result.duration;
     this.drawState();
     const won = battle.result.winner === 0;
-    applyResult(run, battle);
+    const income = applyResult(run, battle);
     saveRun(run);
     if (!deathPlayed) {
       voice.stop();
@@ -1883,7 +1883,10 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(4, won ? C.good : C.bad, 1).strokeRoundedRect(-330, top, 660, BH, 24);
     box.add(g);
     box.add(text(this, 0, top + 56, won ? 'Victory' : 'Defeat', 52, won ? hex(C.good) : hex(C.bad), { fontStyle: 'bold' }).setOrigin(0.5));
-    const rec = text(this, 0, top + 112, `${won ? '+1 trophy' : '-1 life'}    🏆 ${run.wins}/10    ❤️ ${run.lives}`, 24, '#e7e2f7').setOrigin(0.5);
+    // Gold paid for next round (Roger: players couldn't tell what they'd get); the shop's +gold chip has the breakdown.
+    // Tutorial gold is scripted, so none there.
+    const gold = income && !run.tutorial ? `    🪙 +${income.total}` : '';
+    const rec = text(this, 0, top + 112, `${won ? '+1 trophy' : '-1 life'}${gold}    🏆 ${run.wins}/10    ❤️ ${run.lives}`, 24, '#e7e2f7').setOrigin(0.5);
     box.add(rec);
     // Streak after this fight; a loss ends it, so the badge only shows on a win.
     box.add(streakBadge(this, rec.width / 2 + 16, top + 112, winStreak(run), { size: 20 }));
