@@ -94,7 +94,7 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(strikes).toBeGreaterThan(10);
   });
 
-  it('no ultimate upgrade (Roger): no fire pool without the legendary', () => {
+  it('no burning ground before Orbital+ (Roger)', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const r = simulate(fighter('hektor', ['big_staff'], 11, ['a1', 'a2']), fighter('brakka', [], 11), seed);
       expect(hits(r, 0, 'Fire Pool')).toHaveLength(0);
@@ -109,16 +109,30 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(r1.duration).toBe(r2.duration);
   });
 
-  it('Doomsday Array: Orbital Laser burns the ground underneath (Roger)', () => {
-    expect(ITEM_BY_ID.doomsday_array.champion).toBe('hektor');
+  it('Orbital+ (ult upgrade after round 10): every strike burns the ground underneath, a third weaker than the old legendary (Roger)', () => {
     let burns = 0, pools = 0;
     for (let seed = 1; seed <= 20; seed++) {
-      const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9), fighter('brakka', [], 9), seed);
+      const r = simulate(fighter('hektor', ['big_staff'], 11, ['a1', 'a2', 'ult']), fighter('brakka', [], 11), seed);
       burns += hits(r, 0, 'Burning Ground').length;
       for (const s of r.snapshots) for (const [, , rad, side] of s.doom?.pools ?? []) if (side === 0) { expect(rad).toBe(110); pools++; }
     }
     expect(burns).toBeGreaterThan(0);
     expect(pools).toBeGreaterThan(0);
+    const ult = HEKTOR.ult as { upgrade?: { pool: { base: number; ap: number } } };
+    expect(ult.upgrade?.pool.base).toBeCloseTo(1.3);
+    expect(ult.upgrade?.pool.ap).toBeCloseTo(0.033);
+  });
+
+  it('Doomsday Array (Roger, Dec 5 variant): Orbital Laser strikes at once, no countdown and no burn of its own', () => {
+    expect(ITEM_BY_ID.doomsday_array.champion).toBe('hektor');
+    let strikes = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9, ['a1', 'a2']), fighter('brakka', [], 9), seed);
+      expect(hits(r, 0, 'Burning Ground')).toHaveLength(0);
+      const ults = r.events.filter((e) => e.kind === 'ult' && e.side === 0).map((e) => e.t);
+      for (const e of r.events) if (e.kind === 'orbital' && e.side === 0) { strikes++; expect(ults.some((t) => Math.abs(t - e.t) < 1e-6)).toBe(true); expect(e.hit).toBe(true); }
+    }
+    expect(strikes).toBeGreaterThan(0);
   });
 });
 
@@ -127,8 +141,8 @@ describe('Hektor burns and Wardveil (Roger)', () => {
     const by = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       // With and without Laser+: the fire wall usually pops the shield before the burning ground gets a chance.
-      for (const ups of [['a1', 'a2'], ['a2']] as Upgrade[][]) {
-        const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9, ups), fighter('brakka', ['wardveil_scepter'], 9), seed);
+      for (const ups of [['a1', 'a2', 'ult'], ['a2', 'ult']] as Upgrade[][]) {
+        const r = simulate(fighter('hektor', ['big_staff'], 11, ups), fighter('brakka', ['wardveil_scepter'], 11), seed);
         for (const e of r.events) if (e.kind === 'block' && e.side === 1 && e.by) by.add(e.by);
       }
     }
@@ -137,12 +151,13 @@ describe('Hektor burns and Wardveil (Roger)', () => {
   });
 });
 
-describe('Hektor upgrades (Roger: pick after round 4, the other after round 7; no ultimate upgrade)', () => {
+describe('Hektor upgrades (Roger: pick after round 4, the other after round 7, Orbital+ after round 10)', () => {
   it('upgradesFor follows the rounds', () => {
     expect(upgradesFor('hektor', 4, 'a2')).toEqual([]);
     expect(upgradesFor('hektor', 5, 'a2')).toEqual(['a2']);
     expect(upgradesFor('hektor', 8, 'a2')).toEqual(['a2', 'a1']);
-    expect(upgradesFor('hektor', 11, 'a2')).toEqual(['a2', 'a1']);
+    expect(upgradesFor('hektor', 10, 'a2')).toEqual(['a2', 'a1']);
+    expect(upgradesFor('hektor', 11, 'a2')).toEqual(['a2', 'a1', 'ult']);
     expect(upgradesFor('brakka', 11, 'a1')).toEqual([]);
   });
 
@@ -159,7 +174,7 @@ describe('Hektor upgrades (Roger: pick after round 4, the other after round 7; n
     grantUpgrades('hektor', 8, b);
     expect(b.upgrades).toEqual(['a2', 'a1']);
     grantUpgrades('hektor', 11, b);
-    expect(b.upgrades).toEqual(['a2', 'a1']);
+    expect(b.upgrades).toEqual(['a2', 'a1', 'ult']);
     // Never picked: both skills come at round 8 anyway.
     const c: Board = { bags: [], items: [] };
     grantUpgrades('hektor', 8, c);
@@ -170,7 +185,7 @@ describe('Hektor upgrades (Roger: pick after round 4, the other after round 7; n
     expect(botBoard(4, 1, undefined, 'hektor').board.upgrades).toBeUndefined();
     expect(botBoard(5, 1, undefined, 'hektor').board.upgrades).toHaveLength(1);
     expect(botBoard(8, 1, undefined, 'hektor').board.upgrades).toHaveLength(2);
-    expect(botBoard(11, 1, undefined, 'hektor').board.upgrades).toHaveLength(2);
+    expect(botBoard(11, 1, undefined, 'hektor').board.upgrades).toHaveLength(3);
     expect(botBoard(11, 1, undefined, 'brakka').board.upgrades).toBeUndefined();
     const b = botBoard(8, 3, undefined, 'hektor').board;
     expect(restoreBoard(JSON.parse(JSON.stringify(b))).board.upgrades).toEqual(b.upgrades);

@@ -111,9 +111,8 @@ export interface ItemDef {
   /** Legendary (Fizzwick): the mines the ultimate drops roll around the arena at `speed`, bouncing off walls, and the one that hits the enemy
    * blasts it away (knockback at `knock.speed` for `knock.duration` s) on top of its damage. */
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
-  /** Legendary (Hektor, Roger): every Orbital Laser strike burns the ground underneath: a circle of `radius` for `duration` s that burns
-   * base + ap × AP magic damage per second while the enemy touches it */
-  orbitalBurn?: { radius: number; duration: number; base: number; ap: number };
+  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
+  instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
   bladeSheath?: { max: number; swing: number; slash?: number };
   /** Legendary (Kesh): the ultimate resets both skill cooldowns and makes this slot the next skill, free of mana. */
@@ -351,6 +350,8 @@ export interface UltRecallDef {
  * Orbital-style (Hektor's Orbital Laser): a target circle of `radius` appears on the enemy and drifts after it at `follow`
  * units/s; after `lock` s a beam strikes the circle for base + ap × AP magic damage if the enemy's body is in it. If the
  * enemy is inside one of the caster's Slow Fields, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
+ * Upgraded: the circle locks after `upgrade.lock` s and the strike leaves a fire pool (radius `radius`) for `upgrade.pool.duration` s
+ * burning for pool.base + pool.ap × AP magic damage per second while the enemy touches it.
  */
 export interface UltOrbitalDef {
   kind: 'orbital';
@@ -368,6 +369,8 @@ export interface UltOrbitalDef {
    * Slow Field is due within this many seconds, so the strike lands on a slowed enemy.
    */
   waitForField?: number;
+  /** Orbital+ (Roger Dec 5): every strike burns the ground underneath, a circle of `radius` for `duration` s, base + ap × AP magic damage per second. */
+  upgrade?: { pool: { radius: number; duration: number; base: number; ap: number } };
 }
 
 export type UltDef = UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
@@ -459,7 +462,7 @@ export interface ChampionDef {
    * Upgrades (Hektor, Roger Dec 3): from round `first` the player picks one skill to upgrade, from round `second` the other
    * one is upgraded too, and from round `ult` the ultimate. Picks are kept on the board (Board.upgrades), so ghosts fight with them.
    */
-  upgrades?: { first: number; second: number };
+  upgrades?: { first: number; second: number; ult: number };
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
   /** Starting bag id (default 'backpack', 4x3). */

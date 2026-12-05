@@ -334,7 +334,8 @@ interface FighterRt extends FighterStats {
   /** Slow Field: the next basic attack that lands adds this skill hit (Roger: skill damage with an AP ratio). */
   fieldShot: { base: number; ap: number } | null;
   /** Doomsday Array: Orbital Laser leaves burning ground. */
-  orbitalBurn: { radius: number; duration: number; base: number; ap: number } | null;
+  /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Slow Field). */
+  instantOrbital: boolean;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Slow Field until this time (-1 = not holding). */
@@ -525,9 +526,9 @@ function buildFighter(f: FighterInput): FighterRt {
     charge: null,
     chargeReduce: null,
     bladeSheath: items.map((i) => i.def.bladeSheath).filter((b) => !!b).sort((a, b) => b!.max - a!.max)[0] ?? null,
-    up: new Set(champ.upgrades ? (f.board.upgrades ?? []).filter((u) => u === 'a1' || u === 'a2') : []),
+    up: new Set(champ.upgrades ? (f.board.upgrades ?? []).filter((u) => u === 'a1' || u === 'a2' || u === 'ult') : []),
     fieldShot: null,
-    orbitalBurn: items.map((i) => i.def.orbitalBurn).find((e) => !!e) ?? null,
+    instantOrbital: items.some((i) => !!i.def.instantOrbital),
     orbital: null,
     orbitalHoldUntil: -1,
   };
@@ -954,9 +955,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const r = f.orbital?.r ?? ult.radius;
     f.orbital = null;
     strikeAt(side, t, x, y, r, 1, ult.name);
-    // Doomsday Array (Roger): the strike burns the ground underneath.
-    const lb = f.orbitalBurn;
-    if (lb) burners.push({ side, kind: 'pool', x0: x, y0: y, x1: x, y1: y, r: lb.radius, until: t + lb.duration, dps: lb.base + lb.ap * f.ap, name: 'Burning Ground' });
+    // Orbital+ (Roger, Dec 5): the strike burns the ground underneath (moved here from Doomsday Array, about a third weaker).
+    const p = f.up.has('ult') ? ult.upgrade?.pool : undefined;
+    if (p) burners.push({ side, kind: 'pool', x0: x, y0: y, x1: x, y1: y, r: p.radius, until: t + p.duration, dps: p.base + p.ap * f.ap, name: 'Burning Ground' });
   };
 
   /** Push a ball out of every boulder it overlaps and reflect its velocity, like a wall bounce. */
@@ -1775,7 +1776,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Orbital Laser (Roger): with the enemy outside every Slow Field and the next Slow Field due soon, a full charge
       // waits for that field (never longer than waitForField) so the strike lands on a slowed enemy.
       let ultHold = false;
-      if (ult.kind === 'orbital' && ult.waitForField && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && !f.orbital) {
+      if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && !f.orbital) {
         const fs = f.champ.skills.findIndex((s) => !!s.field);
         let soon = false;
         if (fs >= 0 && f.nextSkill === fs && !inField(side)) {
@@ -1799,7 +1800,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         const foe = F[foeSide];
         if (ultReady) {
           f.orbitalHoldUntil = -1;
-          f.orbital = { x: foe.x, y: foe.y, start: t, lockAt: t + ult.lock, r: ult.radius };
+          f.orbital = { x: foe.x, y: foe.y, start: t, lockAt: t + (f.instantOrbital ? 0 : ult.lock), r: ult.radius };
           events.push({ t, kind: 'ult', side, amount: 1 });
         }
         const o = f.orbital;
