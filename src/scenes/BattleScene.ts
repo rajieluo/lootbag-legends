@@ -58,7 +58,6 @@ const WEAPON_GRIP: Record<string, { x: number; y: number; deg: number }> = {
   leech_blade: { x: 0.25, y: 0, deg: 90 }, // scythe: shaft on the left, blade at the bottom
   wardveil_scepter: { x: 0.5, y: 1, deg: -90 }, // upright scepter in wide art
   wizards_overhat: { x: 0.5, y: 1, deg: -90 }, // hat: brim down
-  boundless_edge: { x: 0.03, y: 0.12, deg: 15 }, // katana slanting down to the right
   hollowvoid_rod: { x: 0.06, y: 0.1, deg: 36 }, // rod from top-left to bottom-right
   nightfall_kris: { x: 0.75, y: 0.9, deg: -115 }, // kris from bottom-right up to the top-left
 };
