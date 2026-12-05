@@ -20,7 +20,7 @@ export const BRAKKA: ChampionDef = {
   skills: [
     {
       name: 'Shield Bash',
-      desc: 'Shield Bash (30 mana, 5s cooldown): deal 6 + 60% AD + 15% armor physical damage and stun for 0.5s.',
+      desc: 'Shield Bash: deal 6 + 60% AD + 15% armor physical damage and stun for 0.5s.',
       cost: 30,
       cooldown: 5,
       range: 140,
@@ -30,7 +30,7 @@ export const BRAKKA: ChampionDef = {
     },
     {
       name: 'Seismic Slam',
-      desc: 'Seismic Slam (40 mana, 7s cooldown): deal 8 + 100% AP + 15% magic resist magic damage. Enemy attacks 25% slower for 3s.',
+      desc: 'Seismic Slam: deal 8 + 100% AP + 15% magic resist magic damage. Enemy attacks 25% slower for 3s.',
       cost: 40,
       cooldown: 7,
       range: 220,
@@ -69,7 +69,7 @@ export const LYRA: ChampionDef = {
   skills: [
     {
       name: 'Arcane Lance',
-      desc: 'Arcane Lance (25 mana, 9s cooldown): fire a fast bolt that deals 20 + 22% AP magic damage.',
+      desc: 'Arcane Lance: fire a fast bolt that deals 20 + 22% AP magic damage.',
       cost: 25,
       cooldown: 9,
       range: 380,
@@ -79,7 +79,7 @@ export const LYRA: ChampionDef = {
     },
     {
       name: 'Repulse',
-      desc: 'Repulse (20 mana, 10s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
+      desc: 'Repulse: a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
       cost: 20,
       cooldown: 10,
       range: 200,
@@ -114,7 +114,7 @@ export const PEBBLE: ChampionDef = {
   skills: [
     {
       name: 'Rockfist',
-      desc: 'Rockfist (25 mana, 4s cooldown): punch for 4 + 60% AD + 3% max HP physical damage.',
+      desc: 'Rockfist: punch for 4 + 60% AD + 3% max HP physical damage.',
       cost: 25,
       cooldown: 4,
       range: 140,
@@ -123,7 +123,7 @@ export const PEBBLE: ChampionDef = {
     },
     {
       name: 'Stonewall',
-      desc: 'Stonewall (35 mana, 6s cooldown): slam for 3 + 50% AD + 3% max HP magic damage (enemy attacks 20% slower for 2s) and drop a boulder toward the enemy. It blocks one enemy projectile, or deals 1 + 3% max HP + 15% AP magic damage when the enemy bounces off it. Max 2.',
+      desc: 'Stonewall: slam for 3 + 50% AD + 3% max HP magic damage (enemy attacks 20% slower for 2s) and drop a boulder toward the enemy. It blocks one enemy projectile, or deals 1 + 3% max HP + 15% AP magic damage when the enemy bounces off it. Max 2.',
       cost: 35,
       cooldown: 6,
       range: 240,
@@ -161,7 +161,7 @@ export const WREN: ChampionDef = {
   skills: [
     {
       name: 'Piercing Arrow',
-      desc: 'Piercing Arrow (30 mana, 4s cooldown): a fast long-range arrow that deals 10 + 70% AD physical damage and knocks the enemy back.',
+      desc: 'Piercing Arrow: a fast long-range arrow that deals 10 + 70% AD physical damage and knocks the enemy back.',
       cost: 30,
       cooldown: 4,
       range: 400,
@@ -172,7 +172,7 @@ export const WREN: ChampionDef = {
     },
     {
       name: 'Quickdraw',
-      desc: 'Quickdraw (35 mana, 8s cooldown): tumble away from the enemy. Your next basic attack is ready at once, and you attack 60% faster for 3s.',
+      desc: 'Quickdraw: tumble away from the enemy. Your next basic attack is ready at once, and you attack 60% faster for 3s.',
       cost: 35,
       cooldown: 8,
       range: 400,
@@ -210,7 +210,7 @@ export const KESH: ChampionDef = {
   skills: [
     {
       name: 'Shadowstep',
-      desc: 'Shadowstep (25 mana, 5s cooldown): blink past the enemy and slash for 12 + 12% AP magic damage. Kesh is untargetable for 1s after the blink.',
+      desc: 'Shadowstep: blink past the enemy and slash for 12 + 12% AP magic damage. Kesh is untargetable for 1s after the blink.',
       cost: 25,
       cooldown: 5,
       range: 170,
@@ -220,7 +220,7 @@ export const KESH: ChampionDef = {
     },
     {
       name: 'Twin Fangs',
-      desc: 'Twin Fangs (30 mana, 10s cooldown): throw a pair of daggers that deal 12 + 15% AP magic damage. Enemy attacks 25% slower for 2s.',
+      desc: 'Twin Fangs: throw a pair of daggers that deal 12 + 15% AP magic damage. Enemy attacks 25% slower for 2s.',
       cost: 30,
       cooldown: 10,
       range: 260,
@@ -245,8 +245,8 @@ export const FIZZWICK: ChampionDef = {
   attackSpeed: 0.7,
   body: { radius: 24, speed: 270, attackRange: 230, chase: 0 },
   icon: '💣',
-  passive: 'Volatile: skills drop hidden traps where Fizzwick stands. They arm after 0.5s and last the whole fight (up to 6 mines and 2 tar pots; a new one pops the oldest), cast at least 1s apart. Basic attacks are blowdarts that deal 60% AD + 10% AP magic damage.',
-  ultimate: 'Big Boom: charges as you spend mana on skills and land basic attacks. Each time it fills, every mine blast range swells to 300 and they all go off at once for normal mine damage, stunning the enemy for 1.5s if any hit. Then 3 armed mines land around the enemy.',
+  passive: 'Volatile: skills drop hidden traps at his feet. They arm after 0.5s and last all fight, up to 6 mines and 2 tar pots. Blowdarts deal 60% AD + 10% AP magic damage.',
+  ultimate: 'Big Boom: every mine goes off at once with a huge blast, stunning for 1.5s. Then 3 armed mines land around the enemy.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 14,
@@ -256,7 +256,7 @@ export const FIZZWICK: ChampionDef = {
   skills: [
     {
       name: 'Blast Mine',
-      desc: 'Blast Mine (20 mana, 3s cooldown): drop a mine at your feet. When the enemy touches it, it blows for 6 + 15% AP magic damage.',
+      desc: 'Blast Mine: drop a mine that blows up when the enemy touches it.',
       cost: 20,
       cooldown: 3,
       range: 9999,
@@ -266,7 +266,7 @@ export const FIZZWICK: ChampionDef = {
     },
     {
       name: 'Tar Pot',
-      desc: 'Tar Pot (15 mana, 3s cooldown): drop a hidden tar puddle at your feet. The enemy stepping in moves 40% slower and attacks 20% slower for 2.5s, and its next mine hit deals 20% more (stacks per puddle).',
+      desc: 'Tar Pot: drop hidden tar that slows the enemy for 2.5s. Its next mine hit deals 20% more.',
       cost: 15,
       cooldown: 3,
       range: 9999,
@@ -301,8 +301,8 @@ const VARRO: ChampionDef = {
   attackSpeed: 0.75,
   body: { radius: 30, speed: 280, attackRange: 120, chase: 0 },
   icon: '⚔️',
-  passive: 'Arsenal: +1 AD for each different Weapon in your bag (no limit). Every 2nd basic attack, and her skills, drop blades that stick in the ground past the enemy (up to 8; a new one pushes out the oldest).',
-  ultimate: 'Blade Recall: charges as you spend mana on skills and land basic attacks. Each time it fills with the enemy in basic attack range, every blade flies back to Varrie, hurting the enemy each time one passes through it, then she slashes the enemy.',
+  passive: 'Arsenal: +1 AD per different Weapon in your bag. Every 2nd autoattack and each skill drops a blade past the enemy, up to 8.',
+  ultimate: 'Blade Recall: every blade flies back through the enemy, then Varrie slashes it.',
   armorMult: 1,
   baseArmor: 15,
   baseMr: 15,
@@ -310,7 +310,7 @@ const VARRO: ChampionDef = {
   skills: [
     {
       name: 'My Best Weapon',
-      desc: 'My Best Weapon (30 mana, 5s cooldown): swing the strongest Weapon in your bag in a full circle (reach 120, +10 for each cell of weapon length past 2, up to 160) for 8 + 40% AD + 35% of that weapon\'s AD physical damage plus 25% AP as magic damage. Uses the weapon\'s crit and lifesteal. Drops 2 blades.',
+      desc: 'My Best Weapon: spin your strongest Weapon in a full circle. Longer weapons reach further. Uses its crit and lifesteal. Drops 2 blades.',
       cost: 30,
       cooldown: 5,
       range: 120,
@@ -319,7 +319,7 @@ const VARRO: ChampionDef = {
     },
     {
       name: 'Blade Step',
-      desc: 'Blade Step (20 mana, 7s cooldown): charge straight through the enemy, dealing 5 + 30% AD physical damage as you pass, and leave a trail of blades behind you (one where you start, then one every 110 units). Takes 30% less damage from the start of the charge until 2s after it.',
+      desc: 'Blade Step: charge through the enemy, leaving a trail of blades. Take 30% less damage until 2s after.',
       cost: 20,
       cooldown: 7,
       range: 200,
@@ -356,8 +356,8 @@ export const HEKTOR: ChampionDef = {
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: after rounds 4, 7 and 10, pick one of Laser+, Field+ and Orbital+. Zaps deal 60% AD + 10% AP magic.',
-  ultimate: 'Orbital Laser: charges as you spend mana on skills and land basic attacks. Each time it fills, a target circle locks onto the enemy and drifts after it, then a beam from the sky strikes it after 1.5s. Enemies slowed by a Slow Field cannot outrun it.',
+  passive: 'Doom Mark: enemies in his fire or Slow Fields take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
+  ultimate: 'Orbital Laser: a target locks onto the enemy and follows it, then a sky beam strikes after 1.5s.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 14,
@@ -367,8 +367,8 @@ export const HEKTOR: ChampionDef = {
   skills: [
     {
       name: 'Doom Laser',
-      desc: 'Doom Laser (25 mana, 5s cooldown): a warning line runs through the enemy along where it is heading, then a beam fires along it for 8 + 15% AP magic damage.',
-      upgradeDesc: 'Laser+: the beam leaves its line burning as a fire wall until the next Doom Laser (2 + 3% AP magic damage per second to an enemy touching it).',
+      desc: 'Doom Laser: a warning line along the enemy\'s path, then a magic beam.',
+      upgradeDesc: 'Laser+: the beam leaves a fire wall until the next Doom Laser.',
       cost: 25,
       cooldown: 5,
       range: 280,
@@ -378,8 +378,8 @@ export const HEKTOR: ChampionDef = {
     },
     {
       name: 'Slow Field',
-      desc: 'Slow Field (20 mana, 6s cooldown): a field (radius 90) lands just ahead of the enemy and stays until the next Slow Field replaces it. Inside it the enemy moves 50% slower, and Hektor\'s next basic attack after it is caught adds 4 + 10% AP magic skill damage.',
-      upgradeDesc: 'Field+: the first time the enemy steps into each field, it is yanked toward the centre for 0.5s.',
+      desc: 'Slow Field: a field ahead of the enemy slows it 50%. Your next autoattack on it deals bonus magic damage.',
+      upgradeDesc: 'Field+: the enemy is yanked to the centre the first time it steps in.',
       cost: 20,
       cooldown: 6,
       range: 280,
