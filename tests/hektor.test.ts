@@ -179,3 +179,29 @@ describe('Slow Field placement (Roger)', () => {
     expect(fields).toBeGreaterThan(0);
   });
 });
+
+describe('Orbital Laser waits for a Slow Field (Roger)', () => {
+  const run = () => {
+    let together = 0, ults = 0, hits = 0, strikes = 0;
+    for (const foe of ['brakka', 'wren', 'kesh', 'lyra']) for (let seed = 1; seed <= 15; seed++) {
+      const r = simulate(fighter('hektor', ['big_staff', 'wizards_overhat'], 9, ['a1', 'a2']), fighter(foe, [], 9), seed);
+      const slows = r.events.filter((e) => e.kind === 'slow' && e.side === 0).map((e) => e.t);
+      for (const e of r.events) {
+        if (e.kind === 'ult' && e.side === 0) { ults++; if (slows.some((s) => Math.abs(s - e.t) < 0.06)) together++; }
+        if (e.kind === 'orbital' && e.side === 0) { strikes++; if (e.hit) hits++; }
+      }
+    }
+    return { together: together / ults, hit: hits / strikes };
+  };
+  it('a full charge holds for a Slow Field that is almost ready, so more strikes start on a fresh field', () => {
+    const ult = CHAMPIONS.hektor.ult as { waitForField?: number };
+    const wait = ult.waitForField;
+    expect(wait).toBe(1.5);
+    const withWait = run();
+    ult.waitForField = 0;
+    const without = run();
+    ult.waitForField = wait;
+    expect(withWait.together).toBeGreaterThan(without.together);
+    expect(withWait.hit).toBeGreaterThanOrEqual(without.hit);
+  });
+});
