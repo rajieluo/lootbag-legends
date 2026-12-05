@@ -1,6 +1,6 @@
 import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
 import { RECOMMENDED } from '../data/recommended';
-import { botFirstPick, upgradesFor } from './upgrades';
+import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
 import { incomeFor, rarityOdds, tierWeights, START_GOLD, SHOP_SIZE } from './run';
@@ -377,9 +377,9 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   }
   // sanity: drop anything unknown
   board.items = board.items.filter((i) => getDef(i.defId));
-  // Hektor: upgrades by round, the first pick suited to the build.
+  // Hektor: upgrades by round, picked in an order suited to the build.
   if (CHAMPIONS[championId].upgrades) {
-    const ups = upgradesFor(championId, round, botFirstPick(board));
+    const ups = upgradesFor(championId, round, botPickOrder(board));
     if (ups.length) board.upgrades = ups;
   }
   return { name: rng.pick(NAMES), board };

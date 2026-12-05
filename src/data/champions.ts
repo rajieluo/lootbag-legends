@@ -337,13 +337,13 @@ const VARRO: ChampionDef = {
 
 /**
  * Balance (Dec 4, scripts/hektor.ts vs bots, N=40), Roger: weak early, stronger once the upgrades land.
- * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; no ult upgrade.
+ * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
  * Sim: r1 46, r3 48, r5 56, r7 58, r9 53, r11 51, r13 42 (avg 51).
  */
 /**
  * Hektor Van Doom, the Doomcaller (Roger, Dec 3): ranged AP zone mage. Doom Laser lines up beams on the enemy's path,
  * Slow Field holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
- * Laser+ or Field+ after round 4, the other after round 7. No ultimate upgrade (Roger: the legendary is enough).
+ * one of Laser+, Field+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
  */
 export const HEKTOR: ChampionDef = {
   id: 'hektor',
@@ -356,7 +356,7 @@ export const HEKTOR: ChampionDef = {
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: pick Laser+ or Field+ after round 4; the other comes after round 7. Zaps deal 60% AD + 10% AP magic.',
+  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: after rounds 4, 7 and 10, pick one of Laser+, Field+ and Orbital+. Zaps deal 60% AD + 10% AP magic.',
   ultimate: 'Orbital Laser: charges as you spend mana on skills and land basic attacks. Each time it fills, a target circle locks onto the enemy and drifts after it, then a beam from the sky strikes it after 1.5s. Enemies slowed by a Slow Field cannot outrun it.',
   armorMult: 1,
   apMult: 1,
@@ -368,13 +368,13 @@ export const HEKTOR: ChampionDef = {
     {
       name: 'Doom Laser',
       desc: 'Doom Laser (25 mana, 5s cooldown): a warning line runs through the enemy along where it is heading, then a beam fires along it for 8 + 15% AP magic damage.',
-      upgradeDesc: 'Laser+: the beam leaves its line burning as a fire wall until the next Doom Laser (2 + 4% AP magic damage per second to an enemy touching it).',
+      upgradeDesc: 'Laser+: the beam leaves its line burning as a fire wall until the next Doom Laser (2 + 3% AP magic damage per second to an enemy touching it).',
       cost: 25,
       cooldown: 5,
       range: 280,
       fx: 'beam',
       damage: { base: 8, ap: 0.15, magic: true },
-      beam: { length: 260, width: 30, delay: 0.3, spread: Math.PI / 12, back: 40, wall: { duration: Infinity, base: 2, ap: 0.04 } },
+      beam: { length: 260, width: 30, delay: 0.3, spread: Math.PI / 12, back: 40, wall: { duration: Infinity, base: 2, ap: 0.03 } },
     },
     {
       name: 'Slow Field',
@@ -388,10 +388,11 @@ export const HEKTOR: ChampionDef = {
     },
   ],
   doomMark: 0.1,
-  upgrades: { first: 5, second: 8 },
+  upgrades: { first: 5, second: 8, ult: 11 },
   ult: {
     kind: 'orbital', name: 'Orbital Laser', icon: '🛰️', charge: 100, chargePerAuto: 8, lock: 1.5, follow: 120, radius: 90, waitForField: 1.5,
     damage: { base: 30, ap: 0.3 },
+    upgrade: { pool: { radius: 110, duration: 6, base: 2, ap: 0.03 } },
   },
   starter: ['blasting_wand', 'blasting_wand'],
 };

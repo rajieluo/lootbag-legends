@@ -4,7 +4,7 @@ import { CHAMPIONS, HEKTOR, ITEM_BY_ID } from '../src/data';
 import type { Board, Placed, Upgrade } from '../src/game/grid';
 import { botBoard } from '../src/game/bot';
 import { restoreBoard } from '../src/game/ghosts';
-import { grantUpgrades, needsUpgradePick, pickUpgrade, upgradesFor } from '../src/game/upgrades';
+import { grantUpgrades, needsUpgradePick, pickUpgrade, upgradeChoices, upgradesFor } from '../src/game/upgrades';
 
 // The sim only reads item coordinates, so items can sit anywhere.
 const board = (champ: string, extra: string[] = [], upgrades?: Upgrade[]): Board => ({
@@ -94,7 +94,7 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(strikes).toBeGreaterThan(10);
   });
 
-  it('no ultimate upgrade (Roger): no fire pool without the legendary', () => {
+  it('no burning ground before Orbital+ (Roger)', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const r = simulate(fighter('hektor', ['big_staff'], 11, ['a1', 'a2']), fighter('brakka', [], 11), seed);
       expect(hits(r, 0, 'Fire Pool')).toHaveLength(0);
@@ -109,16 +109,30 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(r1.duration).toBe(r2.duration);
   });
 
-  it('Doomsday Array: Orbital Laser burns the ground underneath (Roger)', () => {
-    expect(ITEM_BY_ID.doomsday_array.champion).toBe('hektor');
+  it('Orbital+ (ult upgrade after round 10): every strike burns the ground underneath, 2 + 3% AP per second (Roger)', () => {
     let burns = 0, pools = 0;
     for (let seed = 1; seed <= 20; seed++) {
-      const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9), fighter('brakka', [], 9), seed);
+      const r = simulate(fighter('hektor', ['big_staff'], 11, ['a1', 'a2', 'ult']), fighter('brakka', [], 11), seed);
       burns += hits(r, 0, 'Burning Ground').length;
       for (const s of r.snapshots) for (const [, , rad, side] of s.doom?.pools ?? []) if (side === 0) { expect(rad).toBe(110); pools++; }
     }
     expect(burns).toBeGreaterThan(0);
     expect(pools).toBeGreaterThan(0);
+    const ult = HEKTOR.ult as { upgrade?: { pool: { base: number; ap: number } } };
+    expect(ult.upgrade?.pool.base).toBe(2);
+    expect(ult.upgrade?.pool.ap).toBeCloseTo(0.03);
+  });
+
+  it('Doomsday Array (Roger, Dec 5 variant): Orbital Laser strikes at once, no countdown and no burn of its own', () => {
+    expect(ITEM_BY_ID.doomsday_array.champion).toBe('hektor');
+    let strikes = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9, ['a1', 'a2']), fighter('brakka', [], 9), seed);
+      expect(hits(r, 0, 'Burning Ground')).toHaveLength(0);
+      const ults = r.events.filter((e) => e.kind === 'ult' && e.side === 0).map((e) => e.t);
+      for (const e of r.events) if (e.kind === 'orbital' && e.side === 0) { strikes++; expect(ults.some((t) => Math.abs(t - e.t) < 1e-6)).toBe(true); expect(e.hit).toBe(true); }
+    }
+    expect(strikes).toBeGreaterThan(0);
   });
 });
 
@@ -127,8 +141,8 @@ describe('Hektor burns and Wardveil (Roger)', () => {
     const by = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       // With and without Laser+: the fire wall usually pops the shield before the burning ground gets a chance.
-      for (const ups of [['a1', 'a2'], ['a2']] as Upgrade[][]) {
-        const r = simulate(fighter('hektor', ['doomsday_array', 'big_staff'], 9, ups), fighter('brakka', ['wardveil_scepter'], 9), seed);
+      for (const ups of [['a1', 'a2', 'ult'], ['a2', 'ult']] as Upgrade[][]) {
+        const r = simulate(fighter('hektor', ['big_staff'], 11, ups), fighter('brakka', ['wardveil_scepter'], 11), seed);
         for (const e of r.events) if (e.kind === 'block' && e.side === 1 && e.by) by.add(e.by);
       }
     }
@@ -137,40 +151,47 @@ describe('Hektor burns and Wardveil (Roger)', () => {
   });
 });
 
-describe('Hektor upgrades (Roger: pick after round 4, the other after round 7; no ultimate upgrade)', () => {
+describe('Hektor upgrades (Roger: three picks, after rounds 4, 7 and 10, from Laser+, Field+ and Orbital+)', () => {
   it('upgradesFor follows the rounds', () => {
-    expect(upgradesFor('hektor', 4, 'a2')).toEqual([]);
-    expect(upgradesFor('hektor', 5, 'a2')).toEqual(['a2']);
-    expect(upgradesFor('hektor', 8, 'a2')).toEqual(['a2', 'a1']);
-    expect(upgradesFor('hektor', 11, 'a2')).toEqual(['a2', 'a1']);
-    expect(upgradesFor('brakka', 11, 'a1')).toEqual([]);
+    expect(upgradesFor('hektor', 4, ['a2'])).toEqual([]);
+    expect(upgradesFor('hektor', 5, ['ult'])).toEqual(['ult']);
+    expect(upgradesFor('hektor', 8, ['ult', 'a2'])).toEqual(['ult', 'a2']);
+    expect(upgradesFor('hektor', 10, ['a2'])).toEqual(['a2', 'a1']);
+    expect(upgradesFor('hektor', 11, ['a2'])).toEqual(['a2', 'a1', 'ult']);
+    expect(upgradesFor('brakka', 11, ['a1'])).toEqual([]);
   });
 
-  it('the player picks at round 5; the rest arrives with the rounds', () => {
+  it('the player picks after rounds 4, 7 and 10, any order, including Orbital+ first', () => {
     const b: Board = { bags: [], items: [] };
     expect(needsUpgradePick('hektor', 4, b)).toBe(false);
     expect(needsUpgradePick('hektor', 5, b)).toBe(true);
     expect(needsUpgradePick('brakka', 5, b)).toBe(false);
-    pickUpgrade('hektor', 5, b, 'a2');
-    expect(b.upgrades).toEqual(['a2']);
+    expect(upgradeChoices(b)).toEqual(['a1', 'a2', 'ult']);
+    pickUpgrade('hektor', 5, b, 'ult');
+    expect(b.upgrades).toEqual(['ult']);
     expect(needsUpgradePick('hektor', 6, b)).toBe(false);
-    grantUpgrades('hektor', 7, b);
-    expect(b.upgrades).toEqual(['a2']);
+    pickUpgrade('hektor', 6, b, 'a1');
+    expect(b.upgrades).toEqual(['ult']);
     grantUpgrades('hektor', 8, b);
-    expect(b.upgrades).toEqual(['a2', 'a1']);
-    grantUpgrades('hektor', 11, b);
-    expect(b.upgrades).toEqual(['a2', 'a1']);
-    // Never picked: both skills come at round 8 anyway.
+    expect(b.upgrades).toEqual(['ult']);
+    expect(needsUpgradePick('hektor', 8, b)).toBe(true);
+    expect(upgradeChoices(b)).toEqual(['a1', 'a2']);
+    pickUpgrade('hektor', 8, b, 'a2');
+    pickUpgrade('hektor', 11, b, 'a1');
+    expect(b.upgrades).toEqual(['ult', 'a2', 'a1']);
+    expect(needsUpgradePick('hektor', 13, b)).toBe(false);
+    // Missed picks: the older ones are filled in, only the newest waits for the player.
     const c: Board = { bags: [], items: [] };
-    grantUpgrades('hektor', 8, c);
+    grantUpgrades('hektor', 11, c);
     expect(c.upgrades).toEqual(['a1', 'a2']);
+    expect(needsUpgradePick('hektor', 11, c)).toBe(true);
   });
 
   it('bots have their upgrades by round, and ghost snapshots keep them', () => {
     expect(botBoard(4, 1, undefined, 'hektor').board.upgrades).toBeUndefined();
     expect(botBoard(5, 1, undefined, 'hektor').board.upgrades).toHaveLength(1);
     expect(botBoard(8, 1, undefined, 'hektor').board.upgrades).toHaveLength(2);
-    expect(botBoard(11, 1, undefined, 'hektor').board.upgrades).toHaveLength(2);
+    expect(botBoard(11, 1, undefined, 'hektor').board.upgrades).toHaveLength(3);
     expect(botBoard(11, 1, undefined, 'brakka').board.upgrades).toBeUndefined();
     const b = botBoard(8, 3, undefined, 'hektor').board;
     expect(restoreBoard(JSON.parse(JSON.stringify(b))).board.upgrades).toEqual(b.upgrades);
