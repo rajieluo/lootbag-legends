@@ -59,7 +59,7 @@ export function showSavedReplays(scene: Phaser.Scene, onClose: () => void = () =
     const replay: Replay = {
       ...got, round: r.rec.round, rec: r.rec, runId: r.runId,
       names: [r.playerName || 'You', r.rec.enemy],
-      exit: { label: '‹ Back', go: () => { reopen = true; scene.scene.start('menu'); } },
+      exit: { label: '‹ Back', go: (from) => { reopen = true; from.scene.start('menu'); } },
     };
     scene.scene.start('battle', { replay });
   };

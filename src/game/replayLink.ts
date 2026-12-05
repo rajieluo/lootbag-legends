@@ -70,7 +70,8 @@ export function decodeReplay(code: string | null | undefined): SharedReplay | nu
 /** A fight from a stored run (short link): the player's board, the sent opponent board and the fight log. */
 export function replayFromGhost(g: GhostRun, round: number): SharedReplay | null {
   const r = g?.rounds?.[String(round)];
-  const enemyBoard = g?.replays?.[String(round)]?.enemyBoard;
+  const sent = g?.replays?.[String(round)];
+  const enemyBoard = sent?.enemyBoard;
   const opp = r?.fight?.opp;
   if (!r || !enemyBoard || !opp || !CHAMPIONS[g.championId] || !CHAMPIONS[opp.champion]) return null;
   const seed = runSeedFromId(g.runId);
@@ -78,9 +79,10 @@ export function replayFromGhost(g: GhostRun, round: number): SharedReplay | null
   const ghost = opp.kind === 'ghost';
   return {
     runId: g.runId,
-    playerName: safeName(g.playerName),
+    // Names as the sender saw them when sending (Roger, Dec 5), else what the run recorded.
+    playerName: safeName(sent?.names?.[0]) || safeName(g.playerName),
     rec: {
-      round, won: !!r.won, enemy: ghost ? safeName(opp.name) || 'Player ghost' : 'Bot', ...(ghost ? { ghost: opp.runId ?? '?' } : {}),
+      round, won: !!r.won, enemy: safeName(sent?.names?.[1]) || (ghost ? safeName(opp.name) || 'Player ghost' : 'Bot'), ...(ghost ? { ghost: opp.runId ?? '?' } : {}),
       champions: [g.championId, opp.champion], board: r.board, enemyBoard,
       ...(r.fight?.duration !== undefined ? { duration: r.fight.duration } : {}),
     },

@@ -4,6 +4,7 @@
  * A replay is only watched: it never goes through applyResult, so it gives no gold, trophies or lives,
  * and is never recorded as a ghost, logged as a match or counted in player stats.
  */
+import type Phaser from 'phaser';
 import { BAG_BY_ID, ITEM_BY_ID, migrateId } from '../data';
 import { simulate } from '../sim/combat';
 import type { Board } from './grid';
@@ -21,7 +22,9 @@ export interface Replay {
   rec: RoundRecord;
   runId?: string;
   /** Label and action of the button that leaves the replay. */
-  exit: { label: string; go: () => void };
+  exit: { label: string; go: (from: Phaser.Scene) => void };
+  /** Opened from someone's link: only Watch again and the way out (no Send or Save). */
+  shared?: boolean;
 }
 
 /** Seed of the run a round belongs to, read from the run id (`<time>-<seed b36>-<rand>` or `local-<seed>`). */

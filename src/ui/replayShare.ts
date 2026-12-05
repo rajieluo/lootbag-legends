@@ -49,7 +49,7 @@ export function sendReplay(scene: Phaser.Scene, rec: RoundRecord, runId: string 
   let ready = ghosts.kind !== 'supabase' || !runId;
   if (ready) body.setText(show(msg));
   else {
-    void ghosts.storeReplay(runId!, rec.round, rec.enemyBoard).then((ok) => {
+    void ghosts.storeReplay(runId!, rec.round, rec.enemyBoard, [name, rec.enemy]).then((ok) => {
       if (ok) msg = replayText(rec, name, replayUrl(shortReplayCode(runId!, rec.round)));
       ready = true;
       if (body.active) body.setText(show(msg));

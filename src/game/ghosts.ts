@@ -61,7 +61,7 @@ export interface GhostRun {
   /** Set when the run is shared (Roger, Dec 4): the opponent's board in the last fight, for short links. */
   final?: { enemyBoard: Board };
   /** Sent replays (Roger, Dec 5), by round: the opponent's board in that fight, for short replay links. */
-  replays?: Record<string, { enemyBoard: Board }>;
+  replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
 }
 
 /** Where ghost runs are kept: the artifact's shared database, Supabase (hosted build), localStorage, or nothing (tests). */
@@ -210,7 +210,7 @@ export class GhostPool {
    * link can replay it. Resolves true once saved to Supabase; false otherwise (the caller then makes
    * a link that carries everything). Runs from earlier visits are fetched first.
    */
-  async storeReplay(runId: string, round: number, enemyBoard: Board): Promise<boolean> {
+  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string]): Promise<boolean> {
     if (this.backend.kind !== 'supabase') return false;
     let g = this.runs.get(runId);
     try {
@@ -222,7 +222,7 @@ export class GhostPool {
       if (!g || !g.rounds[String(round)]) return false;
       // Only this player's own runs can be written (the database checks the owner too).
       if (g.ownerId && this.backend.ownerId && g.ownerId !== this.backend.ownerId) return false;
-      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard) };
+      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}) };
       await this.saving.get(runId);
       await this.backend.save(structuredClone(g));
       return true;

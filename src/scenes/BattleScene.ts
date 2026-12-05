@@ -2054,7 +2054,7 @@ export class BattleScene extends Phaser.Scene {
     const rp: Replay | undefined = replay ?? (run && !run.tutorial && fought
       ? { setup: battle, round: fought.round, outdated: false, rec: fought, runId: run.runId, exit: { label: '', go: () => {} } }
       : undefined);
-    let leave: { label: string; go: () => void };
+    let leave: Replay['exit'];
     if (replay) leave = replay.exit;
     else {
       const over = isOver(run);
@@ -2066,10 +2066,13 @@ export class BattleScene extends Phaser.Scene {
     }
     if (rp) {
       const again = { ...rp, exit: leave };
+      box.add(button(this, rp.shared ? 0 : -215, by - 86, 200, 64, replay ? '↺ Watch again' : '🔁 Replay', () => this.scene.restart({ replay: again }), { size: 24 }));
+    }
+    // A fight someone sent you: watch again or play, nothing to send or save (Roger, Dec 5).
+    if (rp && !rp.shared) {
       const sender = this.names[0] === 'You' ? getPlayerName() : this.names[0];
       const id = replayId(rp.runId, rp.rec);
       const ry = by - 86;
-      box.add(button(this, -215, ry, 200, 64, replay ? '↺ Watch again' : '🔁 Replay', () => this.scene.restart({ replay: again }), { size: 24 }));
       box.add(button(this, 0, ry, 200, 64, '📤 Send', () => sendReplay(this, rp.rec, rp.runId, sender), { size: 24 }));
       const saveBtn = button(this, 215, ry, 200, 64, isSaved(id) ? '✅ Saved' : '💾 Save', () => {
         if (isSaved(id)) return;
@@ -2080,7 +2083,7 @@ export class BattleScene extends Phaser.Scene {
     }
     box.add(button(this, 0, by, 440, 72, leave.label, () => {
       session.battle = null;
-      leave.go();
+      leave.go(this);
     }, { size: 30, fill: 0x166534 }));
     box.setScale(0.8).setAlpha(0);
     this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
