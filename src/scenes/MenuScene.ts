@@ -105,13 +105,13 @@ export class MenuScene extends Phaser.Scene {
     this.pick(this.picked);
     // Dev unlocks (Roger, Dec 4): say which unreleased champions this device can play.
     const dev = devUnlocked();
-    if (dev.length) text(this, W / 2, H - 122, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 16, '#fbbf24').setOrigin(0.5);
-    if (TEST_LEGENDARY) text(this, W / 2, H - 96, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
+    if (dev.length) text(this, W / 2, H - 134, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 16, '#fbbf24').setOrigin(0.5);
+    if (TEST_LEGENDARY) text(this, W / 2, H - 108, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
     // Item index: every item's shape, price, effect and recipe (top left).
     button(this, 110, 120, 190, 54, '📚 Item index', () => this.scene.start('index'), { size: 20 });
 
     // Async PvP pool: other players' recorded runs you can be matched against.
-    const poolText = text(this, W / 2, H - 58, '', 16, '#a59fc0').setOrigin(0.5);
+    const poolText = text(this, W / 2, H - 70, '', 16, '#a59fc0').setOrigin(0.5);
     const showPool = () => {
       const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'local' ? 'on this device only' : '';
       poolText.setText(ghosts.loaded
@@ -120,7 +120,7 @@ export class MenuScene extends Phaser.Scene {
     };
     showPool();
     // Tip jar (Roger, Dec 5): Ko-fi link at the very bottom, under the pool line.
-    tipLink(this, W / 2, H - 24);
+    tipLink(this, W / 2, H - 30);
     this.time.addEvent({ delay: 1000, repeat: 9, callback: showPool });
   }
 
@@ -208,7 +208,7 @@ export class MenuScene extends Phaser.Scene {
   private layoutRunButtons() {
     const n = this.runButtons.length;
     const full = this.runButtons.reduce((a, b) => a + b.height, 0);
-    const room = H - 76 - this.panelBottom; // leaves the pool line and the Ko-fi link below
+    const room = H - 88 - this.panelBottom; // leaves the pool line and the Ko-fi link below
     const scale = Math.max(0.75, Math.min(1, (room - 6 * n) / full));
     const hs = this.runButtons.map((b) => b.height * scale);
     const k = Math.max(6 / 16, Math.min(1, (room - full * scale) / (20 + 16 * (n - 1))));
