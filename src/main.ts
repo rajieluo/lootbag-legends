@@ -36,3 +36,6 @@ installFrameRate(game);
 loadItemArt(game);
 // Placeholder champion portraits, same approach.
 loadChampionArt(game);
+
+// Dev builds only: lets scripts/power.mjs drive scenes and read the loop state.
+if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
