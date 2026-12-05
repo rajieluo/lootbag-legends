@@ -20,7 +20,7 @@ import { DAMAGE_TEXT, damageBadge, damageShort } from '../ui/damageBadge';
 import { SECONDARY_TAP } from '../ui/singleTouch';
 import { tutorialEnemy } from '../game/tutorial';
 import { setTarget, targetPlan, type TargetPlan } from '../game/target';
-import { tutorialAllows, type Action } from '../game/tutorial';
+import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
 
 const CELL = 72;
@@ -827,7 +827,20 @@ export class ShopScene extends Phaser.Scene {
     L(line);
     const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId));
     const z = this.add.zone(x, y, w - X, h).setOrigin(0).setInteractive({ useHandCursor: true });
-    z.on('pointerup', () => showRecipesFor(this, plan.target, owned, 60, this.targetHook()));
+    z.on('pointerup', () => {
+      const run = this.run;
+      if (run.tutorial && !this.allowed({ kind: 'openTarget' })) return;
+      const pop = showRecipesFor(this, plan.target, owned, 60, this.targetHook());
+      if (!run.tutorial) return;
+      // Tutorial (Roger, Dec 5): open the recipe, then tap outside to close it; then the hand moves to Fight.
+      ackStep(run, 'target');
+      this.coach?.render(run);
+      pop.once('destroy', () => {
+        if (!this.sys.isActive()) return;
+        ackStep(run, 'target-close');
+        this.render();
+      });
+    });
     L(z);
     const clear = button(this, x + w - X / 2 - 4, y + h / 2, X - 4, h - 12, '✕', () => {
       if (!this.allowed({ kind: 'target' })) return;
@@ -907,7 +920,7 @@ export class ShopScene extends Phaser.Scene {
     session.battle = fight(run);
     sfx.play('fightStart');
     saveRun(run);
-    this.scene.start('battle');
+    this.scene.start('battle', {});
   }
 }
 

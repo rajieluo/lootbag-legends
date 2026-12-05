@@ -17,9 +17,15 @@ import { askPlayerName } from '../ui/nameDialog';
 import { avgWins, champStats, loadStats, type PlayerStats } from '../game/playerStats';
 import { streakColors } from '../game/runHistory';
 import { decodeShare, isShortCode, shareCodeFromUrl } from '../game/shareRun';
+import { replayCodeFromUrl } from '../game/replayLink';
+import { openReplayLink } from '../ui/replayOpen';
+import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
+import { loadSavedReplays } from '../game/savedReplays';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
+/** A fight sent as a replay link (`?f=`) plays once, before the menu, on the first visit. */
+let replayPending = replayCodeFromUrl();
 
 const PICK_KEY = 'backpack-battler:champion';
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
@@ -41,6 +47,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    if (replayPending) {
+      const code = replayPending;
+      replayPending = null;
+      return openReplayLink(this, code);
+    }
     if (sharedPending) {
       const code = sharedPending;
       sharedPending = null;
@@ -64,6 +75,9 @@ export class MenuScene extends Phaser.Scene {
     this.nameChip();
     // Past runs on this device (same screen as the end of a run, opened on the list).
     button(this, W - 100, 120, 170, 54, '📜 Past runs', () => this.scene.start('end', { browse: true }), { size: 20 });
+    // Saved replays (Roger, Dec 5): only once there is one.
+    if (loadSavedReplays().length) button(this, 72, 44, 120, 50, '🎬 Replays', () => showSavedReplays(this), { size: 17 });
+    if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
     text(this, W / 2, 222, '🎒 Backpack Battler', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
     text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
 

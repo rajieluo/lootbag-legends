@@ -61,6 +61,8 @@ export interface GhostRun {
   finalWins?: number;
   /** Set when the run is shared (Roger, Dec 4): the opponent's board in the last fight, for short links. */
   final?: { enemyBoard: Board };
+  /** Sent replays (Roger, Dec 5), by round: the opponent's board in that fight, for short replay links. */
+  replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
 }
 
 /** Where ghost runs are kept: the artifact's shared database, Supabase (hosted build), localStorage, or nothing (tests). */
@@ -71,6 +73,8 @@ export interface GhostBackend {
   ownerId?: string | null;
   /** Display names for owner ids (resolved on demand, never stored). */
   names?(ids: string[]): Promise<Record<string, string>>;
+  /** One stored run by id (Supabase), for runs from earlier sessions that aren't in the loaded pool. */
+  fetchOne?(runId: string): Promise<GhostRun | null>;
 }
 
 export interface GhostOpponent {
@@ -204,6 +208,33 @@ export class GhostPool {
       return true;
     } catch (e) {
       console.warn('[ghosts] share save failed', e);
+      return false;
+    }
+  }
+
+  /**
+   * Replay links (Roger, Dec 5): stores the opponent's board of one fight with the run, so a short
+   * link can replay it. Resolves true once saved to Supabase; false otherwise (the caller then makes
+   * a link that carries everything). Runs from earlier visits are fetched first.
+   */
+  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string]): Promise<boolean> {
+    if (this.backend.kind !== 'supabase') return false;
+    let g = this.runs.get(runId);
+    try {
+      if (!g && this.backend.fetchOne) {
+        const got = await this.backend.fetchOne(runId);
+        // Not added to the pool: it may be from an older item set.
+        if (got && isGhostRun(got)) g = got;
+      }
+      if (!g || !g.rounds[String(round)]) return false;
+      // Only this player's own runs can be written (the database checks the owner too).
+      if (g.ownerId && this.backend.ownerId && g.ownerId !== this.backend.ownerId) return false;
+      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}) };
+      await this.saving.get(runId);
+      await this.backend.save(structuredClone(g));
+      return true;
+    } catch (e) {
+      console.warn('[ghosts] replay save failed', e);
       return false;
     }
   }

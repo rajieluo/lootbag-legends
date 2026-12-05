@@ -77,6 +77,8 @@ export interface RoundRecord {
   /** Both boards as they fought. */
   board?: Board;
   enemyBoard?: Board;
+  /** The fight's rng seed, so it can be replayed (game/replay.ts). */
+  seed?: number;
 }
 
 export type Where = { where: 'board'; x: number; y: number; rot: Rot } | { where: 'bench'; rot?: Rot };
@@ -394,6 +396,8 @@ export interface BattleSetup {
   playerBoard: Board;
   result: BattleResult;
   merged: string[];
+  /** The fight's rng seed: the same boards and seed always play out the same fight (replays). */
+  seed?: number;
 }
 
 /**
@@ -413,10 +417,11 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const enemyChampion = scripted ? scripted.championId : picked!.championId;
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
   const playerBoard: Board = structuredClone(run.board);
+  const seed = battleSeed(run.seed, run.round);
   const result = simulate(
     { name: 'You', championId: run.championId, round: run.round, board: playerBoard },
     { name: enemy.name, championId: enemyChampion, round: run.round, board: enemy.board },
-    hashSeed(run.seed, 'battle', run.round),
+    seed,
   );
   return {
     enemyName: enemy.name,
@@ -426,9 +431,13 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
     enemyBoard: enemy.board,
     playerBoard,
     result,
+    seed,
     merged: [...merged.map((m) => m.defId), ...toStorage].map((id) => ITEM_BY_ID[id].name),
   };
 }
+
+/** Rng seed of a run's fight in a round (runs before replays can still be replayed from it). */
+export const battleSeed = (runSeed: number, round: number) => hashSeed(runSeed, 'battle', round);
 
 /** End-of-fight numbers for the run history recap, [you, enemy]. */
 function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' | 'healed' | 'shields'> {
@@ -458,6 +467,7 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
     duration: Math.round(setup.result.duration * 10) / 10, dealt: [dealt(0), dealt(1)],
     ...recap(setup),
     board: structuredClone(setup.playerBoard), enemyBoard: structuredClone(setup.enemyBoard),
+    ...(setup.seed !== undefined ? { seed: setup.seed } : {}),
   });
   // Record the board this player fought with, so later players at this round can fight it.
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.
