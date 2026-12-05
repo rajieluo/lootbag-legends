@@ -8,6 +8,7 @@ import { champIcon } from '../ui/championView';
 import { drawItem } from '../ui/itemView';
 import { BoardTips } from '../ui/itemTooltip';
 import { C, H, W, button, hex, text } from '../ui/theme';
+import { tipLink } from '../ui/tipJar';
 import { sfx } from '../audio/sfx';
 import { getPlayerName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
@@ -146,6 +147,8 @@ export class EndScene extends Phaser.Scene {
         justFinished = null;
         this.scene.start('menu');
       }, { size: 28, fill: 0x166534 });
+      // Tip jar (Roger, Dec 5): Ko-fi link under the buttons on the screen right after a run.
+      tipLink(this, W / 2, H - 32, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
   }
 
