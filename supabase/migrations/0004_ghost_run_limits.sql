@@ -8,8 +8,8 @@
 --      "newest runs" (what the game loads) forever. created_at is set by the server.
 --   3. Fake seed runs: players can only write runs marked source = 'player'. Seed runs can still be
 --      added from the dashboard / SQL Editor (those bypass row-level security).
--- Mass sign-ups (a script making many anonymous accounts) are handled in the dashboard instead:
--- see the CAPTCHA and rate limit steps in the PR description.
+-- Mass sign-ups (a script making many anonymous accounts) are limited in the dashboard instead:
+-- Authentication > Rate Limits (see README).
 
 -- Server-side checks on every write from the API. ---------------------------------------------
 create or replace function public.ghost_runs_touch() returns trigger
