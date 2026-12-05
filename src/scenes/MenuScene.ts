@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST, ITEM_BY_ID, isReleased } from '../data';
-import { devUnlocked, playableChampions } from '../game/devUnlock';
+import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
@@ -67,8 +67,10 @@ export class MenuScene extends Phaser.Scene {
     text(this, W / 2, 222, '🎒 Backpack Battler', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
     text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
 
-    // Champion cards side by side.
-    const n = this.champs.length, gap = 16, cw = (W - 80 - gap * (n - 1)) / n, cy = 318, ch = 130;
+    // Champion cards side by side; locked ones (Hektor before Doom's arrival) close the row.
+    const locked = lockedChampions();
+    const n = this.champs.length + locked.length, gap = 16, cw = (W - 80 - gap * (n - 1)) / n, cy = 318, ch = 130;
+    locked.forEach((c, j) => this.lockedCard(c.id, 40 + (this.champs.length + j) * (cw + gap), cy, cw, ch));
     this.cards = this.champs.map((c, i) => {
       const x = 40 + i * (cw + gap);
       const g = this.add.graphics();
@@ -216,6 +218,28 @@ export class MenuScene extends Phaser.Scene {
     this.runButtons.forEach((b, i) => {
       b.setScale(scale).setY(y + hs[i] / 2);
       y += hs[i] + 16 * k;
+    });
+  }
+
+  /**
+   * A champion this player hasn't unlocked (Roger, Dec 5): Hektor waits behind a lock until Doom arrives at the end of
+   * any run. The card shows his silhouette and says how to get him.
+   */
+  private lockedCard(_id: string, x: number, y: number, w: number, h: number) {
+    const g = this.add.graphics();
+    g.fillStyle(0x120f1c, 1).fillRoundedRect(x, y, w, h, 18);
+    g.lineStyle(2, 0x7f1d1d, 1).strokeRoundedRect(x, y, w, h, 18);
+    // No portrait: who it is stays a surprise until the reveal.
+    g.fillStyle(0x2a0f14, 1).fillCircle(x + w / 2, y + 32, 26);
+    g.lineStyle(2, 0xef4444, 0.7).strokeCircle(x + w / 2, y + 32, 26);
+    text(this, x + w / 2, y + 33, '🔒', 26).setOrigin(0.5);
+    text(this, x + w / 2, y + 69, '???', 20, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5);
+    const hint = text(this, x + w / 2, y + 100, 'Finish\na run', 14, '#a59fc0', { align: 'center', lineSpacing: -2 }).setOrigin(0.5);
+    if (hint.width > w - 4) hint.setScale((w - 4) / hint.width);
+    this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      sfx.play('deny');
+      const t = text(this, W / 2, y + h + 24, '🔒 Someone is watching your runs… finish one to find out who.', 19, '#fca5a5', { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60);
+      this.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
     });
   }
 

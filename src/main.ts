@@ -36,3 +36,6 @@ installFrameRate(game);
 loadItemArt(game);
 // Placeholder champion portraits, same approach.
 loadChampionArt(game);
+
+// Dev server only: lets scripts drive scenes for screenshots (never in builds).
+if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;

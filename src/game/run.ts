@@ -394,6 +394,8 @@ export interface BattleSetup {
   playerBoard: Board;
   result: BattleResult;
   merged: string[];
+  /** Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run. */
+  doom?: { tier: 4 | 5 | 6; round: number };
 }
 
 /**

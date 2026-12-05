@@ -9,14 +9,15 @@ import { drawItem } from '../ui/itemView';
 import { BoardTips } from '../ui/itemTooltip';
 import { C, H, W, button, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
-import { sfx } from '../audio/sfx';
+import { sfx, voice } from '../audio/sfx';
+import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
 import { getPlayerName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
 import { fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
 
-export type EndData = { finished?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string };
+export type EndData = { finished?: boolean; afterDoom?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string };
 
 const ROW_H = 54;
 /** The run that just ended, so "Back" from an older run returns to it. */
@@ -42,6 +43,8 @@ export class EndScene extends Phaser.Scene {
   private shared: SharedRun | null = null;
   /** A short share link's run id, loaded from the ghost pool before the run is shown. */
   private loadingId: string | null = null;
+  /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
+  private doomPending = false;
 
   constructor() {
     super('end');
@@ -57,6 +60,13 @@ export class EndScene extends Phaser.Scene {
     this.browse = false;
     this.shared = null;
     this.loadingId = null;
+    this.doomPending = false;
+    // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
+    if (data?.afterDoom && justFinished) {
+      this.past = false;
+      this.viewing = justFinished;
+      return;
+    }
     if (data?.sharedId) {
       this.loadingId = data.sharedId;
       this.viewing = null!;
@@ -74,6 +84,7 @@ export class EndScene extends Phaser.Scene {
       this.viewing = justFinished = summarize(run);
       rememberRun(this.viewing);
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
+      this.doomPending = doomDue(run);
       return;
     }
     if (data?.past) {
@@ -150,6 +161,136 @@ export class EndScene extends Phaser.Scene {
       // Tip jar (Roger, Dec 5): Ko-fi link under the buttons on the screen right after a run.
       tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
+    if (this.doomPending) this.doomArrives();
+  }
+
+  /**
+   * Doom's arrival (Roger, Dec 5): a target circle drifts over the results and locks on, the Orbital Laser strikes the
+   * screen and leaves a scorch mark, then Hektor's portrait rises out of the dark and he says "I. Am. Doom."
+   * The only way on is his fight; afterwards the game comes back to these results.
+   */
+  private doomArrives() {
+    const run = session.run!;
+    const D = 70;
+    // Nothing else on the screen can be tapped while Doom is here.
+    const block = this.add.rectangle(0, 0, W, H, 0x000000, 0.001).setOrigin(0).setInteractive().setDepth(D);
+    const tx = W / 2, ty = LIST_Y + 150, R = 120;
+    const ret = this.add.graphics().setDepth(D + 2);
+    const lock = { x: W * 0.8, y: 260, p: 0 };
+    const t0 = 700, lockMs = 1500;
+    this.time.delayedCall(t0, () => sfx.play('doomLock'));
+    this.tweens.add({
+      targets: lock, x: tx, y: ty, p: 1, delay: t0, duration: lockMs, ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const blink = Math.sin(this.time.now / (60 - 35 * lock.p)) > 0 ? 1 : 0.55;
+        ret.clear();
+        ret.fillStyle(0xef4444, 0.08 + 0.17 * lock.p).fillCircle(lock.x, lock.y, R);
+        ret.lineStyle(5, 0xef4444, blink).strokeCircle(lock.x, lock.y, R);
+        ret.lineStyle(3, 0xfca5a5, 0.9).strokeCircle(lock.x, lock.y, Math.max(8, R * (1 - lock.p)));
+        ret.lineStyle(3, 0xef4444, 0.9);
+        ret.lineBetween(lock.x - R - 16, lock.y, lock.x - R * 0.4, lock.y);
+        ret.lineBetween(lock.x + R * 0.4, lock.y, lock.x + R + 16, lock.y);
+        ret.lineBetween(lock.x, lock.y - R - 16, lock.x, lock.y - R * 0.4);
+        ret.lineBetween(lock.x, lock.y + R * 0.4, lock.x, lock.y + R + 16);
+      },
+    });
+    // The strike: a beam from the top of the screen, a white flash, a heavy shake and a burning scorch mark.
+    const strikeAt = t0 + lockMs + 120;
+    this.time.delayedCall(strikeAt, () => {
+      ret.destroy();
+      sfx.play('orbital', 0.8);
+      const scorch = this.add.graphics().setDepth(D + 1);
+      scorch.fillStyle(0x0b0705, 0.92).fillEllipse(tx, ty, R * 2.4, R * 1.7);
+      scorch.fillStyle(0x3b0a0a, 0.85).fillEllipse(tx, ty, R * 1.7, R * 1.15);
+      scorch.lineStyle(6, 0xff7a1a, 0.55).strokeEllipse(tx, ty, R * 1.9, R * 1.3);
+      const embers = this.add.graphics().setDepth(D + 1);
+      this.tweens.addCounter({
+        from: 0, to: 1, duration: 4000, repeat: -1,
+        onUpdate: () => {
+          const tt = this.time.now / 1000;
+          embers.clear();
+          for (let k = 0; k < 14; k++) {
+            const a = k * 0.45 + tt * 0.3;
+            const rr = R * (0.75 + 0.18 * Math.sin(tt * 3 + k));
+            embers.fillStyle(k % 2 ? 0xff9a3d : 0xffd84d, 0.5 + 0.4 * Math.sin(tt * 9 + k * 2)).fillCircle(tx + Math.cos(a) * rr * 1.15, ty + Math.sin(a) * rr * 0.75, 4 + (k % 3));
+          }
+        },
+      });
+      const beam = this.add.graphics().setDepth(D + 3);
+      const o = { w: 1 };
+      this.tweens.add({
+        targets: o, w: 0, duration: 650, ease: 'Cubic.easeIn',
+        onUpdate: () => {
+          beam.clear();
+          beam.fillStyle(0xef4444, 0.55 * o.w).fillRect(tx - R * 0.8 * o.w, 0, R * 1.6 * o.w, ty);
+          beam.fillStyle(0xfff1f0, 0.95 * o.w).fillRect(tx - R * 0.25 * o.w, 0, R * 0.5 * o.w, ty);
+          beam.fillStyle(0xef4444, 0.5 * o.w).fillCircle(tx, ty, R * (1.5 - 0.4 * o.w));
+          beam.lineStyle(8, 0xfff1f0, o.w).strokeCircle(tx, ty, R * (1.5 - 0.4 * o.w));
+        },
+        onComplete: () => beam.destroy(),
+      });
+      for (let k = 0; k < 22; k++) {
+        const a = (k / 22) * Math.PI * 2 + Math.random() * 0.3;
+        const dot = this.add.circle(tx, ty, 5 + Math.random() * 6, k % 3 ? 0xef4444 : 0xffd84d).setDepth(D + 3);
+        const d = 140 + Math.random() * 200;
+        this.tweens.add({ targets: dot, x: tx + Math.cos(a) * d, y: ty + Math.sin(a) * d * 0.8, alpha: 0, scale: 0.3, duration: 700 + Math.random() * 300, ease: 'Cubic.easeOut', onComplete: () => dot.destroy() });
+      }
+      this.cameras.main.flash(260, 255, 220, 220);
+      this.cameras.main.shake(650, 0.018);
+    });
+
+    // The reveal.
+    const revealAt = strikeAt + 1300;
+    this.time.delayedCall(revealAt, () => {
+      const dim = this.add.rectangle(0, 0, W, H, 0x050307, 0).setOrigin(0).setDepth(D + 4);
+      this.tweens.add({ targets: dim, fillAlpha: 0.9, duration: 700 });
+      sfx.play('doomReveal');
+      const cy = H / 2 - 230;
+      const glow = this.add.graphics().setDepth(D + 5).setAlpha(0);
+      for (let k = 6; k >= 1; k--) glow.fillStyle(0xef4444, 0.06).fillCircle(0, 0, 150 + k * 22);
+      this.tweens.add({ targets: glow, alpha: 1, duration: 900 });
+      this.tweens.add({ targets: glow, scale: { from: 1, to: 1.06 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      glow.setPosition(W / 2, cy);
+      const icon = champIcon(this, W / 2, cy, DOOM_ID, 300);
+      icon.root.setDepth(D + 6).setScale(0.2).setAlpha(0);
+      this.tweens.add({ targets: icon.root, scale: 1, alpha: 1, duration: 900, ease: 'Back.easeOut' });
+      // "I. Am. Doom." word by word, in time with the voice.
+      const words = ['I.', 'Am.', 'DOOM.'];
+      const wy = cy + 230;
+      const shown: Phaser.GameObjects.Text[] = [];
+      const speakAt = 900;
+      this.time.delayedCall(speakAt, () => voice.say(DOOM_LINE, { pitch: 0.4, rate: 0.6, voice: 'male' }));
+      words.forEach((w, k) => this.time.delayedCall(speakAt + 150 + k * 650, () => {
+        const big = k === 2;
+        const t = text(this, 0, wy, w, big ? 84 : 64, big ? '#ef4444' : '#f3efe0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5).setDepth(D + 6);
+        shown.push(t);
+        const total = shown.reduce((s2, x) => s2 + x.width, 0) + (shown.length - 1) * 28;
+        let x = W / 2 - total / 2;
+        for (const s2 of shown) { s2.setX(x + s2.width / 2); x += s2.width + 28; }
+        t.setScale(big ? 2.2 : 1.6).setAlpha(0);
+        this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: big ? 320 : 220, ease: 'Cubic.easeOut' });
+        if (big) this.cameras.main.shake(300, 0.01);
+      }));
+      // Then the challenge.
+      this.time.delayedCall(speakAt + 150 + 3 * 650 + 600, () => {
+        const mine = bigItemCount(finalBoard(run));
+        const tier = doomTier(finalBoard(run));
+        const lines = [
+          text(this, W / 2, wy + 100, 'Hektor Van Doom has come for you.', 30, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5),
+          text(this, W / 2, wy + 148, `He brings ${tier} Epic/Legendary items. Your final board had ${mine}.`, 21, '#c9c3e0', { align: 'center', wordWrap: { width: W - 120 } }).setOrigin(0.5),
+          text(this, W / 2, wy + 186, 'Win or lose, he joins your champions after the fight.', 19, '#a59fc0').setOrigin(0.5),
+        ];
+        const go = button(this, W / 2, wy + 290, 440, 96, '⚔️ Face Doom', () => {
+          block.destroy();
+          session.battle = doomBattle(run);
+          this.scene.start('battle');
+        }, { size: 34, fill: 0x991b1b });
+        for (const o2 of [...lines, go]) {
+          o2.setDepth(D + 6).setAlpha(0);
+          this.tweens.add({ targets: o2, alpha: 1, duration: 400 });
+        }
+      });
+    });
   }
 
   private hasBoard(i: number) {
