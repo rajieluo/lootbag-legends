@@ -16,6 +16,7 @@ import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed }
 import type { RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
+import { ghostRoundProblem } from './ghostCheck';
 
 export const GHOST_VERSION = 1;
 /** Stamped on every run this build records. Date-based, so builds compare as strings. */
@@ -87,19 +88,46 @@ export interface GhostOpponent {
   dropped: string[];
 }
 
+/** Most bags + items a stored board may hold (a full board is well under 60). */
+export const MAX_PIECES = 120;
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const cleanPiece = (p: unknown): Placed | null => {
+  const o = p as Placed;
+  if (!o || typeof o !== 'object' || typeof o.defId !== 'string' || o.defId.length > 60 || !isNum(o.x) || !isNum(o.y)) return null;
+  return { defId: o.defId, x: o.x | 0, y: o.y | 0, rot: normRot(isNum(o.rot) ? o.rot : 0), uid: isNum(o.uid) ? o.uid : 0 } as Placed;
+};
+
+/**
+ * A board from untrusted data (another player's upload, a link) in the shape the game expects, or
+ * null if it isn't a board at all (security audit, Dec 5: one malformed upload used to crash the
+ * shop for every player it was matched with). Pieces that aren't well formed are left out.
+ */
+export function cleanBoard(raw: unknown): Board | null {
+  const b = raw as Board;
+  if (!b || typeof b !== 'object' || !Array.isArray(b.bags) || !Array.isArray(b.items)) return null;
+  if (b.bags.length + b.items.length > MAX_PIECES) return null;
+  const bags = b.bags.map(cleanPiece).filter((p): p is Placed => !!p);
+  const items = b.items.map(cleanPiece).filter((p): p is Placed => !!p);
+  const ups = Array.isArray(b.upgrades) ? b.upgrades.filter((u) => u === 'a1' || u === 'a2' || u === 'ult') : [];
+  return { bags, items, ...(ups.length ? { upgrades: ups } : {}) } as Board;
+}
+
 /** Rebuilds a stored board against the current item data. */
-export function restoreBoard(stored: Board): { board: Board; dropped: string[] } {
+export function restoreBoard(raw: Board): { board: Board; dropped: string[] } {
   const board: Board = { bags: [], items: [] };
+  const stored = cleanBoard(raw);
+  if (!stored) return { board, dropped: [] };
   const dropped: string[] = [];
   let uid = 1;
-  for (const b of stored?.bags ?? []) {
+  for (const b of stored.bags) {
     if (!BAG_BY_ID[b.defId]) { dropped.push(b.defId); continue; }
     const p = { defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) };
     if (canPlaceBag(board, p)) board.bags.push({ ...p, uid: uid++ });
     else dropped.push(b.defId);
   }
   const moved: string[] = [];
-  for (const raw of stored?.items ?? []) {
+  for (const raw of stored.items) {
     const it = { ...raw, defId: migrateId(raw.defId) };
     if (!ITEM_BY_ID[it.defId]) { dropped.push(it.defId); continue; }
     const p = { defId: it.defId, x: it.x | 0, y: it.y | 0, rot: normRot(it.rot) };
@@ -113,8 +141,7 @@ export function restoreBoard(stored: Board): { board: Board; dropped: string[] }
     else dropped.push(id);
   }
   // Champion upgrades (Hektor) come back as they were; anything unknown is dropped.
-  const ups = (stored?.upgrades ?? []).filter((u) => u === 'a1' || u === 'a2' || u === 'ult');
-  if (ups.length) board.upgrades = ups;
+  if (stored.upgrades?.length) board.upgrades = [...stored.upgrades];
   return { board, dropped: dropped.map((id) => ITEM_BY_ID[id]?.name ?? BAG_BY_ID[id]?.name ?? id) };
 }
 
@@ -155,11 +182,17 @@ export class GhostPool {
   async refresh(): Promise<void> {
     try {
       const list = await this.backend.load();
+      let rejected = 0;
       for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build)) {
         const mine = this.runs.get(r.runId);
         // Keep our own newer in-memory copy.
-        if (!mine || mine.updatedAt <= r.updatedAt) this.runs.set(r.runId, r);
+        if (mine && mine.updatedAt > r.updatedAt) continue;
+        // Boards no real run could have (uploaded by hand) are never fought.
+        rejected += dropImpossibleRounds(r);
+        if (Object.keys(r.rounds).length) this.runs.set(r.runId, r);
+        else this.runs.delete(r.runId);
       }
+      if (rejected) console.info(`[ghosts] skipped ${rejected} impossible ghost round(s)`);
       this.loaded = true;
       await this.resolveNames();
     } catch (e) {
@@ -306,7 +339,15 @@ export class GhostPool {
   /** The opponent a pool ghost plays at the run's round, or null if its board is empty after repair. */
   opponent(run: RunState, chosen: GhostRun): GhostOpponent | null {
     const snap = chosen.rounds[String(run.round)];
-    const { board, dropped } = restoreBoard(snap.board);
+    let restored: ReturnType<typeof restoreBoard>;
+    try {
+      restored = restoreBoard(snap.board);
+    } catch (e) {
+      // Never let one bad ghost break the shop or the fight: that slot becomes a bot.
+      console.warn('[ghosts] unusable ghost', chosen.runId, e);
+      return null;
+    }
+    const { board, dropped } = restored;
     if (!board.bags.length) return null;
     return {
       runId: chosen.runId, championId: chosen.championId, board, dropped,
@@ -325,9 +366,25 @@ export class GhostPool {
   }
 }
 
+/** Removes recorded rounds that fail the legality check (see ghostCheck.ts); returns how many. */
+export function dropImpossibleRounds(r: GhostRun): number {
+  let n = 0;
+  for (const [key, g] of Object.entries(r.rounds)) {
+    const board = g && typeof g === 'object' ? cleanBoard(g.board) : null;
+    let ok = !!board && board.bags.length > 0 && Number(key) === g.round && isNum(g.wins) && isNum(g.lives);
+    if (ok) {
+      g.board = board!;
+      try { ok = ghostRoundProblem(r.championId, g.round, g.wins, g.lives, board!) === null; } catch { ok = false; }
+    }
+    if (!ok) { delete r.rounds[key]; n++; }
+  }
+  return n;
+}
+
 export function isGhostRun(r: unknown): r is GhostRun {
   const g = r as GhostRun;
-  return !!g && typeof g.runId === 'string' && typeof g.championId === 'string' && !!g.rounds && typeof g.rounds === 'object';
+  return !!g && typeof g === 'object' && typeof g.runId === 'string' && g.runId.length <= 80 && typeof g.championId === 'string'
+    && !!g.rounds && typeof g.rounds === 'object' && !Array.isArray(g.rounds) && isNum(g.updatedAt);
 }
 
 export function memoryBackend(): GhostBackend {

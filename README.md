@@ -81,8 +81,13 @@ artifact build keeps using the artifact's shared database.
    `ghost_rounds` (one row per fight) and `ghost_round_items` (one row per item per fight), and
    row-level security: anyone can read runs, a player can insert and update only their own,
    and nobody can delete through the API.
+   Then run `supabase/migrations/0004_ghost_run_limits.sql` the same way (after 0002): per-player
+   run limits, no future timestamps, and players can only write `source = 'player'` runs.
 3. **Turn on anonymous sign-ins**: Authentication > Sign In / Providers > "Allow anonymous sign-ins".
    Each browser signs in once as an anonymous user; that id is the run's `owner_id`.
+   Against sign-up spam, keep the anonymous sign-in rate limit low (Authentication > Rate Limits,
+   e.g. 10 per hour per IP). Don't turn on CAPTCHA (Attack Protection) unless the game is changed
+   to send a CAPTCHA token: without one, every anonymous sign-in would fail.
 4. **Copy the keys**: Project Settings > API Keys. You need the project URL
    (`https://<ref>.supabase.co`) and the **publishable** key (`sb_publishable_...`, or the legacy
    `anon` key). Both are meant to be public. Never use the secret / service_role key here.

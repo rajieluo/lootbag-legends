@@ -7,7 +7,8 @@
 import type Phaser from 'phaser';
 import { BAG_BY_ID, ITEM_BY_ID, migrateId } from '../data';
 import { simulate } from '../sim/combat';
-import type { Board } from './grid';
+import { canPlaceBag, canPlaceItem, type Board } from './grid';
+import { cleanBoard } from './ghosts';
 import { battleSeed, type BattleSetup, type RoundRecord } from './run';
 
 /** What the fight screen needs to play a replay, and where to go afterwards. */
@@ -39,14 +40,18 @@ export function runSeedFromId(runId: string | undefined): number | null {
 }
 
 /** A stored board made safe to fight with: renamed items mapped, removed ones left out, Hektor's picks kept. */
-function fightBoard(board: Board): Board {
-  const known = (id: string) => !!(ITEM_BY_ID[id] ?? BAG_BY_ID[id]);
-  return {
-    ...structuredClone(board),
-    bags: (board.bags ?? []).filter((b) => known(b.defId)).map((b) => ({ ...b })),
+function fightBoard(raw: Board): Board {
+  // Boards from links and other players' rows are untrusted (security audit, Dec 5): only pieces that
+  // really fit are kept, so a crafted link can't stack thousands of items and freeze the fight.
+  const board = cleanBoard(raw) ?? { bags: [], items: [] };
+  const out: Board = { bags: [], items: [], ...(board.upgrades ? { upgrades: [...board.upgrades] } : {}) };
+  for (const b of board.bags) if (BAG_BY_ID[b.defId] && canPlaceBag(out, b)) out.bags.push({ ...b });
+  board.items.forEach((p, i) => {
     // Stored boards (ghost rows) drop item uids; the fight tells copies apart by uid, so give them back.
-    items: (board.items ?? []).map((p, i) => ({ ...p, uid: p.uid ?? 1000 + i, defId: migrateId(p.defId) })).filter((p) => known(p.defId)),
-  };
+    const it = { ...p, uid: p.uid || 1000 + i, defId: migrateId(p.defId) };
+    if (ITEM_BY_ID[it.defId] && canPlaceItem(out, it)) out.items.push(it);
+  });
+  return out;
 }
 
 /** Whether a round can be replayed: both boards and both champions were recorded. */
