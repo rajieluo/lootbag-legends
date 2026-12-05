@@ -9,7 +9,7 @@ import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { drawItem, inlineItems, itemIcon, outlineCells } from '../ui/itemView';
 import { SKILL_ICON, scalingTag, showSkillInfo, upgradedLabel } from '../ui/skillInfo';
-import { needsUpgradePick, pickUpgrade, type SkillUpgrade } from '../game/upgrades';
+import { needsUpgradePick, pickUpgrade, upgradeChoices } from '../game/upgrades';
 import { isRecommendedItem, showBuildInfo } from '../ui/buildInfo';
 import { drawShapeFit, recipesUsing, resultCard, showRecipesFor } from '../ui/recipeView';
 import { C, H, RARITY_COLOR, RARITY_FILL, W, button, floatText, hex, text } from '../ui/theme';
@@ -91,42 +91,55 @@ export class ShopScene extends Phaser.Scene {
     // A second finger tapping while you drag rotates the dragged item (Roger, Dec 1); see ui/singleTouch.ts.
     this.input.on(SECONDARY_TAP, () => this.rotateDrag?.());
     this.render();
-    // Hektor: time to pick the first skill upgrade (after round 4).
+    // Hektor: time to pick an upgrade (after rounds 4, 7 and 10).
     if (needsUpgradePick(this.run.championId, this.run.round, this.run.board)) this.showUpgradePick();
   }
 
-  /** Hektor's upgrade pick (Roger, Dec 3): one card per skill; tapping one upgrades it for the rest of the run. */
+  /** Hektor's upgrade pick (Roger, Dec 3 / Dec 5): one card per upgrade he doesn't have yet; tapping one takes it for the rest of the run. */
   private showUpgradePick() {
     const run = this.run;
     const champ = CHAMPIONS[run.championId];
     const up = champ.upgrades!;
+    const choices = upgradeChoices(run.board);
     const root = this.add.container(0, 0).setDepth(80);
     const shade = this.add.rectangle(0, 0, W, H, 0x000000, 0.72).setOrigin(0).setInteractive();
-    const PX = 32, PW = W - 64, PY = 250, PH = 760;
+    const CH = choices.length > 2 ? 230 : 250, GAP = 18;
+    const PX = 32, PW = W - 64, PH = 170 + choices.length * (CH + GAP) + 10, PY = Math.max(40, (H - PH) / 2);
     const g = this.add.graphics();
     g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 20);
     g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 20);
     root.add([shade, g]);
     root.add(text(this, W / 2, PY + 44, '✦ Choose an upgrade', 32, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
-    root.add(text(this, W / 2, PY + 92, `${champ.name.split(' ')[0]} upgrades one skill now. The other one comes after round ${up.second - 1}, and ${champ.ult.name} after round ${up.ult - 1}.`, 18, '#cfc8e8', { wordWrap: { width: PW - 60 }, align: 'center' }).setOrigin(0.5, 0));
-    const picks: SkillUpgrade[] = ['a1', 'a2'];
-    picks.forEach((pick, i) => {
-      const sk = champ.skills[i];
-      const y = PY + 180 + i * 280;
+    const left = [up.first, up.second, up.ult].filter((r) => r > run.round).map((r) => r - 1);
+    const note = choices.length === 1
+      ? `${champ.name.split(' ')[0]} takes his last upgrade now.`
+      : `${champ.name.split(' ')[0]} upgrades one now. ${left.length ? `The next pick comes after round ${left[0]}.` : ''}`;
+    root.add(text(this, W / 2, PY + 92, note, 18, '#cfc8e8', { wordWrap: { width: PW - 60 }, align: 'center' }).setOrigin(0.5, 0));
+    const ult = champ.ult;
+    choices.forEach((pick, i) => {
+      const slot = pick === 'a1' ? 0 : pick === 'a2' ? 1 : 2;
+      const sk = slot === 0 || slot === 1 ? champ.skills[slot] : null;
+      const pool = ult.kind === 'orbital' ? ult.upgrade?.pool : undefined;
+      const name = sk ? sk.name : ult.name;
+      const icon = sk ? SKILL_ICON[sk.fx] : ult.icon;
+      const desc = sk
+        ? (sk.upgradeDesc ?? '').replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase())
+        : pool ? `Every strike burns the ground underneath: a ${pool.radius}-wide circle burns for ${pool.duration}s (${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second).` : '';
+      const y = PY + 150 + i * (CH + GAP);
       const cg = this.add.graphics();
-      cg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 24, y, PW - 48, 250, 16);
-      cg.lineStyle(3, 0x8b5cf6, 1).strokeRoundedRect(PX + 24, y, PW - 48, 250, 16);
+      cg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 24, y, PW - 48, CH, 16);
+      cg.lineStyle(3, 0x8b5cf6, 1).strokeRoundedRect(PX + 24, y, PW - 48, CH, 16);
       root.add(cg);
-      root.add(text(this, PX + 70, y + 44, SKILL_ICON[sk.fx], 44).setOrigin(0.5));
-      root.add(text(this, PX + 110, y + 24, `${['A1', 'A2'][i]} · ${sk.name}+`, 26, '#f3efe0', { fontStyle: 'bold' }));
+      root.add(text(this, PX + 70, y + 44, icon, 44).setOrigin(0.5));
+      root.add(text(this, PX + 110, y + 24, `${['A1', 'A2', 'Ult'][slot]} · ${name}+`, 26, '#f3efe0', { fontStyle: 'bold' }));
       root.add(text(this, PX + 110, y + 60, 'Tap to upgrade', 16, '#fde68a'));
-      root.add(text(this, PX + 48, y + 100, (sk.upgradeDesc ?? '').replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase()), 19, '#e7e2f7', { wordWrap: { width: PW - 96 }, lineSpacing: 4 }));
-      const z = this.add.zone(PX + 24, y, PW - 48, 250).setOrigin(0).setInteractive({ useHandCursor: true });
+      root.add(text(this, PX + 48, y + 96, desc, 19, '#e7e2f7', { wordWrap: { width: PW - 96 }, lineSpacing: 4 }));
+      const z = this.add.zone(PX + 24, y, PW - 48, CH).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         sfx.play('click');
         pickUpgrade(run.championId, run.round, run.board, pick);
         root.destroy();
-        floatText(this, W / 2, PY + 200, `✦ ${sk.name} upgraded`, '#fde68a', 30);
+        floatText(this, W / 2, PY + 200, `✦ ${name} upgraded`, '#fde68a', 30);
         this.commit();
       });
       root.add(z);

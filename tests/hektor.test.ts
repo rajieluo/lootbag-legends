@@ -4,7 +4,7 @@ import { CHAMPIONS, HEKTOR, ITEM_BY_ID } from '../src/data';
 import type { Board, Placed, Upgrade } from '../src/game/grid';
 import { botBoard } from '../src/game/bot';
 import { restoreBoard } from '../src/game/ghosts';
-import { grantUpgrades, needsUpgradePick, pickUpgrade, upgradesFor } from '../src/game/upgrades';
+import { grantUpgrades, needsUpgradePick, pickUpgrade, upgradeChoices, upgradesFor } from '../src/game/upgrades';
 
 // The sim only reads item coordinates, so items can sit anywhere.
 const board = (champ: string, extra: string[] = [], upgrades?: Upgrade[]): Board => ({
@@ -151,34 +151,40 @@ describe('Hektor burns and Wardveil (Roger)', () => {
   });
 });
 
-describe('Hektor upgrades (Roger: pick after round 4, the other after round 7, Orbital+ after round 10)', () => {
+describe('Hektor upgrades (Roger: three picks, after rounds 4, 7 and 10, from Laser+, Field+ and Orbital+)', () => {
   it('upgradesFor follows the rounds', () => {
-    expect(upgradesFor('hektor', 4, 'a2')).toEqual([]);
-    expect(upgradesFor('hektor', 5, 'a2')).toEqual(['a2']);
-    expect(upgradesFor('hektor', 8, 'a2')).toEqual(['a2', 'a1']);
-    expect(upgradesFor('hektor', 10, 'a2')).toEqual(['a2', 'a1']);
-    expect(upgradesFor('hektor', 11, 'a2')).toEqual(['a2', 'a1', 'ult']);
-    expect(upgradesFor('brakka', 11, 'a1')).toEqual([]);
+    expect(upgradesFor('hektor', 4, ['a2'])).toEqual([]);
+    expect(upgradesFor('hektor', 5, ['ult'])).toEqual(['ult']);
+    expect(upgradesFor('hektor', 8, ['ult', 'a2'])).toEqual(['ult', 'a2']);
+    expect(upgradesFor('hektor', 10, ['a2'])).toEqual(['a2', 'a1']);
+    expect(upgradesFor('hektor', 11, ['a2'])).toEqual(['a2', 'a1', 'ult']);
+    expect(upgradesFor('brakka', 11, ['a1'])).toEqual([]);
   });
 
-  it('the player picks at round 5; the rest arrives with the rounds', () => {
+  it('the player picks after rounds 4, 7 and 10, any order, including Orbital+ first', () => {
     const b: Board = { bags: [], items: [] };
     expect(needsUpgradePick('hektor', 4, b)).toBe(false);
     expect(needsUpgradePick('hektor', 5, b)).toBe(true);
     expect(needsUpgradePick('brakka', 5, b)).toBe(false);
-    pickUpgrade('hektor', 5, b, 'a2');
-    expect(b.upgrades).toEqual(['a2']);
+    expect(upgradeChoices(b)).toEqual(['a1', 'a2', 'ult']);
+    pickUpgrade('hektor', 5, b, 'ult');
+    expect(b.upgrades).toEqual(['ult']);
     expect(needsUpgradePick('hektor', 6, b)).toBe(false);
-    grantUpgrades('hektor', 7, b);
-    expect(b.upgrades).toEqual(['a2']);
+    pickUpgrade('hektor', 6, b, 'a1');
+    expect(b.upgrades).toEqual(['ult']);
     grantUpgrades('hektor', 8, b);
-    expect(b.upgrades).toEqual(['a2', 'a1']);
-    grantUpgrades('hektor', 11, b);
-    expect(b.upgrades).toEqual(['a2', 'a1', 'ult']);
-    // Never picked: both skills come at round 8 anyway.
+    expect(b.upgrades).toEqual(['ult']);
+    expect(needsUpgradePick('hektor', 8, b)).toBe(true);
+    expect(upgradeChoices(b)).toEqual(['a1', 'a2']);
+    pickUpgrade('hektor', 8, b, 'a2');
+    pickUpgrade('hektor', 11, b, 'a1');
+    expect(b.upgrades).toEqual(['ult', 'a2', 'a1']);
+    expect(needsUpgradePick('hektor', 13, b)).toBe(false);
+    // Missed picks: the older ones are filled in, only the newest waits for the player.
     const c: Board = { bags: [], items: [] };
-    grantUpgrades('hektor', 8, c);
+    grantUpgrades('hektor', 11, c);
     expect(c.upgrades).toEqual(['a1', 'a2']);
+    expect(needsUpgradePick('hektor', 11, c)).toBe(true);
   });
 
   it('bots have their upgrades by round, and ghost snapshots keep them', () => {

@@ -79,7 +79,7 @@ export function showSkillInfo(
     const upNote = sk.upgradeDesc && up
       ? isUpgraded(opts.upgrades, slot)
         ? `\n\n✦ Upgraded. ${sk.upgradeDesc}`
-        : `\n\nUpgrade (pick one after round ${up.first - 1}, the other comes after round ${up.second - 1}): ${sk.upgradeDesc}`
+        : `\n\nUpgrade (one of three picks, after rounds ${up.first - 1}, ${up.second - 1} and ${up.ult - 1}): ${sk.upgradeDesc}`
       : '';
     body = clean(sk.desc) + upNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2, A1, A2. A skill fires when you have the mana, it is off cooldown, and the enemy is inside its range.`;
     const d = sk.damage;
@@ -120,7 +120,7 @@ export function showSkillInfo(
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
       const what = `every strike burns the ground underneath: a ${p.radius}-wide circle burns for ${p.duration}s (${p.base} + ${Math.round(p.ap * 1000) / 10}% AP magic damage per second).`;
-      body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade (after round ${champ.upgrades.ult - 1}): ${what}`;
+      body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade (a pick after round ${champ.upgrades.first - 1}, ${champ.upgrades.second - 1} or ${champ.upgrades.ult - 1}): ${what}`;
     }
     body += `\n\n${critNote(st)}`;
     body += `\n\nPassive: ${champ.passive}`;

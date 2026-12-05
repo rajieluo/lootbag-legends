@@ -337,13 +337,13 @@ const VARRO: ChampionDef = {
 
 /**
  * Balance (Dec 4, scripts/hektor.ts vs bots, N=40), Roger: weak early, stronger once the upgrades land.
- * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade after round 10, variant build): burning ground.
+ * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
  * Sim: r1 46, r3 48, r5 56, r7 58, r9 53, r11 51, r13 42 (avg 51).
  */
 /**
  * Hektor Van Doom, the Doomcaller (Roger, Dec 3): ranged AP zone mage. Doom Laser lines up beams on the enemy's path,
  * Slow Field holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
- * Laser+ or Field+ after round 4, the other after round 7, and Orbital+ after round 10 (Roger, Dec 5 variant).
+ * one of Laser+, Field+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
  */
 export const HEKTOR: ChampionDef = {
   id: 'hektor',
@@ -356,7 +356,7 @@ export const HEKTOR: ChampionDef = {
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: pick Laser+ or Field+ after round 4; the other comes after round 7, Orbital+ after round 10. Zaps deal 60% AD + 10% AP magic.',
+  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: after rounds 4, 7 and 10, pick one of Laser+, Field+ and Orbital+. Zaps deal 60% AD + 10% AP magic.',
   ultimate: 'Orbital Laser: charges as you spend mana on skills and land basic attacks. Each time it fills, a target circle locks onto the enemy and drifts after it, then a beam from the sky strikes it after 1.5s. Enemies slowed by a Slow Field cannot outrun it.',
   armorMult: 1,
   apMult: 1,

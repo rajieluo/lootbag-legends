@@ -468,7 +468,7 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   if (isOver(run)) return;
   run.round++;
   run.rerolls = 0;
-  // Hektor: the second skill upgrade and the ultimate upgrade arrive with the round.
+  // Hektor: a pick missed in an earlier round is filled in (the new one waits for the shop).
   grantUpgrades(run.championId, run.round, run.board);
   const coins = run.board.items.reduce((s, i) => s + (ITEM_BY_ID[i.defId].goldPerRound ?? 0), 0);
   run.gold += incomeFor(run.round) + coins + (won ? 1 : 0);

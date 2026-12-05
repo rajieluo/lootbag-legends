@@ -1,57 +1,69 @@
 /**
- * Champion upgrades (Hektor, Roger Dec 3): after round 4 the player picks one skill to upgrade (A1 or A2), after
- * round 7 the other skill is upgraded too, and after round 10 the ultimate. Picks live on the board
- * (Board.upgrades), so fights, ghost snapshots and history boards all carry them.
+ * Champion upgrades (Hektor, Roger Dec 3 / Dec 5): three upgrades, Laser+ (A1), Field+ (A2) and Orbital+ (ult). After
+ * rounds 4, 7 and 10 the player picks one of the upgrades they don't have yet, so by round 11 they have all three, in
+ * the order they chose. Picks live on the board (Board.upgrades), so fights, ghost snapshots and history boards all carry them.
  */
 import { CHAMPIONS, ITEM_BY_ID } from '../data';
 import type { Board, Upgrade } from './grid';
 
-export type SkillUpgrade = 'a1' | 'a2';
+/** Every upgrade, in the default order (used when a pick was missed). */
+export const ALL_UPGRADES: readonly Upgrade[] = ['a1', 'a2', 'ult'];
 
-/** Upgrades a champion has at `round` when its first pick was `first`. */
-export function upgradesFor(championId: string, round: number, first: SkillUpgrade): Upgrade[] {
+/** The rounds a pick becomes due, for a champion with upgrades. */
+function pickRounds(championId: string): number[] {
   const u = CHAMPIONS[championId]?.upgrades;
-  if (!u || round < u.first) return [];
-  const out: Upgrade[] = [first];
-  if (round >= u.second) out.push(first === 'a1' ? 'a2' : 'a1');
-  if (round >= u.ult) out.push('ult');
-  return out;
+  return u ? [u.first, u.second, u.ult] : [];
+}
+
+/** How many upgrades a champion has picked by `round`. */
+export function picksDue(championId: string, round: number): number {
+  return pickRounds(championId).filter((r) => round >= r).length;
+}
+
+/** Upgrades a champion has at `round` when it picks in `order` (bots, tests). */
+export function upgradesFor(championId: string, round: number, order: readonly Upgrade[]): Upgrade[] {
+  const rest = ALL_UPGRADES.filter((u) => !order.includes(u));
+  return [...order, ...rest].slice(0, picksDue(championId, round));
 }
 
 /**
- * The first skill upgrade a bot takes: Laser+ (A1, more damage) on a board with real AP, Field+ (A2, holds the enemy
- * for basic attacks and the Orbital Laser) on one built around AD, attack speed or defence.
+ * The order a bot takes its upgrades: Laser+ (A1, more damage) first on a board with real AP, Field+ (A2, holds the
+ * enemy for basic attacks and the Orbital Laser) first on one built around AD, attack speed or defence. Orbital+ last.
  */
-export function botFirstPick(board: Board): SkillUpgrade {
+export function botPickOrder(board: Board): Upgrade[] {
   let ap = 0, other = 0;
   for (const p of board.items) {
     const s = ITEM_BY_ID[p.defId]?.stats ?? {};
     ap += s.ap ?? 0;
     other += (s.ad ?? 0) + (s.as ?? 0) * 60 + ((s.armor ?? 0) + (s.mr ?? 0)) / 2;
   }
-  return ap >= other ? 'a1' : 'a2';
+  return ap >= other ? ['a1', 'a2', 'ult'] : ['a2', 'a1', 'ult'];
 }
 
-/** Is the player due to pick their first skill upgrade (it is round `first` or later and no pick is on the board)? */
+/** The upgrades still open for a pick. */
+export function upgradeChoices(board: Board): Upgrade[] {
+  return ALL_UPGRADES.filter((u) => !board.upgrades?.includes(u));
+}
+
+/** Is the player due to pick an upgrade now (a pick round has passed that has no pick on the board yet)? */
 export function needsUpgradePick(championId: string, round: number, board: Board): boolean {
-  const u = CHAMPIONS[championId]?.upgrades;
-  return !!u && round >= u.first && !board.upgrades?.some((x) => x === 'a1' || x === 'a2');
+  return (board.upgrades?.length ?? 0) < picksDue(championId, round);
 }
 
-/** Hand out the upgrades that come with the round (the second skill, the ultimate) on top of the player's pick. */
+/**
+ * At the start of a round: a pick missed in an earlier round (the shop was never opened) is filled in with the
+ * default order, so at most one pick, the newest, is waiting for the player.
+ */
 export function grantUpgrades(championId: string, round: number, board: Board): void {
-  const u = CHAMPIONS[championId]?.upgrades;
-  if (!u) return;
-  const first = (board.upgrades ?? []).find((x): x is SkillUpgrade => x === 'a1' || x === 'a2');
-  // No pick yet when the second upgrade arrives (never picked): both skills come anyway.
-  if (!first) {
-    if (round >= u.second) board.upgrades = upgradesFor(championId, round, 'a1');
-    return;
-  }
-  board.upgrades = upgradesFor(championId, round, first);
+  const due = picksDue(championId, round);
+  const have = board.upgrades ?? [];
+  if (due - have.length <= 1) return;
+  const fill = ALL_UPGRADES.filter((u) => !have.includes(u)).slice(0, due - 1 - have.length);
+  board.upgrades = [...have, ...fill];
 }
 
-/** The player's pick: upgrade skill `slot` now. */
-export function pickUpgrade(championId: string, round: number, board: Board, pick: SkillUpgrade): void {
-  board.upgrades = upgradesFor(championId, round, pick);
+/** The player's pick: take upgrade `pick` now. */
+export function pickUpgrade(championId: string, round: number, board: Board, pick: Upgrade): void {
+  if (!needsUpgradePick(championId, round, board) || board.upgrades?.includes(pick)) return;
+  board.upgrades = [...(board.upgrades ?? []), pick];
 }
