@@ -119,7 +119,7 @@ export function showSkillInfo(
     body = clean(champ.ultimate) + `\n\nCharges +1 per mana spent on A1 and A2, +${ult.chargePerAuto} per autoattack.`;
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
-      const what = `the strike leaves burning ground for ${p.duration}s.`;
+      const what = `the strike leaves burning ground for ${p.duration}s: ${p.base} + ${Math.round(p.ap * 1000) / 10}% AP magic damage per second.`;
       body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade: ${what.charAt(0).toUpperCase() + what.slice(1)}`;
     }
     body += `\n\n${critNote(st)}`;
@@ -149,17 +149,17 @@ export function showSkillInfo(
       scales.push({ key: 'ad', label: `${Math.round(ult.perBlade.ad * 100)}% of AD (${Math.round(st.ad)}) per blade`, value: vB });
       scales.push({ key: 'ad', label: `${Math.round(ult.slash.ad * 100)}% of AD (${Math.round(st.ad)}) on the slash`, value: vS });
       const max = champ.blades?.max ?? 8;
-      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade, up to ${max} blades, then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
+      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade that passes through the enemy, up to ${max} blades for ${Math.round((ult.perBlade.base + vB) * max)}, then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
     } else if (ult.kind === 'orbital') {
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
-      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR, +${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
       scales.push({ key: 'ap', label: `${Math.round((mine.ap ?? 0) * ult.mult * 100)}% of AP (${st.ap}) per mine`, value: v });
       const each = mine.base * ult.mult + v;
-      total = `${Math.round(mine.base * ult.mult)} base + scaling = ${Math.round(each)} magic damage per mine within ${ult.blast} of the enemy, before the target's MR.`;
+      total = `${Math.round(mine.base * ult.mult)} base + scaling = ${Math.round(each)} magic damage per mine within ${ult.blast} of the enemy, before the target's MR. Then ${ult.reseed} fresh armed mines land around the enemy`;
     } else {
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap}) per star`, value: v });
