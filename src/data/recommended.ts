@@ -56,9 +56,9 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   },
   wren: {
     stats: [
-      { stat: 'ad', why: 'Her arrows, Piercing Arrow and every Volley arrow scale with AD. It beats attack speed for her.' },
+      { stat: 'ad', why: 'Her arrows, Piercing Arrow and every Volley arrow scale with AD.' },
       { stat: 'crit', why: 'Some arrows already crit, and with a Boundless item her Piercing Arrow and Volley crit too.' },
-      { stat: 'manaRegen', why: 'More Piercing Arrow knockbacks and Quickdraw tumbles keep melee champions off her.' },
+      { stat: 'as', why: 'More arrows means more crits and more ultimate charge for Volley.' },
     ],
     item: 'boundless_edge',
     why: 'Damage and crit chance, and Piercing Arrow and every Volley arrow can crit.',
