@@ -89,9 +89,10 @@ export class MenuScene extends Phaser.Scene {
       const g = this.add.graphics();
       // Icon on top, short name and role below, so four or more cards still fit across.
       champIcon(this, x + cw / 2, cy + 32, c.id, 52);
-      text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+      const nameT = text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+      if (nameT.width > cw - 6) nameT.setScale((cw - 6) / nameT.width); // long names (Fizzwick) shrink to fit narrow cards
       const roleT = text(this, x + cw / 2, cy + 92, c.role, 15, hex(C.accent)).setOrigin(0.5);
-      if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles (Weaponmaster) shrink to fit the card
+      if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles shrink to fit the card
       if (!isReleased(c.id)) text(this, x + cw - 6, cy + 4, 'DEV', 13, '#fbbf24', { fontStyle: 'bold' }).setOrigin(1, 0).setDepth(5); // dev-unlocked, not released yet
       // Your fight record with this champion (wins–losses), or "No runs" yet.
       const cs = champStats(this.stats, c.id);
