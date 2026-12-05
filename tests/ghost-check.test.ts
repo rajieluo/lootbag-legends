@@ -5,6 +5,7 @@ import { GhostPool, GAME_BUILD, type GhostRun } from '../src/game/ghosts';
 import { applyResult, buyTo, fight, isOver, move, newRun, reroll, type RunState } from '../src/game/run';
 import { botBoard } from '../src/game/bot';
 import { findBagSpot, findSpot, recipeFor, type Board } from '../src/game/grid';
+import { replaySetup } from '../src/game/replay';
 
 /** A player who spends every coin: buys whatever is affordable, combines whenever possible, rerolls the rest. */
 function spendAll(run: RunState) {
@@ -89,5 +90,33 @@ describe('ghost legality check', () => {
     const pool = new GhostPool();
     await pool.use({ kind: 'memory', load: async () => [ok, cheat], save: async () => {} });
     expect(pool.all().map((r) => r.runId)).toEqual([ok.runId]);
+  });
+});
+
+describe('untrusted boards (security audit, Dec 5)', () => {
+  const run = newRun(11, 'brakka');
+  const bad = (board: unknown): GhostRun => ({
+    v: 1, runId: `bad-${Math.random()}`, championId: 'brakka', source: 'player', build: GAME_BUILD, createdAt: 1, updatedAt: 1,
+    ownerId: null, rounds: { '1': { round: 1, wins: 0, lives: 5, board: board as Board } },
+  });
+
+  it('a malformed ghost never crashes the shop or the fight, and the pool still loads', async () => {
+    const ok = ghost('brakka', 1, structuredClone(newRun(3, 'brakka').board));
+    const rows = [bad({ bags: 5, items: 5 }), bad(null), bad({ bags: [null, 'x'], items: [{ defId: 7 }], upgrades: 'u' }), { ...bad({}), rounds: 3 }, ok];
+    const pool = new GhostPool();
+    await pool.use({ kind: 'memory', load: async () => rows as GhostRun[], save: async () => {} });
+    expect(pool.all().map((r) => r.runId)).toEqual([ok.runId]);
+    // Even if one slipped into the pool, picking it gives a bot instead of throwing.
+    const raw = bad({ bags: 5, items: 5 });
+    expect(pool.opponent(run, raw)).toBeNull();
+  });
+
+  it('replays keep only pieces that fit, so stacked items cannot freeze the page', () => {
+    const items = Array.from({ length: 3000 }, (_, i) => ({ defId: ITEMS[i % ITEMS.length].id, x: 2, y: 1, rot: 0 as const, uid: i + 1 }));
+    const b = { bags: [bag], items } as Board;
+    const t = Date.now();
+    const r = replaySetup({ round: 1, won: true, enemy: 'x', champions: ['brakka', 'lyra'], board: b, enemyBoard: b, seed: 1 }, '');
+    expect(r!.setup.playerBoard.items.length).toBeLessThan(13);
+    expect(Date.now() - t).toBeLessThan(3000);
   });
 });
