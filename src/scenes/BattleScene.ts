@@ -46,8 +46,22 @@ const TILE_W = 80;
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
 const DEATH_MS = 650;
-/** Upright weapon art drawn point-down (hilt at the top), so My Best Weapon holds it by the top. */
-const HANDLE_ON_TOP = new Set(['fallen_kings_edge']);
+/**
+ * How My Best Weapon holds a weapon's art: the grip point (0-1 across and down the picture) and the direction the blade
+ * points from it, in degrees (0 = right, 90 = down). Weapons not listed: upright art is held at the bottom middle pointing
+ * up, lying art at the left end pointing right.
+ */
+const WEAPON_GRIP: Record<string, { x: number; y: number; deg: number }> = {
+  fallen_kings_edge: { x: 0.5, y: 0, deg: 90 }, // point-down, crown pommel on top
+  war_hammer: { x: 0.5, y: 1, deg: -90 }, // square art: handle at the bottom
+  angels_bargain: { x: 0.47, y: 0.12, deg: 90 }, // point-down under the halo
+  leech_blade: { x: 0.25, y: 0, deg: 90 }, // scythe: shaft on the left, blade at the bottom
+  wardveil_scepter: { x: 0.5, y: 1, deg: -90 }, // upright scepter in wide art
+  wizards_overhat: { x: 0.5, y: 1, deg: -90 }, // hat: brim down
+  boundless_edge: { x: 0.03, y: 0.12, deg: 15 }, // katana slanting down to the right
+  hollowvoid_rod: { x: 0.06, y: 0.1, deg: 36 }, // rod from top-left to bottom-right
+  nightfall_kris: { x: 0.75, y: 0.9, deg: -115 }, // kris from bottom-right up to the top-left
+};
 
 export class BattleScene extends Phaser.Scene {
   private elapsed = 0;
@@ -518,16 +532,18 @@ export class BattleScene extends Phaser.Scene {
     const R1 = (this.rad(side) + reach) * AS;
     const trail = this.add.graphics().setDepth(11);
     let img: Phaser.GameObjects.Image | null = null;
-    let vertical = false;
-    let flip = false;
+    let turn = 0;
     if (weapon && this.textures.exists(artKey(weapon))) {
       img = this.add.image(0, 0, artKey(weapon)).setDepth(12);
-      vertical = img.height > img.width;
-      // Handle at Varrie's edge: the bottom of an upright item (the top for art drawn point-down), the left end of a lying one.
-      flip = vertical && HANDLE_ON_TOP.has(weapon);
-      img.setOrigin(vertical ? 0.5 : 0, vertical ? (flip ? 0 : 1) : 0.5);
-      const long = Math.max(img.width, img.height);
-      img.setScale((R1 - R0 + 10) / long);
+      // Grip at Varrie's edge, blade pointing out along the swing (see WEAPON_GRIP).
+      const vertical = img.height > img.width;
+      const grip = WEAPON_GRIP[weapon] ?? (vertical ? { x: 0.5, y: 1, deg: -90 } : { x: 0, y: 0.5, deg: 0 });
+      img.setOrigin(grip.x, grip.y);
+      turn = -grip.deg * Math.PI / 180;
+      // Scale so the weapon's length along the blade spans the swing.
+      const dx = Math.abs(Math.cos(turn)), dy = Math.abs(Math.sin(turn));
+      const along = Math.min(dx > 1e-3 ? img.width / dx : Infinity, dy > 1e-3 ? img.height / dy : Infinity);
+      img.setScale((R1 - R0 + 10) / along);
     }
     const fist = !img ? text(this, 0, 0, weapon ? ITEM_BY_ID[weapon]?.icon ?? '⚔️' : '👊', 34).setOrigin(0.5).setDepth(12) : null;
     const o = { t: 0 };
@@ -546,7 +562,7 @@ export class BattleScene extends Phaser.Scene {
         trail.closePath().fillPath();
         trail.lineStyle(4, 0xffffff, 0.75 * fade);
         trail.beginPath().arc(c.x, c.y, R1, from, a, false).strokePath();
-        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + (vertical ? (flip ? -Math.PI / 2 : Math.PI / 2) : 0)).setAlpha(fade);
+        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + turn).setAlpha(fade);
         if (fist) fist.setPosition(c.x + Math.cos(a) * (R1 - 14), c.y + Math.sin(a) * (R1 - 14)).setAlpha(fade);
       },
       onComplete: () => { trail.destroy(); img?.destroy(); fist?.destroy(); },
