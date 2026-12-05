@@ -9,6 +9,7 @@ import { ghosts } from '../game/ghosts';
 import { C, H, W, button, hex, text } from '../ui/theme';
 import { volumeSlider } from '../ui/soundButton';
 import { sfx } from '../audio/sfx';
+import { openTipJar } from '../ui/tipJar';
 import { champIcon } from '../ui/championView';
 import { buildSummary, showBuildInfo } from '../ui/buildInfo';
 import { getPlayerName, shouldAskName } from '../game/playerName';
@@ -108,6 +109,8 @@ export class MenuScene extends Phaser.Scene {
     if (TEST_LEGENDARY) text(this, W / 2, H - 72, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
     // Item index: every item's shape, price, effect and recipe (top left).
     button(this, 110, 120, 190, 54, '📚 Item index', () => this.scene.start('index'), { size: 20 });
+    // Tip jar (Roger, Dec 5): his Ko-fi page, opened in a new tab (top left, beside the name chip).
+    button(this, 72, 44, 114, 50, '☕ Ko-fi', openTipJar, { size: 19, fill: 0x7c2d12 });
 
     // Async PvP pool: other players' recorded runs you can be matched against.
     const poolText = text(this, W / 2, H - 34, '', 16, '#a59fc0').setOrigin(0.5);
