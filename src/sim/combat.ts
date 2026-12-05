@@ -337,6 +337,8 @@ interface FighterRt extends FighterStats {
   orbitalBurn: { radius: number; duration: number; base: number; ap: number } | null;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
+  /** Orbital Laser: holding a full charge for the next Slow Field until this time (-1 = not holding). */
+  orbitalHoldUntil: number;
 }
 
 /** Varrie's My Best Weapon weapon: the Weapon in the bag with the highest shop price; ties go to more AD. */
@@ -527,6 +529,7 @@ function buildFighter(f: FighterInput): FighterRt {
     fieldShot: null,
     orbitalBurn: items.map((i) => i.def.orbitalBurn).find((e) => !!e) ?? null,
     orbital: null,
+    orbitalHoldUntil: -1,
   };
 }
 
@@ -1769,7 +1772,24 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Fills from mana spent on skills; fires every time it is full.
       // Ironclad Challenge (Brakka) waits, fully charged, until the enemy is within its range (Roger).
       // Blade Recall (Varrie) also waits for the enemy to come close, and never overlaps itself.
-      const ultReady = f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall') || g <= ult.range) && !f.recalling && !f.orbital;
+      // Orbital Laser (Roger): with the enemy outside every Slow Field and the next Slow Field due soon, a full charge
+      // waits for that field (never longer than waitForField) so the strike lands on a slowed enemy.
+      let ultHold = false;
+      if (ult.kind === 'orbital' && ult.waitForField && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && !f.orbital) {
+        const fs = f.champ.skills.findIndex((s) => !!s.field);
+        let soon = false;
+        if (fs >= 0 && f.nextSkill === fs && !inField(side)) {
+          const cost = f.freeSkill === fs ? 0 : f.champ.skills[fs].cost;
+          const manaWait = f.mana >= cost ? 0 : (cost - f.mana) / Math.max(f.manaRegen, 1e-6);
+          soon = Math.max(f.skillCd[fs], manaWait) <= ult.waitForField + 1e-9;
+        }
+        if (!soon) f.orbitalHoldUntil = -1;
+        else {
+          if (f.orbitalHoldUntil < 0) f.orbitalHoldUntil = t + ult.waitForField;
+          ultHold = t < f.orbitalHoldUntil - 1e-9;
+        }
+      }
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall') || g <= ult.range) && !f.recalling && !f.orbital;
       if (ultReady) {
         f.ultCharge -= ult.charge;
         f.ultUsed = true;
@@ -1778,6 +1798,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         // Orbital Laser (Hektor): a target circle drifts after the enemy, then the beam strikes.
         const foe = F[foeSide];
         if (ultReady) {
+          f.orbitalHoldUntil = -1;
           f.orbital = { x: foe.x, y: foe.y, start: t, lockAt: t + ult.lock, r: ult.radius };
           events.push({ t, kind: 'ult', side, amount: 1 });
         }

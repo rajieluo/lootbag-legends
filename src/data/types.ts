@@ -363,6 +363,11 @@ export interface UltOrbitalDef {
   follow: number;
   radius: number;
   damage: { base: number; ap: number };
+  /**
+   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Slow Field and the next
+   * Slow Field is due within this many seconds, so the strike lands on a slowed enemy.
+   */
+  waitForField?: number;
 }
 
 export type UltDef = UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;

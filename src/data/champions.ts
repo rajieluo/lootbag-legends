@@ -390,7 +390,7 @@ export const HEKTOR: ChampionDef = {
   doomMark: 0.1,
   upgrades: { first: 5, second: 8 },
   ult: {
-    kind: 'orbital', name: 'Orbital Laser', icon: '🛰️', charge: 100, chargePerAuto: 8, lock: 1.5, follow: 120, radius: 90,
+    kind: 'orbital', name: 'Orbital Laser', icon: '🛰️', charge: 100, chargePerAuto: 8, lock: 1.5, follow: 120, radius: 90, waitForField: 1.5,
     damage: { base: 30, ap: 0.3 },
   },
   starter: ['blasting_wand', 'blasting_wand'],
