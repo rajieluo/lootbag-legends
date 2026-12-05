@@ -148,7 +148,7 @@ export class EndScene extends Phaser.Scene {
         this.scene.start('menu');
       }, { size: 28, fill: 0x166534 });
       // Tip jar (Roger, Dec 5): Ko-fi link under the buttons on the screen right after a run.
-      tipLink(this, W / 2, H - 32, '☕ Enjoyed the run? Tip me on Ko-fi');
+      tipLink(this, W / 2, H - 26, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
   }
 
