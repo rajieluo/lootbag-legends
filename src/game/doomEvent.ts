@@ -24,12 +24,12 @@ export const DOOM_TEST = import.meta.env.VITE_DOOM_TEST === '1' || typeof locati
 
 /**
  * Doom's items by tier: how many Epic/Legendary items he brings. Each list is in placement order.
- * DRAFT (Dec 5): Hektor's strongest AP items, until the setups from real player runs are in.
+ * Roger, Dec 5: Gloomfire leads at 4, Sorrowveil joins at 5, his Legendary only at 6 (no Stillstone). DRAFT otherwise, until setups from real runs are in.
  */
 export const DOOM_PRESETS: Record<4 | 5 | 6, string[]> = {
-  4: ['doomsday_array', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern'],
-  5: ['doomsday_array', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern', 'gloomfire_staff'],
-  6: ['doomsday_array', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern', 'gloomfire_staff', 'stillstone_hourglass'],
+  4: ['gloomfire_staff', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern'],
+  5: ['sorrowveil', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern', 'gloomfire_staff'],
+  6: ['sorrowveil', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern', 'gloomfire_staff', 'doomsday_array'],
 };
 
 export function doomEarned(): boolean {
