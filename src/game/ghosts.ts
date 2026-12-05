@@ -16,6 +16,7 @@ import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed }
 import type { RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
+import { ghostRoundProblem } from './ghostCheck';
 
 export const GHOST_VERSION = 1;
 /** Stamped on every run this build records. Date-based, so builds compare as strings. */
@@ -151,11 +152,17 @@ export class GhostPool {
   async refresh(): Promise<void> {
     try {
       const list = await this.backend.load();
+      let rejected = 0;
       for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build)) {
         const mine = this.runs.get(r.runId);
         // Keep our own newer in-memory copy.
-        if (!mine || mine.updatedAt <= r.updatedAt) this.runs.set(r.runId, r);
+        if (mine && mine.updatedAt > r.updatedAt) continue;
+        // Boards no real run could have (uploaded by hand) are never fought.
+        rejected += dropImpossibleRounds(r);
+        if (Object.keys(r.rounds).length) this.runs.set(r.runId, r);
+        else this.runs.delete(r.runId);
       }
+      if (rejected) console.info(`[ghosts] skipped ${rejected} impossible ghost round(s)`);
       this.loaded = true;
       await this.resolveNames();
     } catch (e) {
@@ -292,6 +299,17 @@ export class GhostPool {
     if (slot >= pool.length) return null; // a bot slot
     return this.opponent(run, pool[slot]);
   }
+}
+
+/** Removes recorded rounds that fail the legality check (see ghostCheck.ts); returns how many. */
+export function dropImpossibleRounds(r: GhostRun): number {
+  let n = 0;
+  for (const [key, g] of Object.entries(r.rounds)) {
+    const ok = g && typeof g === 'object' && Number(key) === g.round
+      && ghostRoundProblem(r.championId, g.round, g.wins, g.lives, g.board) === null;
+    if (!ok) { delete r.rounds[key]; n++; }
+  }
+  return n;
 }
 
 export function isGhostRun(r: unknown): r is GhostRun {
