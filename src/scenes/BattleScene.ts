@@ -5,6 +5,10 @@ import { drawItem } from '../ui/itemView';
 import { artKey } from '../ui/artTextures';
 import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger, upgradedLabel } from '../ui/skillInfo';
 import { applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
+import type { Replay } from '../game/replay';
+import { sendReplay } from '../ui/replayShare';
+import { isSaved, replayId, saveReplay } from '../game/savedReplays';
+import { getPlayerName } from '../game/playerName';
 import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
@@ -101,15 +105,31 @@ export class BattleScene extends Phaser.Scene {
   private rangeG!: Phaser.GameObjects.Graphics;
   private rangeLabel!: Phaser.GameObjects.Text;
   private infoBtn!: Phaser.GameObjects.Container;
+  /** Watching a fight again (Roger, Dec 5): nothing is applied to any run when it ends. */
+  private replay?: Replay;
+  /** The fight's round (the run's, or the replayed fight's). */
+  private round = 1;
+  /** Names shown for each side: [you, enemy]. */
+  private names: [string, string] = ['You', ''];
 
   constructor() {
     super('battle');
   }
 
+  /** Always started with data (Phaser reuses a scene's last data otherwise): `{}` for a run's fight, `{ replay }` to watch one again. */
+  init(data?: { replay?: Replay }) {
+    this.replay = data?.replay;
+  }
+
   create() {
     this.cameras.main.setBackgroundColor(0x0e0c16);
-    const run = session.run!;
+    const replay = this.replay;
+    if (replay) session.battle = replay.setup;
+    const run = session.run;
     const battle = session.battle!;
+    this.round = replay ? replay.round : run!.round;
+    this.names = [replay?.names?.[0] || 'You', replay?.names?.[1] || battle.enemyName];
+    this.speed = Math.max(1, this.speed);
     this.elapsed = 0;
     this.nextEvent = 0;
     this.done = false;
@@ -124,18 +144,24 @@ export class BattleScene extends Phaser.Scene {
     this.bounceSnap = 0;
     this.rangeSel = undefined;
     this.events.once('shutdown', () => voice.stop());
-    const ids = battle.champions ?? [run.championId, 'brakka'];
+    const ids = battle.champions ?? [run!.championId, 'brakka'];
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
 
-    const roundT = text(this, W / 2, 26, `Round ${run.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
-    // Win streak going into this fight (Roger: fights won in a row this run).
-    streakBadge(this, W / 2 + roundT.width / 2 + 12, 26, winStreak(run), { size: 18 });
+    if (replay) {
+      // Replay: clearly marked, so it never reads as a live fight.
+      text(this, W / 2, 26, `🔁 Replay · Round ${this.round}`, 24, '#fde68a', { fontStyle: 'bold', backgroundColor: '#3a2d0a', padding: { x: 12, y: 4 } }).setOrigin(0.5);
+      text(this, AX + 12, AY + 10, 'REPLAY', 22, '#fde68a', { fontStyle: 'bold' }).setAlpha(0.55).setDepth(20);
+    } else {
+      const roundT = text(this, W / 2, 26, `Round ${this.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
+      // Win streak going into this fight (Roger: fights won in a row this run).
+      streakBadge(this, W / 2 + roundT.width / 2 + 12, 26, winStreak(run!), { size: 18 });
+    }
     // Who the opponent is: another player's recorded board (async PvP) or a generated bot.
-    text(this, 30, 26, opponentTag(battle), 18, battle.enemySource === 'ghost' ? '#c4b5fd' : '#6b6585', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    text(this, 30, 26, replay ? (battle.enemySource === 'ghost' ? '👻 Player ghost' : '🤖 Bot opponent') : opponentTag(battle), 18, battle.enemySource === 'ghost' ? '#c4b5fd' : '#6b6585', { fontStyle: 'bold' }).setOrigin(0, 0.5);
     this.clock = text(this, W - 30, 26, '0.0s', 22, '#a59fc0').setOrigin(1, 0.5);
     // Enemy on top, you below (same order as the skill rows under the arena).
-    this.bars = [this.makeBars('You', 150, 0), this.makeBars(battle.enemyName, 64, 1)];
+    this.bars = [this.makeBars(this.names[0], 150, 0), this.makeBars(this.names[1], 64, 1)];
     this.drawArena();
     this.rockG = this.add.graphics().setDepth(3);
     this.rangeG = this.add.graphics().setDepth(4);
@@ -148,16 +174,18 @@ export class BattleScene extends Phaser.Scene {
     const mask = clip.createGeometryMask();
     this.balls.forEach((b) => b.setMask(mask));
     this.rangeG.setMask(mask);
-    this.tiles = [this.makeTiles('You', 930, 0), this.makeTiles(battle.enemyName, 1032, 1)];
+    this.tiles = [this.makeTiles(this.names[0], 930, 0), this.makeTiles(this.names[1], 1032, 1)];
 
     this.speedBtn = button(this, 150, H - 56, 200, 70, `Speed ${this.speed}x`, () => {
-      this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 4 : 1;
+      // Replays can also slow down to half speed.
+      this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 4 : this.speed === 4 && replay ? 0.5 : 1;
       this.speedBtn.label.setText(`Speed ${this.speed}x`);
     }, { size: 24 });
     button(this, W - 150, H - 56, 200, 70, 'Skip ⏭', () => this.finish(), { size: 24 });
     soundButton(this, W / 2, H - 56, 80, 70);
     // Tutorial: one line about what to watch.
-    const tip = run.tutorial ? FIGHT_TIPS[run.round] : undefined;
+    const tip = !replay && run!.tutorial ? FIGHT_TIPS[this.round] : undefined;
+    if (replay?.outdated) text(this, W / 2, H - 128, 'Items changed since this fight, so it may play out differently.', 17, '#fbbf24', { backgroundColor: '#14121c', padding: { x: 12, y: 6 } }).setOrigin(0.5).setDepth(20);
     if (tip) text(this, W / 2, H - 128, `🎓 ${tip}`, 19, '#fde68a', { fontStyle: 'bold', backgroundColor: '#3a2d0a', padding: { x: 14, y: 7 } }).setOrigin(0.5).setDepth(20);
     this.infoBtn = this.makeInfoButton();
     // Tapping anywhere other than an ability tile (or the Details button) hides the range.
@@ -190,7 +218,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private damageIcon(x: number, y: number) {
-    const p = damageProfile(this.champs[1].id, session.battle!.enemyBoard, session.run!.round);
+    const p = damageProfile(this.champs[1].id, session.battle!.enemyBoard, this.round);
     damageBadge(this, x, y, p, 11);
     let tip: Phaser.GameObjects.Text | undefined;
     this.add.zone(x - 20, y - 20, 40, 40).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -1742,7 +1770,7 @@ export class BattleScene extends Phaser.Scene {
       root.add([t, z]);
     }
 
-    const st = computeStats(this.champs[side].id, session.run!.round, board);
+    const st = computeStats(this.champs[side].id, this.round, board);
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const lines = [
       `❤️ ${st.maxHp} HP   ⚔️ ${st.ad} AD   ✨ ${st.ap} AP   ⚡ +${pct(st.as)} AS`,
@@ -1799,7 +1827,7 @@ export class BattleScene extends Phaser.Scene {
       const sk = champ.skills[slot];
       if (sk.weaponSwing) {
         const board = side === 0 ? session.battle!.playerBoard : session.battle!.enemyBoard;
-        return computeStats(champ.id, session.run!.round, board).swingReach ?? sk.range;
+        return computeStats(champ.id, this.round, board).swingReach ?? sk.range;
       }
       return sk.range;
     }
@@ -1855,7 +1883,7 @@ export class BattleScene extends Phaser.Scene {
     this.peek?.destroy();
     this.paused = true;
     const battle = session.battle!;
-    const st = computeStats(this.champs[side].id, session.run!.round, side === 0 ? battle.playerBoard : battle.enemyBoard);
+    const st = computeStats(this.champs[side].id, this.round, side === 0 ? battle.playerBoard : battle.enemyBoard);
     this.peek = showSkillInfo(this, this.champs[side], st, slot, {
       color: SIDE_COLOR[side],
       buildLabel: side === 0 ? 'your build' : `${battle.enemyName}'s build`,
@@ -1879,13 +1907,17 @@ export class BattleScene extends Phaser.Scene {
     cam.zoomEffect.reset();
     cam.setZoom(1).centerOn(W / 2, H / 2);
     if (this.peek) { this.peek.destroy(); this.peek = undefined; this.paused = false; }
+    const replay = this.replay;
     const run = session.run!;
     const battle = session.battle!;
     this.elapsed = battle.result.duration;
     this.drawState();
     const won = battle.result.winner === 0;
-    applyResult(run, battle);
-    saveRun(run);
+    // A replay is only watched: no gold, trophies, lives, ghost recording, match log or stats.
+    if (!replay) {
+      applyResult(run, battle);
+      saveRun(run);
+    }
     if (!deathPlayed) {
       voice.stop();
       sfx.play('death', won ? 0.8 : 1);
@@ -1901,12 +1933,19 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(C.panel, 1).fillRoundedRect(-330, top, 660, BH, 24);
     g.lineStyle(4, won ? C.good : C.bad, 1).strokeRoundedRect(-330, top, 660, BH, 24);
     box.add(g);
-    box.add(text(this, 0, top + 56, won ? 'Victory' : 'Defeat', 52, won ? hex(C.good) : hex(C.bad), { fontStyle: 'bold' }).setOrigin(0.5));
+    box.add(text(this, 0, top + 56, `${replay ? '🔁 ' : ''}${replay && this.names[0] !== 'You' ? `${this.names[0]} ${won ? 'won' : 'lost'}` : won ? 'Victory' : 'Defeat'}`, 52, won ? hex(C.good) : hex(C.bad), { fontStyle: 'bold' }).setOrigin(0.5));
+    let y = top + 150;
+    if (replay) {
+      box.add(text(this, 0, top + 112, `Replay of round ${this.round}`, 24, '#fde68a').setOrigin(0.5));
+      if (replay.outdated) {
+        box.add(text(this, 0, y, 'Items changed since this fight, so the replay can differ from the real result.', 16, '#fbbf24', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
+        y += 28;
+      }
+    } else {
     const rec = text(this, 0, top + 112, `${won ? '+1 trophy' : '-1 life'}    🏆 ${run.wins}/10    ❤️ ${run.lives}`, 24, '#e7e2f7').setOrigin(0.5);
     box.add(rec);
     // Streak after this fight; a loss ends it, so the badge only shows on a win.
     box.add(streakBadge(this, rec.width / 2 + 16, top + 112, winStreak(run), { size: 20 }));
-    let y = top + 150;
     {
       const g0 = battle.ghost;
       const line = g0
@@ -1926,6 +1965,7 @@ export class BattleScene extends Phaser.Scene {
       box.add(text(this, 0, y, `✨ Merged: ${battle.merged.join(', ')}`, 18, '#fde68a', { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
       y += 34;
     }
+    }
 
     // Both bags first (tap one for item details), then the fight review.
     y += 6;
@@ -1935,7 +1975,7 @@ export class BattleScene extends Phaser.Scene {
       pg.fillStyle(0x12101b, 1).fillRoundedRect(bx, y, bw, bh, 12);
       pg.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(bx, y, bw, bh, 12);
       box.add(pg);
-      const who = side === 0 ? 'You' : battle.enemyName;
+      const who = this.names[side];
       box.add(fitText(text(this, bx + 12, y + 8, `🎒 ${who}`, 18, hex(SIDE_COLOR[side]), { fontStyle: 'bold' }), bw - 130));
       box.add(text(this, bx + bw - 12, y + 10, 'tap for details', 13, '#6b6585').setOrigin(1, 0));
       box.add(this.miniBoard(side === 0 ? battle.playerBoard : battle.enemyBoard, bx + 10, y + 38, bw - 20, bh - 48));
@@ -1987,11 +2027,15 @@ export class BattleScene extends Phaser.Scene {
     const tg = this.add.graphics();
     box.add(tg);
     y += 14;
-    box.add(text(this, cx[1], y, 'You', 20, hex(SIDE_COLOR[0]), { fontStyle: 'bold' }).setOrigin(0.5, 0));
-    box.add(fitText(text(this, cx[2], y, battle.enemyName, 20, hex(SIDE_COLOR[1]), { fontStyle: 'bold' }).setOrigin(0.5, 0), 116));
+    box.add(fitText(text(this, cx[1], y, this.names[0], 20, hex(SIDE_COLOR[0]), { fontStyle: 'bold' }).setOrigin(0.5, 0), 116));
+    box.add(fitText(text(this, cx[2], y, this.names[1], 20, hex(SIDE_COLOR[1]), { fontStyle: 'bold' }).setOrigin(0.5, 0), 116));
     y += 30;
+    // Rows squeeze a little when the replay buttons and a long table would otherwise overlap.
+    const hasReplayRow = !!replay || (!!run && !run.tutorial && run.history.length > 0);
+    const tableEnd = BH / 2 - 52 - (hasReplayRow ? 86 + 32 : 36) - 40;
+    const step = Math.max(22, Math.min(28, Math.floor((tableEnd - y) / rows.length)));
     rows.forEach(([label, a, b], i) => {
-      if (i % 2 === 0) tg.fillStyle(0xffffff, 0.04).fillRect(-316, y - 3, 632, 28);
+      if (i % 2 === 0) tg.fillStyle(0xffffff, 0.04).fillRect(-316, y - 3, 632, step);
       const sub = label.startsWith('  ');
       box.add(text(this, cx[0] + (sub ? 20 : 0), y, label.trim(), sub ? 15 : 17, sub ? '#a59fc0' : '#e7e2f7'));
       const na = typeof a === 'number' ? a : NaN, nb = typeof b === 'number' ? b : NaN;
@@ -1999,15 +2043,44 @@ export class BattleScene extends Phaser.Scene {
       const better = (v: number, o: number) => (!isNaN(v) && !isNaN(o) && (lb ? v < o : v > o) ? '#86efac' : '#f3efe0');
       box.add(text(this, cx[1], y, String(a), sub ? 15 : 17, better(na, nb), { fontStyle: 'bold' }).setOrigin(0.5, 0));
       box.add(text(this, cx[2], y, String(b), sub ? 15 : 17, better(nb, na), { fontStyle: 'bold' }).setOrigin(0.5, 0));
-      y += 28;
+      y += step;
     });
     box.add(text(this, -316, y + 6, 'Damage is counted after the target\'s armor and MR. "Stopped by armor / MR" is what your own defenses blocked.', 13, '#6b6585', { wordWrap: { width: 632 } }));
 
-    const over = isOver(run);
-    box.add(button(this, 0, BH / 2 - 52, 440, 72, over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round', () => {
+    const by = BH / 2 - 52;
+    // Replays (Roger, Dec 5): a row to watch again, send the fight as a link, or save it on this device,
+    // above the button that moves on. The tutorial keeps its single button.
+    const fought = run?.history[run.history.length - 1];
+    const rp: Replay | undefined = replay ?? (run && !run.tutorial && fought
+      ? { setup: battle, round: fought.round, outdated: false, rec: fought, runId: run.runId, exit: { label: '', go: () => {} } }
+      : undefined);
+    let leave: { label: string; go: () => void };
+    if (replay) leave = replay.exit;
+    else {
+      const over = isOver(run);
+      leave = {
+        label: over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round',
+        // Always pass data: Phaser reuses a scene's last start data otherwise (an old run's history).
+        go: () => this.scene.start(over ? 'end' : 'shop', over ? { finished: true } : {}),
+      };
+    }
+    if (rp) {
+      const again = { ...rp, exit: leave };
+      const sender = this.names[0] === 'You' ? getPlayerName() : this.names[0];
+      const id = replayId(rp.runId, rp.rec);
+      const ry = by - 86;
+      box.add(button(this, -215, ry, 200, 64, replay ? '↺ Watch again' : '🔁 Replay', () => this.scene.restart({ replay: again }), { size: 24 }));
+      box.add(button(this, 0, ry, 200, 64, '📤 Send', () => sendReplay(this, rp.rec, rp.runId, sender), { size: 24 }));
+      const saveBtn = button(this, 215, ry, 200, 64, isSaved(id) ? '✅ Saved' : '💾 Save', () => {
+        if (isSaved(id)) return;
+        const ok = saveReplay(rp.rec, rp.runId, this.names[0] === 'You' ? '' : this.names[0]);
+        saveBtn.label.setText(ok ? '✅ Saved' : 'No space');
+      }, { size: 24 });
+      box.add(saveBtn);
+    }
+    box.add(button(this, 0, by, 440, 72, leave.label, () => {
       session.battle = null;
-      // Always pass data: Phaser reuses a scene's last start data otherwise (an old run's history).
-      this.scene.start(over ? 'end' : 'shop', over ? { finished: true } : undefined);
+      leave.go();
     }, { size: 30, fill: 0x166534 }));
     box.setScale(0.8).setAlpha(0);
     this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
