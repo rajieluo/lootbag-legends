@@ -392,7 +392,7 @@ export const HEKTOR: ChampionDef = {
   ult: {
     kind: 'orbital', name: 'Orbital Laser', icon: '🛰️', charge: 100, chargePerAuto: 8, lock: 1.5, follow: 120, radius: 90, waitForField: 1.5,
     damage: { base: 30, ap: 0.3 },
-    upgrade: { pool: { radius: 110, duration: 6, base: 1.3, ap: 0.033 } },
+    upgrade: { pool: { radius: 110, duration: 6, base: 2, ap: 0.03 } },
   },
   starter: ['blasting_wand', 'blasting_wand'],
 };

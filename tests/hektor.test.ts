@@ -109,7 +109,7 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(r1.duration).toBe(r2.duration);
   });
 
-  it('Orbital+ (ult upgrade after round 10): every strike burns the ground underneath, a third weaker than the old legendary (Roger)', () => {
+  it('Orbital+ (ult upgrade after round 10): every strike burns the ground underneath, 2 + 3% AP per second (Roger)', () => {
     let burns = 0, pools = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = simulate(fighter('hektor', ['big_staff'], 11, ['a1', 'a2', 'ult']), fighter('brakka', [], 11), seed);
@@ -119,8 +119,8 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(burns).toBeGreaterThan(0);
     expect(pools).toBeGreaterThan(0);
     const ult = HEKTOR.ult as { upgrade?: { pool: { base: number; ap: number } } };
-    expect(ult.upgrade?.pool.base).toBeCloseTo(1.3);
-    expect(ult.upgrade?.pool.ap).toBeCloseTo(0.033);
+    expect(ult.upgrade?.pool.base).toBe(2);
+    expect(ult.upgrade?.pool.ap).toBeCloseTo(0.03);
   });
 
   it('Doomsday Array (Roger, Dec 5 variant): Orbital Laser strikes at once, no countdown and no burn of its own', () => {
