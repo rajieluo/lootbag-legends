@@ -23,7 +23,13 @@ function playThrough(onFight?: (won: boolean, round: number) => void): RunState 
   expect(combineOnto(run, uidOf(run, 'warded_bracer'), uidOf(run, 'iron_plate')).ok).toBe(true);
   expect(run.board.items.find((i) => i.defId === 'chain_hauberk')).toMatchObject({ x: 2, y: 1 });
   expect(stepId(run)).toBe('target');
+  // Tap the 🎯 bar (opens the recipe), then tap outside to close it.
+  expect(tutorialAllows(run, { kind: 'openTarget' })).toBe(true);
+  expect(tutorialAllows(run, { kind: 'fight' })).toBe(false);
   ackStep(run, 'target');
+  expect(stepId(run)).toBe('target-close');
+  expect(tutorialAllows(run, { kind: 'fight' })).toBe(false);
+  ackStep(run, 'target-close');
   expect(stepId(run)).toBe('fight1');
   doFight();
   // Round 2

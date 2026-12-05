@@ -95,7 +95,9 @@ export type Anchor =
   | { at: 'benchFree' }
   | { at: 'reroll' }
   | { at: 'fight' }
-  | { at: 'target' };
+  | { at: 'target' }
+  /** Anywhere outside a popup (the dimmed edge below it). */
+  | { at: 'outside' };
 
 /** Something the player tries in the shop; the tutorial allows only what the current step asks for. */
 export type Action =
@@ -110,7 +112,9 @@ export type Action =
   | { kind: 'lock'; defId: string }
   | { kind: 'reroll' }
   | { kind: 'fight' }
-  | { kind: 'target' };
+  | { kind: 'target' }
+  /** Tap the 🎯 build-target bar to open its recipe. */
+  | { kind: 'openTarget' };
 
 export interface TutorialStep {
   id: string;
@@ -125,6 +129,8 @@ export interface TutorialStep {
   tap?: Anchor;
   /** Step needs a "Got it" tap (nothing to do in the shop). */
   ack?: boolean;
+  /** Shown above an open popup (the coach is drawn over the popup's dimmed backdrop). */
+  overPopup?: boolean;
   done: (run: RunState) => boolean;
   allows: (a: Action) => boolean;
 }
@@ -164,11 +170,19 @@ export const STEPS: TutorialStep[] = [
     allows: (a) => a.kind === 'combine' && a.defId === 'warded_bracer' && a.onto === 'iron_plate',
   },
   {
-    id: 'target', round: 1, ack: true,
+    id: 'target', round: 1,
     text: "🎯 Your goal: Angel's Bargain, Brakka's best item.",
-    tip: 'Shop cards it needs get a 🎯. One part to go: an H.A. Sword.',
+    tip: 'Tap it to see its recipe. Shop cards it needs get a 🎯.',
     tap: { at: 'target' },
     done: (r) => acked(r, 'target'),
+    allows: (a) => a.kind === 'openTarget',
+  },
+  {
+    id: 'target-close', round: 1, overPopup: true,
+    text: 'Tap outside to close it.',
+    tip: 'One part to go: an H.A. Sword.',
+    tap: { at: 'outside' },
+    done: (r) => acked(r, 'target-close'),
     allows: () => false,
   },
   {
@@ -239,8 +253,8 @@ export const STEPS: TutorialStep[] = [
   // ---- round 3: turn a weapon, move it, finish the build, fight ----
   {
     id: 'turn-sword', round: 3,
-    text: 'Weapons turn too. Tap the Wooden Sword twice.',
-    tip: 'Or, while dragging it, tap with a second finger.',
+    text: 'Tap an item in your bag to turn it. Tap the Wooden Sword twice.',
+    tip: 'First tap picks it, the next ones turn it. While dragging, a second-finger tap turns it too.',
     tap: { at: 'item', defId: 'wooden_sword' },
     done: (r) => swordTurned(r) || owned(r, TUTORIAL_TARGET),
     allows: (a) => (a.kind === 'rotate' && a.defId === 'wooden_sword') ||
