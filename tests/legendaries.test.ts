@@ -19,6 +19,7 @@ const LEGENDARY: Record<string, string> = {
   kesh: 'nightfall_kris',
   fizzwick: 'blast_powder_barrel',
   varro: 'hundredfold_scabbard',
+  hektor: 'doomsday_array',
 };
 
 describe('Legendary items: one per champion', () => {
@@ -41,11 +42,11 @@ describe('Legendary items: one per champion', () => {
     expect(migrateId('heart_of_stone')).toBe('berserkers_heart');
   });
 
-  it("Berserker's Heart: Ironclad Challenge halves armor and MR for 4s, raises damage and attack speed, then gives them back", () => {
+  it("Berserker's Heart: Ironclad Challenge halves armor and MR for 4s, raises attack speed by the armor and MR lost, then gives them back", () => {
     let seen = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const r = simulate(fighter('brakka', ['berserkers_heart', 'bramble_mail']), fighter('lyra'), seed);
-      const on = r.events.find((e) => e.kind === 'berserk' && e.amp > 0);
+      const on = r.events.find((e) => e.kind === 'berserk' && e.as > 0);
       if (!on || on.kind !== 'berserk') continue;
       const before = r.snapshots.find((s) => s.t >= on.t - 0.1 - 1e-9)!;
       const during = r.snapshots.find((s) => s.t >= on.t + 0.5);
@@ -53,10 +54,11 @@ describe('Legendary items: one per champion', () => {
       seen++;
       expect(during.armor[0]).toBeLessThan(before.armor[0] * 0.6);
       expect(during.mr[0]).toBeLessThan(before.mr[0] * 0.6);
-      // 1% damage per point of armor and MR lost
+      // 0.75% attack speed per point of armor and MR lost
       const lost = before.armor[0] - during.armor[0] + before.mr[0] - during.mr[0];
-      expect(on.amp).toBeGreaterThan(lost * 0.01 * 0.8);
-      const off = r.events.find((e) => e.kind === 'berserk' && e.amp === 0 && e.t > on.t);
+      expect(on.as).toBeGreaterThan(lost * 0.0075 * 0.8);
+      expect(on.as).toBeLessThan(lost * 0.0075 * 1.2);
+      const off = r.events.find((e) => e.kind === 'berserk' && e.as === 0 && e.t > on.t);
       if (off) {
         expect(off.t - on.t).toBeLessThanOrEqual(4.05);
         const after = r.snapshots.find((s) => s.t >= off.t)!;
@@ -118,7 +120,7 @@ describe('Legendary items: one per champion', () => {
     expect(plain.events.some((e) => e.kind === 'rock' && e.t === u.t)).toBe(false);
   });
 
-  it('Worldspine Core: all of Pebble\'s boulders never break from projectiles and hit harder on a bounce', () => {
+  it('Worldspine Core: all of Pebble\'s boulders never break from projectiles and still deal Rock Bounce damage', () => {
     let blocks = 0, bounces = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = simulate(fighter('pebble', ['worldspine_core']), fighter('wren'), seed);
@@ -134,7 +136,7 @@ describe('Legendary items: one per champion', () => {
           if (hit && hit.kind === 'hit') {
             bounces++;
             const snap = r.snapshots.find((q) => q.t >= e.t - 1e-9)!;
-            expect(hit.amount).toBeGreaterThanOrEqual(Math.round(4 + 0.08 * snap.maxHp[0]) - 2);
+            expect(hit.amount).toBeGreaterThanOrEqual(Math.round(1 + 0.03 * snap.maxHp[0]) - 2);
           }
         }
       }

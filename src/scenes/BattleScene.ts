@@ -3,7 +3,7 @@ import { CHAMPIONS, ITEM_BY_ID, getDef, isConsumable, type ChampionDef } from '.
 import { BOARD_H, BOARD_W, size, type Board } from '../game/grid';
 import { drawItem } from '../ui/itemView';
 import { artKey } from '../ui/artTextures';
-import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger } from '../ui/skillInfo';
+import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger, upgradedLabel } from '../ui/skillInfo';
 import { applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
 import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { streakBadge } from '../ui/streakBadge';
@@ -38,7 +38,7 @@ interface SkillTiles {
   y: number;
 }
 
-/** Ability tiles under the arena: slot 0 Q, 1 W, 2 R (ultimate), 3 basic attack (first in the row). */
+/** Ability tiles under the arena: slot 0 A1, 1 A2, 2 Ult, 3 basic attack (first in the row). */
 const ATTACK = 3;
 const tileX = (slot: number) => (slot === ATTACK ? 150 : 250 + slot * 100);
 const TILE_W = 80;
@@ -46,6 +46,21 @@ const TILE_W = 80;
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
 const DEATH_MS = 650;
+/**
+ * How My Best Weapon holds a weapon's art: the grip point (0-1 across and down the picture) and the direction the blade
+ * points from it, in degrees (0 = right, 90 = down). Weapons not listed: upright art is held at the bottom middle pointing
+ * up, lying art at the left end pointing right.
+ */
+const WEAPON_GRIP: Record<string, { x: number; y: number; deg: number }> = {
+  fallen_kings_edge: { x: 0.5, y: 0, deg: 90 }, // point-down, crown pommel on top
+  war_hammer: { x: 0.5, y: 1, deg: -90 }, // square art: handle at the bottom
+  angels_bargain: { x: 0.47, y: 0.12, deg: 90 }, // point-down under the halo
+  leech_blade: { x: 0.25, y: 0, deg: 90 }, // scythe: shaft on the left, blade at the bottom
+  wardveil_scepter: { x: 0.5, y: 1, deg: -90 }, // upright scepter in wide art
+  wizards_overhat: { x: 0.5, y: 1, deg: -90 }, // hat: brim down
+  hollowvoid_rod: { x: 0.06, y: 0.1, deg: 36 }, // rod from top-left to bottom-right
+  nightfall_kris: { x: 0.75, y: 0.9, deg: -115 }, // kris from bottom-right up to the top-left
+};
 
 export class BattleScene extends Phaser.Scene {
   private elapsed = 0;
@@ -240,7 +255,7 @@ export class BattleScene extends Phaser.Scene {
   private makeTiles(name: string, y: number, side: Side): SkillTiles {
     if (side === 0) text(this, 40, y + 58, 'tap to see\nits range', 12, '#6b6585');
     fitText(text(this, 40, y + 30, name, 18, hex(SIDE_COLOR[side]), { fontStyle: 'bold' }).setOrigin(0, 0.5), tileX(ATTACK) - 48);
-    const labels = ['Q', 'W', 'R'];
+    const labels = ['A1', 'A2', 'Ult'];
     const champ = this.champs[side];
     const icons = [SKILL_ICON[champ.skills[0].fx], SKILL_ICON[champ.skills[1].fx], champ.ult.icon];
     const g = this.add.graphics();
@@ -256,7 +271,8 @@ export class BattleScene extends Phaser.Scene {
     const cdText = [0, 1, 2].map((i) => {
       const x = tileX(i);
       text(this, x + 40, y + 30, icons[i], 34).setOrigin(0.5);
-      text(this, x + 40, y + 74, i < 2 ? `${labels[i]} · ${champ.skills[i].cost}💧` : ultTrigger(champ), 13, '#a59fc0').setOrigin(0.5);
+      const ups = (side === 0 ? session.battle!.playerBoard : session.battle!.enemyBoard).upgrades;
+      text(this, x + 40, y + 74, i < 2 ? `${upgradedLabel(labels[i], ups, i)} · ${champ.skills[i].cost}💧` : upgradedLabel(ultTrigger(champ), ups, 2), 13, '#a59fc0').setOrigin(0.5);
       text(this, x + 40, y + 90, scalingTag(champ, i), 12, '#fde68a').setOrigin(0.5);
       this.add.zone(x - 8, y - 6, 96, 96).setOrigin(0).setData('keepRange', true).setInteractive({ useHandCursor: true }).on('pointerup', tap(i));
       return text(this, x + 40, y + 30, '', 30, '#ffffff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(5);
@@ -341,7 +357,110 @@ export class BattleScene extends Phaser.Scene {
     this.drawRocks();
     this.drawTraps();
     this.drawMines();
+    this.drawDoom();
     this.drawBlades();
+  }
+
+  /**
+   * Hektor's zones. Slow Fields: a violet disc with a slowly turning spiral. Fire walls and pools: flickering orange flame.
+   * Doom Laser: a thin pulsing red warning line, then a thick red beam with a white-hot core. Orbital Laser: a red target
+   * circle with crosshairs whose inner ring closes in as the countdown runs out.
+   */
+  private drawDoom() {
+    const snaps = session.battle!.result.snapshots;
+    const i = Math.min(snaps.length - 1, Math.floor(this.elapsed / TICK + 1e-6));
+    const d = snaps[i].doom;
+    if (!d) return;
+    const g = this.rockG;
+    const tt = this.elapsed;
+    for (const [x, y, r, side] of d.fields ?? []) {
+      const p = this.screen([x, y]);
+      const R = r * AS;
+      g.fillStyle(0x7c3aed, 0.18).fillCircle(p.x, p.y, R);
+      g.lineStyle(3, 0xa78bfa, 0.8).strokeCircle(p.x, p.y, R);
+      g.lineStyle(2, SIDE_COLOR[side as Side], 0.35).strokeCircle(p.x, p.y, R - 6);
+      // three spiral arms turning slowly
+      for (let k = 0; k < 3; k++) {
+        const a0 = tt * 1.6 + (k * 2 * Math.PI) / 3;
+        g.lineStyle(3, 0xc4b5fd, 0.45);
+        g.beginPath();
+        for (let s2 = 0; s2 <= 12; s2++) {
+          const f = s2 / 12;
+          const a = a0 + f * 2.2;
+          const rr = R * (0.15 + 0.8 * f);
+          if (s2 === 0) g.moveTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+          else g.lineTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+        }
+        g.strokePath();
+      }
+    }
+    const flick = 0.75 + 0.25 * Math.sin(tt * 23);
+    for (const [x0, y0, x1, y1] of d.walls ?? []) {
+      const a = this.screen([x0, y0]), b = this.screen([x1, y1]);
+      g.lineStyle(30 * AS, 0xb91c1c, 0.35 * flick).lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(18 * AS, 0xff7a1a, 0.6 * flick).lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(6 * AS, 0xffd84d, 0.8 * flick).lineBetween(a.x, a.y, b.x, b.y);
+      // a few flame tongues along the wall
+      const n = 6;
+      for (let k = 0; k <= n; k++) {
+        const f = k / n;
+        const fx = a.x + (b.x - a.x) * f, fy = a.y + (b.y - a.y) * f;
+        const h = (10 + 8 * Math.sin(tt * 17 + k * 1.7)) * AS * 1.4;
+        g.fillStyle(0xff9a3d, 0.55).fillTriangle(fx - 6, fy, fx + 6, fy, fx, fy - h);
+      }
+    }
+    for (const [x, y, r] of d.pools ?? []) {
+      const p = this.screen([x, y]);
+      g.fillStyle(0xb91c1c, 0.3 * flick).fillCircle(p.x, p.y, r * AS);
+      g.fillStyle(0xff7a1a, 0.35 * flick).fillCircle(p.x, p.y, r * AS * 0.7);
+      g.fillStyle(0xffd84d, 0.4 * flick).fillCircle(p.x, p.y, r * AS * 0.35);
+    }
+    for (const [x0, y0, x1, y1, , firing] of d.beams ?? []) {
+      const a = this.screen([x0, y0]), b = this.screen([x1, y1]);
+      if (firing) {
+        g.lineStyle(34 * AS, 0xef4444, 0.45).lineBetween(a.x, a.y, b.x, b.y);
+        g.lineStyle(18 * AS, 0xf87171, 0.85).lineBetween(a.x, a.y, b.x, b.y);
+        g.lineStyle(7 * AS, 0xfff1f0, 1).lineBetween(a.x, a.y, b.x, b.y);
+      } else {
+        const pulse = 0.4 + 0.4 * Math.abs(Math.sin(tt * 20));
+        g.lineStyle(4, 0xef4444, pulse).lineBetween(a.x, a.y, b.x, b.y);
+        g.fillStyle(0xef4444, pulse).fillCircle(b.x, b.y, 6);
+      }
+    }
+    for (const [x, y, r, , prog] of d.reticles ?? []) {
+      const p = this.screen([x, y]);
+      const R = r * AS;
+      const blink = Math.sin(tt * (10 + prog * 20)) > 0 ? 1 : 0.55;
+      g.fillStyle(0xef4444, 0.1 + 0.15 * prog).fillCircle(p.x, p.y, R);
+      g.lineStyle(4, 0xef4444, blink).strokeCircle(p.x, p.y, R);
+      g.lineStyle(3, 0xfca5a5, 0.9).strokeCircle(p.x, p.y, Math.max(6, R * (1 - prog)));
+      g.lineStyle(2, 0xef4444, 0.9);
+      g.lineBetween(p.x - R - 10, p.y, p.x - R * 0.4, p.y);
+      g.lineBetween(p.x + R * 0.4, p.y, p.x + R + 10, p.y);
+      g.lineBetween(p.x, p.y - R - 10, p.x, p.y - R * 0.4);
+      g.lineBetween(p.x, p.y + R * 0.4, p.x, p.y + R + 10);
+    }
+  }
+
+  /** Orbital Laser landing: a beam from the top of the arena onto the circle, then a red blast. */
+  private orbitalBeam(x: number, y: number, r: number, hit: boolean) {
+    const p = this.screen([x, y]);
+    const R = r * AS;
+    const g = this.add.graphics().setDepth(17);
+    const o = { w: 1, a: 1 };
+    this.tweens.add({
+      targets: o, w: 0, a: 0, duration: 420, ease: 'Cubic.easeIn',
+      onUpdate: () => {
+        g.clear();
+        g.fillStyle(0xef4444, 0.5 * o.a).fillRect(p.x - R * 0.7 * o.w, AY, R * 1.4 * o.w, p.y - AY);
+        g.fillStyle(0xfff1f0, 0.9 * o.a).fillRect(p.x - R * 0.22 * o.w, AY, R * 0.44 * o.w, p.y - AY);
+        g.fillStyle(0xef4444, 0.45 * o.a).fillCircle(p.x, p.y, R * (1.3 - 0.3 * o.w));
+        g.lineStyle(6, 0xfff1f0, o.a).strokeCircle(p.x, p.y, R * (1.3 - 0.3 * o.w));
+      },
+      onComplete: () => g.destroy(),
+    });
+    this.burst(p.x, p.y, 0xef4444, hit ? 14 : 6);
+    this.cameras.main.shake(hit ? 200 : 100, hit ? 0.008 : 0.003);
   }
 
   /**
@@ -412,14 +531,18 @@ export class BattleScene extends Phaser.Scene {
     const R1 = (this.rad(side) + reach) * AS;
     const trail = this.add.graphics().setDepth(11);
     let img: Phaser.GameObjects.Image | null = null;
-    let vertical = false;
+    let turn = 0;
     if (weapon && this.textures.exists(artKey(weapon))) {
       img = this.add.image(0, 0, artKey(weapon)).setDepth(12);
-      vertical = img.height > img.width;
-      // Handle at Varrie's edge: the bottom of an upright item, the left end of a lying one.
-      img.setOrigin(vertical ? 0.5 : 0, vertical ? 1 : 0.5);
-      const long = Math.max(img.width, img.height);
-      img.setScale((R1 - R0 + 10) / long);
+      // Grip at Varrie's edge, blade pointing out along the swing (see WEAPON_GRIP).
+      const vertical = img.height > img.width;
+      const grip = WEAPON_GRIP[weapon] ?? (vertical ? { x: 0.5, y: 1, deg: -90 } : { x: 0, y: 0.5, deg: 0 });
+      img.setOrigin(grip.x, grip.y);
+      turn = -grip.deg * Math.PI / 180;
+      // Scale so the weapon's length along the blade spans the swing.
+      const dx = Math.abs(Math.cos(turn)), dy = Math.abs(Math.sin(turn));
+      const along = Math.min(dx > 1e-3 ? img.width / dx : Infinity, dy > 1e-3 ? img.height / dy : Infinity);
+      img.setScale((R1 - R0 + 10) / along);
     }
     const fist = !img ? text(this, 0, 0, weapon ? ITEM_BY_ID[weapon]?.icon ?? '⚔️' : '👊', 34).setOrigin(0.5).setDepth(12) : null;
     const o = { t: 0 };
@@ -438,7 +561,7 @@ export class BattleScene extends Phaser.Scene {
         trail.closePath().fillPath();
         trail.lineStyle(4, 0xffffff, 0.75 * fade);
         trail.beginPath().arc(c.x, c.y, R1, from, a, false).strokePath();
-        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + (vertical ? Math.PI / 2 : 0)).setAlpha(fade);
+        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + turn).setAlpha(fade);
         if (fist) fist.setPosition(c.x + Math.cos(a) * (R1 - 14), c.y + Math.sin(a) * (R1 - 14)).setAlpha(fade);
       },
       onComplete: () => { trail.destroy(); img?.destroy(); fist?.destroy(); },
@@ -1088,6 +1211,13 @@ export class BattleScene extends Phaser.Scene {
         this.drawArrow(g, p.x, p.y, ang, q[3] as 0 | 1 | 2 | 3);
         return;
       }
+      // Hektor's Field Shot (the charged basic attack after a Slow Field catches the enemy): a big cyan bolt with a pulsing halo (Roger).
+      if (q[3] === 3 && this.champs[q[2] as Side].id === 'hektor') {
+        g.fillStyle(0x22d3ee, 0.2 + 0.1 * Math.sin(this.elapsed * 25)).fillCircle(p.x, p.y, 24);
+        g.fillStyle(0x22d3ee, 1).fillCircle(p.x, p.y, 11);
+        g.fillStyle(0xecfeff, 0.95).fillCircle(p.x, p.y, 5);
+        return;
+      }
       const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, 0xe879f9] : [11, 0xfde047];
       // Starfall (Lyra's bolt ultimate) flies as spinning gold stars, like the Galaxy's (Roger).
       if (q[3] === 2 && this.champs[q[2] as Side].ult.kind === 'barrage') {
@@ -1204,6 +1334,7 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'fist') this.rockfist(e.side); // Rockfist: a punch lands on the enemy
         else if (sk.fx === 'rock') { /* Stonewall: the boulder's landing ('rock' event) is the effect */ }
         else if (sk.fx === 'mine' || sk.fx === 'tar') this.wave(e.side, this.rad(e.side) * AS + 22, sk.fx === 'mine' ? 0xff9a3d : 0x6b4423, false); // traps: a small ring where it is set
+        else if (sk.fx === 'beam' || sk.fx === 'field') { /* Hektor: the warning line and the field are drawn from the snapshot */ }
         else if (sk.fx === 'buff') this.wave(e.side, this.rad(e.side) * AS + 40, 0xfacc15, true); // Quickdraw: a yellow pulse on the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
@@ -1320,6 +1451,21 @@ export class BattleScene extends Phaser.Scene {
         sfx.play('mineSet');
         break;
       }
+      case 'beam': {
+        sfx.play('beam');
+        const b = this.screen([e.x1, e.y1]);
+        this.burst(b.x, b.y, 0xef4444, 5);
+        if (e.wall) {
+          const a = this.screen([(e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2]);
+          floatText(this, a.x, a.y - 20, 'Fire wall!', '#fb923c', 20);
+        }
+        break;
+      }
+      case 'orbital': {
+        sfx.play('orbital');
+        this.orbitalBeam(e.x, e.y, e.r, e.hit);
+        break;
+      }
       case 'mineGone': {
         const p = this.screen([e.x, e.y]);
         if (e.how === 'pop') {
@@ -1345,10 +1491,10 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'berserk': {
-        if (e.amp <= 0) break;
+        if (e.as <= 0) break;
         const p = this.ballPos(e.side);
         this.wave(e.side, this.rad(e.side) * AS + 40, 0xdc2626, true);
-        floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.amp * 100)}% dmg`, '#f87171', 24);
+        floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.as * 100)}% AS`, '#f87171', 24);
         break;
       }
       case 'reset': {
@@ -1397,6 +1543,10 @@ export class BattleScene extends Phaser.Scene {
           // Blade Recall: the flying blades are the show; a steel flash and the blade count.
           this.cameras.main.flash(160, 90, 100, 120);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon} ×${e.amount}`, '#e2e8f0', 30);
+        } else if (ult.kind === 'orbital') {
+          // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
+          this.cameras.main.flash(140, 120, 20, 20);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
         } else if (ult.kind === 'boom') {
           // Big Boom: each mine's own explosion ('mineGone' big) is the show; a warm flash ties them together.
           this.cameras.main.flash(200, 120, 60, 10);
@@ -1709,6 +1859,7 @@ export class BattleScene extends Phaser.Scene {
     this.peek = showSkillInfo(this, this.champs[side], st, slot, {
       color: SIDE_COLOR[side],
       buildLabel: side === 0 ? 'your build' : `${battle.enemyName}'s build`,
+      upgrades: (side === 0 ? battle.playerBoard : battle.enemyBoard).upgrades,
       onClose: () => { this.peek = undefined; this.paused = false; },
     });
   }

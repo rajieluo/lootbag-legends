@@ -1,5 +1,6 @@
-import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, type Rarity, type Stats } from '../data';
+import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
 import { RECOMMENDED } from '../data/recommended';
+import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
 import { incomeFor, rarityOdds, tierWeights, START_GOLD, SHOP_SIZE } from './run';
@@ -19,7 +20,9 @@ export function starterBoard(nextUid: () => number, championId = 'brakka'): Boar
 export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.champion || i.champion === championId);
 
 /** Picks the champion a bot plays this fight. */
-export const botChampion = (seed: number) => new Rng(seed ^ 0x5bd1e995).pick(CHAMPION_LIST).id;
+/** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
+const BOT_CHAMPIONS = CHAMPION_LIST.filter((c) => isReleased(c.id));
+export const botChampion = (seed: number) => new Rng(seed ^ 0x5bd1e995).pick(BOT_CHAMPIONS).id;
 
 /** Share of a player's total earnings a bot gets to spend (weaker early so new players can win). */
 export const botStrength = (round: number) => Math.min(1, 0.55 + 0.035 * round);
@@ -42,6 +45,7 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   kesh: { manaRegen: 0.3, as: 0.2 },
   fizzwick: { manaRegen: 0.5, mana: 0.3 },
   varro: { as: 0.4, lifesteal: 0.3 },
+  hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */
@@ -94,11 +98,15 @@ const STAT_SOFTCAP = 3;
 const bend = (units: number) => STAT_SOFTCAP * Math.log(1 + units / STAT_SOFTCAP);
 
 /** Value of a whole set of items to a champion: each weighted stat with diminishing returns, plus kit-item bonuses. */
+/** True when `id` is a Unique item already among `ids`: a second copy would do nothing. */
+export const dupUnique = (id: string, ids: string[]) => !!ITEM_BY_ID[id]?.unique && ids.includes(id);
+
 export function buildValue(championId: string, ids: string[]): number {
   const w = botStatWeights(championId);
   const units: Partial<Record<keyof Stats, number>> = {};
   let bonus = 0;
-  for (const id of ids) {
+  for (const [k, id] of ids.entries()) {
+    if (dupUnique(id, ids.slice(0, k))) continue; // extra copies of a Unique item count for nothing
     const d = ITEM_BY_ID[id];
     for (const [s, v] of Object.entries(d?.stats ?? {}) as [keyof Stats, number][]) units[s] = (units[s] ?? 0) + v / STAT_UNIT[s];
     bonus += itemFit(championId, id) - statFit(championId, id);
@@ -159,7 +167,7 @@ function goalOptions(championId: string): string[] {
 function pickGoal(rng: Rng, championId: string, exclude: Set<string>, owned: string[]): string | null {
   // Judged on top of what the bot already owns or plans, so a second goal covers a different stat.
   const top = goalOptions(championId)
-    .filter((g) => !exclude.has(g))
+    .filter((g) => !exclude.has(g) && !dupUnique(g, owned))
     .map((g) => ({ g, v: marginalValue(championId, g, owned) }))
     .sort((a, b) => b.v - a.v)
     .slice(0, 5)
@@ -294,7 +302,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       for (const r of RECIPES) {
         const a = board.items.find((i) => i.defId === r.a);
         const b = a && board.items.find((i) => i.defId === r.b && i !== a);
-        if (!a || !b || !ITEM_BY_ID[r.result]) continue;
+        if (!a || !b || !ITEM_BY_ID[r.result] || dupUnique(r.result, board.items.map((i) => i.defId))) continue;
         if (!keep.has(r.result) && !opportunist) {
           const ids = board.items.map((i) => i.defId);
           const rest = board.items.filter((i) => i !== a && i !== b).map((i) => i.defId);
@@ -353,7 +361,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
             const score = saves > 0 ? 100 + saves : own ? 50 : makes ? 20 + fit(makes) : filler;
             return { id, k, score, ok: saves > 0 || own || !!makes || (filler >= FILLER_MIN && gold - priceOf(id) >= reserve) };
           })
-          .filter((o) => o.ok && priceOf(o.id) <= gold)
+          .filter((o) => o.ok && priceOf(o.id) <= gold && !dupUnique(o.id, onBoard()))
           .sort((a, b) => b.score - a.score);
         for (const o of ranked) {
           if (buy(o.id)) {
@@ -369,5 +377,10 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   }
   // sanity: drop anything unknown
   board.items = board.items.filter((i) => getDef(i.defId));
+  // Hektor: upgrades by round, picked in an order suited to the build.
+  if (CHAMPIONS[championId].upgrades) {
+    const ups = upgradesFor(championId, round, botPickOrder(board));
+    if (ups.length) board.upgrades = ups;
+  }
   return { name: rng.pick(NAMES), board };
 }
