@@ -36,7 +36,9 @@ export function openReplayLink(scene: Phaser.Scene, code: string) {
     const replay: Replay = {
       ...r, round: shared.rec.round, rec: shared.rec, runId: shared.runId || undefined,
       names: [shared.playerName || 'Player', shared.rec.enemy],
-      exit: { label: '🎒 Play', go: () => { clearReplayFromUrl(); scene.scene.start('menu'); } },
+      shared: true,
+      // Started from the fight screen: the menu scene that opened the link is no longer running.
+      exit: { label: '🎒 Play', go: (from) => { clearReplayFromUrl(); from.scene.start('menu'); } },
     };
     scene.scene.start('battle', { replay });
   });
