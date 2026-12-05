@@ -10,6 +10,7 @@ import { C, H, W, button, hex, text } from '../ui/theme';
 import { volumeSlider } from '../ui/soundButton';
 import { sfx } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
+import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
 import { buildSummary, showBuildInfo } from '../ui/buildInfo';
 import { getPlayerName, shouldAskName } from '../game/playerName';
@@ -127,15 +128,20 @@ export class MenuScene extends Phaser.Scene {
     // Async PvP pool: other players' recorded runs you can be matched against.
     const poolText = text(this, W / 2, H - 58, '', 16, '#a59fc0').setOrigin(0.5);
     const showPool = () => {
+      if (!poolText.active) return;
+      const before = poolText.text;
       const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'local' ? 'on this device only' : '';
       poolText.setText(ghosts.loaded
         ? `👻 ${ghosts.size} recorded ${ghosts.size === 1 ? 'run' : 'runs'} to fight (${where}) · 🤖 bots fill the gaps`
         : '👻 Loading recorded player runs…');
+      if (poolText.text !== before) wakeRendering();
     };
     showPool();
     // Tip jar (Roger, Dec 5): Ko-fi link at the very bottom, under the pool line.
     tipLink(this, W / 2, H - 24, undefined, 23);
-    this.time.addEvent({ delay: 1000, repeat: 9, callback: showPool });
+    // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
+    // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
+    for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
   }
 
   /**

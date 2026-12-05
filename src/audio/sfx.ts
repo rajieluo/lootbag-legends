@@ -54,12 +54,19 @@ const GAP: Partial<Record<Sfx, number>> = {
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
+/** Suspend the audio context after this long with nothing playing (see napLater). */
+const NAP_MS = 5000;
+
 class SfxEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private last = new Map<string, number>();
   private live = 0;
+  /** We suspended the context ourselves because nothing had played for a while (not the tab being hidden). */
+  private napping = false;
+  private napTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastSound = 0;
   volume = 0.7;
   muted = false;
 
@@ -76,7 +83,7 @@ class SfxEngine {
       document.addEventListener('visibilitychange', () => {
         if (!this.ctx) return;
         if (document.hidden) void this.ctx.suspend();
-        else void this.ctx.resume();
+        else { void this.ctx.resume(); this.napLater(); }
       });
     }
   }
@@ -123,10 +130,49 @@ class SfxEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.napping = false;
+    this.napLater();
+  }
+
+  /**
+   * Battery: a running AudioContext keeps the phone's audio hardware and audio thread busy mixing silence
+   * (through the compressor) on every screen, forever. Suspend it once nothing has played for NAP_MS;
+   * the next sound or tap resumes it.
+   */
+  private napLater() {
+    this.lastSound = performance.now();
+    if (this.napTimer !== undefined) return;
+    const check = () => {
+      const ctx = this.ctx;
+      const quiet = performance.now() - this.lastSound;
+      if (ctx?.state === 'running' && (this.live > 0 || quiet < NAP_MS)) {
+        this.napTimer = setTimeout(check, Math.max(250, NAP_MS - quiet));
+        return;
+      }
+      this.napTimer = undefined;
+      if (ctx?.state !== 'running') return;
+      this.napping = true;
+      void ctx.suspend();
+    };
+    this.napTimer = setTimeout(check, NAP_MS);
+  }
+
+  private waking = false;
+
+  /** Resume after a nap. Sounds scheduled meanwhile start as soon as the context runs again (a few ms). */
+  private wake() {
+    const ctx = this.ctx;
+    if (!ctx || !this.napping || document.hidden) return;
+    this.napping = false;
+    this.waking = true;
+    ctx.resume().catch(() => {}).finally(() => { this.waking = false; });
+    this.napLater();
   }
 
   private ready(): AudioContext | null {
-    if (!this.ctx || this.level <= 0 || this.ctx.state !== 'running') return null;
+    if (!this.ctx || this.level <= 0) return null;
+    this.wake();
+    if (this.ctx.state !== 'running' && !this.waking) return null;
     // Cap simultaneous voices; drop new sounds rather than clip.
     if (this.live > 48) return null;
     return this.ctx;
@@ -151,6 +197,7 @@ class SfxEngine {
   private track(node: AudioScheduledSourceNode) {
     this.live++;
     node.onended = () => { this.live--; };
+    this.napLater();
   }
 
   tone(o: ToneOpts) {
@@ -237,6 +284,7 @@ class SfxEngine {
   playClip(uri: string, gain = 1): number | null {
     const ctx = this.ctx;
     if (!ctx || !this.master || this.level <= 0) return null;
+    this.wake();
     const start = (buf: AudioBuffer) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;

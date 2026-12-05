@@ -27,6 +27,7 @@ import { damageProfile } from '../sim/damageProfile';
 const AX = 40;
 const AY = 262;
 const AS = 640 / ARENA.w; // arena units -> pixels
+const ARENA_TEX = 'arena-floor';
 const SIDE_COLOR = [0x3b82f6, 0xef4444] as const; // you, enemy
 
 interface Bars {
@@ -169,11 +170,10 @@ export class BattleScene extends Phaser.Scene {
     this.wpnG = this.add.graphics().setDepth(9);
     this.balls = [0, 1].map((s) => this.makeBall(s as Side));
     this.projG = this.add.graphics().setDepth(15);
-    // Keep the reach circles inside the arena.
+    // Keep the range circles inside the arena. Only the range layer is masked, and it is hidden while no
+    // range is shown: every masked object costs extra stencil passes and draw calls each frame, even empty.
     const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(AX, AY, ARENA.w * AS, ARENA.h * AS);
-    const mask = clip.createGeometryMask();
-    this.balls.forEach((b) => b.setMask(mask));
-    this.rangeG.setMask(mask);
+    this.rangeG.setMask(clip.createGeometryMask()).setVisible(false);
     this.tiles = [this.makeTiles(this.names[0], 930, 0), this.makeTiles(this.names[1], 1032, 1)];
 
     this.speedBtn = button(this, 150, H - 56, 200, 70, `Speed ${this.speed}x`, () => {
@@ -231,19 +231,27 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private drawArena() {
-    const g = this.add.graphics();
-    const w = ARENA.w * AS, h = ARENA.h * AS, c = 34;
-    const oct = (inset: number) => [
-      new Phaser.Math.Vector2(AX + c + inset * 0.4, AY + inset), new Phaser.Math.Vector2(AX + w - c - inset * 0.4, AY + inset),
-      new Phaser.Math.Vector2(AX + w - inset, AY + c + inset * 0.4), new Phaser.Math.Vector2(AX + w - inset, AY + h - c - inset * 0.4),
-      new Phaser.Math.Vector2(AX + w - c - inset * 0.4, AY + h - inset), new Phaser.Math.Vector2(AX + c + inset * 0.4, AY + h - inset),
-      new Phaser.Math.Vector2(AX + inset, AY + h - c - inset * 0.4), new Phaser.Math.Vector2(AX + inset, AY + c + inset * 0.4),
-    ];
-    g.fillStyle(0xc8a24a, 1).fillPoints(oct(-12), true);
-    g.fillStyle(0x6b5320, 1).fillPoints(oct(-6), true);
-    g.fillStyle(0x1d4a6e, 1).fillPoints(oct(0), true);
-    // dark vignette toward the middle
-    for (let i = 0; i < 8; i++) g.fillStyle(0x0b1220, 0.12).fillCircle(AX + w / 2, AY + h / 2, (w / 2) * (1 - i * 0.09));
+    // Static, so it is painted once into a texture and drawn as one image. As a live Graphics it was
+    // re-tessellated every frame and its 11 stacked layers (3 rims + 8 vignette rings) filled the arena
+    // 11 times per frame: the single most expensive thing on the fight screen.
+    const w = ARENA.w * AS, h = ARENA.h * AS, c = 34, pad = 12;
+    if (!this.textures.exists(ARENA_TEX)) {
+      const g = this.make.graphics({}, false);
+      const oct = (inset: number) => [
+        new Phaser.Math.Vector2(pad + c + inset * 0.4, pad + inset), new Phaser.Math.Vector2(pad + w - c - inset * 0.4, pad + inset),
+        new Phaser.Math.Vector2(pad + w - inset, pad + c + inset * 0.4), new Phaser.Math.Vector2(pad + w - inset, pad + h - c - inset * 0.4),
+        new Phaser.Math.Vector2(pad + w - c - inset * 0.4, pad + h - inset), new Phaser.Math.Vector2(pad + c + inset * 0.4, pad + h - inset),
+        new Phaser.Math.Vector2(pad + inset, pad + h - c - inset * 0.4), new Phaser.Math.Vector2(pad + inset, pad + c + inset * 0.4),
+      ];
+      g.fillStyle(0xc8a24a, 1).fillPoints(oct(-12), true);
+      g.fillStyle(0x6b5320, 1).fillPoints(oct(-6), true);
+      g.fillStyle(0x1d4a6e, 1).fillPoints(oct(0), true);
+      // dark vignette toward the middle
+      for (let i = 0; i < 8; i++) g.fillStyle(0x0b1220, 0.12).fillCircle(pad + w / 2, pad + h / 2, (w / 2) * (1 - i * 0.09));
+      g.generateTexture(ARENA_TEX, w + pad * 2, h + pad * 2);
+      g.destroy();
+    }
+    this.add.image(AX - pad, AY - pad, ARENA_TEX).setOrigin(0);
     this.frame = this.add.graphics();
   }
 
@@ -1839,6 +1847,7 @@ export class BattleScene extends Phaser.Scene {
     const g = this.rangeG;
     g.clear();
     const sel = this.rangeSel;
+    g.setVisible(!!sel);
     if (!sel) return;
     const col = SIDE_COLOR[sel.side];
     const reach = this.reach(sel.side, sel.slot);
