@@ -955,7 +955,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const r = f.orbital?.r ?? ult.radius;
     f.orbital = null;
     strikeAt(side, t, x, y, r, 1, ult.name);
-    // Orbital+ (Roger, Dec 5): the strike burns the ground underneath (moved here from Doomsday Array, about a third weaker).
+    // Orbital+ (Roger, Dec 5): the strike burns the ground underneath (moved here from Doomsday Array).
     const p = f.up.has('ult') ? ult.upgrade?.pool : undefined;
     if (p) burners.push({ side, kind: 'pool', x0: x, y0: y, x1: x, y1: y, r: p.radius, until: t + p.duration, dps: p.base + p.ap * f.ap, name: 'Burning Ground' });
   };
