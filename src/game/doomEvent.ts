@@ -32,6 +32,9 @@ export const DOOM_PRESETS: Record<4 | 5 | 6, string[]> = {
   6: ['sorrowveil', 'wizards_overhat', 'hollowvoid_rod', 'echoing_lantern', 'gloomfire_staff', 'doomsday_array'],
 };
 
+/** Roger, Dec 5: Doom also starts every fight with an Apple, a Stamina Tonic and a Healing Draught (not counted in his tier). */
+export const DOOM_CONSUMABLES = ['apple', 'stamina_tonic', 'health_potion'];
+
 export function doomEarned(): boolean {
   try { return localStorage.getItem(KEY) === '1'; } catch { return false; }
 }
@@ -113,6 +116,14 @@ export function doomBoard(tier: 4 | 5 | 6): Board {
   };
   const spare = BOARD_W * BOARD_H - ids.reduce((n, id) => n + cellCount(id), 0);
   if (!go(0, spare)) throw new Error(`Doom tier ${tier} items don't fit the board`);
+  // The 1x1 consumables go in the first free cells afterwards (packing them in the search above is far slower).
+  DOOM_CONSUMABLES.forEach((defId, k) => {
+    const pos = [...Array(BOARD_W * BOARD_H).keys()].find((i) => !used.has(`${i % BOARD_W},${Math.floor(i / BOARD_W)}`));
+    if (pos === undefined) throw new Error(`No room for Doom's ${defId}`);
+    const x = pos % BOARD_W, y = Math.floor(pos / BOARD_W);
+    used.add(`${x},${y}`);
+    placed.push({ defId, x, y, rot: 0, uid: 200 + k });
+  });
   const board: Board = { bags, items: placed, upgrades: ['a1', 'a2', 'ult'] };
   boardCache.set(tier, board);
   return structuredClone(board);
