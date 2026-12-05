@@ -21,7 +21,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
     desc: '+28 max HP. Pebble: also start each battle with 1 Growth stack.', stats: { hp: 28 }, startGrowth: 1 },
   { kind: 'item', id: 'ogre_sash', name: "Ogre's Sash", rarity: 'Rare', w: 1, h: 3, tags: ['Armor'], icon: '🎀',
-    desc: '+70 max HP.', stats: { hp: 70 } },
+    desc: '+55 max HP.', stats: { hp: 55 } },
   // Brakka's items
   { kind: 'item', id: 'spiked_shield', name: 'Spiked Shield', rarity: 'Rare', w: 2, h: 2, tags: ['Armor'], icon: '🌵',
     desc: '+25 armor. Thorns 2: whenever the enemy hits you (basic attacks, skills and ultimates), it takes 2 physical damage.', stats: { armor: 25, thorns: 2 } },
@@ -98,7 +98,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'echoing_lantern', name: 'Echoing Lantern', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '🏮', price: 12,
     desc: '+30 ability power. +2 mana regen per second. +15 haste. +15 starting mana. +20 magic resist. +25 max HP. Each skill that lands fires an echo bolt for 6 + 5% AP magic damage. Unique: only one echo bolt per skill.', stats: { ap: 30, manaRegen: 2, haste: 15, mana: 15, mr: 20, hp: 25 }, skillEcho: { base: 6, ap: 0.05 } },
   { kind: 'item', id: 'sorrowveil', name: 'Sorrowveil', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '👺', price: 12,
-    desc: "+25 ability power. +110 max HP. Your skills burn the enemy for 2% of its max HP per second for 3s. Unique: the burn doesn't stack.", stats: { ap: 25, hp: 110 }, skillBurn: { pctMaxHp: 0.02, duration: 3 } },
+    desc: "+25 ability power. +95 max HP. Your skills burn the enemy for 2% of its max HP per second for 3s. Unique: the burn doesn't stack.", stats: { ap: 25, hp: 95 }, skillBurn: { pctMaxHp: 0.02, duration: 3 } },
   { kind: 'item', id: 'hollowvoid_rod', name: 'Hollowvoid Rod', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '🕳️', price: 12,
     desc: "+55 ability power. +2 mana regen per second. +15 starting mana. +40 max HP. Your magic damage ignores 45% of the enemy's magic resist.", stats: { ap: 55, manaRegen: 2, mana: 15, hp: 40 }, magicPen: 0.45 },
   { kind: 'item', id: 'wardveil_scepter', name: 'Wardveil Scepter', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic', 'Armor'], icon: '🫧', price: 12,
@@ -127,10 +127,10 @@ export const ITEMS: ItemDef[] = [
     desc: '+85 magic resist. +20 armor. +16 haste. +25 max HP.', stats: { mr: 85, armor: 20, haste: 16, hp: 25 } },
   // Bruiser (League's Giant's Belt + hammer → Titanic Hydra / Sterak's): HP + AD, hits harder the bigger you are
   { kind: 'item', id: 'colossus_maul', name: 'Colossus Maul', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓',
-    desc: "+10 attack damage. +95 max HP. Crushing Blow: at most once every 2s, a basic attack deals 2% of your max HP as bonus physical damage and (melee only) stuns for 0.2s. Unique: Crushing Blow doesn't stack.", stats: { ad: 10, hp: 95 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
+    desc: "+10 attack damage. +80 max HP. Crushing Blow: at most once every 2s, a basic attack deals 2% of your max HP as bonus physical damage and (melee only) stuns for 0.2s. Unique: Crushing Blow doesn't stack.", stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
-    desc: "+100 max HP. +2.5 HP regen per second. Pebble: start each battle with 2 Growth stacks, and each Growth stack gives 50% more max HP. Other champions: +50 more max HP instead. Unique: the Growth effects don't stack with another Mountainheart.", stats: { hp: 100, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
+    desc: "+85 max HP. +2.5 HP regen per second. Pebble: start each battle with 2 Growth stacks, and each Growth stack gives 50% more max HP. Other champions: +50 more max HP instead. Unique: the Growth effects don't stack with another Mountainheart.", stats: { hp: 85, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Dagger → Zeal (Zephyr Blade), Noonquiver (Twinblades) → Phantom Dancer, Runaan's, Kraken, BotRK)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
