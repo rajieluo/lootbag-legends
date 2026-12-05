@@ -920,7 +920,7 @@ export class ShopScene extends Phaser.Scene {
     session.battle = fight(run);
     sfx.play('fightStart');
     saveRun(run);
-    this.scene.start('battle');
+    this.scene.start('battle', {});
   }
 }
 
