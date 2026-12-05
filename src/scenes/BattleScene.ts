@@ -46,6 +46,8 @@ const TILE_W = 80;
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
 const DEATH_MS = 650;
+/** Upright weapon art drawn point-down (hilt at the top), so My Best Weapon holds it by the top. */
+const HANDLE_ON_TOP = new Set(['fallen_kings_edge']);
 
 export class BattleScene extends Phaser.Scene {
   private elapsed = 0;
@@ -517,11 +519,13 @@ export class BattleScene extends Phaser.Scene {
     const trail = this.add.graphics().setDepth(11);
     let img: Phaser.GameObjects.Image | null = null;
     let vertical = false;
+    let flip = false;
     if (weapon && this.textures.exists(artKey(weapon))) {
       img = this.add.image(0, 0, artKey(weapon)).setDepth(12);
       vertical = img.height > img.width;
-      // Handle at Varrie's edge: the bottom of an upright item, the left end of a lying one.
-      img.setOrigin(vertical ? 0.5 : 0, vertical ? 1 : 0.5);
+      // Handle at Varrie's edge: the bottom of an upright item (the top for art drawn point-down), the left end of a lying one.
+      flip = vertical && HANDLE_ON_TOP.has(weapon);
+      img.setOrigin(vertical ? 0.5 : 0, vertical ? (flip ? 0 : 1) : 0.5);
       const long = Math.max(img.width, img.height);
       img.setScale((R1 - R0 + 10) / long);
     }
@@ -542,7 +546,7 @@ export class BattleScene extends Phaser.Scene {
         trail.closePath().fillPath();
         trail.lineStyle(4, 0xffffff, 0.75 * fade);
         trail.beginPath().arc(c.x, c.y, R1, from, a, false).strokePath();
-        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + (vertical ? Math.PI / 2 : 0)).setAlpha(fade);
+        if (img) img.setPosition(c.x + Math.cos(a) * R0, c.y + Math.sin(a) * R0).setRotation(a + (vertical ? (flip ? -Math.PI / 2 : Math.PI / 2) : 0)).setAlpha(fade);
         if (fist) fist.setPosition(c.x + Math.cos(a) * (R1 - 14), c.y + Math.sin(a) * (R1 - 14)).setAlpha(fade);
       },
       onComplete: () => { trail.destroy(); img?.destroy(); fist?.destroy(); },
