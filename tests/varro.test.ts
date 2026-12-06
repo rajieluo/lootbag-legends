@@ -24,7 +24,7 @@ describe('Varrie, the Hundred Blades', () => {
     const base = computeStats('varro', 1, board([])).ad;
     expect(computeStats('varro', 1, board(['wooden_sword'])).ad).toBe(base + 8 + 1);
     expect(computeStats('varro', 1, board(['wooden_sword', 'wooden_sword'])).ad).toBe(base + 16 + 1);
-    const five = ['wooden_sword', 'quill_dagger', 'ga_sword', 'leech_blade', 'blasting_wand'];
+    const five = ['wooden_sword', 'quill_dagger', 'ga_sword', 'leech_blade', 'sparkcaster_wand'];
     const st5 = computeStats('varro', 1, board(five));
     expect(st5.ad - base - 8 - 20 - 13).toBe(5);
     const fists = computeStats('varro', 1, board([])).swingReach!;
@@ -112,7 +112,7 @@ describe('Varrie, the Hundred Blades', () => {
     };
     // Big Staff (60 AP, no AD) and Sparkcaster Wand (15 AP, no AD) are both weapons with no AD: same Blade Step damage,
     // though My Best Weapon would hit very differently with them.
-    expect(dmg(['big_staff'])).toBe(dmg(['blasting_wand']));
+    expect(dmg(['big_staff'])).toBe(dmg(['sparkcaster_wand']));
     expect(dmg(['big_staff'])).toBeGreaterThan(0);
   });
 

@@ -61,8 +61,12 @@ export * from './bags';
 export * from './champions';
 export * from './shapes';
 
-/** Item ids that were merged into another item: old saves and ghost builds are mapped on load. */
-export const RENAMED_IDS: Record<string, string> = { seedstone: 'garnet_shard', leather_buckler: 'iron_plate', torn_chapter: 'primer_tome', heart_of_stone: 'berserkers_heart' };
+/** Item ids that were merged into another item or renamed: old saves, ghosts, run history, replays and share links are mapped on load. */
+export const RENAMED_IDS: Record<string, string> = {
+  seedstone: 'garnet_shard', leather_buckler: 'iron_plate', torn_chapter: 'primer_tome', heart_of_stone: 'berserkers_heart',
+  // Renamed Dec 6 to match their in-game names (Titan's Girdle, Sparkcaster Wand).
+  giants_belt: 'titans_girdle', blasting_wand: 'sparkcaster_wand',
+};
 export const migrateId = (id: string) => RENAMED_IDS[id] ?? id;
 
 /** Item ids taken out of the game, with the gold refunded when an old save still holds one (Rally Banner, Roger Dec 1). */
