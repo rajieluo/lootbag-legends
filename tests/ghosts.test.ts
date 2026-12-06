@@ -131,7 +131,27 @@ describe('opponent pool shown in the shop', () => {
       // The damage icon in the shop describes the exact board the fight uses.
       const { damageProfile } = await import('../src/sim/damageProfile');
       expect(damageProfile(setup.champions[1], setup.enemyBoard, run.round)).toEqual(pool[slot].damage);
+      // A peeked loadout is the exact board the fight uses.
+      expect(setup.enemyBoard).toEqual(pool[slot].board);
     }
+  });
+
+  it('peeking costs 1 gold once per round and resets the next round (Roger, Dec 6)', async () => {
+    const { applyResult, hasPeeked, peekPool, PEEK_COST } = await import('../src/game/run');
+    const run = newRun(4242, 'kesh');
+    const gold = run.gold;
+    expect(hasPeeked(run)).toBe(false);
+    expect(peekPool(run)).toBe(true);
+    expect(run.gold).toBe(gold - PEEK_COST);
+    expect(hasPeeked(run)).toBe(true);
+    // Already paid this round: free to look again.
+    expect(peekPool(run)).toBe(true);
+    expect(run.gold).toBe(gold - PEEK_COST);
+    applyResult(run, fight(run, false));
+    expect(hasPeeked(run)).toBe(false);
+    run.gold = 0;
+    expect(peekPool(run)).toBe(false);
+    expect(hasPeeked(run)).toBe(false);
   });
 });
 

@@ -3,7 +3,7 @@ import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, 
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, REROLL_COST, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, PEEK_COST, REROLL_COST, WINS_TO_WIN, buy, hasPeeked, opponentPool, peekPool, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
@@ -22,6 +22,8 @@ import { tutorialEnemy } from '../game/tutorial';
 import { setTarget, targetPlan, type TargetPlan } from '../game/target';
 import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
+import { BoardTips } from '../ui/itemTooltip';
+import { miniBoard } from '../ui/miniBoard';
 
 const CELL = 72;
 const BX = (W - BOARD_W * CELL) / 2; // board left
@@ -144,6 +146,120 @@ export class ShopScene extends Phaser.Scene {
       });
       root.add(z);
     });
+  }
+
+  /**
+   * Popup listing this round's opponent pool. Tap anywhere outside a row to close.
+   * Peek (Roger, Dec 6): pay PEEK_COST once this round to see all 6 loadouts; then tapping a row opens that board.
+   */
+  private showPoolInfo() {
+    const scene = this, run = this.run, round = run.round;
+    const slots = opponentPool(run);
+    const peeked = hasPeeked(run);
+    const root = scene.add.container(0, 0).setDepth(70);
+    root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
+    const PX = 40, PW = W - 80, ROW = 74;
+    const nGhost = slots.filter((s) => s.kind === 'ghost').length;
+    const PH = 130 + slots.length * ROW + 116;
+    const PY = Math.max(24, (H - PH) / 2);
+    const g = scene.add.graphics();
+    g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
+    g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
+    root.add(g);
+    // The panel itself swallows taps so only the dim backdrop closes it.
+    root.add(scene.add.zone(PX, PY, PW, PH).setOrigin(0).setInteractive());
+    root.add(text(scene, PX + 28, PY + 24, `⚔️ Round ${round} opponents`, 26, '#f3efe0', { fontStyle: 'bold' }));
+    root.add(text(scene, PX + 28, PY + 66,
+      nGhost
+        ? `${nGhost} recorded player ${nGhost === 1 ? 'run' : 'runs'} with the closest record, ${slots.length - nGhost ? `${slots.length - nGhost} ${slots.length - nGhost === 1 ? 'bot' : 'bots'} fill the rest` : 'no bots'}. You fight one of them at random.`
+        : `No recorded players at this round yet, so ${slots.length} bots. You fight one of them at random.`,
+      16, '#a59fc0', { wordWrap: { width: PW - 56 } }));
+    slots.forEach((s, i) => {
+      const y = PY + 130 + i * ROW;
+      const rg = scene.add.graphics();
+      rg.fillStyle(s.kind === 'ghost' ? 0x2a2440 : 0x22202f, 1).fillRoundedRect(PX + 24, y, PW - 48, ROW - 8, 12);
+      if (peeked) rg.lineStyle(2, C.gold, 0.5).strokeRoundedRect(PX + 24, y, PW - 48, ROW - 8, 12);
+      root.add(rg);
+      root.add(champIcon(scene, PX + 24 + 36, y + (ROW - 8) / 2, s.championId, 52).root);
+      const c = CHAMPIONS[s.championId];
+      root.add(text(scene, PX + 104, y + 10, `${c?.name ?? s.championId}`, 20, '#f3efe0', { fontStyle: 'bold' }));
+      root.add(text(scene, PX + 104, y + 38,
+        s.kind === 'ghost' ? `👻 ${s.name} · 🏆 ${s.wins} ❤️ ${s.lives}` : '🤖 Bot', 15, s.kind === 'ghost' ? '#c4b5fd' : '#8f89aa'));
+      root.add(peeked
+        ? text(scene, PX + PW - 40, y + 20, '👁 View ›', 15, '#fde68a', { fontStyle: 'bold' }).setOrigin(1, 0.5)
+        : text(scene, PX + PW - 40, y + 20, c?.role ?? '', 14, '#6b6585').setOrigin(1, 0.5));
+      const dl = text(scene, PX + PW - 40, y + 46, damageShort(s.damage), 14, DAMAGE_TEXT[s.damage.kind]).setOrigin(1, 0.5);
+      root.add(dl);
+      root.add(damageBadge(scene, dl.x - dl.width - 12, y + 46, s.damage, 9));
+      if (peeked) {
+        const z = scene.add.zone(PX + 24, y, PW - 48, ROW - 8).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => {
+          sfx.play('click');
+          root.destroy();
+          this.showLoadout(i);
+        });
+        root.add(z);
+      }
+    });
+    const by = PY + 130 + slots.length * ROW + 34;
+    if (peeked) root.add(text(scene, W / 2, by, 'Tap an opponent to see their loadout.', 18, '#fde68a').setOrigin(0.5));
+    else {
+      const b = button(scene, W / 2, by, PW - 120, 60, `👁 Peek at all ${slots.length} loadouts  🪙 ${PEEK_COST}`, () => {
+        if (!peekPool(run)) return sfx.play('deny');
+        sfx.play('buy');
+        root.destroy();
+        this.commit();
+        this.showPoolInfo();
+      }, { size: 21, fill: 0x166534 }).setEnabled(run.gold >= PEEK_COST);
+      root.add(b);
+    }
+    root.add(text(scene, W / 2, PY + PH - 26, 'Tap outside to close', 15, '#6b6585').setOrigin(0.5));
+  }
+
+  /** One peeked opponent's full loadout (bags + items), with item tooltips; Prev/Next go through the pool. */
+  private showLoadout(i: number) {
+    const slots = opponentPool(this.run);
+    const s = slots[i];
+    const root = this.add.container(0, 0).setDepth(70);
+    const dim = this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setInteractive();
+    const PX = 24, PY = 60, PW = W - 48, PH = H - 120;
+    const g = this.add.graphics().fillStyle(C.panel, 1).fillRoundedRect(PX, PY, PW, PH, 22);
+    g.lineStyle(3, s.kind === 'ghost' ? 0xc4b5fd : 0x6b6585, 0.9).strokeRoundedRect(PX, PY, PW, PH, 22);
+    root.add([dim, g]);
+    const tips = new BoardTips(this, root, 80);
+    dim.on('pointerup', () => tips.hide());
+    const c = CHAMPIONS[s.championId];
+    root.add(text(this, W / 2, PY + 22, `Round ${this.run.round} · opponent ${i + 1} of ${slots.length}`, 18, '#a59fc0').setOrigin(0.5, 0));
+    root.add(champIcon(this, PX + 64, PY + 100, s.championId, 72).root);
+    root.add(text(this, PX + 116, PY + 68, c?.name ?? s.championId, 28, '#f3efe0', { fontStyle: 'bold' }));
+    root.add(text(this, PX + 116, PY + 108,
+      s.kind === 'ghost' ? `👻 ${s.name} · 🏆 ${s.wins} ❤️ ${s.lives}` : '🤖 Bot', 19, s.kind === 'ghost' ? '#c4b5fd' : '#8f89aa'));
+    const dl = text(this, PX + PW - 28, PY + 82, damageShort(s.damage), 16, DAMAGE_TEXT[s.damage.kind]).setOrigin(1, 0.5);
+    root.add(dl);
+    root.add(damageBadge(this, dl.x - dl.width - 14, PY + 82, s.damage, 10));
+    if (c?.role) root.add(text(this, PX + PW - 28, PY + 114, c.role, 16, '#6b6585').setOrigin(1, 0.5));
+    // Their champion's stats with this board, as the shop shows yours.
+    if (c) {
+      const st = computeStats(s.championId, this.run.round, s.board);
+      root.add(text(this, W / 2, PY + 156,
+        `❤️ ${st.maxHp}   ⚔️ ${st.ad} AD   ✨ ${st.ap} AP   ⚡ ${(c.attackSpeed * (1 + st.as)).toFixed(2)}/s   🛡️ ${st.armor}   🧿 ${st.mr}` +
+          (st.crit > 0 ? `   🎯 ${Math.round(st.crit * 100)}%` : ''),
+        17, '#f3efe0').setOrigin(0.5, 0));
+    }
+    const area = { x: PX + 24, y: PY + 210, w: PW - 48, h: PH - 210 - 150 };
+    root.add(this.add.graphics().fillStyle(0x12101b, 1).fillRoundedRect(area.x - 8, area.y - 8, area.w + 16, area.h + 16, 16));
+    if (s.board.bags.length || s.board.items.length) {
+      const mb = miniBoard(this, s.board, area.x, area.y, area.w, area.h, CELL);
+      root.add(mb);
+      tips.addBoard(s.board, mb.getData('ox'), mb.getData('oy'), mb.getData('cell'), area);
+    } else root.add(text(this, W / 2, area.y + area.h / 2, 'Empty board.', 20, '#a59fc0').setOrigin(0.5));
+    root.add(text(this, W / 2, area.y + area.h + 26, 'Tap an item for its details.', 16, '#6b6585').setOrigin(0.5));
+    const by = PY + PH - 62;
+    const go = (j: number) => { root.destroy(); this.showLoadout(j); };
+    const prev = button(this, PX + 110, by, 170, 72, '‹ Prev', () => go(i - 1), { size: 24 }).setEnabled(i > 0);
+    const next = button(this, PX + PW - 110, by, 170, 72, 'Next ›', () => go(i + 1), { size: 24 }).setEnabled(i < slots.length - 1);
+    const back = button(this, W / 2, by, 200, 72, 'Back', () => { root.destroy(); this.showPoolInfo(); }, { size: 24, fill: C.buttonHi });
+    root.add([prev, next, back]);
   }
 
   private get run() {
@@ -363,7 +479,9 @@ export class ShopScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
     box.add(g);
-    box.add(text(this, w / 2, 11, 'Possible opponents', 13, '#a59fc0').setOrigin(0.5));
+    // Peek (Roger, Dec 6): the strip says what a tap gets you.
+    const peeked = hasPeeked(this.run);
+    box.add(text(this, w / 2, 11, peeked ? 'Possible opponents · 👁 tap to view' : `Possible opponents · 👁 peek 🪙 ${PEEK_COST}`, 13, peeked ? '#fde68a' : '#a59fc0').setOrigin(0.5));
     const d = 38, gap = (w - 12 - slots.length * d) / (slots.length - 1);
     slots.forEach((s, i) => {
       const cx = 6 + d / 2 + i * (d + gap), cy = h - 6 - d / 2;
@@ -377,7 +495,7 @@ export class ShopScene extends Phaser.Scene {
       box.add(damageBadge(this, cx + d / 2 - 2, cy - d / 2 + 5, s.damage, 10));
     });
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
-    box.on('pointerup', () => { if (!this.dragging) showPoolInfo(this, slots, this.run.round); });
+    box.on('pointerup', () => { if (!this.dragging) this.showPoolInfo(); });
     this.layer.add(box);
   }
 
@@ -938,38 +1056,3 @@ function recipeInfo(id: string): string | null {
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
 }
 
-/** Popup listing this round's opponent pool. Tap anywhere to close. */
-function showPoolInfo(scene: Phaser.Scene, slots: PoolSlot[], round: number) {
-  const root = scene.add.container(0, 0).setDepth(70);
-  root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
-  const PX = 40, PW = W - 80, ROW = 74;
-  const nGhost = slots.filter((s) => s.kind === 'ghost').length;
-  const PH = 130 + slots.length * ROW + 50;
-  const PY = Math.max(24, (H - PH) / 2);
-  const g = scene.add.graphics();
-  g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
-  g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
-  root.add(g);
-  root.add(text(scene, PX + 28, PY + 24, `⚔️ Round ${round} opponents`, 26, '#f3efe0', { fontStyle: 'bold' }));
-  root.add(text(scene, PX + 28, PY + 66,
-    nGhost
-      ? `${nGhost} recorded player ${nGhost === 1 ? 'run' : 'runs'} with the closest record, ${slots.length - nGhost ? `${slots.length - nGhost} ${slots.length - nGhost === 1 ? 'bot' : 'bots'} fill the rest` : 'no bots'}. You fight one of them at random.`
-      : `No recorded players at this round yet, so ${slots.length} bots. You fight one of them at random.`,
-    16, '#a59fc0', { wordWrap: { width: PW - 56 } }));
-  slots.forEach((s, i) => {
-    const y = PY + 130 + i * ROW;
-    const rg = scene.add.graphics();
-    rg.fillStyle(s.kind === 'ghost' ? 0x2a2440 : 0x22202f, 1).fillRoundedRect(PX + 24, y, PW - 48, ROW - 8, 12);
-    root.add(rg);
-    root.add(champIcon(scene, PX + 24 + 36, y + (ROW - 8) / 2, s.championId, 52).root);
-    const c = CHAMPIONS[s.championId];
-    root.add(text(scene, PX + 104, y + 10, `${c?.name ?? s.championId}`, 20, '#f3efe0', { fontStyle: 'bold' }));
-    root.add(text(scene, PX + 104, y + 38,
-      s.kind === 'ghost' ? `👻 ${s.name} · 🏆 ${s.wins} ❤️ ${s.lives}` : '🤖 Bot', 15, s.kind === 'ghost' ? '#c4b5fd' : '#8f89aa'));
-    root.add(text(scene, PX + PW - 40, y + 20, c?.role ?? '', 14, '#6b6585').setOrigin(1, 0.5));
-    const dl = text(scene, PX + PW - 40, y + 46, damageShort(s.damage), 14, DAMAGE_TEXT[s.damage.kind]).setOrigin(1, 0.5);
-    root.add(dl);
-    root.add(damageBadge(scene, dl.x - dl.width - 12, y + 46, s.damage, 9));
-  });
-  root.add(text(scene, W / 2, PY + PH - 26, 'Tap anywhere to close', 15, '#6b6585').setOrigin(0.5));
-}
