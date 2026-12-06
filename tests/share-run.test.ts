@@ -80,7 +80,7 @@ describe('share run', () => {
   });
 
   it('links to the page itself on the hosted game, else the public game', () => {
-    expect(shareBase({ protocol: 'https:', hostname: 'rajieluo.github.io', origin: 'https://rajieluo.github.io', pathname: '/backpack-battler/' })).toBe('https://rajieluo.github.io/backpack-battler/');
+    expect(shareBase({ protocol: 'https:', hostname: 'rajieluo.github.io', origin: 'https://rajieluo.github.io', pathname: '/lootbag-legends/' })).toBe('https://rajieluo.github.io/lootbag-legends/');
     expect(shareBase({ protocol: 'https:', hostname: 'abc.claudeusercontent.com', origin: 'https://abc.claudeusercontent.com', pathname: '/' })).toBe(PUBLIC_URL);
   });
 
