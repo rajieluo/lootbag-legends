@@ -75,7 +75,7 @@ describe('share run', () => {
   it('writes format A text', () => {
     const r = { ...finishedRun(), wins: 10, history: [true, true, false, true, true, true, false, true, true, true, true, true].map((won, i) => ({ round: i + 1, won, enemy: 'x' })) };
     const txt = shareText(r, 'URL');
-    expect(txt).toBe('Backpack Battler ⚔ Varrie\n🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩\n10–2 🏆 Best streak 🔥5\nURL');
+    expect(txt).toBe('Lootbag Legends ⚔ Varrie\n🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩\n10–2 🏆 Best streak 🔥5\nURL');
     expect(bestStreak([{ won: false }])).toBe(0);
   });
 

@@ -26,7 +26,7 @@ export function openReplayLink(scene: Phaser.Scene, code: string) {
     if (!scene.scene.isActive()) return;
     msg.setText('😕 Couldn\'t open this fight');
     text(scene, W / 2, H / 2 + 20, why, 22, '#a59fc0', { align: 'center', wordWrap: { width: W - 120 } }).setOrigin(0.5, 0);
-    button(scene, W / 2, H - 110, 500, 90, '🎒 Play Backpack Battler', play, { size: 28, fill: 0x166534 });
+    button(scene, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', play, { size: 28, fill: 0x166534 });
   };
   if (isShortReplay(code) && !supabaseConfig() && !ghosts.get(code.split('.')[0])) return fail('Sent fights open on the hosted game.');
   void load(code).then((shared) => {
