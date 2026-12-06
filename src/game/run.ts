@@ -51,6 +51,8 @@ export interface RunState {
   target?: string;
   /** Tutorial run (game/tutorial.ts): scripted shop and fights, never saved, recorded as a ghost or kept in history. */
   tutorial?: TutorialState;
+  /** Round in which the player paid to see the opponent pool's loadouts (peekPool); any other round means not yet. */
+  peeked?: number;
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -347,6 +349,26 @@ export interface PoolSlot {
   lives?: number;
   /** Whether this opponent's board mostly deals physical or magic damage (from a quick mirror sim). */
   damage: DamageProfile;
+  /** The board this opponent fights with: shown only once the player has peeked this round (peekPool). */
+  board: Board;
+}
+
+/** Gold to see the full loadouts of this round's opponent pool (Roger, Dec 6). */
+export const PEEK_COST = 1;
+
+/** Whether the player has already paid to see this round's opponent loadouts. */
+export const hasPeeked = (run: RunState) => run.peeked === run.round;
+
+/**
+ * Pays PEEK_COST to see the boards of all 6 opponents in this round's pool. One payment covers every slot
+ * for the rest of the round (rerolls and moves don't reset it); the next round needs a new peek.
+ */
+export function peekPool(run: RunState): boolean {
+  if (hasPeeked(run)) return true;
+  if (run.tutorial || run.gold < PEEK_COST) return false;
+  run.gold -= PEEK_COST;
+  run.peeked = run.round;
+  return true;
 }
 
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
@@ -366,9 +388,9 @@ export function opponentPool(run: RunState): PoolSlot[] {
     const o = slotOpponent(run, m, i);
     const damage = damageProfile(o.championId, o.board, run.round);
     const r = m.ghosts[i];
-    if (!r) return { kind: 'bot', championId: o.championId, damage };
+    if (!r) return { kind: 'bot', championId: o.championId, damage, board: o.board };
     const s = r.rounds[key];
-    return { kind: 'ghost', championId: r.championId, name: ghosts.nameOf(r), wins: s.wins, lives: s.lives, damage };
+    return { kind: 'ghost', championId: r.championId, name: ghosts.nameOf(r), wins: s.wins, lives: s.lives, damage, board: o.board };
   });
   poolCache = { key: cacheKey, slots };
   return slots;
