@@ -164,4 +164,18 @@ describe('Fizzwick skill gap', () => {
       for (const h of ticks) expect(lit.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
     }
   });
+  it('snapshots show unlit oil stacks and the tar fire for the fight screen', () => {
+    let oil = 0, fire = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('fizzwick'), fighter('lyra'), seed);
+      for (const s of r.snapshots) {
+        expect(s.oil?.[0] ?? 0).toBe(0); // Lyra lays no tar
+        expect(s.tarFire?.[0] ?? 0).toBe(0);
+        if ((s.oil?.[1] ?? 0) > 0) oil++;
+        if ((s.tarFire?.[1] ?? 0) > 0) fire++;
+      }
+    }
+    expect(oil).toBeGreaterThan(0);
+    expect(fire).toBeGreaterThan(0);
+  });
 });

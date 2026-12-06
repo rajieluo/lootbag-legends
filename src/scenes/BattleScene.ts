@@ -34,6 +34,10 @@ interface Bars {
   g: Phaser.GameObjects.Graphics;
   hpText: Phaser.GameObjects.Text;
   statText: Phaser.GameObjects.Text;
+  /** Fizzwick's Tar Pot on this fighter: a chip at the right end of the stat line with unlit oil stacks and the burn, hidden when neither. */
+  oilText: Phaser.GameObjects.Text;
+  oilKey: string;
+  oil: number;
   y: number;
 }
 
@@ -123,6 +127,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create() {
+    this.fire = [null, null]; // a restarted scene gets new flames
     this.cameras.main.setBackgroundColor(0x0e0c16);
     const replay = this.replay;
     if (replay) session.battle = replay.setup;
@@ -214,7 +219,10 @@ export class BattleScene extends Phaser.Scene {
     if (side === 1 && session.battle?.enemyBoard) this.damageIcon(nameT.x + nameT.width + 16, nameT.y + nameT.height / 2);
     const hpText = text(this, W - 30, y - 14, '', 18, '#f3efe0', { fontStyle: 'bold' }).setOrigin(1, 0);
     const statText = text(this, 104, y + 46, '', 15, '#a59fc0');
-    return { g: this.add.graphics(), hpText, statText, y };
+    const oilText = text(this, W - 30, y + 57, '', 15, '#ffd9a0', { fontStyle: 'bold', backgroundColor: '#4a2f14', padding: { x: 8, y: 2 } })
+      .setOrigin(1, 0.5)
+      .setVisible(false);
+    return { g: this.add.graphics(), hpText, statText, oilText, oilKey: '', oil: 0, y };
   }
 
   private damageIcon(x: number, y: number) {
@@ -267,6 +275,44 @@ export class BattleScene extends Phaser.Scene {
     const ring = this.add.graphics().setDepth(11);
     this.shieldRing[side] = ring;
     return c;
+  }
+
+  /** Tar burn: flames that flicker up off a burning fighter, looping while any lit tar is burning (Roger, Dec 6). */
+  private fire: (Phaser.GameObjects.Particles.ParticleEmitter | null)[] = [null, null];
+  private fireZone: Phaser.Geom.Circle[] = [new Phaser.Geom.Circle(0, 0, 1), new Phaser.Geom.Circle(0, 0, 1)];
+  private drawFire(side: Side, x: number, y: number, pct: number) {
+    let em = this.fire[side];
+    if (!em) {
+      if (pct <= 0) return;
+      if (!this.textures.exists('tar-flame')) {
+        // A soft teardrop flame, white so the emitter can tint it from yellow to red.
+        const g = this.make.graphics({}, false);
+        g.fillStyle(0xffffff, 0.35).fillCircle(16, 26, 14);
+        g.fillStyle(0xffffff, 1).fillCircle(16, 28, 10).fillTriangle(6, 26, 26, 26, 16, 2);
+        g.generateTexture('tar-flame', 32, 40);
+        g.destroy();
+      }
+      em = this.add.particles(0, 0, 'tar-flame', {
+        lifespan: { min: 450, max: 750 },
+        speedY: { min: -150, max: -80 },
+        speedX: { min: -22, max: 22 },
+        scale: { start: 1.2, end: 0.2 },
+        alpha: { start: 0.95, end: 0 },
+        tint: [0xfde047, 0xfb923c, 0xff4a1c, 0xdc2626],
+        frequency: 40,
+        emitting: false,
+      }).setDepth(9.5); // behind the ball, so the champion stays readable and flames lick up around it
+      em.addEmitZone({ type: 'random', source: this.fireZone[side], quantity: 1 } as never);
+      this.fire[side] = em;
+    }
+    const r = this.rad(side) * AS;
+    em.setPosition(x, y);
+    this.fireZone[side].setTo(0, 0, r * 0.95);
+    if (pct > 0) {
+      // More stacks burning, hotter flames.
+      em.frequency = Math.max(10, 32 - pct * 4);
+      if (!em.emitting) em.start();
+    } else if (em.emitting) em.stop();
   }
 
   /** Current body radius in arena units (grows for Pebble). */
@@ -355,10 +401,22 @@ export class BattleScene extends Phaser.Scene {
       b.g.fillStyle(0x60a5fa, 1).fillRoundedRect(x0, y + 28, Math.max(0.001, (bw * s.mana[side]) / this.champs[side].mana.max), 8, 4);
       b.hpText.setText(`${s.hp[side]} / ${s.maxHp[side]}`);
       b.statText.setText(`🛡️ ${s.armor[side]}   🧿 ${s.mr[side]}   🔷 ${s.shield[side]}   💧 ${s.mana[side]}`);
+      // Tar Pot (Roger, Dec 6): unlit oil stacks wait for a mine hit; lit ones burn, and the fighter is on fire meanwhile.
+      const oil = s.oil?.[side] ?? 0;
+      const fire = s.tarFire?.[side] ?? 0;
+      const key = `${oil}|${fire}`;
+      if (key !== b.oilKey) {
+        const parts = [oil > 0 ? `🛢️ Oil ×${oil}` : '', fire > 0 ? `🔥 ${fire}%/s` : ''].filter(Boolean);
+        b.oilText.setText(parts.join('  ')).setVisible(parts.length > 0).setBackgroundColor(fire > 0 ? '#5a1d0c' : '#4a2f14');
+        if (oil > b.oil) this.tweens.add({ targets: b.oilText, scale: { from: 1.35, to: 1 }, duration: 220, ease: 'Back.Out' });
+        b.oilKey = key;
+        b.oil = oil;
+      }
 
       const p = this.screen(pos[side]);
       this.balls[side].setPosition(p.x, p.y);
       this.sizeBall(side, s.size?.[side] ?? this.champs[side].body.radius);
+      this.drawFire(side, p.x, p.y, s.tarFire?.[side] ?? 0);
       const ring = this.shieldRing[side];
       ring.clear();
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
@@ -1340,6 +1398,11 @@ export class BattleScene extends Phaser.Scene {
         if (e.skill === 'Split Shot') {
           // Tempest Bow's extra arrow lands with the main one: a smaller, paler number beside the target so the two don't stack (Roger, Dec 1).
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
+          break;
+        }
+        if (e.skill === 'Tar Burn') {
+          // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
+          floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
           break;
         }
         // Number color shows where the damage came from (Roger, Dec 3): autos white, physical skills orange, magic skills purple
