@@ -318,6 +318,11 @@ interface FighterRt extends FighterStats {
   moveSlowPct: number;
   moveSlowUntil: number;
   mineAmp: number;
+  /** Tar Pot burn on this fighter: stacks × pct of max HP per second until tarBurnUntil. */
+  tarStacks: number;
+  tarBurnPct: number;
+  tarBurnUntil: number;
+  tarBurnAcc: number;
   /** Blast Powder Barrel (Fizzwick legendary): the ultimate's mines bounce around and blast the enemy away. */
   bouncingMines: { speed: number; knock: { speed: number; duration: number } } | null;
   /** Blade Recall: blades are flying back; the slash lands when the last one arrives. */
@@ -520,6 +525,10 @@ function buildFighter(f: FighterInput): FighterRt {
     moveSlowPct: 0,
     moveSlowUntil: -1,
     mineAmp: 0,
+    tarStacks: 0,
+    tarBurnPct: 0,
+    tarBurnUntil: -1,
+    tarBurnAcc: 0,
     bouncingMines: items.map((i) => i.def.bouncingMines).find((b) => !!b) ?? null,
     ...weaponOf(champ, f.board),
     recalling: false,
@@ -1483,6 +1492,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       // Tar stacks (Roger): each puddle the enemy steps in adds its bonus until a mine hit uses them all up.
       if (sk.mineAmp) foe.mineAmp += sk.mineAmp;
+      // Tar burn (Roger, Dec 6): each puddle adds a burning stack; stepping in again refreshes them all.
+      if (sk.tarBurn && t > guardUntil) {
+        if (t > foe.tarBurnUntil) foe.tarStacks = 0;
+        foe.tarStacks++;
+        foe.tarBurnPct = sk.tarBurn.pctMaxHp;
+        foe.tarBurnUntil = t + sk.tarBurn.duration;
+      }
       if (sk.slow) {
         foe.slowPct = Math.max(foe.slowPct, sk.slow.pct);
         foe.slowUntil = t + sk.slow.duration;
@@ -1764,6 +1780,18 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (Math.round(t / TICK) % 10 === 0 || t + TICK > f.burnUntil) {
           events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.burnAcc.amount), blocked: round1(f.burnAcc.blocked), crit: false, magic: true, skill: 'Burn' });
           f.burnAcc = { amount: 0, blocked: 0 };
+        }
+        checkSaves(side, t);
+      }
+
+      // Tar burn from the enemy's Tar Pot stacks: magic damage every tick, shown twice a second.
+      if (t <= f.tarBurnUntil && f.tarStacks > 0 && f.hp > 0) {
+        const raw = f.tarStacks * f.tarBurnPct * f.maxHp * TICK * magicMult(F[foeSide], f);
+        takeDamage(f, raw, t, true, 'skill', true);
+        f.tarBurnAcc += raw;
+        if (Math.round(t / TICK) % 10 === 0 || t + TICK > f.tarBurnUntil) {
+          events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.tarBurnAcc), blocked: 0, crit: false, magic: true, skill: 'Tar Burn' });
+          f.tarBurnAcc = 0;
         }
         checkSaves(side, t);
       }
