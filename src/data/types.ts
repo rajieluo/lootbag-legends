@@ -221,7 +221,7 @@ export interface SkillDef {
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
   mineAmp?: number;
-  /** Tar Pot (Roger, Dec 6): each puddle stepped in adds a stack; stacks burn pctMaxHp of the enemy's max HP per second each, as magic damage, until `duration` s after the last puddle. */
+  /** Tar Pot (Roger, Dec 6): each puddle stepped in adds a stack; the next mine hit lights them all, burning pctMaxHp per stack of the enemy's max HP per second as magic damage for `duration` s, added to any burn still going. */
   tarBurn?: { pctMaxHp: number; duration: number };
   rock?: {
     radius: number; duration: number; hits: number; impact: number; growthSize: number; max: number;

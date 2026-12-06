@@ -318,8 +318,9 @@ interface FighterRt extends FighterStats {
   moveSlowPct: number;
   moveSlowUntil: number;
   mineAmp: number;
-  /** Tar Pot burn on this fighter: stacks × pct of max HP per second until tarBurnUntil. */
+  /** Tar Pot burn on this fighter: unlit stacks wait for a mine hit, which lights them as tarBurnPct of max HP per second until tarBurnUntil. */
   tarStacks: number;
+  tarBurn: { pctMaxHp: number; duration: number } | null;
   tarBurnPct: number;
   tarBurnUntil: number;
   tarBurnAcc: number;
@@ -526,6 +527,7 @@ function buildFighter(f: FighterInput): FighterRt {
     moveSlowUntil: -1,
     mineAmp: 0,
     tarStacks: 0,
+    tarBurn: null,
     tarBurnPct: 0,
     tarBurnUntil: -1,
     tarBurnAcc: 0,
@@ -1476,6 +1478,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           mult *= 1 + foe.mineAmp;
           foe.mineAmp = 0;
         }
+        // A mine hit lights the tar stacks: they add to any burn still going, which restarts its timer (Roger).
+        if (isMine && foe.tarStacks > 0 && foe.tarBurn) {
+          const going = t <= foe.tarBurnUntil ? foe.tarBurnPct : 0;
+          foe.tarBurnPct = going + foe.tarStacks * foe.tarBurn.pctMaxHp;
+          foe.tarBurnUntil = t + foe.tarBurn.duration;
+          foe.tarStacks = 0;
+        }
         const amount = Math.round(dmg * mult);
         const { blocked } = takeDamage(foe, amount, t, sk.damage.magic, src, !!sk.trap);
         events.push({ t, kind: 'hit', side, uid: -1, amount, blocked, crit: skillCrit, magic: !!sk.damage.magic, skill: name });
@@ -1492,12 +1501,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       // Tar stacks (Roger): each puddle the enemy steps in adds its bonus until a mine hit uses them all up.
       if (sk.mineAmp) foe.mineAmp += sk.mineAmp;
-      // Tar burn (Roger, Dec 6): each puddle adds a burning stack; stepping in again refreshes them all.
+      // Tar burn (Roger, Dec 6): each puddle adds an unlit stack; the next mine hit lights them all.
       if (sk.tarBurn && t > guardUntil) {
-        if (t > foe.tarBurnUntil) foe.tarStacks = 0;
         foe.tarStacks++;
-        foe.tarBurnPct = sk.tarBurn.pctMaxHp;
-        foe.tarBurnUntil = t + sk.tarBurn.duration;
+        foe.tarBurn = sk.tarBurn;
       }
       if (sk.slow) {
         foe.slowPct = Math.max(foe.slowPct, sk.slow.pct);
@@ -1785,8 +1792,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
 
       // Tar burn from the enemy's Tar Pot stacks: magic damage every tick, shown twice a second.
-      if (t <= f.tarBurnUntil && f.tarStacks > 0 && f.hp > 0) {
-        const raw = f.tarStacks * f.tarBurnPct * f.maxHp * TICK * magicMult(F[foeSide], f);
+      if (t <= f.tarBurnUntil && f.tarBurnPct > 0 && f.hp > 0) {
+        const raw = f.tarBurnPct * f.maxHp * TICK * magicMult(F[foeSide], f);
         takeDamage(f, raw, t, true, 'skill', true);
         f.tarBurnAcc += raw;
         if (Math.round(t / TICK) % 10 === 0 || t + TICK > f.tarBurnUntil) {
