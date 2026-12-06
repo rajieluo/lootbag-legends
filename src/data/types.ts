@@ -25,7 +25,7 @@ export interface Stats {
   mana?: number;
   /** Mana generated per second. */
   manaRegen?: number;
-  /** Haste (like League's ability haste): skill cooldowns become base × 100 / (100 + haste). Soft cap: haste above 40 counts half (hasteMult in combat.ts). */
+  /** Haste: skill cooldowns become base × 100 / (100 + haste). Soft cap: haste above 40 counts half (hasteMult in combat.ts). */
   haste?: number;
 }
 
@@ -42,7 +42,7 @@ export interface ItemDef {
   desc: string;
   champion?: string;
   // ---- combat behaviour (all optional, read by the sim) ----
-  /** Stats this item gives your champion, League-style. */
+  /** Stats this item gives your champion. */
   stats?: Stats;
   /** Overrides the rarity price (big bases and finished items). */
   price?: number;
@@ -448,7 +448,7 @@ export interface ChampionDef {
   arsenal?: { adPer: number; max?: number };
   /** Every `critEvery`-th basic attack is a guaranteed crit (Wren's Bullseye). */
   critEvery?: number;
-  /** League-style attack speed ratio: bonus attack speed from items counts this much (default 1). */
+  /** Attack speed ratio: bonus attack speed from items counts this much (default 1). */
   asRatio?: number;
   /** All your damage is this much higher against ranged champions (ones whose basic attacks are projectiles) (Kesh). */
   bonusVsRanged?: number;

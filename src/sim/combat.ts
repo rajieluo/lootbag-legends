@@ -29,7 +29,7 @@ export const effectiveHaste = (haste: number) => {
   const h = Math.max(0, haste);
   return h <= HASTE_SOFT_CAP ? h : HASTE_SOFT_CAP + (h - HASTE_SOFT_CAP) / 2;
 };
-/** League-style haste with a soft cap: cooldown multiplier for a haste value. 25 haste = 0.8x, 40 = 0.71x, 100 haste = 0.59x. */
+/** Haste with a soft cap: cooldown multiplier for a haste value. 25 haste = 0.8x, 40 = 0.71x, 100 haste = 0.59x. */
 export const hasteMult = (haste: number) => 100 / (100 + effectiveHaste(haste));
 
 export interface FighterInput {
@@ -422,7 +422,7 @@ function buildFighter(f: FighterInput): FighterRt {
     const kinds = new Set(items.filter((i) => i.def.tags.includes('Weapon')).map((i) => i.def.id)).size;
     st.ad += champ.arsenal.adPer * Math.min(champ.arsenal.max ?? Infinity, kinds);
   }
-  // League-style caps: crit chance tops out at 100%.
+  // Caps: crit chance tops out at 100%.
   st.crit = Math.min(1, st.crit);
   const ramp = items.find((i) => i.def.rampAs)?.def.rampAs ?? null;
   const haste = items.map((i) => i.def.haste).filter((h) => h).sort((a, b) => b!.as - a!.as)[0];
@@ -1223,7 +1223,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     });
 
   /**
-   * League-style mitigation: armor cuts physical damage and magic resist cuts magic damage
+   * Percentage mitigation: armor cuts physical damage and magic resist cuts magic damage
    * by 100 / (100 + stat). What's left hits shield first, then HP.
    */
   const takeDamage = (f: FighterRt, amount: number, t: number, magic = false, src: 'auto' | 'skill' | 'ult' | 'thorns' = 'auto', pierceVeil = false) => {
@@ -1693,7 +1693,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (t <= f.skillHasteUntil) as += f.skillHasteAs;
         // Berserker's Heart: bonus attack speed while Berserk, from the armor it took.
         if (t <= f.berserkUntil) as += f.berserkAs;
-        // League-style cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.
+        // Cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.
         as = Math.min(as, MAX_ATTACKS_PER_SEC / f.champ.attackSpeed);
         if (t <= f.slowUntil) as *= 1 - f.slowPct;
         as *= 1 - F[foeSide].chillAura;
