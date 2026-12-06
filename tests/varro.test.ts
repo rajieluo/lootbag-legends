@@ -51,6 +51,21 @@ describe('Varrie, the Hundred Blades', () => {
     for (const s of r.snapshots) expect((s.blades ?? []).filter((b) => b[2] === 0 && b[3] === 0).length).toBeLessThanOrEqual(8);
   });
 
+  it('My Best Weapon heals by half the weapon\'s lifesteal (Roger, Dec 6)', () => {
+    const ratios: number[] = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = simulate(fighter('varro', ['crimson_drinker']), fighter('lyra', []), seed);
+      r.events.forEach((e, i) => {
+        const h = r.events[i + 1];
+        if (e.kind === 'hit' && e.side === 0 && e.skill === 'My Best Weapon' && !e.magic && h?.kind === 'heal' && h.side === 0 && h.t === e.t) ratios.push(h.amount / (e.amount - e.blocked));
+      });
+    }
+    expect(ratios.length).toBeGreaterThan(0);
+    // Crimson Drinker has 16% lifesteal: the swing heals 8% of the damage dealt (less near full HP).
+    for (const x of ratios) expect(x).toBeLessThanOrEqual(0.08 + 0.002);
+    expect(Math.max(...ratios)).toBeGreaterThan(0.078);
+  });
+
   it('Blade Step charges through the enemy (not a blink), hits once, and leaves a trail of blades', () => {
     let seen = 0;
     for (let seed = 1; seed <= 20 && !seen; seed++) {
