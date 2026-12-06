@@ -239,7 +239,7 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
-  baseHp: 120,
+  baseHp: 110,
   hpPerRound: 10,
   baseAd: 9,
   attackSpeed: 0.7,
