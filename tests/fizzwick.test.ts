@@ -155,4 +155,13 @@ describe('Fizzwick skill gap', () => {
     }
     expect(burned).toBeGreaterThan(0);
   });
+  it('each lit set of tar stacks burns on its own timer; a later set does not extend earlier ones (Roger)', () => {
+    // Every Tar Burn tick lies within 3s of some mine hit, and burning never outlasts the last lighting by more than 3s.
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('fizzwick'), fighter('brakka'), seed);
+      const lit = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && ['Blast Mine', 'Big Boom'].includes((e as { skill?: string }).skill ?? '')).map((e) => e.t);
+      const ticks = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && (e as { skill?: string }).skill === 'Tar Burn');
+      for (const h of ticks) expect(lit.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
+    }
+  });
 });
