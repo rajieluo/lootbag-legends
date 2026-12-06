@@ -231,7 +231,7 @@ export const KESH: ChampionDef = {
     },
   ],
   ult: { kind: 'flurry', name: 'Veil Flurry', icon: '🌒', charge: 80, chargePerAuto: 8, strikes: 4, interval: 0.15, damage: { base: 3, ap: 0.06 } },
-  starter: ['blasting_wand', 'agility_cloak'],
+  starter: ['sparkcaster_wand', 'agility_cloak'],
 };
 
 export const FIZZWICK: ChampionDef = {
@@ -279,7 +279,7 @@ export const FIZZWICK: ChampionDef = {
   ],
   skillGap: 1,
   ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 300, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
-  starter: ['blasting_wand', 'glimmer_mote'],
+  starter: ['sparkcaster_wand', 'glimmer_mote'],
 };
 
 /**
@@ -394,7 +394,7 @@ export const HEKTOR: ChampionDef = {
     damage: { base: 30, ap: 0.3 },
     upgrade: { pool: { radius: 110, duration: 6, base: 2, ap: 0.03 } },
   },
-  starter: ['blasting_wand', 'blasting_wand'],
+  starter: ['sparkcaster_wand', 'sparkcaster_wand'],
 };
 
 export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR };

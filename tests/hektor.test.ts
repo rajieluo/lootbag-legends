@@ -19,7 +19,7 @@ const hits = (r: ReturnType<typeof simulate>, side: 0 | 1, skill: string) => r.e
 
 describe('Hektor Van Doom, the Doomcaller', () => {
   it('starts with Primer Tome + Garnet Shard (Roger, Dec 4)', () => {
-    expect(HEKTOR.starter).toEqual(['blasting_wand', 'blasting_wand']);
+    expect(HEKTOR.starter).toEqual(['sparkcaster_wand', 'sparkcaster_wand']);
   });
 
   it('short champion text', () => {
