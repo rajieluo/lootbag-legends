@@ -113,6 +113,10 @@ export interface Snapshot {
   traps?: [number, number, number, Side][];
   /** Fizzwick's traps: x, y, radius, owner, armed (1) or not yet (0), look (0 mine, 1 tar, 2 bouncing mine). */
   mines?: [number, number, number, Side, 0 | 1, 0 | 1 | 2][];
+  /** Tar Pot stacks on each fighter not yet lit by a mine (left out when both are 0). */
+  oil?: [number, number];
+  /** Tar burn on each fighter: % of max HP per second from every lit set still burning (left out when neither burns). */
+  tarFire?: [number, number];
   /** Spinning Galaxy stars (Starcaller's Galaxy): x, y, owner. */
   stars?: [number, number, Side][];
   /** Varrie's blades: x, y, owner, flying back (1) or stuck in the ground (0), id (stable, for drawing). */
@@ -1211,6 +1215,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         : {}),
       ...(galaxies.length
         ? { stars: galaxies.flatMap((o) => o.alive.flatMap((a, i) => (a ? [[...starPos(o, i, t).map(Math.round), o.side] as [number, number, Side]] : []))) }
+        : {}),
+      ...(F[0].tarStacks || F[1].tarStacks ? { oil: [F[0].tarStacks, F[1].tarStacks] as [number, number] } : {}),
+      ...(F[0].tarBurns.length || F[1].tarBurns.length
+        ? (() => {
+            const fire = F.map((f) => Math.round(100 * f.tarBurns.reduce((a, b) => a + (t <= b.until ? b.pct : 0), 0) * 10) / 10) as [number, number];
+            return fire[0] || fire[1] ? { tarFire: fire } : {};
+          })()
         : {}),
       ...(mines.length ? { mines: mines.map((m) => [Math.round(m.x), Math.round(m.y), m.r, m.side, t >= m.armAt - 1e-9 ? 1 : 0, m.look === 'tar' ? 1 : m.vx !== undefined ? 2 : 0] as [number, number, number, Side, 0 | 1, 0 | 1 | 2]) } : {}),
       ...(blades.length ? { blades: blades.map((b) => [Math.round(b.x), Math.round(b.y), b.side, b.flying ? 1 : 0, b.id] as [number, number, Side, 0 | 1, number]) } : {}),
