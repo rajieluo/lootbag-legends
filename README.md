@@ -1,5 +1,7 @@
 # Lootbag Legends (formerly Backpack Battler): core prototype (v0.1)
 
+Play: https://rajieluo.github.io/lootbag-legends/ (old /backpack-battler/ links redirect here).
+
 Phase 1 of the roadmap in the design doc: a playable loop with one champion, 15 items and bot opponents.
 
 ## What's in it

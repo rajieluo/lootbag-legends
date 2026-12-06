@@ -24,7 +24,7 @@ import { cleanName, safeName } from './playerName';
 
 export const SHARE_PARAM = 'r';
 /** The public game, used for links shared from anywhere else (the artifact prototype, a saved copy). */
-export const PUBLIC_URL = 'https://rajieluo.github.io/backpack-battler/';
+export const PUBLIC_URL = 'https://rajieluo.github.io/lootbag-legends/';
 
 /** One letter per champion, fixed forever so old links keep decoding. New champions get a new letter. */
 export const LETTER: Record<string, string> = { brakka: 'b', lyra: 'l', pebble: 'p', wren: 'w', kesh: 'k', fizzwick: 'f', varro: 'v', hektor: 'h' };
