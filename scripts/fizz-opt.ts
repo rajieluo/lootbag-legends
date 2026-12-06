@@ -14,6 +14,7 @@ if (process.env.MINECD) fz.skills[0].cooldown = +process.env.MINECD;
 if (process.env.MANA) fz.mana.start = +process.env.MANA;
 if (process.env.ARM) for (const s of fz.skills) s.trap.arm = +process.env.ARM;
 if (process.env.AMP) fz.skills[1].mineAmp = +process.env.AMP;
+if (process.env.BURN) { const [pc, d] = process.env.BURN.split(',').map(Number); fz.skills[1].tarBurn = pc ? { pctMaxHp: pc, duration: d } : undefined; }
 if (process.env.RADIUS) fz.skills[0].trap.radius = +process.env.RADIUS;
 const P = +(process.env.P ?? 12), K = +(process.env.K ?? 4);
 const foes = ['brakka', 'lyra', 'pebble', 'wren', 'kesh', 'varro'];
