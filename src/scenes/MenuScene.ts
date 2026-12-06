@@ -79,7 +79,7 @@ export class MenuScene extends Phaser.Scene {
     // Saved replays (Roger, Dec 5): only once there is one.
     if (loadSavedReplays().length) button(this, 72, 44, 120, 50, '🎬 Replays', () => showSavedReplays(this), { size: 17 });
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
-    text(this, W / 2, 222, '🎒 Backpack Battler', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+    text(this, W / 2, 222, '🎒 Lootbag Legends', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
     text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
 
     // Champion cards side by side.

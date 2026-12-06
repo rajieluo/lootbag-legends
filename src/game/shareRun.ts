@@ -186,7 +186,7 @@ export function sharedFromGhost(g: GhostRun): SharedRun | null {
 
 /**
  * The text to paste (format A, Roger's pick):
- *   Backpack Battler ⚔ Varrie
+ *   Lootbag Legends ⚔ Varrie
  *   🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩
  *   10–2 🏆 Best streak 🔥6
  *   <link>
@@ -197,7 +197,7 @@ export function shareText(run: PastRun, url: string): string {
   const won = run.wins >= WINS_TO_WIN;
   const streak = bestStreak(run.history);
   const record = `${run.wins}–${losses(run.history)} ${won ? '🏆' : '💀'}${streak ? ` Best streak 🔥${streak}` : ''}`;
-  return [`Backpack Battler ⚔ ${champ}`, grid, record, url].join('\n');
+  return [`Lootbag Legends ⚔ ${champ}`, grid, record, url].join('\n');
 }
 
 /** The share code in this page's URL, if it was opened from a share link. */

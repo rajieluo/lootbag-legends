@@ -96,7 +96,7 @@ export function replayText(rec: RoundRecord, playerName: string, url: string): s
   const champ = (id?: string) => (id && CHAMPIONS[id]?.name.split(/[ ,]/)[0]) || '?';
   const [me, them] = rec.champions ?? [];
   const who = playerName ? `${playerName}'s` : 'My';
-  return [`Backpack Battler ⚔ ${who} ${champ(me)} vs ${champ(them)}, round ${rec.round} ${rec.won ? '🟩' : '🟥'}`, `▶ Watch the fight: ${url}`].join('\n');
+  return [`Lootbag Legends ⚔ ${who} ${champ(me)} vs ${champ(them)}, round ${rec.round} ${rec.won ? '🟩' : '🟥'}`, `▶ Watch the fight: ${url}`].join('\n');
 }
 
 /** The replay code in this page's URL, if it was opened from a replay link. */

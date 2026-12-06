@@ -116,7 +116,7 @@ export class EndScene extends Phaser.Scene {
       this.drawRounds(r.history, (i) => this.hasBoard(i));
       // Hook for ghost challenges (accounts work): `this.shared.runId` is the run's key in the ghost
       // pool, so a "⚔ Fight this ghost" button can go next to Play once challenges exist.
-      button(this, W / 2, H - 110, 500, 90, '🎒 Play Backpack Battler', () => {
+      button(this, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', () => {
         clearShareFromUrl();
         this.scene.start('menu');
       }, { size: 28, fill: 0x166534 });
@@ -161,7 +161,7 @@ export class EndScene extends Phaser.Scene {
   private loadShared(id: string) {
     this.cameras.main.setBackgroundColor(C.bg);
     const msg = text(this, W / 2, H / 2 - 40, '⏳ Loading run…', 34, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-    const play = () => button(this, W / 2, H - 110, 500, 90, '🎒 Play Backpack Battler', () => {
+    const play = () => button(this, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', () => {
       clearShareFromUrl();
       this.scene.start('menu');
     }, { size: 28, fill: 0x166534 });
