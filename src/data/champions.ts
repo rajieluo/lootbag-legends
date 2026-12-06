@@ -239,7 +239,7 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
-  baseHp: 104,
+  baseHp: 120,
   hpPerRound: 10,
   baseAd: 9,
   attackSpeed: 0.7,
@@ -256,7 +256,7 @@ export const FIZZWICK: ChampionDef = {
   skills: [
     {
       name: 'Blast Mine',
-      desc: 'Blast Mine (20 mana, 3s cooldown): drop a mine at your feet. When the enemy touches it, it blows for 6 + 15% AP magic damage.',
+      desc: 'Blast Mine (20 mana, 3s cooldown): drop a mine at your feet. When the enemy touches it, it blows for 8 + 15% AP magic damage.',
       cost: 20,
       cooldown: 3,
       range: 9999,
@@ -266,7 +266,7 @@ export const FIZZWICK: ChampionDef = {
     },
     {
       name: 'Tar Pot',
-      desc: 'Tar Pot (15 mana, 3s cooldown): drop a hidden tar puddle at your feet. The enemy stepping in moves 40% slower and attacks 20% slower for 2.5s, and its next mine hit deals 20% more (stacks per puddle).',
+      desc: 'Tar Pot (15 mana, 3s cooldown): drop a hidden tar puddle at your feet. The enemy stepping in moves 40% slower and attacks 20% slower for 2.5s, and its next mine hit deals 50% more, stacking per puddle.',
       cost: 15,
       cooldown: 3,
       range: 9999,
@@ -274,7 +274,7 @@ export const FIZZWICK: ChampionDef = {
       trap: { radius: 50, arm: 0.5, max: 2, look: 'tar' },
       slow: { pct: 0.2, duration: 2.5 },
       moveSlow: { pct: 0.4, duration: 2.5 },
-      mineAmp: 0.2,
+      mineAmp: 0.5,
     },
   ],
   skillGap: 1,
