@@ -778,7 +778,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
 
   /**
    * One My Best Weapon hit from `side`: physical from AD and the weapon's AD,
-   * plus a magic hit from a staff's AP. Rolls the weapon's crit chance and heals by its lifesteal.
+   * plus a magic hit from a staff's AP. Rolls the weapon's crit chance and heals by sw.lifesteal × its lifesteal.
    */
   const swingHit = (side: Side, t: number, name: string) => {
     const f = F[side], foeSide = (1 - side) as Side, foe = F[foeSide];
@@ -790,7 +790,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const { blocked, dealt } = takeDamage(foe, phys, t, false, 'skill');
     events.push({ t, kind: 'hit', side, uid: -1, amount: phys, blocked, crit, magic: false, skill: name });
     if (w && w.lifesteal > 0 && dealt > 0) {
-      const healed = heal(f, dealt * w.lifesteal, 'lifesteal');
+      const healed = heal(f, dealt * w.lifesteal * sw.lifesteal, 'lifesteal');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
     }
     // Magic part: a share of her total AP on every swing, plus a share of a swung staff's own AP.
