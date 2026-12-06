@@ -2,7 +2,7 @@
  * Placeholder champion portraits (Roger, Nov 30): one hand-authored flat SVG bust per champion, until real artists take over.
  * Each drawing is 200 x 200 units and is clipped to a circle, so it works as the picker art, the fight portrait
  * and the bouncing ball token. Bold shapes and one background colour per champion keep them readable when tiny.
- * Style matches src/art/itemArt.ts: flat 2D high fantasy, dark ink outline. Original designs, no League likenesses.
+ * Style matches src/art/itemArt.ts: flat 2D high fantasy, dark ink outline. Original designs, no likenesses of characters from other games.
  */
 
 const O = '#241a14'; // ink outline

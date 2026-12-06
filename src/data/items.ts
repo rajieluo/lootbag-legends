@@ -1,6 +1,6 @@
 import type { ItemDef } from './types';
 
-// Items give the champion stats, League-style. Weapon/Magic/Armor tags drive neighbour effects.
+// Items give the champion stats. Weapon/Magic/Armor tags drive neighbour effects.
 export const ITEMS: ItemDef[] = [
   // Neutral
   { kind: 'item', id: 'wooden_sword', name: 'Wooden Sword', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🗡️',
@@ -17,7 +17,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+25 starting mana. Start of battle: +50% attack speed for 10s. Unique: the attack speed boost doesn\'t stack. Consumable: used up after the fight.', stats: { mana: 25 }, haste: { as: 0.5, duration: 10 } },
   { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙',
     desc: '+1 gold each round. +5% crit chance.', goldPerRound: 1, stats: { crit: 0.05 } },
-  // Health (League's Ruby Crystal → Giant's Belt line)
+  // Health
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
     desc: '+28 max HP. Pebble: also start each battle with 1 Growth stack.', stats: { hp: 28 }, startGrowth: 1 },
   { kind: 'item', id: 'ogre_sash', name: "Ogre's Sash", rarity: 'Rare', w: 1, h: 3, tags: ['Armor'], icon: '🎀',
@@ -125,13 +125,13 @@ export const ITEMS: ItemDef[] = [
     desc: '+40 magic resist. +65 max HP. +2.5 HP regen per second.', stats: { mr: 40, hp: 65, regen: 2.5 } },
   { kind: 'item', id: 'natures_bulwark', name: "Nature's Bulwark", rarity: 'Epic', w: 2, h: 3, tags: ['Armor'], icon: '🌿',
     desc: '+85 magic resist. +20 armor. +16 haste. +25 max HP.', stats: { mr: 85, armor: 20, haste: 16, hp: 25 } },
-  // Bruiser (League's Giant's Belt + hammer → Titanic Hydra / Sterak's): HP + AD, hits harder the bigger you are
+  // Bruiser (HP item + hammer): HP + AD, hits harder the bigger you are
   { kind: 'item', id: 'colossus_maul', name: 'Colossus Maul', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓',
     desc: "+10 attack damage. +80 max HP. Crushing Blow: at most once every 2s, a basic attack deals 2% of your max HP as bonus physical damage and (melee only) stuns for 0.2s. Unique: Crushing Blow doesn't stack.", stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
     desc: "+75 max HP. +2.5 HP regen per second. Pebble: start each battle with 2 Growth stacks, and each Growth stack gives 50% more max HP. Other champions: +50 more max HP instead. Unique: the Growth effects don't stack with another Mountainheart.", stats: { hp: 75, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
-  // Wren's items: attack speed / crit / on-hit tree (Dagger → Zeal (Zephyr Blade), Noonquiver (Twinblades) → Phantom Dancer, Runaan's, Kraken, BotRK)
+  // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
   { kind: 'item', id: 'zephyr_charm', name: 'Zephyr Blade', rarity: 'Rare', w: 2, h: 3, tags: ['Weapon'], icon: '🗡️',

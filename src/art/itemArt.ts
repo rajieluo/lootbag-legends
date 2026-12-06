@@ -2,7 +2,7 @@
  * Placeholder item art (Roger, Nov 30): one hand-authored flat SVG per item and bag, until real artists take over.
  * Each drawing uses 100 units per backpack cell in the item's unrotated bounding box (w*100 x h*100),
  * and is clipped to the item's real cells, so shaped items never paint into their holes.
- * Style: flat 2D high fantasy, dark ink outline, one highlight. No League art or likenesses.
+ * Style: flat 2D high fantasy, dark ink outline, one highlight. No art or likenesses from other games.
  */
 
 // ---- palette ----
