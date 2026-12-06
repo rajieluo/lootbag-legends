@@ -296,7 +296,7 @@ const VARRO: ChampionDef = {
   name: 'Varrie',
   title: 'the Hundred Blades',
   role: 'Fighter',
-  baseHp: 95,
+  baseHp: 90, // was 95 (Roger, Dec 6: still strong after the swing lifesteal cut)
   hpPerRound: 10,
   baseAd: 5,
   attackSpeed: 0.75,
