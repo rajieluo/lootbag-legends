@@ -1,3 +1,4 @@
+import { CachedGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
 import { CHAMPIONS, ITEM_BY_ID, getDef, isConsumable, type ChampionDef } from '../data';
 import { BOARD_H, BOARD_W, size, type Board } from '../game/grid';
@@ -31,7 +32,7 @@ const ARENA_TEX = 'arena-floor';
 const SIDE_COLOR = [0x3b82f6, 0xef4444] as const; // you, enemy
 
 interface Bars {
-  g: Phaser.GameObjects.Graphics;
+  g: CachedGraphics;
   hpText: Phaser.GameObjects.Text;
   statText: Phaser.GameObjects.Text;
   /** Fizzwick's Tar Pot on this fighter: a chip at the right end of the stat line with unlit oil stacks and the burn, hidden when neither. */
@@ -42,7 +43,7 @@ interface Bars {
 }
 
 interface SkillTiles {
-  g: Phaser.GameObjects.Graphics;
+  g: CachedGraphics;
   cdText: [Phaser.GameObjects.Text, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
   y: number;
 }
@@ -51,6 +52,8 @@ interface SkillTiles {
 const ATTACK = 3;
 const tileX = (slot: number) => (slot === ATTACK ? 150 : 250 + slot * 100);
 const TILE_W = 80;
+/** Left edge of the HP and mana bars. */
+const BAR_X = 104;
 /** Finishing blow: the last SLOWMO_SIM seconds of fight time play at SLOWMO_RATE (whatever the speed setting), then the loser's death animation. */
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
@@ -205,13 +208,15 @@ export class BattleScene extends Phaser.Scene {
   // ---------- layout ----------
 
   private makeBars(name: string, y: number, side: Side): Bars {
-    const g = this.add.graphics();
-    g.fillStyle(SIDE_COLOR[side], 1).fillCircle(56, y + 22, 34);
-    g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
+    new CachedGraphics(this, `hud-portrait-${side}`, 20, y - 14, 72, 72).draw('static', (g) => {
+      g.fillStyle(SIDE_COLOR[side], 1).fillCircle(56, y + 22, 34);
+      g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
+    });
     champIcon(this, 56, y + 22, this.champs[side].id, 64);
     // Tap the portrait (or the bag badge) to look inside this fighter's backpack.
-    const badge = this.add.graphics();
-    badge.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
+    new CachedGraphics(this, `hud-bag-badge-${side}`, 67, y + 29, 34, 34).draw('static', (g) => {
+      g.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
+    });
     text(this, 84, y + 46, '🎒', 17).setOrigin(0.5);
     this.add.zone(14, y - 16, 90, 80).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => this.showBackpack(side));
     const nameT = text(this, 104, y - 14, `${name} · ${this.champs[side].name}`, 18, '#f3efe0', { fontStyle: 'bold' });
@@ -222,7 +227,9 @@ export class BattleScene extends Phaser.Scene {
     const oilText = text(this, W - 30, y + 57, '', 15, '#ffd9a0', { fontStyle: 'bold', backgroundColor: '#4a2f14', padding: { x: 8, y: 2 } })
       .setOrigin(1, 0.5)
       .setVisible(false);
-    return { g: this.add.graphics(), hpText, statText, oilText, oilKey: '', oil: 0, y };
+    // Repainted only when HP, shield or mana change (see drawState).
+    const g = new CachedGraphics(this, `hud-bars-${side}`, BAR_X - 2, y + 8, W - 30 - BAR_X + 4, 40);
+    return { g, hpText, statText, oilText, oilKey: '', oil: 0, y };
   }
 
   private damageIcon(x: number, y: number) {
@@ -340,7 +347,8 @@ export class BattleScene extends Phaser.Scene {
     const labels = ['A1', 'A2', 'Ult'];
     const champ = this.champs[side];
     const icons = [SKILL_ICON[champ.skills[0].fx], SKILL_ICON[champ.skills[1].fx], champ.ult.icon];
-    const g = this.add.graphics();
+    // Repainted only when a cooldown, the ult charge or the selected range changes (see drawState).
+    const g = new CachedGraphics(this, `hud-tiles-${side}`, tileX(ATTACK) - 8, y - 8, tileX(2) + TILE_W + 16 - tileX(ATTACK), 76);
     const tap = (slot: number) => () => {
       const cur = this.rangeSel;
       this.selectRange(cur && cur.side === side && cur.slot === slot ? undefined : { side, slot });
@@ -388,17 +396,19 @@ export class BattleScene extends Phaser.Scene {
     const { s, pos, wpn } = this.stateAt();
     for (const side of [0, 1] as Side[]) {
       const b = this.bars[side];
-      const x0 = 104, bw = W - 30 - x0, y = b.y + 10;
+      const x0 = BAR_X, bw = W - 30 - x0, y = b.y + 10;
       const frac = Math.max(0, s.hp[side] / s.maxHp[side]);
-      b.g.clear();
-      b.g.fillStyle(0x3b1a1a, 1).fillRoundedRect(x0, y, bw, 24, 8);
-      b.g.fillStyle(C.hp, 1).fillRoundedRect(x0, y, Math.max(0.001, bw * frac), 24, 8);
-      // tick marks every 50 HP, like hearts
-      b.g.fillStyle(0x0e0c16, 0.6);
-      for (let hp = 50; hp < s.maxHp[side]; hp += 50) b.g.fillRect(x0 + (bw * hp) / s.maxHp[side] - 1, y, 2, 24);
-      if (s.shield[side] > 0) b.g.fillStyle(C.shield, 0.85).fillRoundedRect(x0, y + 18, bw * Math.min(1, s.shield[side] / s.maxHp[side]), 6, 3);
-      b.g.fillStyle(0x1e2a4a, 1).fillRoundedRect(x0, y + 28, bw, 8, 4);
-      b.g.fillStyle(0x60a5fa, 1).fillRoundedRect(x0, y + 28, Math.max(0.001, (bw * s.mana[side]) / this.champs[side].mana.max), 8, 4);
+      const manaMax = this.champs[side].mana.max;
+      b.g.draw(`${s.hp[side]}|${s.maxHp[side]}|${s.shield[side]}|${s.mana[side]}`, (g) => {
+        g.fillStyle(0x3b1a1a, 1).fillRoundedRect(x0, y, bw, 24, 8);
+        g.fillStyle(C.hp, 1).fillRoundedRect(x0, y, Math.max(0.001, bw * frac), 24, 8);
+        // tick marks every 50 HP, like hearts
+        g.fillStyle(0x0e0c16, 0.6);
+        for (let hp = 50; hp < s.maxHp[side]; hp += 50) g.fillRect(x0 + (bw * hp) / s.maxHp[side] - 1, y, 2, 24);
+        if (s.shield[side] > 0) g.fillStyle(C.shield, 0.85).fillRoundedRect(x0, y + 18, bw * Math.min(1, s.shield[side] / s.maxHp[side]), 6, 3);
+        g.fillStyle(0x1e2a4a, 1).fillRoundedRect(x0, y + 28, bw, 8, 4);
+        g.fillStyle(0x60a5fa, 1).fillRoundedRect(x0, y + 28, Math.max(0.001, (bw * s.mana[side]) / manaMax), 8, 4);
+      });
       b.hpText.setText(`${s.hp[side]} / ${s.maxHp[side]}`);
       b.statText.setText(`🛡️ ${s.armor[side]}   🧿 ${s.mr[side]}   🔷 ${s.shield[side]}   💧 ${s.mana[side]}`);
       // Tar Pot (Roger, Dec 6): unlit oil stacks wait for a mine hit; lit ones burn, and the fighter is on fire meanwhile.
@@ -422,26 +432,30 @@ export class BattleScene extends Phaser.Scene {
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
 
       const t = this.tiles[side];
-      t.g.clear();
-      t.g.fillStyle(0x2a2440, 1).fillRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
-      t.g.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
+      const cds = [0, 1].map((i) => s.cd[side][i]);
+      const ch = s.ult?.[side] ?? 0;
+      const sel = this.rangeSel?.side === side ? this.rangeSel : undefined;
       [0, 1, 2].forEach((i) => {
-        const x = tileX(i);
-        const cd = i < 2 ? s.cd[side][i] : 0;
-        const off = i < 2 && cd > 0;
-        t.g.fillStyle(off ? 0x1b1828 : 0x2a2440, 1).fillRoundedRect(x, t.y, 80, 60, 10);
-        if (i === 2) {
-          // Ultimate charge fills the tile from the bottom as mana is spent on skills.
-          const ch = s.ult?.[side] ?? 0;
-          if (ch > 0) t.g.fillStyle(0xc8a24a, 0.55).fillRect(x + 2, t.y + 58 - 56 * ch, 76, 56 * ch);
-          t.g.fillStyle(0x0e0c16, 0.9).fillRect(x + 6, t.y + 52, 68, 4);
-          t.g.fillStyle(0xfde68a, 1).fillRect(x + 6, t.y + 52, 68 * ch, 4);
-        }
-        t.g.lineStyle(2, off ? 0x3d3560 : i === 2 ? 0xc8a24a : SIDE_COLOR[side], 1).strokeRoundedRect(x, t.y, 80, 60, 10);
-        t.cdText[i].setText(i < 2 ? (cd > 0 ? String(Math.ceil(cd)) : '') : this.ultCount[side] ? `×${this.ultCount[side]}` : '');
+        t.cdText[i].setText(i < 2 ? (cds[i] > 0 ? String(Math.ceil(cds[i])) : '') : this.ultCount[side] ? `×${this.ultCount[side]}` : '');
       });
-      const sel = this.rangeSel;
-      if (sel?.side === side) t.g.lineStyle(4, 0xffffff, 1).strokeRoundedRect(tileX(sel.slot) - 4, t.y - 4, TILE_W + 8, 68, 12);
+      // The ult charge only needs repainting when it moves by about a pixel.
+      t.g.draw(`${cds[0] > 0}|${cds[1] > 0}|${Math.round(ch * 136)}|${sel?.slot ?? ''}`, (g) => {
+        g.fillStyle(0x2a2440, 1).fillRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
+        g.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
+        [0, 1, 2].forEach((i) => {
+          const x = tileX(i);
+          const off = i < 2 && cds[i] > 0;
+          g.fillStyle(off ? 0x1b1828 : 0x2a2440, 1).fillRoundedRect(x, t.y, 80, 60, 10);
+          if (i === 2) {
+            // Ultimate charge fills the tile from the bottom as mana is spent on skills.
+            if (ch > 0) g.fillStyle(0xc8a24a, 0.55).fillRect(x + 2, t.y + 58 - 56 * ch, 76, 56 * ch);
+            g.fillStyle(0x0e0c16, 0.9).fillRect(x + 6, t.y + 52, 68, 4);
+            g.fillStyle(0xfde68a, 1).fillRect(x + 6, t.y + 52, 68 * ch, 4);
+          }
+          g.lineStyle(2, off ? 0x3d3560 : i === 2 ? 0xc8a24a : SIDE_COLOR[side], 1).strokeRoundedRect(x, t.y, 80, 60, 10);
+        });
+        if (sel) g.lineStyle(4, 0xffffff, 1).strokeRoundedRect(tileX(sel.slot) - 4, t.y - 4, TILE_W + 8, 68, 12);
+      });
     }
     this.drawRange(pos);
     this.drawChain(pos);
