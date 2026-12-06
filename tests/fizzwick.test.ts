@@ -143,13 +143,13 @@ describe('Fizzwick skill gap', () => {
       for (let k = 1; k < skillTimes.length; k++) expect(skillTimes[k] - skillTimes[k - 1]).toBeGreaterThanOrEqual(1 - 1e-6);
     }
   });
-  it('Tar Pot stacks burn the enemy over time, only after it steps in tar (Roger)', () => {
+  it('Tar Pot stacks burn only once a mine hit lights them (Roger)', () => {
     let burned = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = simulate(fighter('fizzwick'), fighter('brakka'), seed);
-      const steps = r.events.filter(gone).filter((e) => e.side === 0 && e.look === 'tar' && e.how === 'boom').map((e) => e.t);
+      const lit = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && ['Blast Mine', 'Big Boom'].includes((e as { skill?: string }).skill ?? '')).map((e) => e.t);
       for (const h of r.events.filter((e) => e.kind === 'hit' && e.side === 0 && (e as { skill?: string }).skill === 'Tar Burn')) {
-        expect(steps.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
+        expect(lit.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
         burned++;
       }
     }
