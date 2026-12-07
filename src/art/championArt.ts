@@ -272,6 +272,40 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       circ(165, 50, 12, '#8796a8') + circ(165, 50, 5, '#ff3b30', NS) + circ(161, 45, 2.6, 'rgba(255,255,255,0.5)', NS) +
       path('M161 62 L169 62 L173 76 L157 76Z', 'rgba(255,70,60,0.5)', NS),
   },
+
+  // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
+  // jacket over a white shirt and a red tie, a backwards cap, eyes narrowed to slants, and a big sales grin.
+  rex: {
+    bg: ['#4ade80', '#0f3b2a'],
+    art:
+      // skateboard slung behind him, deck up, wheels showing
+      path('M30 18 Q14 22 18 40 L22 50 L170 136 Q186 140 190 124 L186 112 L40 26Z', '#f97316') +
+      path('M34 34 L176 116', 'none', `stroke="#1f2937" stroke-width="14"`) +
+      circ(58, 22, 9, '#fde047') + circ(40, 54, 9, '#fde047') + circ(178, 98, 9, '#fde047') + circ(160, 130, 9, '#fde047') +
+      // suit jacket with lapels, white shirt, red tie
+      path('M-4 204 Q4 150 64 142 L136 142 Q196 150 204 204Z', '#1d4ed8') +
+      path('M74 142 L100 204 L126 142Z', '#f8fafc') +
+      path('M74 142 L92 186 L62 160Z', '#1e3a8a') + path('M126 142 L108 186 L138 160Z', '#1e3a8a') +
+      path('M94 146 L106 146 L110 186 L100 200 L90 186Z', '#dc2626') + path('M95 146 L105 146 L103 156 L97 156Z', '#991b1b') +
+      // a name badge on the jacket
+      rect(140, 168, 30, 16, '#facc15') + line('M145 176 L165 176', '#854d0e', 2) +
+      // neck and face
+      rect(89, 122, 22, 24, '#d9a57a') +
+      path('M66 90 Q66 130 100 142 Q134 130 134 90 Q132 58 100 56 Q68 58 66 90Z', '#f0c29a') +
+      // ears
+      both(ell(66, 98, 6, 10, '#e0ad86')) +
+      // big sales grin with teeth
+      path('M82 118 Q100 136 118 118 Q100 126 82 118Z', '#ffffff', `stroke="${O}" stroke-width="3"`) +
+      path('M100 100 L97 111 L103 111', 'none', `stroke="${O}" stroke-width="3"`) +
+      // eyes: two flat, slanted slits
+      both(line('M73 94 L93 98', O, 4.5, 'stroke-linecap="round"')) +
+      // backwards cap: crown, then the brim poking out the back
+      path('M64 84 Q64 50 100 48 Q136 50 136 84 Q100 74 64 84Z', '#16a34a') +
+      path('M120 60 Q146 56 156 70 Q142 72 128 74Z', '#15803d') +
+      path('M84 54 Q100 50 116 54', 'none', `stroke="#86efac" stroke-width="3"`) +
+      // a little sparkle of a done deal
+      spark(170, 54, 8, '#fef08a') + spark(18, 150, 6, '#bbf7d0'),
+  },
 };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */

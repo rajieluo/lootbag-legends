@@ -12,6 +12,7 @@
  */
 export const UNRELEASED: Record<string, string> = {
   hektor: '2f31396b',
+  rex: '60c189b5',
 };
 
 /** FNV-1a (32-bit) of the lowercased code, as 8 hex digits. */

@@ -398,5 +398,69 @@ export const HEKTOR: ChampionDef = {
   starter: ['sparkcaster_wand', 'sparkcaster_wand'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR];
+/**
+ * Balance (Dec 7, scripts/rex.ts vs bots, N=40). His bots always buy one item into debt each round (Roger: Lucky Coin,
+ * else the priciest item left) and pay the interest. HP 72 +8, AD 16, envelopes 41% AD, half attack speed past 280,
+ * move speed 250 like the other ranged champs (Roger). Small damage nerf (Roger, Dec 7) from AD 17 / 43%.
+ * Sim: r1 62, r3 47, r5 34, r7 42, r9 37, r11 51, r13 58 (avg 47). Brakka's Thorns is his hard counter.
+ */
+/**
+ * Rex Revenue, the Returner (Roger, Dec 7): a skateboarding salesman. Buy Now, Pay Later lets him shop into debt; envelope
+ * autos fly from anywhere (slower past his range); Cold Call slows, Slide Deck rides away and throws the board; Demo and Close
+ * throws his cheapest item once per fight and marks the enemy for an execute that grows with his Lucky Coins.
+ */
+export const REX: ChampionDef = {
+  id: 'rex',
+  name: 'Rex Revenue',
+  title: 'the Returner',
+  role: 'Marksman',
+  baseHp: 72,
+  hpPerRound: 8,
+  baseAd: 16,
+  attackSpeed: 0.65,
+  body: { radius: 26, speed: 250, attackRange: 280, chase: 0 },
+  icon: '🛹',
+  passive: 'Buy Now, Pay Later: shop with any gold above 0 and go into debt. Interest is half the debt, rounded up, charged when you fight. No buying while in debt. Envelopes reach any range, but fly half as often past 280.',
+  ultimate: 'Demo and Close: once per fight, throw your lowest-rarity item at the enemy and sell it. The enemy is marked, and dies at 5% HP per Lucky Coin you own, up to 25%.',
+  armorMult: 1,
+  baseArmor: 22,
+  baseMr: 18,
+  mana: { start: 10, regen: 6, max: 100 },
+  auto: { projectile: { speed: 750 }, adRatio: 0.41, far: 0.5, look: 'envelope' },
+  debt: true,
+  autoBuild: true,
+  skills: [
+    {
+      name: 'Cold Call',
+      desc: 'Cold Call (25 mana, 5s cooldown): throw a telephone for 8 + 60% AD physical damage. It slows the enemy 50% for 1s.',
+      cost: 25,
+      cooldown: 5,
+      range: 400,
+      fx: 'phone',
+      projectile: { speed: 600, look: 'phone' },
+      damage: { base: 8, ad: 0.6 },
+      moveSlow: { pct: 0.5, duration: 1 },
+    },
+    {
+      name: 'Slide Deck',
+      desc: 'Slide Deck (30 mana, 7s cooldown): ride away from the enemy and fling the skateboard for 12 + 100% AD physical damage.',
+      cost: 30,
+      cooldown: 7,
+      range: 280,
+      fx: 'skate',
+      projectile: { speed: 1000, look: 'board' },
+      damage: { base: 12, ad: 1 },
+      dash: { speed: 720, duration: 0.5, smart: true },
+    },
+  ],
+  ult: {
+    kind: 'demo', name: 'Demo and Close', icon: '💲', charge: 60, chargePerAuto: 6, speed: 600,
+    damage: { base: 10, ad: 0.8 },
+    rarityBonus: { Common: 10, Rare: 20, Epic: 35, Legendary: 0 },
+    execute: { per: 0.05, maxCoins: 5 },
+  },
+  starter: ['lucky_coin'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX];

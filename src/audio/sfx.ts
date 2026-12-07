@@ -46,7 +46,7 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost';
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
@@ -340,6 +340,17 @@ const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, Bb4: 4
 const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
+  cash: (a, p) => {
+    // cash register: keys clack, the drawer slams out, and the bell rings a loud "ka-CHING" (Roger: make it louder)
+    [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.035, gain: 0.3, at }));
+    a.noise({ filter: 'lowpass', freq: 1200, to: 300, dur: 0.14, gain: 0.5, at: 0.15 });
+    a.tone({ type: 'triangle', freq: 220 * p, to: 110 * p, dur: 0.1, gain: 0.3, at: 0.15 });
+    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.7, gain: 0.45, at: 0.22 });
+    a.tone({ type: 'sine', freq: 2637 * p, dur: 0.8, gain: 0.4, at: 0.3 });
+    a.tone({ type: 'triangle', freq: 1318.5 * p, dur: 0.6, gain: 0.2, at: 0.3 });
+    a.tone({ type: 'sine', freq: 4186 * p, dur: 0.5, gain: 0.12, at: 0.3 });
+    a.noise({ filter: 'highpass', freq: 7000, dur: 0.25, gain: 0.08, at: 0.3 });
+  },
   buy: (a, p) => {
     // coin: two bright pings and a little shimmer
     a.tone({ type: 'square', freq: 1320 * p, dur: 0.07, gain: 0.08, lp: 5000 });
@@ -649,6 +660,18 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.noise({ filter: 'bandpass', freq: 3000 * p, to: 5500 * p, q: 4, dur: 0.18, gain: 0.12 });
     },
   ],
+  rex: [
+    // Cold Call: a phone rings twice as it flies
+    (a, p) => {
+      [0, 0.14].forEach((at) => a.tone({ type: 'square', freq: 1200 * p, dur: 0.1, gain: 0.06, at, lp: 3000, vib: [25, 60] }));
+    },
+    // Slide Deck: skateboard wheels rumbling, then the clack of the board flying
+    (a, p) => {
+      a.noise({ filter: 'lowpass', freq: 700, to: 400, dur: 0.45, gain: 0.2, attack: 0.03 });
+      a.noise({ filter: 'bandpass', freq: 1800, q: 6, dur: 0.05, gain: 0.25, at: 0.3 });
+      a.tone({ type: 'triangle', freq: 220 * p, to: 160 * p, dur: 0.2, gain: 0.06, at: 0.3 });
+    },
+  ],
   hektor: [
     // Doom Laser: a charging hum while the warning line glows
     (a, p) => {
@@ -676,6 +699,11 @@ const SKILLS: Record<string, [Synth, Synth]> = {
 };
 
 const ULTS: Record<string, Synth> = {
+  // Demo and Close: a salesman's whistle, then the throw
+  rex: (a, p) => {
+    notes(a, [N.G4 * p, N.C5 * p, N.E5 * p, N.G5 * p], 0.07, { type: 'triangle', dur: 0.1, gain: 0.1 });
+    a.noise({ filter: 'bandpass', freq: 800, to: 2400, q: 1.5, dur: 0.3, gain: 0.15, at: 0.3 });
+  },
   // Ironclad Challenge: chain rattle and a war-horn challenge over the gate slam
   brakka: (a, p) => {
     SKILLS.brakka[0](a, p * 0.8);
