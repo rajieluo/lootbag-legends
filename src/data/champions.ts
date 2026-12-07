@@ -402,8 +402,9 @@ export const HEKTOR: ChampionDef = {
  * Searra, the Hearthwyrm (Roger, Dec 6): melee fire dragon. Every ability sets cells of the arena on fire for the rest of the
  * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Wyrmform turns her into
  * a dragon for 10s with melee skills that bite, cleave and breathe more fire.
- * Balance (Dec 7, scripts/searra.ts vs bots, N=20): ~53% overall (r1 40, r3 48, r5 52, r7 58, r9 61, r11 55, r13 54).
- * About a quarter of the arena burns by 10s and about half by the end of a fight. Kesh is her worst matchup (she wins ~85%).
+ * Balance (Dec 7, scripts/searra.ts vs bots, N=20): ~52% overall (r1 40, r3 45, r5 52, r7 62, r9 58, r11 56, r13 54).
+ * Roger (Dec 7): Fireball fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
+ * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
@@ -433,7 +434,7 @@ export const SEARRA: ChampionDef = {
       fx: 'fireball',
       damage: { base: 5, ap: 0.2, magic: true },
       projectile: { speed: 650 },
-      ignite: 55,
+      ignite: 70,
     },
     {
       name: 'Flame Wave',
@@ -443,7 +444,7 @@ export const SEARRA: ChampionDef = {
       range: 260,
       fx: 'flamewave',
       damage: { base: 8, ap: 0.25, magic: true },
-      flameWave: { width: 240, depth: 30, speed: 180, distance: 260 },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
     },
   ],
   dragonSkills: [
