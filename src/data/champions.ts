@@ -402,7 +402,7 @@ export const HEKTOR: ChampionDef = {
  * Searra, the Hearthwyrm (Roger, Dec 6): melee fire dragon. Every ability sets cells of the arena on fire for the rest of the
  * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Dragonborn turns her into
  * a dragon for 10s with melee skills that bite, cleave and breathe more fire.
- * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~52% overall (r1 55, r3 59, r5 56, r7 52, r9 53, r11 47, r13 46).
+ * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~54% overall (r1 55, r3 56, r5 58, r7 53, r9 56, r11 48, r13 50).
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  */
@@ -419,7 +419,7 @@ export const SEARRA: ChampionDef = {
   icon: '🐉',
   auto: { look: 'claw' },
   passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
-  ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges, drives the enemy she catches along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
+  ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 16,
