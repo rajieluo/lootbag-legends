@@ -353,7 +353,7 @@ interface FighterRt extends FighterStats {
   recalling: boolean;
   /** Blade Step: charging straight ahead until `until` (ignores the enemy's body), dropping blades along the way. */
   /** Dragonborn (Searra) uses it too: `trail` sets the ground on fire along the path, `stop` ends the charge at the enemy. */
-  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean; drive?: boolean; carrying?: boolean } | null;
+  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean; drive?: boolean; carrying?: boolean; foeV?: [number, number]; home?: { speed: number; distance: number; travelled: number; giveUp: number } } | null;
   /** Blade Step: bonus armor and magic resist (already added to armor/mr) and when it comes off. */
   chargeReduce: { amount: number; until: number } | null;
   /** Hundredfold Scabbard (Varrie legendary): more blades allowed, and My Best Weapon drops extra. */
@@ -1228,6 +1228,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (f.charge) {
         const c = f.charge;
         const x0 = f.x, y0 = f.y;
+        // Dragonborn (Roger: the ult never misses): until it catches the enemy, the charge steers straight at it.
+        if (c.home && !c.hit && !c.carrying) {
+          const dx = foe.x - f.x, dy = foe.y - f.y, d = Math.hypot(dx, dy) || 1;
+          c.vx = (dx / d) * c.home.speed;
+          c.vy = (dy / d) * c.home.speed;
+          c.home.travelled += c.home.speed * TICK;
+        }
         f.x += c.vx * TICK;
         f.y += c.vy * TICK;
         const r = f.radius;
@@ -1244,24 +1251,29 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const fx = f.x + (c.vx / v) * gap, fy = f.y + (c.vy / v) * gap;
           const rr = foe.radius;
           const cx = Math.min(ARENA.w - rr, Math.max(rr, fx)), cy = Math.min(ARENA.h - rr, Math.max(rr, fy));
-          foe.x = cx; foe.y = cy; foe.vx = 0; foe.vy = 0;
+          foe.x = cx; foe.y = cy;
           if (f.hp <= 0 || foe.hp <= 0 || wall || Math.abs(cx - fx) > 1e-6 || Math.abs(cy - fy) > 1e-6 || t >= c.until - 1e-9) {
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * gap));
             f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * gap));
             c.carrying = false;
             stopped = true;
+            // Let go with the heading it had when caught, so it bounces on once the pin ends (Roger: it sat stuck on the wall).
+            if (c.foeV) { foe.vx = c.foeV[0]; foe.vy = c.foeV[1]; }
             if (f.hp > 0) c.land(t);
             checkSaves((1 - side) as Side, t);
             checkSaves(side, t);
           }
-        } else if (!c.hit && f.hp > 0 && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
+        } else if (!c.hit && f.hp > 0 && !(c.home && (t <= foe.stasisUntil || foe.hp <= 0)) && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
           c.hit = true;
           const v = Math.hypot(c.vx, c.vy) || 1;
+          // A homing charge drives the enemy for what is left of its distance (a short shove at least).
+          if (c.home) c.until = t + Math.max(0.15, (c.home.distance - c.home.travelled) / c.home.speed);
           if (c.drive && t > foe.stasisUntil && foe.hp > 0) {
             // Caught: held helpless while she drives it along.
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
             f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * (foe.radius + r + 2)));
             c.carrying = true;
+            c.foeV = [foe.vx, foe.vy];
             stunFoe(foe, Math.max(0, c.until - t) + TICK, t);
             events.push({ t, kind: 'stun', side, uid: -1, duration: round1(Math.max(0, c.until - t)) });
             continue;
@@ -1283,6 +1295,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           c.lastY += (f.y - c.lastY) * k;
           dropBladeAt(side, c.lastX, c.lastY);
         }
+        // A homing charge keeps chasing until it catches the enemy (walls don't stop it; gives up only if the enemy is dead
+        // or the chase somehow runs past its safety limit).
+        const chasing = !!c.home && !c.hit && !c.carrying && foe.hp > 0 && t < c.home.giveUp;
+        if (chasing) continue;
         if (wall || stopped || t >= c.until - 1e-9) {
           // Back to bouncing at normal speed, same heading.
           const v = Math.hypot(c.vx, c.vy) || 1;
@@ -2210,6 +2226,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           events.push({ t, kind: 'dash', side, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(f.x + ux * reach), y1: Math.round(f.y + uy * reach), dur: round1(reach / ult.speed) });
           f.charge = {
             until: t + dur, vx: ux * ult.speed, vy: uy * ult.speed, hit: false, lastX: f.x, lastY: f.y, every: Infinity, trail: ult.trail, stop: true, drive: true,
+            home: { speed: ult.speed, distance: ult.distance, travelled: 0, giveUp: t + 4 },
             land: (t2) => {
               if (t2 <= foe.stasisUntil || foe.hp <= 0) return;
               const crit = ultCrit(f);
