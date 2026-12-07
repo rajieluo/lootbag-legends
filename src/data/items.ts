@@ -134,7 +134,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+10 AD. +80 HP. Every 2s an autoattack deals +2% of your max HP. Melee: also stuns 0.2s. Unique.', stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
-    desc: '+75 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 75, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
+    desc: '+55 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 55, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
