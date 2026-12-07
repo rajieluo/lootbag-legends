@@ -46,6 +46,7 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   fizzwick: { manaRegen: 0.5, mana: 0.3 },
   varro: { as: 0.4, lifesteal: 0.3 },
   hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
+  rex: { ad: 0.3, as: 0.2, crit: 0.2 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */
@@ -343,6 +344,8 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
 
   for (let r = 1; r <= round; r++) {
     gold += (r === 1 ? START_GOLD : incomeFor(r)) * budgetMult;
+    // Buy Now, Pay Later (Rex): a bot of his borrows a few gold early and keeps his Lucky Coin income.
+    if (CHAMPIONS[championId]?.debt) gold += r === 1 ? 4 : board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
       const offers = rollBotShop(rng, championId, r);
       const reserve = r < round && goals.length ? GOAL_RESERVE : 0;

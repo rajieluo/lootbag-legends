@@ -630,6 +630,19 @@ export const ITEM_ART: Record<string, string> = {
     ell(100, 30, 30, 12, steelD) + line('M100 30 L100 52', steel, 5) + circ(100, 14, 6, gold) +
     // red eye
     circ(100, 124, 16, '#1a1420') + circ(100, 124, 10, red, NS) + circ(96, 120, 4, '#ffd0c8', NS),
+  platinum_deck: // Legendary, Rex. 2x3: a platinum skateboard deck standing on end, gold trucks and wheels, a big dollar sign on it
+    circ(100, 150, 110, 'rgba(250,204,21,0.14)', NS) +
+    // the deck: a long rounded board with kicked-up nose and tail
+    path('M60 40 Q100 4 140 40 L144 260 Q100 296 56 260Z', '#e5e7eb') +
+    path('M66 46 Q100 16 134 46 L136 100 L64 100Z', HI, NS) +
+    line('M60 70 L140 70 M58 230 L142 230', '#9ca3af', 3) +
+    // gold trucks and wheels
+    rect(70, 76, 60, 10, goldD, 3) + rect(70, 214, 60, 10, goldD, 3) +
+    circ(62, 81, 12, gold) + circ(138, 81, 12, gold) + circ(62, 219, 12, gold) + circ(138, 219, 12, gold) +
+    // dollar sign
+    path('M122 122 Q120 108 100 108 Q78 108 78 126 Q78 144 100 150 Q124 156 124 174 Q124 194 100 194 Q78 194 76 178', 'none', `stroke="#15803d" stroke-width="11" stroke-linecap="round"`) +
+    line('M100 96 L100 206', '#15803d', 7) +
+    spark(158, 40, 12, '#fff6c9') + spark(40, 250, 8, '#fde68a'),
 };
 
 /**

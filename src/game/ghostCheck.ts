@@ -7,7 +7,7 @@
  *   - the record going in is possible (wins 0-9, lives 1-5, no more wins than fights so far);
  *   - every champion item belongs to the ghost's champion;
  *   - items that can only be bought (not combined) are offered by that round (Rares from 3, Epics
- *     from 6, Legendaries from 9);
+ *     from 6, Legendaries from 9), except the champion's starters (Rex starts with a Lucky Coin);
  *   - Hektor-style upgrades aren't picked before they're due;
  *   - the board's gold value (bags, plus items at their cheapest: bought or combined) fits within
  *     the most gold a run could have earned by then (start gold, every round's income, a win bonus
@@ -57,12 +57,14 @@ export function ghostRoundProblem(championId: string, round: number, wins: numbe
     const def = ITEM_BY_ID[migrateId(raw.defId)];
     if (!def) continue;
     if (def.champion && def.champion !== championId) return `${def.name} belongs to another champion`;
-    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
+    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round && !champ.starter.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
     coins += def.goldPerRound ?? 0;
   }
   if ((board?.upgrades?.length ?? 0) > picksDue(championId, round)) return 'upgrades picked early';
   const starterWorth = champ.starter.reduce((s, id) => s + (ITEM_BY_ID[id] ? cheapest(id) : 0), 0);
-  const budget = maxGoldBy(round) + coins * (round - 1) + starterWorth;
+  // Buy Now, Pay Later (Rex): up to one item of debt, plus the sell value of an item thrown by Demo and Close every round.
+  const debt = champ.debt ? 15 + 8 * (round - 1) : 0;
+  const budget = maxGoldBy(round) + coins * (round - 1) + starterWorth + debt;
   const cost = boardCost(board);
   if (cost > budget) return `board worth ${cost} gold, at most ${budget} possible`;
   return null;

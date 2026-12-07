@@ -1,4 +1,4 @@
-import { BAG_BY_ID, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { simulate, type BattleResult } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
@@ -19,6 +19,14 @@ export const BENCH_SIZE = 8;
 export const REROLL_COST = 1;
 
 export const incomeFor = (round: number) => Math.min(12, 5 + round);
+
+/**
+ * Buy Now, Pay Later (Rex, Roger Dec 7): his runs may buy with any gold above 0 and go into debt (no buying while in debt).
+ * Everyone else needs the full price.
+ */
+export const canAfford = (run: RunState, price: number) => (CHAMPIONS[run.championId]?.debt ? run.gold >= 1 : run.gold >= price);
+/** Interest charged on debt when the fight starts (Roger): half the debt, rounded up (-1 -> -2, -3 -> -5). */
+export const debtInterest = (gold: number) => (gold < 0 ? Math.ceil(-gold / 2) : 0);
 
 export interface Owned {
   uid: number;
@@ -233,7 +241,7 @@ export function buy(run: RunState, idx: number): { ok: boolean; reason?: string 
   const o = run.shop[idx];
   if (!o.defId) return { ok: false, reason: 'Sold out' };
   const price = priceOf(o.defId);
-  if (run.gold < price) return { ok: false, reason: 'Not enough gold' };
+  if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   const spot = def.kind === 'bag' ? findBagSpot(run.board, def.id) : findSpot(run.board, def.id);
   if (!spot && run.bench.length >= BENCH_SIZE) return { ok: false, reason: 'Storage is full' };
@@ -398,6 +406,10 @@ export interface BattleSetup {
   merged: string[];
   /** The fight's rng seed: the same boards and seed always play out the same fight (replays). */
   seed?: number;
+  /** Buy Now, Pay Later: interest taken from the debt when this fight started. */
+  interest?: number;
+  /** Demo and Close: the item thrown away in this fight and the gold it paid (filled in by applyResult). */
+  sold?: { item: string; gold: number };
 }
 
 /**
@@ -405,6 +417,9 @@ export interface BattleSetup {
  * Recipes no longer merge on their own here (Roger); the player combines by dragging one part onto the other.
  */
 export function fight(run: RunState, useGhosts = true): BattleSetup {
+  // Buy Now, Pay Later: the debt grows by its interest when the fight starts.
+  const interest = debtInterest(run.gold);
+  run.gold -= interest;
   const merged: { defId: string }[] = [];
   const toStorage: string[] = [];
   // Async PvP: fight another player's board from this round if one is recorded, else a bot.
@@ -432,6 +447,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
     playerBoard,
     result,
     seed,
+    ...(interest ? { interest } : {}),
     merged: [...merged.map((m) => m.defId), ...toStorage].map((id) => ITEM_BY_ID[id].name),
   };
 }
@@ -473,6 +489,17 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.
   // Tutorial runs too: scripted, so they'd only pollute the pool.
   if (!run.test && !run.tutorial) ghosts.record(run, run.round, setup.playerBoard, won, before, matchLog(setup));
+  // Demo and Close (Rex): the item he threw is gone from the run and pays its sell value. His ghost keeps it (the board
+  // recorded above is from before the fight).
+  const demo = setup.result.events.find((e) => e.kind === 'demo' && e.side === 0);
+  if (demo?.kind === 'demo' && demo.item && !run.tutorial) {
+    const before = run.board.items.length;
+    run.board.items = run.board.items.filter((i) => i.uid !== demo.uid);
+    if (run.board.items.length < before) {
+      run.gold += demo.gold;
+      setup.sold = { item: demo.item, gold: demo.gold };
+    }
+  }
   // Consumables on the board were used in this fight (Roger): they're gone afterwards. Storage is untouched.
   run.board.items = run.board.items.filter((i) => !isConsumable(i.defId));
   if (isOver(run)) return;
@@ -567,7 +594,7 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   const o = run.shop[idx];
   if (!o?.defId) return { ok: false, reason: 'Sold out' };
   const price = priceOf(o.defId);
-  if (run.gold < price) return { ok: false, reason: 'Not enough gold' };
+  if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   let result: string | undefined;
   if ('combine' in to) {

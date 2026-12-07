@@ -87,6 +87,8 @@ export interface ItemDef {
   /** Start of battle: bonus attack speed for `duration` s. */
   haste?: { as: number; duration: number };
   goldPerRound?: number;
+  /** Legendary (Rex): after each skill or ultimate, the next basic attack deals this many times its damage. */
+  pitchAmp?: number;
   /** Growth champions (Pebble): start each battle with this many Growth stacks. */
   startGrowth?: number;
   /** Extra max HP for champions without Growth (so Growth items still do something for them). */
@@ -161,14 +163,14 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'phone' | 'skate';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
   /** Enemy attacks this much slower for `duration` s. */
   slow?: { pct: number; duration: number };
   /** Fired as a homing projectile (units/s); effects apply when it lands. */
-  projectile?: { speed: number };
+  projectile?: { speed: number; /** How the battle screen draws it (Rex): a telephone or a skateboard. */ look?: 'phone' | 'board' };
   /** Shoves the enemy straight away from the caster at `speed` for `duration` s. */
   knockback?: { speed: number; duration: number };
   /** On cast, the caster blinks to the far side of the enemy before the skill lands. */
@@ -176,7 +178,7 @@ export interface SkillDef {
   /** Self buff on cast: bonus attack speed for `duration` s, and the next basic attack is ready at once. */
   selfHaste?: { as: number; duration: number };
   /** The caster dashes straight away from the enemy at `speed`, easing off over `duration` s (like a knockback on itself). */
-  dash?: { speed: number; duration: number };
+  dash?: { speed: number; duration: number; /** Rex: never dash into a wall; slide off along it toward open space instead. */ smart?: boolean };
   /**
    * Drops a boulder just in front of the caster, toward the enemy (Pebble's Stonewall). It stays `duration` s (Infinity = until used),
    * stops enemy projectiles (it crumbles after blocking `hits` of them) and both champions bounce off it.
@@ -375,7 +377,27 @@ export interface UltOrbitalDef {
   upgrade?: { pool: { radius: number; duration: number; base: number; ap: number } };
 }
 
-export type UltDef = UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+/**
+ * Demo-style (Rex's Demo and Close): once per fight. Throws the lowest-rarity item in the bag at the enemy (never a Lucky Coin or
+ * a Legendary; ties picked at random) for base + ad × AD + rarityBonus physical damage. With nothing to throw, a coin purse
+ * flies instead (no rarity bonus). The hit marks the enemy for the rest of the fight: at or below `execute.per` × Lucky Coins
+ * in the bag (at most `execute.maxCoins` count) of its max HP, it is executed. After the fight the thrown item is gone from
+ * the player's run and pays its sell value (game/run.ts); ghosts keep it.
+ */
+export interface UltDemoDef {
+  kind: 'demo';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  speed: number;
+  damage: { base: number; ad: number };
+  rarityBonus: Record<Rarity, number>;
+  execute: { per: number; maxCoins: number };
+}
+
+export type UltDef = UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -433,7 +455,11 @@ export interface ChampionDef {
   ult: UltDef;
   /** Basic attacks: melee swing by default, or a homing projectile. Damage is AD (+ apRatio × AP), physical unless magic.
    *  `look: 'dagger'` draws a melee hit as a quick dagger jab (Kesh); `'slash'` as a sweeping sword slash (Varrie); visual only. */
-  auto?: { projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' };
+  auto?: {
+    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'envelope';
+    /** Rex: basic attacks also reach an enemy beyond attackRange, at this share of the attack speed (soft range). */
+    far?: number;
+  };
   /** Multiplier on ability power granted by items. */
   apMult?: number;
   /** Grows during the fight (see GrowthDef). */
@@ -467,6 +493,8 @@ export interface ChampionDef {
   upgrades?: { first: number; second: number; ult: number };
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
+  /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */
+  debt?: boolean;
   /** Starting bag id (default 'backpack', 4x3). */
   startBag?: string;
   /** Items you start a run with. */
