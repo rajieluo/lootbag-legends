@@ -1734,7 +1734,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         foe.knockDur = knock.duration;
         foe.wallStun = sk.cleave?.wallStun ?? 0;
         // The caster recoils the other way at its normal speed, so the two separate instead of the caster following.
-        if (t > f.stunUntil) {
+        // Not Searra's cleave (Roger): the dragon stands her ground and only the enemy flies.
+        if (t > f.stunUntil && !sk.cleave) {
           f.vx = (-dx / d) * f.speed;
           f.vy = (-dy / d) * f.speed;
         }
@@ -2096,6 +2097,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
               reflectThorns(side, t2);
               stunFoe(foe, ult.pin, t2);
               events.push({ t: t2, kind: 'stun', side, uid: -1, duration: ult.pin });
+              // She holds the pin (Roger): she stays put in front of the enemy instead of bouncing off it.
+              f.rootUntil = Math.max(f.rootUntil, t2 + ult.pin);
               // Legendary: straight into Cleave and Breath, free, while the enemy is pinned in front of her.
               const ds = f.champ.dragonSkills?.[1];
               if (f.pinCleave && ds && foe.hp > 0) castSkill(side, 1, ds, t2);
