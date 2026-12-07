@@ -1,4 +1,4 @@
-import { ITEM_BY_ID, CHAMPIONS, priceOf, type ItemDef, type ChampionDef, type SkillDef } from '../data';
+import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef } from '../data';
 import { neighbours, size, type Board, type Placed, type Upgrade } from '../game/grid';
 import { Rng } from './rng';
 
@@ -94,7 +94,14 @@ export type BattleEvent =
   | { t: number; kind: 'orbital'; side: Side; x: number; y: number; r: number; hit: boolean }
   /** Scorch (Searra): these cells (index = col + row × FIRE_COLS) of `side`'s fire grid caught fire; they burn until the fight ends. */
   | { t: number; kind: 'fire'; side: Side; cells: number[] }
+  /** Demo and Close (Rex): `side` threw item `item` (uid `uid`, null = a coin purse), worth `gold` when sold. */
+  | { t: number; kind: 'demo'; side: Side; item: string | null; uid: number; gold: number }
+  /** `side` executed the marked enemy, taking its last `amount` HP. */
+  | { t: number; kind: 'execute'; side: Side; amount: number }
   | { t: number; kind: 'fatigue'; amount: number };
+
+/** Projectile kinds in snapshots: 0 basic attack, 1 skill, 2 ultimate, 3 empowered/special, 4 telephone, 5 skateboard, 6 thrown item (Rex). */
+export type ProjKind = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface Snapshot {
   t: number;
@@ -112,7 +119,9 @@ export interface Snapshot {
   /** Body radius per side (changes when a champion grows). */
   size: [number, number];
   /** Projectiles in flight: x, y, owner side, kind (0 basic attack, 1 skill, 2 ultimate). */
-  proj: [number, number, Side, 0 | 1 | 2 | 3][];
+  proj: [number, number, Side, ProjKind][];
+  /** Demo and Close's dollar mark on each fighter: the HP share it is executed at (left out when neither is marked). */
+  mark?: [number, number];
   /** Boulders on the field (Stonewall): x, y, radius, owner side, hits left before it crumbles. */
   rocks?: [number, number, number, Side, number][];
   /** Snare traps (Trapper's Snarebow): x, y, radius, owner. */
@@ -372,6 +381,11 @@ interface FighterRt extends FighterStats {
   wallStun: number;
   /** Legendary (Searra): a pin casts the dragon A2 at once. */
   pinCleave: boolean;
+  /** Rex's Legendary: the next basic attack after a skill or ultimate deals pitchAmp times its damage. */
+  pitchAmp: number;
+  pitchReady: boolean;
+  /** Demo and Close's mark on this fighter: executed at or below this share of max HP (0 = not marked). */
+  markThr: number;
 }
 
 /** Varrie's My Best Weapon weapon: the Weapon in the bag with the highest shop price; ties go to more AD. */
@@ -573,6 +587,9 @@ function buildFighter(f: FighterInput): FighterRt {
     fireUntil2: -1,
     wallStun: 0,
     pinCleave: items.some((i) => !!i.def.pinCleave),
+    pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
+    pitchReady: false,
+    markThr: 0,
   };
 }
 
@@ -605,6 +622,33 @@ export function startAngle(ranged: boolean, u: number): number {
   const a = u * 2 * arc;
   const ang = a < arc ? START_BAN + a : Math.PI + START_BAN + (a - arc);
   return ranged ? ang + Math.PI / 2 : ang;
+}
+
+/** Lucky Coin: Rex never throws it, and each one in his bag raises Demo and Close's execute. */
+export const LUCKY_COIN = 'lucky_coin';
+
+/**
+ * A heading within 90° of (ux, uy) with the most room to travel before a wall (up to `want` units), leaning toward (ux, uy).
+ * Rex's Slide Deck uses it so a dash away from the enemy never rides straight into a wall.
+ */
+export function openHeading(f: { x: number; y: number; radius: number }, ux: number, uy: number, want: number): [number, number] {
+  const room = (cx: number, cy: number) => {
+    let r = Infinity;
+    if (cx > 1e-9) r = Math.min(r, (ARENA.w - f.radius - f.x) / cx);
+    if (cx < -1e-9) r = Math.min(r, (f.radius - f.x) / cx);
+    if (cy > 1e-9) r = Math.min(r, (ARENA.h - f.radius - f.y) / cy);
+    if (cy < -1e-9) r = Math.min(r, (f.radius - f.y) / cy);
+    return Math.max(0, r);
+  };
+  const base = Math.atan2(uy, ux);
+  let best: [number, number] = [ux, uy], score = -Infinity;
+  for (let k = -8; k <= 8; k++) {
+    const a = base + (k * Math.PI) / 16;
+    const cx = Math.cos(a), cy = Math.sin(a);
+    const s = Math.min(want, room(cx, cy)) + 0.3 * want * Math.cos(a - base);
+    if (s > score + 1e-9) { score = s; best = [cx, cy]; }
+  }
+  return best;
 }
 
 /**
@@ -1277,9 +1321,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     }
   };
   /** Homing projectiles: they always reach their target, and their effects apply on impact. */
-  interface Projectile { side: Side; x: number; y: number; speed: number; kind: 0 | 1 | 2 | 3; land: (t: number) => void }
+  interface Projectile { side: Side; x: number; y: number; speed: number; kind: ProjKind; land: (t: number) => void }
   let projs: Projectile[] = [];
-  const launch = (side: Side, speed: number, kind: 0 | 1 | 2 | 3, land: (t: number) => void) => {
+  const launch = (side: Side, speed: number, kind: ProjKind, land: (t: number) => void) => {
     const f = F[side];
     projs.push({ side, x: f.x, y: f.y, speed, kind, land });
   };
@@ -1376,6 +1420,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       ult: [Math.min(1, round1(F[0].ultCharge / F[0].champ.ult.charge)), Math.min(1, round1(F[1].ultCharge / F[1].champ.ult.charge))],
       size: [round1(F[0].radius), round1(F[1].radius)],
       proj: projs.map((q) => [Math.round(q.x), Math.round(q.y), q.side, q.kind]),
+      ...(F[0].markThr || F[1].markThr ? { mark: [F[0].markThr, F[1].markThr] as [number, number] } : {}),
       ...(F[0].champ.auto?.orbit || F[1].champ.auto?.orbit
         ? { wpn: F.map((f) => (f.champ.auto?.orbit ? round1(f.wpnAngle) : null)) as [number | null, number | null] }
         : {}),
@@ -1509,9 +1554,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     f.autosFired++;
     // Bullseye (Wren): every Nth basic attack is a sure crit.
     const crit = (f.champ.critEvery ? f.autosFired % f.champ.critEvery === 0 : false) || (f.autoCrit && rng.next() < f.crit);
-    const dmg = Math.round(((auto?.adRatio ?? 1) * f.ad + (auto?.apRatio ?? 0) * f.ap) * (crit ? f.critMult : 1));
+    // Rex's Legendary: the first basic attack after an ability hits harder.
+    const pitch = f.pitchReady && f.pitchAmp > 0 ? f.pitchAmp : 1;
+    f.pitchReady = false;
+    const dmg = Math.round(((auto?.adRatio ?? 1) * f.ad + (auto?.apRatio ?? 0) * f.ap) * (crit ? f.critMult : 1) * pitch);
     // Kind 3 on a non-Wren bolt: Hektor's charged Field Shot (drawn in its own colour, Roger).
-    if (auto?.projectile) launch(side, auto.projectile.speed, f.fieldShot ? 3 : 0, (t2) => landAuto(side, t2, dmg, crit, !!auto.magic));
+    if (auto?.projectile) launch(side, auto.projectile.speed, f.fieldShot || pitch > 1 ? 3 : 0, (t2) => landAuto(side, t2, dmg, crit, !!auto.magic));
     else landAuto(side, t, dmg, crit, !!auto?.magic);
     // Tempest Bow: a second arrow for a share of the damage (no further on-hit effects).
     if (f.splitShot > 0) {
@@ -1600,6 +1648,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const foeSide = (1 - side) as Side;
     const foe = F[foeSide];
     if (!drop) events.push({ t, kind: 'cast', side, skill: sk.name, slot, ...(f.champ.dragonSkills?.includes(sk) ? { dragon: true } : {}) });
+    if (!drop) f.pitchReady = true;
     // Damage is worked out when cast; it applies when the skill lands.
     let dmg = 0;
     if (sk.damage) {
@@ -1641,8 +1690,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (sk.dash) {
       const dx = f.x - foe.x, dy = f.y - foe.y;
       const d = Math.hypot(dx, dy) || 1;
-      f.vx = (dx / d) * sk.dash.speed;
-      f.vy = (dy / d) * sk.dash.speed;
+      let [ux, uy] = [dx / d, dy / d];
+      // Slide Deck (Rex): never ride into a wall. Of the headings within 90° of straight away, take the one with the most room.
+      if (sk.dash.smart) [ux, uy] = openHeading(f, ux, uy, 200);
+      f.vx = ux * sk.dash.speed;
+      f.vy = uy * sk.dash.speed;
       f.knockSpeed = sk.dash.speed;
       f.knockUntil = t + sk.dash.duration;
       f.knockDur = sk.dash.duration;
@@ -1828,8 +1880,36 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     // Stonewall: the boulder always drops; its crush (damage and on-land effects) only if the enemy is close to it.
     if (sk.rock) {
       if (dropRock(side, sk, t)) land(t);
-    } else if (sk.projectile) launch(side, sk.projectile.speed, empowered ? 3 : 1, land);
+    } else if (sk.projectile) launch(side, sk.projectile.speed, empowered ? 3 : sk.projectile.look === 'phone' ? 4 : sk.projectile.look === 'board' ? 5 : 1, land);
     else land(t);
+  };
+
+  /**
+   * Demo and Close (Rex): throw the lowest-rarity item in the bag (never a Lucky Coin or a Legendary; ties at random), or a coin
+   * purse if there is none. The hit marks the enemy: executed at or below `per` × Lucky Coins (up to maxCoins) of its max HP.
+   */
+  const demoAndClose = (side: Side, t: number) => {
+    const f = F[side], foeSide = (1 - side) as Side, foe = F[foeSide];
+    const ult = f.champ.ult;
+    if (ult.kind !== 'demo') return;
+    const RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
+    const pool = f.items.filter((i) => i.def.id !== LUCKY_COIN && i.def.rarity !== 'Legendary' && !isConsumable(i.def.id));
+    const low = Math.min(...pool.map((i) => RANK[i.def.rarity]));
+    const ties = pool.filter((i) => RANK[i.def.rarity] === low);
+    const it = ties.length ? ties[Math.floor(rng.next() * ties.length)] : null;
+    const coins = Math.min(ult.execute.maxCoins, f.items.filter((i) => i.def.id === LUCKY_COIN).length);
+    events.push({ t, kind: 'ult', side, amount: coins });
+    events.push({ t, kind: 'demo', side, item: it?.def.id ?? null, uid: it?.p.uid ?? -1, gold: it ? sellValue(it.def.id) : 0 });
+    const crit = ultCrit(f);
+    const dmg = Math.round((ult.damage.base + ult.damage.ad * f.ad + (it ? ult.rarityBonus[it.def.rarity] : 0)) * (crit ? f.skillCritMult : 1));
+    f.pitchReady = true;
+    launch(side, ult.speed, 6, (t2) => {
+      if (foe.hp <= 0) return;
+      const { blocked } = takeDamage(foe, dmg, t2, false, 'ult');
+      events.push({ t: t2, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic: false, skill: ult.name });
+      reflectThorns(side, t2);
+      if (t2 > foe.stasisUntil) foe.markThr = Math.max(foe.markThr, ult.execute.per * coins);
+    });
   };
 
   /** Stun `foe`; while it is taunted the stun waits and applies in full when the taunt ends. */
@@ -1891,6 +1971,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (f.recalling) return false;
     // Wyrmform: no charge while she is a dragon (the ultimate is greyed out).
     if (t <= f.dragonUntil) return false;
+    // Demo and Close fires once per fight: no more charge after it.
+    if (f.champ.ult.kind === 'demo' && f.ultUsed) return false;
     return !(f.champ.ult.kind === 'taunt' && t <= f.ultThornsUntil);
   }
 
@@ -1965,8 +2047,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           }
         }
         // The swing timer charges, then waits until the enemy is in reach.
-        else f.attackCd = Math.max(0, f.attackCd - TICK * as);
-        if (!orbit && f.attackCd <= 1e-9 && canTarget && g <= f.champ.body.attackRange) {
+        // Rex's envelopes: past his attack range they still fly, just less often (soft range).
+        else f.attackCd = Math.max(0, f.attackCd - TICK * as * (g > f.champ.body.attackRange ? f.champ.auto?.far ?? 1 : 1));
+        if (!orbit && f.attackCd <= 1e-9 && canTarget && (g <= f.champ.body.attackRange || !!f.champ.auto?.far)) {
           f.attackCd += 1 / f.champ.attackSpeed;
           basicAttack(side, t);
           checkSaves(foeSide, t);
@@ -2060,7 +2143,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil;
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
       if (ultReady) {
         f.ultCharge -= ult.charge;
         f.ultUsed = true;
@@ -2229,6 +2312,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           if (mine.length) f.recalling = true;
           else recallSlash(side, t);
         }
+      } else if (ult.kind === 'demo') {
+        if (ultReady) demoAndClose(side, t);
       } else if (ult.kind === 'flurry') {
         // Flurry (Kesh): blink past the enemy, then a quick run of magic strikes that crit with a skillCrit item.
         if (ultReady) {
@@ -2282,6 +2367,19 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           });
         }
       }
+    }
+
+    // Demo and Close's mark: an enemy at or below the threshold is executed (not while invulnerable; a revive still saves it).
+    for (const side of [0, 1] as Side[]) {
+      const foe = F[1 - side];
+      if (!foe.markThr || foe.hp <= 0 || F[side].hp <= 0 || t <= foe.stasisUntil) continue;
+      if (foe.hp > foe.maxHp * foe.markThr + 1e-9) continue;
+      const amount = foe.hp;
+      foe.hp = 0;
+      totals[1 - side].taken.enemy += amount;
+      totals[side].dealt.ult += amount;
+      events.push({ t, kind: 'execute', side, amount: Math.ceil(amount) });
+      checkSaves((1 - side) as Side, t);
     }
 
     if (t >= nextFatigue - 1e-9) {

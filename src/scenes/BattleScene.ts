@@ -290,7 +290,63 @@ export class BattleScene extends Phaser.Scene {
 
   /** Tar burn: flames that flicker up off a burning fighter, looping while any lit tar is burning (Roger, Dec 6). */
   private fire: (Phaser.GameObjects.Particles.ParticleEmitter | null)[] = [null, null];
+  /** Demo and Close (Rex): the thrown item flying at the enemy (art of the item, per thrower), and the $ over a marked fighter. */
+  private thrown: (Phaser.GameObjects.Image | Phaser.GameObjects.Text | null)[] = [null, null];
+  private markIcon: (Phaser.GameObjects.Text | null)[] = [null, null];
   private fireZone: Phaser.Geom.Circle[] = [new Phaser.Geom.Circle(0, 0, 1), new Phaser.Geom.Circle(0, 0, 1)];
+  /** Demo and Close's dollar mark: a gold $ bobbing over the marked fighter. */
+  private drawMark(side: Side, x: number, y: number, thr: number) {
+    let m = this.markIcon[side];
+    if (!m) {
+      if (thr <= 0) return;
+      m = text(this, 0, 0, '$', 34, '#facc15', { fontStyle: 'bold', stroke: '#14532d', strokeThickness: 6 }).setOrigin(0.5).setDepth(14);
+      this.markIcon[side] = m;
+    }
+    m.setVisible(thr > 0).setPosition(x, y - this.rad(side) * AS - 26 + Math.sin(this.elapsed * 6) * 4);
+  }
+
+  /** Rex's envelope: a white letter with a red wax seal; gold and bigger for Followup Cadence's empowered one. */
+  private drawEnvelope(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, gold: boolean) {
+    const k = gold ? 1.5 : 1;
+    const w = 22 * k, h = 15 * k;
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const at = (u: number, v: number) => ({ x: x + c * u - sn * v, y: y + sn * u + c * v });
+    const pts = [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)];
+    if (gold) g.fillStyle(0xfacc15, 0.3).fillCircle(x, y, w);
+    g.fillStyle(gold ? 0xfde68a : 0xf8fafc, 1).fillPoints(pts, true);
+    g.lineStyle(2, 0x64748b, 1).strokePoints(pts, true);
+    const mid = at(0, 2 * k);
+    g.lineStyle(2, 0x64748b, 1).lineBetween(pts[0].x, pts[0].y, mid.x, mid.y).lineBetween(pts[1].x, pts[1].y, mid.x, mid.y);
+    g.fillStyle(0xdc2626, 1).fillCircle(mid.x, mid.y, 3 * k);
+  }
+
+  /** Cold Call's telephone: a red handset tumbling through the air. */
+  private drawPhone(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number) {
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const at = (u: number, v: number) => ({ x: x + c * u - sn * v, y: y + sn * u + c * v });
+    g.fillStyle(0xef4444, 0.25).fillCircle(x, y, 22);
+    const a = at(-14, 0), b = at(14, 0);
+    g.lineStyle(8, 0xb91c1c, 1).lineBetween(a.x, a.y, b.x, b.y);
+    for (const e of [at(-14, 5), at(14, 5)]) g.fillStyle(0xdc2626, 1).fillCircle(e.x, e.y, 7);
+    // the curly cord
+    const cord = at(0, -10);
+    g.lineStyle(2, 0x111827, 1).strokeCircle(cord.x, cord.y, 4);
+  }
+
+  /** Slide Deck's skateboard: a deck with grip tape and four wheels, spinning. */
+  private drawBoard(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number) {
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const at = (u: number, v: number) => ({ x: x + c * u - sn * v, y: y + sn * u + c * v });
+    g.fillStyle(0x22d3ee, 0.2).fillCircle(x, y, 30);
+    const deck = [at(-26, -7), at(26, -7), at(30, 0), at(26, 7), at(-26, 7), at(-30, 0)];
+    g.fillStyle(0xf97316, 1).fillPoints(deck, true);
+    g.fillStyle(0x1f2937, 1).fillPoints([at(-20, -4), at(20, -4), at(20, 4), at(-20, 4)], true);
+    for (const [u, v] of [[-17, -9], [17, -9], [-17, 9], [17, 9]]) {
+      const w = at(u, v);
+      g.fillStyle(0xfef08a, 1).fillCircle(w.x, w.y, 4);
+    }
+  }
+
   private drawFire(side: Side, x: number, y: number, pct: number) {
     let em = this.fire[side];
     if (!em) {
@@ -404,13 +460,16 @@ export class BattleScene extends Phaser.Scene {
       const x0 = BAR_X, bw = W - 30 - x0, y = b.y + 10;
       const frac = Math.max(0, s.hp[side] / s.maxHp[side]);
       const manaMax = this.champs[side].mana.max;
-      b.g.draw(`${s.hp[side]}|${s.maxHp[side]}|${s.shield[side]}|${s.mana[side]}`, (g) => {
+      const markThr = s.mark?.[side] ?? 0;
+      b.g.draw(`${s.hp[side]}|${s.maxHp[side]}|${s.shield[side]}|${s.mana[side]}|${markThr}`, (g) => {
         g.fillStyle(0x3b1a1a, 1).fillRoundedRect(x0, y, bw, 24, 8);
         g.fillStyle(C.hp, 1).fillRoundedRect(x0, y, Math.max(0.001, bw * frac), 24, 8);
         // tick marks every 50 HP, like hearts
         g.fillStyle(0x0e0c16, 0.6);
         for (let hp = 50; hp < s.maxHp[side]; hp += 50) g.fillRect(x0 + (bw * hp) / s.maxHp[side] - 1, y, 2, 24);
         if (s.shield[side] > 0) g.fillStyle(C.shield, 0.85).fillRoundedRect(x0, y + 18, bw * Math.min(1, s.shield[side] / s.maxHp[side]), 6, 3);
+        // Demo and Close's mark: a gold line where the execute kicks in.
+        if (markThr > 0) g.fillStyle(0xfacc15, 1).fillRect(x0 + bw * markThr - 2, y - 3, 4, 30);
         g.fillStyle(0x1e2a4a, 1).fillRoundedRect(x0, y + 28, bw, 8, 4);
         g.fillStyle(0x60a5fa, 1).fillRoundedRect(x0, y + 28, Math.max(0.001, (bw * s.mana[side]) / manaMax), 8, 4);
       });
@@ -419,9 +478,9 @@ export class BattleScene extends Phaser.Scene {
       // Tar Pot (Roger, Dec 6): unlit oil stacks wait for a mine hit; lit ones burn, and the fighter is on fire meanwhile.
       const oil = s.oil?.[side] ?? 0;
       const fire = s.tarFire?.[side] ?? 0;
-      const key = `${oil}|${fire}`;
+      const key = `${oil}|${fire}|${markThr}`;
       if (key !== b.oilKey) {
-        const parts = [oil > 0 ? `🛢️ Oil ×${oil}` : '', fire > 0 ? `🔥 ${fire}%/s` : ''].filter(Boolean);
+        const parts = [oil > 0 ? `🛢️ Oil ×${oil}` : '', fire > 0 ? `🔥 ${fire}%/s` : '', markThr > 0 ? `💲 Executes at ${Math.round(markThr * 100)}%` : ''].filter(Boolean);
         b.oilText.setText(parts.join('  ')).setVisible(parts.length > 0).setBackgroundColor(fire > 0 ? '#5a1d0c' : '#4a2f14');
         if (oil > b.oil) this.tweens.add({ targets: b.oilText, scale: { from: 1.35, to: 1 }, duration: 220, ease: 'Back.Out' });
         b.oilKey = key;
@@ -433,6 +492,7 @@ export class BattleScene extends Phaser.Scene {
       this.sizeBall(side, s.size?.[side] ?? this.champs[side].body.radius);
       // Burning from Searra's fire shows the same flames as tar burn.
       this.drawFire(side, p.x, p.y, (s.tarFire?.[side] ?? 0) + 3 * (s.scorch?.burn[side] ?? 0));
+      this.drawMark(side, p.x, p.y, markThr);
       const ring = this.shieldRing[side];
       ring.clear();
       const dragon = !!s.scorch?.dragon[side];
@@ -1485,11 +1545,24 @@ export class BattleScene extends Phaser.Scene {
     const k = Math.min(1, Math.max(0, f - i));
     const g = this.projG;
     g.clear();
+    const flying: [boolean, boolean] = [false, false];
     a.forEach((q, n) => {
       const nb = b[n];
       const same = nb && nb[2] === q[2] && nb[3] === q[3] && Math.hypot(nb[0] - q[0], nb[1] - q[1]) < 90;
       const x = same ? q[0] + (nb[0] - q[0]) * k : q[0], y = same ? q[1] + (nb[1] - q[1]) * k : q[1];
       const p = this.screen([x, y]);
+      // Rex: envelopes, a telephone, a skateboard and the thrown item.
+      if (this.champs[q[2] as Side].id === 'rex') {
+        const foe = this.ballPos((1 - q[2]) as Side);
+        const ang = Math.atan2(foe.y - p.y, foe.x - p.x);
+        if (q[3] === 6) {
+          flying[q[2]] = true;
+          this.drawThrown(q[2] as Side, p.x, p.y);
+        } else if (q[3] === 4) this.drawPhone(g, p.x, p.y, this.elapsed * 14 + n);
+        else if (q[3] === 5) this.drawBoard(g, p.x, p.y, this.elapsed * 22 + n);
+        else this.drawEnvelope(g, p.x, p.y, ang + Math.sin(this.elapsed * 18 + n) * 0.35, q[3] === 3);
+        return;
+      }
       if (this.champs[q[2] as Side].id === 'wren') {
         // Wren shoots arrows: they home on the foe, so point at them (else along the bolt's motion).
         const foe = this.ballPos((1 - q[2]) as Side);
@@ -1517,6 +1590,23 @@ export class BattleScene extends Phaser.Scene {
       g.fillStyle(color, 1).fillCircle(p.x, p.y, r);
       g.fillStyle(0xffffff, 0.9).fillCircle(p.x, p.y, r * 0.45);
     });
+    for (const sd of [0, 1] as Side[]) if (!flying[sd] && this.thrown[sd]) { this.thrown[sd]!.destroy(); this.thrown[sd] = null; }
+  }
+
+  /** Demo and Close: the thrown item's own art, spinning at the thrower's projectile (a coin purse if there was nothing to throw). */
+  private drawThrown(side: Side, x: number, y: number) {
+    let o = this.thrown[side];
+    if (!o) {
+      // Demo and Close fires once per fight, so its one 'demo' event names the item (the projectile can show before the event plays).
+      const ev = session.battle!.result.events.find((e) => e.kind === 'demo' && e.side === side);
+      const id = ev?.kind === 'demo' ? ev.item : null;
+      o = id && this.textures.exists(artKey(id))
+        ? this.add.image(0, 0, artKey(id)).setDepth(13)
+        : text(this, 0, 0, id ? ITEM_BY_ID[id]?.icon ?? '💰' : '💰', 40).setOrigin(0.5).setDepth(13);
+      if (o instanceof Phaser.GameObjects.Image) o.setScale(64 / Math.max(o.width, o.height));
+      this.thrown[side] = o;
+    }
+    o.setPosition(x, y).setRotation(this.elapsed * 12);
   }
 
   /** An arrow with its tip at (x, y) pointing along `ang`: plain for autos, big glowing shaft for Piercing Arrow, gold for Volley,
@@ -1589,6 +1679,8 @@ export class BattleScene extends Phaser.Scene {
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const hs: Sfx = e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
         sfx.play(hs, e.side === 0 ? 1 : 0.9);
+        // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
+        if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
           // Tempest Bow's extra arrow lands with the main one: a smaller, paler number beside the target so the two don't stack (Roger, Dec 1).
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
@@ -1633,6 +1725,7 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'fireball') this.wave(e.side, this.rad(e.side) * AS + 24, 0xff7a1a, false);
         else if (sk.fx === 'bite') this.wave(e.side, this.rad(e.side) * AS + 30, 0xfbbf24, true); // Bite: jaws ready, the next swing bites
         else if (sk.fx === 'cleave') this.cleaveArc(e.side);
+        else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
         else if (sk.fx === 'buff') this.wave(e.side, this.rad(e.side) * AS + 40, 0xfacc15, true); // Quickdraw: a yellow pulse on the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
@@ -1852,6 +1945,9 @@ export class BattleScene extends Phaser.Scene {
           this.wave(e.side, 160, 0xff7a1a, true);
           this.cameras.main.flash(180, 140, 60, 10);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fb923c', 30);
+        } else if (ult.kind === 'demo') {
+          this.wave(e.side, 120, 0x22c55e, true);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#4ade80', 30);
         } else if (ult.kind === 'boom') {
           // Big Boom: each mine's own explosion ('mineGone' big) is the show; a warm flash ties them together.
           this.cameras.main.flash(200, 120, 60, 10);
@@ -1884,6 +1980,24 @@ export class BattleScene extends Phaser.Scene {
         floatText(this, p.x, p.y - 80, `INVULNERABLE ${e.duration}s`, '#fde68a', 26);
         break;
       }
+      case 'demo': {
+        // Demo and Close: the item goes flying; a price tag pops off Rex. The cash register rings when it lands.
+        const p = this.ballPos(e.side);
+        const name = e.item ? ITEM_BY_ID[e.item]?.name ?? 'item' : 'coin purse';
+        floatText(this, p.x, p.y + 60, e.item ? `Sold ${name}! +${e.gold} 🪙` : `${name}!`, '#86efac', 22);
+        break;
+      }
+      case 'execute': {
+        // The mark pays out: cash register, a shower of gold and a big banner.
+        sfx.play('cash');
+        const foe = (1 - e.side) as Side;
+        const p = this.ballPos(foe);
+        this.burst(p.x, p.y, 0xfacc15, 24);
+        this.wave(foe, 140, 0xfacc15, true);
+        this.cameras.main.flash(200, 120, 110, 20);
+        floatText(this, p.x, p.y - 90, `💲 DEAL CLOSED 💲`, '#facc15', 36, CRIT_GLOW);
+        break;
+      }
       case 'fatigue': {
         sfx.play('fatigue');
         this.frame.clear();
@@ -1893,6 +2007,26 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
     }
+  }
+
+  /** Slide Deck: two wheel-mark streaks follow Rex for the length of the ride, then fade. */
+  private skateTrail(side: Side) {
+    const a = this.ballPos(side);
+    const g = this.add.graphics().setDepth(8);
+    const o = { k: 0 };
+    this.tweens.add({
+      targets: o, k: 1, duration: 800 / this.speed,
+      onUpdate: () => {
+        const b = this.ballPos(side);
+        const fade = Math.min(1, (1 - o.k) * 2);
+        const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const nx = (-(b.y - a.y) / d) * 8, ny = ((b.x - a.x) / d) * 8;
+        g.clear();
+        g.lineStyle(this.rad(side) * AS * 1.4, 0x22d3ee, 0.12 * fade).lineBetween(a.x, a.y, b.x, b.y);
+        g.lineStyle(3, 0x0f172a, 0.6 * fade).lineBetween(a.x + nx, a.y + ny, b.x + nx, b.y + ny).lineBetween(a.x - nx, a.y - ny, b.x - nx, b.y - ny);
+      },
+      onComplete: () => g.destroy(),
+    });
   }
 
   /** Ultimate voice line: a callout over the ball and a spoken cue (lines rotate; see data/voiceLines.ts). */
@@ -2244,6 +2378,12 @@ export class BattleScene extends Phaser.Scene {
     const used = battle.playerBoard.items.filter((i) => isConsumable(i.defId)).map((i) => ITEM_BY_ID[i.defId].name);
     if (used.length) {
       box.add(text(this, 0, y, `🍽️ Used up: ${used.join(', ')}`, 16, '#fca5a5', { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
+      y += 28;
+    }
+    // Rex: interest paid on debt when the fight started, and the item Demo and Close sold.
+    const money = [battle.interest ? `💸 Interest paid: ${battle.interest} gold` : '', battle.sold ? `💲 Sold ${ITEM_BY_ID[battle.sold.item]?.name ?? 'item'} for ${battle.sold.gold} gold` : ''].filter(Boolean);
+    if (money.length) {
+      box.add(text(this, 0, y, money.join('    '), 16, '#86efac', { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
       y += 28;
     }
     if (battle.merged.length) {

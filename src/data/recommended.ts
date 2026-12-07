@@ -108,4 +108,13 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'gloomfire_staff',
     why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
   },
+  rex: {
+    stats: [
+      { stat: 'ad', why: 'Envelopes, Cold Call, Slide Deck and Demo and Close all scale with AD.' },
+      { stat: 'as', why: 'More envelopes from any range, and faster charge for Demo and Close.' },
+      { stat: 'crit', why: 'His envelopes can crit, and Lucky Coins bring crit along with gold.' },
+    ],
+    item: 'lucky_coin',
+    why: 'His core item: gold every round, and each coin raises the execute line on Demo and Close.',
+  },
 };

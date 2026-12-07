@@ -5,6 +5,7 @@ import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighb
 import { computeStats } from '../sim/combat';
 import {
   BENCH_SIZE, REROLL_COST, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
@@ -126,7 +127,7 @@ export class ShopScene extends Phaser.Scene {
       const icon = sk ? SKILL_ICON[sk.fx] : ult.icon;
       const desc = sk
         ? (sk.upgradeDesc ?? '').replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase())
-        : pool ? `Every strike burns the ground underneath: a ${pool.radius}-wide circle burns for ${pool.duration}s (${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second).` : '';
+        : pool ? `The strike leaves burning ground for ${pool.duration}s: ${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second.` : '';
       const y = PY + 150 + i * (CH + GAP);
       const cg = this.add.graphics();
       cg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 24, y, PW - 48, CH, 16);
@@ -196,7 +197,9 @@ export class ShopScene extends Phaser.Scene {
     let hx = 20;
     const stat = (t: Phaser.GameObjects.Text, gap = 20) => { L(t.setPosition(hx, 40).setOrigin(0, 0.5)); hx += t.width + gap; };
     stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
-    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, hex(C.gold), { fontStyle: 'bold' }));
+    // Buy Now, Pay Later (Rex): debt shows red, with the interest due when you fight.
+    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : 20);
+    if (run.gold < 0) stat(text(this, 0, 0, `-${debtInterest(run.gold)} at fight`, 16, '#fca5a5'));
     stat(text(this, 0, 0, `❤️ ${run.lives}`, 26));
     stat(text(this, 0, 0, `🏆 ${run.wins}/${WINS_TO_WIN}`, 26), 14);
     // Win streak this run (Roger): fights won in a row, hidden until the first win and after a loss.
@@ -220,7 +223,7 @@ export class ShopScene extends Phaser.Scene {
       }
       const def = getDef(offer.defId);
       const price = priceOf(def.id);
-      const afford = run.gold >= price;
+      const afford = canAfford(run, price);
       g.fillStyle(def.kind === 'bag' ? 0x3a2a1c : RARITY_FILL[def.rarity], 1).fillRoundedRect(0, 0, CARD_W, CARD_H, 14);
       const edge = this.selectedOffer === i ? 0xffffff : offer.locked ? C.gold : def.kind === 'bag' ? C.leatherLine : RARITY_COLOR[def.rarity];
       g.lineStyle(this.selectedOffer === i || offer.locked ? 4 : 2, edge, 1);
@@ -509,7 +512,7 @@ export class ShopScene extends Phaser.Scene {
         if (!r.ok) floatText(this, btnL, INFO_Y - 10, r.reason ?? '', '#fca5a5', 20);
         this.selectedOffer = null;
         this.commit();
-      }, { size: 18, fill: 0x166534 }).setEnabled(run.gold >= price));
+      }, { size: 18, fill: 0x166534 }).setEnabled(canAfford(run, price)));
       const locked = run.shop[idx].locked;
       L(button(this, btnR, BTN_Y, BTN_W, BTN_H, locked ? '🔓 Unlock' : '🔒 Lock', () => {
         toggleLock(run, idx);
@@ -710,7 +713,7 @@ export class ShopScene extends Phaser.Scene {
       this.preview.clear();
       this.hideCombine();
       const tgt = this.combineTargetFor(defId, p);
-      if (tgt && run().gold >= priceOf(defId)) {
+      if (tgt && canAfford(run(), priceOf(defId))) {
         this.glowTarget(tgt, `✨ Drop to buy and combine into ${getDef(tgt.result).name}`, tgt.result);
         return;
       }
