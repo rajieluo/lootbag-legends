@@ -137,7 +137,8 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️', price: 15, retired: true,
     desc: '+50 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 50, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Mountainheart v2 (Roger, Dec 7): Sash + Troll Hide builds this now, a 3x3 heart minus a corner. The original stays (retired) so old saves and ghosts keep it.
-  { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart v2', rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
+  { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart', // shown as plain Mountainheart (Roger); id keeps v2
+    rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
     desc: '+70 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 70, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
