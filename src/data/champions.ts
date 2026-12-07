@@ -402,7 +402,7 @@ export const HEKTOR: ChampionDef = {
  * Searra, the Hearthwyrm (Roger, Dec 6): melee fire dragon. Every ability sets cells of the arena on fire for the rest of the
  * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Wyrmform turns her into
  * a dragon for 10s with melee skills that bite, cleave and breathe more fire.
- * Balance (Dec 7, scripts/searra.ts vs bots, N=20): ~52% overall (r1 40, r3 45, r5 52, r7 62, r9 58, r11 56, r13 54).
+ * Balance (Dec 7, scripts/searra.ts vs bots, N=20): ~56% overall (r1 52, r3 55, r5 53, r7 58, r9 61, r11 56, r13 55).
  * Roger (Dec 7): Fireball fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  */
@@ -417,8 +417,9 @@ export const SEARRA: ChampionDef = {
   attackSpeed: 0.75,
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: '🐉',
+  auto: { look: 'claw' },
   passive: 'Scorch: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
-  ultimate: 'Wyrmform: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges it, pinning it if she reaches it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
+  ultimate: 'Wyrmform: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges, drives the enemy she catches along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 16,
@@ -465,7 +466,7 @@ export const SEARRA: ChampionDef = {
       range: 110,
       fx: 'cleave',
       damage: { base: 10, ap: 0.4, magic: true },
-      cleave: { knock: { speed: 520, duration: 0.5 }, wallStun: 1, breath: 150 },
+      cleave: { knock: { speed: 520, duration: 0.5 }, wallStun: 1, breath: 190 },
     },
   ],
   scorch: { pctMaxHp: 0.01, ap: 0.02, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },

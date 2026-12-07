@@ -211,12 +211,16 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- layout ----------
 
+  /** The HUD portraits, kept to swap in Searra's dragon portrait during Wyrmform. */
+  private hudIcon: (ChampIcon | null)[] = [null, null];
+  private dragonArt: [boolean, boolean] = [false, false];
+
   private makeBars(name: string, y: number, side: Side): Bars {
     new CachedGraphics(this, `hud-portrait-${side}`, 20, y - 14, 72, 72).draw('static', (g) => {
       g.fillStyle(SIDE_COLOR[side], 1).fillCircle(56, y + 22, 34);
       g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
     });
-    champIcon(this, 56, y + 22, this.champs[side].id, 64);
+    this.hudIcon[side] = champIcon(this, 56, y + 22, this.champs[side].id, 64);
     // Tap the portrait (or the bag badge) to look inside this fighter's backpack.
     new CachedGraphics(this, `hud-bag-badge-${side}`, 67, y + 29, 34, 34).draw('static', (g) => {
       g.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
@@ -497,6 +501,13 @@ export class BattleScene extends Phaser.Scene {
       ring.clear();
       const dragon = !!s.scorch?.dragon[side];
       if (dragon) this.drawDragonForm(ring, side, p.x, p.y);
+      // Wyrmform (Roger): her token and HUD portrait become a red dragon while it lasts.
+      if (dragon !== this.dragonArt[side]) {
+        this.dragonArt[side] = dragon;
+        const art = dragon ? `${this.champs[side].id}_dragon` : undefined;
+        this.ballParts[side].icon.setArt(art);
+        this.hudIcon[side]?.setArt(art);
+      }
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
 
       const t = this.tiles[side];
@@ -681,7 +692,7 @@ export class BattleScene extends Phaser.Scene {
     const a0 = this.ballPos(side), b0 = this.ballPos(foe);
     const ang = Math.atan2(b0.y - a0.y, b0.x - a0.x);
     const sk = this.champs[side].dragonSkills?.find((k) => k.cleave);
-    const R = (this.rad(side) + (sk?.cleave?.breath ?? 150)) * AS;
+    const R = (this.rad(side) + (sk?.cleave?.breath ?? 190)) * AS;
     const g = this.add.graphics().setDepth(8);
     const o = { k: 0 };
     this.tweens.add({
@@ -1182,6 +1193,49 @@ export class BattleScene extends Phaser.Scene {
       draw();
       this.tweens.add({ targets: o, t: 1, delay: n * 70, duration: crit ? 300 : 250, ease: 'Sine.easeOut', onUpdate: draw, onComplete: () => g.destroy() });
     });
+  }
+
+  /**
+   * Searra's basic attack: three red claw marks rake across the enemy, side by side, drawn in from one end and fading.
+   * Alternates direction per swipe; a crit is gold-tipped and longer. Follows the enemy while it moves.
+   */
+  private clawSwipe(side: Side, crit: boolean) {
+    const foe = (1 - side) as Side;
+    const dir = this.slashFlip[side]++ % 2 ? 1 : -1;
+    const g = this.add.graphics().setDepth(13);
+    const o = { t: 0 };
+    const draw = () => {
+      const a = this.ballPos(side), b = this.ballPos(foe);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      // Marks run across the attack line, tilted a little so they read as a swipe.
+      const across = ang + Math.PI / 2 + dir * 0.45;
+      const ux = Math.cos(across), uy = Math.sin(across);
+      const nx = Math.cos(ang), ny = Math.sin(ang);
+      const L = this.rad(foe) * AS + (crit ? 34 : 24);
+      const head = Math.min(1, o.t / 0.4), fade = 1 - Math.max(0, o.t - 0.45) / 0.55;
+      g.clear();
+      for (let k = -1; k <= 1; k++) {
+        const off = k * 13, len = L * (k === 0 ? 1 : 0.85);
+        const W = (crit ? 12 : 10) * (k === 0 ? 1 : 0.8);
+        // A tapered, slightly curved gash: pointed at both ends, fattest in the middle, bowing away from Searra.
+        const N = 14, edgeA: Phaser.Math.Vector2[] = [], edgeB: Phaser.Math.Vector2[] = [], mid: Phaser.Math.Vector2[] = [];
+        for (let i = 0; i <= N; i++) {
+          const u = (i / N) * head;
+          const along = (2 * u - 1) * len * dir;
+          const bow = (1 - (2 * u - 1) ** 2) * 10;
+          const px = b.x + nx * (off + bow) + ux * along, py = b.y + ny * (off + bow) + uy * along;
+          const w = W * 0.5 * Math.sin(Math.PI * (i / N)) + 0.4;
+          edgeA.push(new Phaser.Math.Vector2(px + nx * w, py + ny * w));
+          edgeB.push(new Phaser.Math.Vector2(px - nx * w, py - ny * w));
+          mid.push(new Phaser.Math.Vector2(px, py));
+        }
+        g.lineStyle(W * 2, 0xff4a1c, 0.22 * fade).strokePoints(mid, false, false);
+        g.fillStyle(crit ? 0xfbbf24 : 0xdc2626, 0.95 * fade).fillPoints([...edgeA, ...edgeB.reverse()], true);
+        g.lineStyle(1.5, 0xffd7a8, 0.9 * fade).strokePoints(mid, false, false);
+      }
+    };
+    draw();
+    this.tweens.add({ targets: o, t: 1, duration: crit ? 300 : 240, ease: 'Sine.easeOut', onUpdate: draw, onComplete: () => g.destroy() });
   }
 
   /** A four-point flash where a blade lands, stretched along the stab direction. */
@@ -1699,6 +1753,7 @@ export class BattleScene extends Phaser.Scene {
         if (e.skill === 'Recall Slash') this.recallSlash(e.side);
         if (!e.skill && this.champs[e.side].auto?.look === 'dagger') this.daggerJab(e.side, e.crit);
         else if (!e.skill && this.champs[e.side].auto?.look === 'slash') this.swordSlash(e.side, e.crit);
+        else if (!e.skill && this.champs[e.side].auto?.look === 'claw') this.clawSwipe(e.side, e.crit);
         else if (!e.skill && !this.champs[e.side].auto?.projectile && !this.champs[e.side].auto?.orbit) {
           // swing: a quick line from attacker to target
           const a = this.ballPos(e.side);
