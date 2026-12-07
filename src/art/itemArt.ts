@@ -325,14 +325,12 @@ export const ITEM_ART: Record<string, string> = {
     path('M40 130 Q70 110 66 150 Q62 180 94 170 M116 200 Q150 180 150 220', 'none', 'stroke="#e7fff8" stroke-width="5" stroke-linecap="round"') +
     heart(118, 132, 16, 'rgba(255,255,255,0.55)', NS),
 
-  mountainheart: // ['##.##','.###.','..#..']: a stone heart, its two lobes snowy peaks, a ruby heart glowing in the middle
-    path('M0 100 L52 34 L100 6 L152 40 L204 96 L250 104 L296 96 L348 40 L400 6 L448 34 L500 100 V300 H0Z', '#7b8794') +
-    path('M250 104 L296 96 L348 40 L400 6 L448 34 L500 100 V300 H250Z', 'rgba(0,0,0,0.14)', NS) +
-    poly([100, 6, 126, 30, 112, 26, 100, 44, 86, 26, 72, 32], '#ffffff', 'stroke-width="3"') +
-    poly([400, 6, 428, 32, 412, 26, 400, 44, 388, 26, 374, 30], '#ffffff', 'stroke-width="3"') +
-    line('M60 84 L96 70 L120 84 M380 70 L420 82 M140 150 L168 140 M210 250 L236 262 L250 286 M352 160 L330 176', '#5d6773', 4) +
-    circ(250, 166, 62, 'rgba(255,93,115,0.3)', NS) + heart(250, 164, 44, '#ff5d73') +
-    path('M226 142 Q232 130 246 134', 'none', `stroke="${HI}" stroke-width="6" stroke-linecap="round"`),
+  mountainheart: // Epic, HP (Pebble's Growth)
+    poly([8, 286, 74, 40, 112, 120, 140, 88, 194, 286], '#7b8794') +
+    poly([74, 40, 92, 78, 80, 72, 70, 86, 58, 70], '#ffffff', 'stroke-width="3"') + poly([140, 88, 154, 116, 142, 110, 128, 116], '#ffffff', 'stroke-width="3"') +
+    poly([74, 40, 112, 120, 94, 286, 8, 286], 'rgba(0,0,0,0.12)', NS) +
+    circ(102, 212, 40, 'rgba(255,93,115,0.3)', NS) + heart(102, 210, 26, '#ff5d73') +
+    path('M88 196 Q92 188 100 190', 'none', `stroke="${HI}" stroke-width="5" stroke-linecap="round"`),
 
   // ---- 2x4 bases (Roger's named items) ----
   ga_sword: // H.A. Sword: comically huge

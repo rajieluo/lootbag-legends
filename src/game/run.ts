@@ -537,26 +537,6 @@ export function saveRun(run: RunState | null): void {
     /* storage unavailable: runs just won't resume */
   }
 }
-/**
- * Backpack items whose shape changed since the save (Mountainheart became a heart, Dec 7) may no
- * longer fit where they were: each goes to a free backpack spot, else storage, else it is sold.
- */
-export function refitBoard(run: RunState): void {
-  const fit: Placed[] = [];
-  const moved: Placed[] = [];
-  for (const it of run.board.items) {
-    if (canPlaceItem({ bags: run.board.bags, items: fit }, it)) fit.push(it);
-    else moved.push(it);
-  }
-  if (!moved.length) return;
-  run.board.items = fit;
-  for (const it of moved) {
-    const spot = findSpot(run.board, it.defId);
-    if (spot) run.board.items.push({ ...spot, uid: it.uid });
-    else if (run.bench.length < BENCH_SIZE) run.bench.push({ uid: it.uid, defId: it.defId, rot: it.rot });
-    else run.gold += sellValue(it.defId);
-  }
-}
 export function loadRun(): RunState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -577,7 +557,6 @@ export function loadRun(): RunState | null {
     run.board.items = run.board.items.filter(keep);
     run.bench = run.bench.filter(keep);
     for (const o of run.shop) if (o.defId && REMOVED_IDS[o.defId] !== undefined) o.defId = null;
-    refitBoard(run);
     if (run.target) run.target = migrateId(run.target);
     if (run.target && !RECIPES.some((r) => r.result === run.target)) run.target = undefined;
     return run;
