@@ -14,7 +14,7 @@ import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
-import { ARENA, TICK, computeStats, hasteMult, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
+import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
@@ -45,6 +45,9 @@ interface Bars {
 interface SkillTiles {
   g: CachedGraphics;
   cdText: [Phaser.GameObjects.Text, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
+  /** A1 and A2 icons (Searra swaps them for her dragon skills in Wyrmform), and whether they show the dragon ones. */
+  icons: [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
+  dragon: boolean;
   y: number;
 }
 
@@ -172,6 +175,7 @@ export class BattleScene extends Phaser.Scene {
     // Enemy on top, you below (same order as the skill rows under the arena).
     this.bars = [this.makeBars(this.names[0], 150, 0), this.makeBars(this.names[1], 64, 1)];
     this.drawArena();
+    this.makeFireLayer();
     this.rockG = this.add.graphics().setDepth(3);
     this.rangeG = this.add.graphics().setDepth(4);
     this.rangeLabel = text(this, 0, 0, '', 18, '#ffffff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5, align: 'center' }).setOrigin(0.5).setDepth(16).setVisible(false);
@@ -358,16 +362,17 @@ export class BattleScene extends Phaser.Scene {
     text(this, ax + 40, y + 30, champ.auto?.orbit ? (champ.auto.orbit.look === 'boulder' ? '🪨' : '🗡️') : champ.auto?.projectile ? '🎯' : champ.auto?.look === 'dagger' ? '🔪' : '⚔️', 30).setOrigin(0.5);
     text(this, ax + 40, y + 74, 'Attack', 13, '#a59fc0').setOrigin(0.5);
     this.add.zone(ax - 8, y - 6, 96, 96).setOrigin(0).setData('keepRange', true).setInteractive({ useHandCursor: true }).on('pointerup', tap(ATTACK));
+    const iconT: Phaser.GameObjects.Text[] = [];
     const cdText = [0, 1, 2].map((i) => {
       const x = tileX(i);
-      text(this, x + 40, y + 30, icons[i], 34).setOrigin(0.5);
+      iconT.push(text(this, x + 40, y + 30, icons[i], 34).setOrigin(0.5));
       const ups = (side === 0 ? session.battle!.playerBoard : session.battle!.enemyBoard).upgrades;
       text(this, x + 40, y + 74, i < 2 ? `${upgradedLabel(labels[i], ups, i)} · ${champ.skills[i].cost}💧` : upgradedLabel(ultTrigger(champ), ups, 2), 13, '#a59fc0').setOrigin(0.5);
       text(this, x + 40, y + 90, scalingTag(champ, i), 12, '#fde68a').setOrigin(0.5);
       this.add.zone(x - 8, y - 6, 96, 96).setOrigin(0).setData('keepRange', true).setInteractive({ useHandCursor: true }).on('pointerup', tap(i));
       return text(this, x + 40, y + 30, '', 30, '#ffffff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(5);
     }) as SkillTiles['cdText'];
-    return { g, cdText, y };
+    return { g, cdText, icons: [iconT[0], iconT[1]], dragon: false, y };
   }
 
   // ---------- per-frame drawing ----------
@@ -426,12 +431,23 @@ export class BattleScene extends Phaser.Scene {
       const p = this.screen(pos[side]);
       this.balls[side].setPosition(p.x, p.y);
       this.sizeBall(side, s.size?.[side] ?? this.champs[side].body.radius);
-      this.drawFire(side, p.x, p.y, s.tarFire?.[side] ?? 0);
+      // Burning from Searra's fire shows the same flames as tar burn.
+      this.drawFire(side, p.x, p.y, (s.tarFire?.[side] ?? 0) + 3 * (s.scorch?.burn[side] ?? 0));
       const ring = this.shieldRing[side];
       ring.clear();
+      const dragon = !!s.scorch?.dragon[side];
+      if (dragon) this.drawDragonForm(ring, side, p.x, p.y);
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
 
       const t = this.tiles[side];
+      // Wyrmform (Searra): A1 and A2 show the dragon skills while it lasts.
+      const ds = this.champs[side].dragonSkills;
+      if (ds && dragon !== t.dragon) {
+        t.dragon = dragon;
+        const sks = dragon ? ds : this.champs[side].skills;
+        t.icons[0].setText(SKILL_ICON[sks[0].fx]);
+        t.icons[1].setText(SKILL_ICON[sks[1].fx]);
+      }
       const cds = [0, 1].map((i) => s.cd[side][i]);
       const ch = s.ult?.[side] ?? 0;
       const sel = this.rangeSel?.side === side ? this.rangeSel : undefined;
@@ -439,20 +455,22 @@ export class BattleScene extends Phaser.Scene {
         t.cdText[i].setText(i < 2 ? (cds[i] > 0 ? String(Math.ceil(cds[i])) : '') : this.ultCount[side] ? `×${this.ultCount[side]}` : '');
       });
       // The ult charge only needs repainting when it moves by about a pixel.
-      t.g.draw(`${cds[0] > 0}|${cds[1] > 0}|${Math.round(ch * 136)}|${sel?.slot ?? ''}`, (g) => {
+      t.g.draw(`${cds[0] > 0}|${cds[1] > 0}|${Math.round(ch * 136)}|${sel?.slot ?? ''}|${dragon}`, (g) => {
         g.fillStyle(0x2a2440, 1).fillRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
         g.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
         [0, 1, 2].forEach((i) => {
           const x = tileX(i);
-          const off = i < 2 && cds[i] > 0;
+          // In Wyrmform the ultimate is greyed out: it can't charge or fire until the form ends (Roger).
+          const off = (i < 2 && cds[i] > 0) || (i === 2 && dragon);
           g.fillStyle(off ? 0x1b1828 : 0x2a2440, 1).fillRoundedRect(x, t.y, 80, 60, 10);
-          if (i === 2) {
+          if (i === 2 && !dragon) {
             // Ultimate charge fills the tile from the bottom as mana is spent on skills.
             if (ch > 0) g.fillStyle(0xc8a24a, 0.55).fillRect(x + 2, t.y + 58 - 56 * ch, 76, 56 * ch);
             g.fillStyle(0x0e0c16, 0.9).fillRect(x + 6, t.y + 52, 68, 4);
             g.fillStyle(0xfde68a, 1).fillRect(x + 6, t.y + 52, 68 * ch, 4);
           }
           g.lineStyle(2, off ? 0x3d3560 : i === 2 ? 0xc8a24a : SIDE_COLOR[side], 1).strokeRoundedRect(x, t.y, 80, 60, 10);
+          if (i === 2 && dragon) g.fillStyle(0x0e0c16, 0.55).fillRoundedRect(x, t.y, 80, 60, 10);
         });
         if (sel) g.lineStyle(4, 0xffffff, 1).strokeRoundedRect(tileX(sel.slot) - 4, t.y - 4, TILE_W + 8, 68, 12);
       });
@@ -466,7 +484,168 @@ export class BattleScene extends Phaser.Scene {
     this.drawTraps();
     this.drawMines();
     this.drawDoom();
+    this.drawScorch(s);
     this.drawBlades();
+  }
+
+  // ---------- Searra's fire ----------
+
+  /** Lit cells per side (from the sim's 'fire' events), and their indices for embers. */
+  private fireCells: [Uint8Array, Uint8Array] = [new Uint8Array(0), new Uint8Array(0)];
+  private fireList: number[] = [];
+  /** The whole fire layer: one image, repainted only when more cells have caught fire (at most a few times a second). */
+  private fireLayer?: CachedGraphics;
+  private firePainted = -1;
+  private firePaintAt = -Infinity;
+  private embers?: Phaser.GameObjects.Particles.ParticleEmitter;
+
+  private makeFireLayer() {
+    this.fireCells = [new Uint8Array(FIRE_COLS * FIRE_ROWS), new Uint8Array(FIRE_COLS * FIRE_ROWS)];
+    this.fireList = [];
+    this.firePainted = -1;
+    this.firePaintAt = -Infinity;
+    this.fireLayer = undefined;
+    this.embers = undefined;
+    if (!this.champs.some((c) => c.scorch)) return;
+    this.fireLayer = new CachedGraphics(this, 'fire-layer', AX, AY, ARENA.w * AS, ARENA.h * AS);
+    this.fireLayer.image.setDepth(2);
+    this.fireLayer.draw('0', () => {});
+  }
+
+  private addFire(side: Side, cells: number[]) {
+    const grid = this.fireCells[side];
+    for (const k of cells) {
+      if (!this.fireCells[0][k] && !this.fireCells[1][k]) this.fireList.push(k);
+      grid[k] = 1;
+    }
+  }
+
+  /** Small per-cell variation so the fire looks ragged, not like a grid. */
+  private static cellJitter(k: number) {
+    let h = Math.imul(k ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+    h ^= h >>> 13;
+    return (h % 1000) / 1000;
+  }
+
+  /**
+   * The burning floor: one cached image (repainted when more cells catch fire, at most 5 times a second), a cheap flicker
+   * on the whole image, a few embers drifting up from random burning cells, and any Flame Waves rolling out.
+   */
+  private drawScorch(s: Snapshot) {
+    const layer = this.fireLayer;
+    if (!layer) return;
+    const n = this.fireList.length;
+    if (n !== this.firePainted && (this.elapsed - this.firePaintAt >= 0.2 || this.elapsed >= session.battle!.result.duration)) {
+      this.firePainted = n;
+      this.firePaintAt = this.elapsed;
+      const cs = FIRE_CELL * AS;
+      layer.draw(String(n), (g) => {
+        // Glow, flame and hot core passes on top, jittered so neighbouring cells blend into one ragged patch.
+        const pass = (color: number, alpha: number, size: number, vary: number, skip = 0) => {
+          g.fillStyle(color, alpha);
+          for (const k of this.fireList) {
+            const j = BattleScene.cellJitter(k);
+            if (j < skip) continue; // flames on some cells only, so it doesn't read as a grid
+            const x = AX + ((k % FIRE_COLS) + 0.5) * cs + (j - 0.5) * cs * 0.3, y = AY + (Math.floor(k / FIRE_COLS) + 0.5) * cs + (0.5 - j) * cs * 0.3;
+            g.fillCircle(x, y, cs * (size + vary * j));
+          }
+        };
+        // A solid smouldering floor under every burning cell (no overlaps, so it stays even), softened at the edges by the glow.
+        g.fillStyle(0x7f1d1d, 0.42);
+        for (const k of this.fireList) g.fillRect(AX + (k % FIRE_COLS) * cs, AY + Math.floor(k / FIRE_COLS) * cs, cs + 0.5, cs + 0.5);
+        pass(0xb91c1c, 0.2, 0.85, 0.15);
+        pass(0xea580c, 0.3, 0.34, 0.22);
+        pass(0xfbbf24, 0.32, 0.12, 0.14, 0.65);
+      });
+    }
+    // One cheap flicker on the whole layer instead of animating each flame.
+    layer.image.setAlpha(0.82 + 0.1 * Math.sin(this.elapsed * 9) + 0.06 * Math.sin(this.elapsed * 23));
+    if (n > 0 && !this.embers) {
+      this.flameTexture();
+      const list = this.fireList, cs = FIRE_CELL * AS;
+      const source = {
+        getRandomPoint: (pt: Phaser.Types.Math.Vector2Like) => {
+          const k = list[Math.floor(Math.random() * list.length)];
+          pt.x = AX + ((k % FIRE_COLS) + Math.random()) * cs;
+          pt.y = AY + (Math.floor(k / FIRE_COLS) + Math.random()) * cs;
+          return pt;
+        },
+      };
+      this.embers = this.add.particles(0, 0, 'tar-flame', {
+        lifespan: { min: 500, max: 800 },
+        speedY: { min: -70, max: -35 },
+        speedX: { min: -12, max: 12 },
+        scale: { start: 0.45, end: 0.05 },
+        alpha: { start: 0.85, end: 0 },
+        tint: [0xfde047, 0xfb923c, 0xff4a1c],
+        frequency: 90,
+      }).setDepth(2.5);
+      this.embers.addEmitZone({ type: 'random', source } as never);
+    }
+    // More of the floor burning, a few more embers (still only a handful on screen).
+    if (this.embers) this.embers.frequency = Math.max(35, 90 - n / 8);
+    // Flame Waves: a rolling wall of fire.
+    const g = this.rockG;
+    for (const [x0, y0, x1, y1] of s.scorch?.waves ?? []) {
+      const a = this.screen([x0, y0]), b = this.screen([x1, y1]);
+      const fl = 0.8 + 0.2 * Math.sin(this.elapsed * 21);
+      g.lineStyle(34 * AS, 0xb91c1c, 0.4 * fl).lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(20 * AS, 0xff7a1a, 0.7 * fl).lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(7 * AS, 0xffd84d, 0.9).lineBetween(a.x, a.y, b.x, b.y);
+      for (let k = 0; k <= 8; k++) {
+        const f = k / 8;
+        const fx = a.x + (b.x - a.x) * f, fy = a.y + (b.y - a.y) * f;
+        const h = (14 + 10 * Math.sin(this.elapsed * 17 + k * 1.9)) * AS * 1.5;
+        g.fillStyle(0xff9a3d, 0.6).fillTriangle(fx - 8, fy, fx + 8, fy, fx, fy - h);
+      }
+    }
+  }
+
+  /** Wyrmform: leathery wings out to either side of the ball and a hot glow around it. */
+  private drawDragonForm(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number) {
+    const r = this.rad(side) * AS;
+    const flap = Math.sin(this.elapsed * 8) * 0.25;
+    g.fillStyle(0xff7a1a, 0.18).fillCircle(x, y, r + 14);
+    g.lineStyle(4, 0xff7a1a, 0.9).strokeCircle(x, y, r + 5);
+    for (const dir of [-1, 1]) {
+      const bx = x + dir * r * 0.8, by = y - r * 0.2;
+      const tx = x + dir * r * 2.1, ty = y - r * (0.9 + flap);
+      g.fillStyle(0x8f1d1d, 0.95).fillTriangle(bx, by, tx, ty, x + dir * r * 1.6, y + r * (0.4 - flap * 0.5));
+      g.lineStyle(3, 0x3b0a0a, 1).strokeTriangle(bx, by, tx, ty, x + dir * r * 1.6, y + r * (0.4 - flap * 0.5));
+    }
+  }
+
+  /** Cleave and Breath: a half-circle claw sweep, then a cone of fire rolling out past it. */
+  private cleaveArc(side: Side) {
+    const foe = (1 - side) as Side;
+    const a0 = this.ballPos(side), b0 = this.ballPos(foe);
+    const ang = Math.atan2(b0.y - a0.y, b0.x - a0.x);
+    const sk = this.champs[side].dragonSkills?.find((k) => k.cleave);
+    const R = (this.rad(side) + (sk?.cleave?.breath ?? 150)) * AS;
+    const g = this.add.graphics().setDepth(8);
+    const o = { k: 0 };
+    this.tweens.add({
+      targets: o, k: 1, duration: 450 / this.speed, ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        const p = this.ballPos(side);
+        g.clear();
+        const fade = 1 - Math.max(0, o.k - 0.5) * 2;
+        g.fillStyle(0xff7a1a, 0.35 * fade).slice(p.x, p.y, R * o.k, ang - Math.PI / 2, ang + Math.PI / 2).fillPath();
+        g.fillStyle(0xffd84d, 0.45 * fade).slice(p.x, p.y, R * o.k * 0.55, ang - Math.PI / 2, ang + Math.PI / 2).fillPath();
+        g.lineStyle(6, 0xfff1b0, 0.9 * fade).beginPath().arc(p.x, p.y, (this.rad(side) * AS + 40) * Math.min(1, o.k * 2), ang - Math.PI / 2, ang + Math.PI / 2).strokePath();
+      },
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  /** The soft teardrop flame used by burning fighters and embers (white, tinted by the emitters). */
+  private flameTexture() {
+    if (this.textures.exists('tar-flame')) return;
+    const g = this.make.graphics({}, false);
+    g.fillStyle(0xffffff, 0.35).fillCircle(16, 26, 14);
+    g.fillStyle(0xffffff, 1).fillCircle(16, 28, 10).fillTriangle(6, 26, 26, 26, 16, 2);
+    g.generateTexture('tar-flame', 32, 40);
+    g.destroy();
   }
 
   /**
@@ -1326,7 +1505,8 @@ export class BattleScene extends Phaser.Scene {
         g.fillStyle(0xecfeff, 0.95).fillCircle(p.x, p.y, 5);
         return;
       }
-      const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, 0xe879f9] : [11, 0xfde047];
+      // Searra's Fireball flies orange.
+      const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, this.champs[q[2] as Side].scorch ? 0xff7a1a : 0xe879f9] : [11, 0xfde047];
       // Starfall (Lyra's bolt ultimate) flies as spinning gold stars, like the Galaxy's (Roger).
       if (q[3] === 2 && this.champs[q[2] as Side].ult.kind === 'barrage') {
         g.fillStyle(color, 0.25).fillCircle(p.x, p.y, r * 2);
@@ -1414,7 +1594,7 @@ export class BattleScene extends Phaser.Scene {
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
           break;
         }
-        if (e.skill === 'Tar Burn') {
+        if (e.skill === 'Tar Burn' || e.skill === 'Scorch') {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
           break;
@@ -1437,7 +1617,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'cast': {
-        const sk = this.champs[e.side].skills[e.slot];
+        // Wyrmform casts come from Searra's dragon skills.
+        const sk = (e.dragon ? this.champs[e.side].dragonSkills?.[e.slot] : undefined) ?? this.champs[e.side].skills[e.slot];
         sfx.cast(this.champs[e.side].id, e.slot);
         const reach = (this.rad(e.side) + sk.range) * AS;
         if (sk.fx === 'bash') this.shieldBash(e.side, reach); // Shield Bash: a shield thrusts into the enemy
@@ -1448,10 +1629,14 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'rock') { /* Stonewall: the boulder's landing ('rock' event) is the effect */ }
         else if (sk.fx === 'mine' || sk.fx === 'tar') this.wave(e.side, this.rad(e.side) * AS + 22, sk.fx === 'mine' ? 0xff9a3d : 0x6b4423, false); // traps: a small ring where it is set
         else if (sk.fx === 'beam' || sk.fx === 'field') { /* Hektor: the warning line and the field are drawn from the snapshot */ }
+        else if (sk.fx === 'flamewave') { /* Searra: the wave is drawn from the snapshot */ }
+        else if (sk.fx === 'fireball') this.wave(e.side, this.rad(e.side) * AS + 24, 0xff7a1a, false);
+        else if (sk.fx === 'bite') this.wave(e.side, this.rad(e.side) * AS + 30, 0xfbbf24, true); // Bite: jaws ready, the next swing bites
+        else if (sk.fx === 'cleave') this.cleaveArc(e.side);
         else if (sk.fx === 'buff') this.wave(e.side, this.rad(e.side) * AS + 40, 0xfacc15, true); // Quickdraw: a yellow pulse on the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
-        floatText(this, p.x, p.y - 64, e.skill, sk.fx === 'bash' || sk.fx === 'fist' ? '#fdba74' : '#c4b5fd', 22);
+        floatText(this, p.x, p.y - 64, e.skill, sk.fx === 'bash' || sk.fx === 'fist' ? '#fdba74' : this.champs[e.side].scorch ? '#fdba74' : '#c4b5fd', 22);
         break;
       }
       case 'heal': {
@@ -1508,8 +1693,10 @@ export class BattleScene extends Phaser.Scene {
             const b = this.ballPos(e.side);
             const fade = Math.min(1, Math.max(0, (1 - o.k) * 3));
             g.clear();
-            g.lineStyle(this.rad(e.side) * AS * 1.6, 0xe2e8f0, 0.16 * fade).lineBetween(a.x, a.y, b.x, b.y);
-            g.lineStyle(5, 0xffffff, 0.7 * fade).lineBetween(a.x, a.y, b.x, b.y);
+            // Wyrmform's charge streaks fire (the burning trail itself comes from the fire layer); Blade Step is steel.
+            const hot = !!this.champs[e.side].scorch;
+            g.lineStyle(this.rad(e.side) * AS * 1.6, hot ? 0xff7a1a : 0xe2e8f0, (hot ? 0.3 : 0.16) * fade).lineBetween(a.x, a.y, b.x, b.y);
+            g.lineStyle(5, hot ? 0xfff1b0 : 0xffffff, 0.7 * fade).lineBetween(a.x, a.y, b.x, b.y);
           },
           onComplete: () => g.destroy(),
         });
@@ -1660,6 +1847,11 @@ export class BattleScene extends Phaser.Scene {
           // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
+        } else if (ult.kind === 'dragon') {
+          // Wyrmform: a burst of flame and a roar; the charge and the wings are the show.
+          this.wave(e.side, 160, 0xff7a1a, true);
+          this.cameras.main.flash(180, 140, 60, 10);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fb923c', 30);
         } else if (ult.kind === 'boom') {
           // Big Boom: each mine's own explosion ('mineGone' big) is the show; a warm flash ties them together.
           this.cameras.main.flash(200, 120, 60, 10);
@@ -1750,6 +1942,13 @@ export class BattleScene extends Phaser.Scene {
     const events = battle.result.events;
     let shown = 0;
     while (this.nextEvent < events.length && events[this.nextEvent].t <= this.elapsed) {
+      const ev = events[this.nextEvent];
+      // Fire cells are the arena's state, not a flourish: never skipped, however many events land at once.
+      if (ev.kind === 'fire') {
+        this.addFire(ev.side, ev.cells);
+        this.nextEvent++;
+        continue;
+      }
       this.drawState();
       if (shown++ < 8) this.show(events[this.nextEvent]);
       else if (events[this.nextEvent].kind === 'ult') this.ultCount[(events[this.nextEvent] as { side: Side }).side]++;

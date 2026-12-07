@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { simulate, FIRE_COLS, FIRE_ROWS, type BattleEvent } from '../src/sim/combat';
+import { CHAMPIONS, ITEM_BY_ID, isReleased } from '../src/data';
+import type { Board, Placed } from '../src/game/grid';
+
+const board = (champ: string, extra: string[] = []): Board => ({
+  bags: [],
+  items: [...CHAMPIONS[champ].starter, ...extra].map((d, i): Placed => ({ uid: i + 1, defId: d, x: i * 4, y: 20, rot: 0 })),
+});
+const fighter = (champ: string, extra: string[] = [], round = 9) => ({ name: champ, championId: champ, round, board: board(champ, extra) });
+const fireCells = (evs: BattleEvent[], side: 0 | 1) => evs.filter((e): e is Extract<BattleEvent, { kind: 'fire' }> => e.kind === 'fire' && e.side === side).flatMap((e) => e.cells);
+
+describe('Searra, the Hearthwyrm', () => {
+  it('ships hidden behind a dev code', () => {
+    expect(isReleased('searra')).toBe(false);
+  });
+
+  it('her abilities set cells on fire that stay lit, each cell once', () => {
+    for (const seed of [1, 2, 3]) {
+      const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
+      const cells = fireCells(r.events, 0);
+      expect(cells.length).toBeGreaterThan(20);
+      expect(new Set(cells).size).toBe(cells.length);
+      expect(cells.every((k) => k >= 0 && k < FIRE_COLS * FIRE_ROWS)).toBe(true);
+      // The snapshot count only ever grows, and matches the events.
+      const counts = r.snapshots.map((s) => s.scorch!.cells[0]);
+      expect(counts.every((c, i) => i === 0 || c >= counts[i - 1])).toBe(true);
+      expect(counts[counts.length - 1]).toBe(cells.length);
+      // Brakka has no fire of his own.
+      expect(fireCells(r.events, 1)).toEqual([]);
+    }
+  });
+
+  it('enemies standing in her fire burn, and she heals', () => {
+    let burn = 0, heal = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
+      burn += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Scorch').length;
+      heal += r.totals[0].healed.items;
+    }
+    expect(burn).toBeGreaterThan(0);
+    expect(heal).toBeGreaterThan(0);
+  });
+
+  it('Wyrmform: dragon skills while it lasts, bigger body, no ult charge, then back to normal', () => {
+    const S = CHAMPIONS.searra;
+    const ult = S.ult;
+    if (ult.kind !== 'dragon') throw new Error('Wyrmform is a dragon ultimate');
+    let checked = false;
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
+      const u = r.events.find((e) => e.kind === 'ult' && e.side === 0);
+      if (!u || u.t + ult.duration > r.duration) continue;
+      const inForm = r.snapshots.filter((s) => s.t > u.t + 0.2 && s.t < u.t + ult.duration - 0.2);
+      expect(inForm.every((s) => s.scorch!.dragon[0] === 1)).toBe(true);
+      expect(inForm.every((s) => Math.abs(s.size[0] - S.body.radius * ult.size) < 0.2)).toBe(true);
+      // The ult charge doesn't move while she is a dragon.
+      expect(new Set(inForm.map((s) => s.ult[0])).size).toBe(1);
+      const casts = r.events.filter((e) => e.kind === 'cast' && e.side === 0 && e.t > u.t && e.t < u.t + ult.duration);
+      expect(casts.every((e) => e.kind === 'cast' && e.dragon)).toBe(true);
+      const after = r.snapshots.find((s) => s.t > u.t + ult.duration + 0.1);
+      if (after) {
+        expect(after.scorch!.dragon[0]).toBe(0);
+        expect(after.size[0]).toBe(S.body.radius);
+      }
+      checked = true;
+    }
+    expect(checked).toBe(true);
+  });
+
+  it('Emberheart Crest: a pin casts Cleave and Breath at once', () => {
+    expect(ITEM_BY_ID.emberheart_crest.champion).toBe('searra');
+    let pins = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const r = simulate(fighter('searra', ['emberheart_crest', 'big_staff']), fighter('brakka'), seed);
+      for (const pin of r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Wyrmform')) {
+        pins++;
+        expect(r.events.some((e) => e.kind === 'cast' && e.side === 0 && e.t === pin.t && e.skill === 'Cleave and Breath')).toBe(true);
+      }
+    }
+    expect(pins).toBeGreaterThan(0);
+  });
+});

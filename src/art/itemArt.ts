@@ -630,6 +630,19 @@ export const ITEM_ART: Record<string, string> = {
     ell(100, 30, 30, 12, steelD) + line('M100 30 L100 52', steel, 5) + circ(100, 14, 6, gold) +
     // red eye
     circ(100, 124, 16, '#1a1420') + circ(100, 124, 10, red, NS) + circ(96, 120, 4, '#ffd0c8', NS),
+  emberheart_crest: // Legendary, Searra. 2x3: a gold-rimmed dragon-scale shield crest with a glowing ember heart and flames licking up behind it
+    circ(100, 160, 110, 'rgba(255,120,40,0.16)', NS) +
+    // flames behind
+    path('M40 150 Q30 90 60 50 Q62 90 80 100 Q76 50 100 14 Q120 56 118 98 Q136 84 140 50 Q172 92 160 150Z', '#ff7a1a') +
+    path('M64 150 Q58 108 76 84 Q80 110 92 116 Q92 80 104 58 Q116 88 112 118 Q126 108 130 88 Q146 118 136 150Z', '#ffd84d', NS) +
+    // the crest: a pointed shield of red scales
+    path('M36 130 L164 130 L160 220 Q130 276 100 296 Q70 276 40 220Z', goldD) +
+    path('M48 140 L152 140 L148 216 Q124 262 100 280 Q76 262 52 216Z', '#9c1f1f') +
+    [0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((c) => (r === 3 && (c === 0 || c === 4) ? '' : path(`M${58 + c * 19 + (r % 2) * 9} ${150 + r * 26} q9 18 18 0`, '#c0392b', 'stroke-width="2.5"'))).join('')).join('') +
+    // ember heart
+    path('M100 236 Q70 212 76 192 Q82 176 100 188 Q118 176 124 192 Q130 212 100 236Z', '#ffb02e') +
+    path('M100 222 Q84 208 88 198 Q92 190 100 198 Q108 190 112 198 Q116 208 100 222Z', '#fff1b0', NS) +
+    spark(150, 40, 10, '#fff1b0') + spark(46, 70, 7, '#ffd84d'),
 };
 
 /**

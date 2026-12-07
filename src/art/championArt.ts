@@ -272,6 +272,43 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       circ(165, 50, 12, '#8796a8') + circ(165, 50, 5, '#ff3b30', NS) + circ(161, 45, 2.6, 'rgba(255,255,255,0.5)', NS) +
       path('M161 62 L169 62 L173 76 L157 76Z', 'rgba(255,70,60,0.5)', NS),
   },
+
+  // Searra, the Hearthwyrm (Fighter): a dragon in human shape. Leathery red wings behind her, swept-back horns, a mane of
+  // flame-red hair, golden slit-pupil eyes, scales along her cheeks and shoulders, and a little flame cupped in her hand.
+  searra: {
+    bg: ['#ff8a3d', '#5a1208'],
+    art:
+      // wings behind
+      both(path('M70 120 Q30 70 -6 40 Q4 80 -2 110 Q14 104 24 118 Q20 136 30 150 Q46 140 60 150Z', '#8f1d1d') +
+        line('M70 120 Q34 76 -4 42 M62 128 Q30 112 0 108 M60 138 Q40 134 28 148', '#5a0f0f', 4)) +
+      // hair falling behind the shoulders
+      path('M52 96 Q40 160 62 184 L138 184 Q160 160 148 96 Q146 50 100 44 Q54 50 52 96Z', '#c2261b') +
+      // shoulders: scaled armour
+      path('M-4 204 Q6 152 66 146 L134 146 Q194 152 204 204Z', '#7a1f1a') +
+      both([0, 1, 2].map((r) => [0, 1, 2].map((c) => path(`M${14 + c * 18 + r * 9} ${176 + r * 10 - c * 6} q9 12 18 0`, '#b3372a', 'stroke-width="2.5"')).join('')).join('')) +
+      path('M72 146 Q100 164 128 146 L124 168 Q100 180 76 168Z', '#e0a63a') +
+      // neck and face
+      rect(88, 124, 24, 26, '#e7a67e') +
+      path('M66 92 Q66 132 100 146 Q134 132 134 92 Q132 58 100 56 Q68 58 66 92Z', '#f2b996') +
+      // scales on the cheeks
+      both(path('M70 104 q5 6 10 0 M72 114 q5 6 10 0', 'none', `stroke="#d9663c" stroke-width="2.5"`)) +
+      // smirk and nose
+      path('M89 128 Q102 134 112 126', 'none', `stroke="${O}" stroke-width="3.5"`) +
+      path('M100 100 L96 115 L103 115', 'none', `stroke="${O}" stroke-width="3"`) +
+      // golden dragon eyes with slit pupils and sharp brows
+      both(path('M74 98 Q83 90 92 97 Q83 103 74 98Z', '#ffd23f', 'stroke-width="3"') + ell(83, 97, 1.6, 4.2, O, NS) +
+        line('M71 88 Q82 81 94 87', O, 4.5)) +
+      // fringe
+      path('M64 92 Q60 50 100 46 Q140 50 136 92 Q128 70 112 66 Q104 80 88 74 Q76 82 64 92Z', '#e0371f') +
+      path('M76 62 Q92 50 112 52', 'rgba(255,220,150,0.5)', NS) +
+      // swept-back horns
+      both(path('M70 62 Q48 40 34 14 Q56 30 80 52Z', '#3d2a20') + line('M66 54 Q52 38 42 24', '#7a5a44', 3)) +
+      // a flame cupped in her hand
+      path('M142 204 Q140 186 150 178 Q170 176 178 190 L178 204Z', '#f2b996') +
+      path('M150 180 Q144 156 160 132 Q162 152 170 156 Q174 142 172 130 Q188 156 178 180Z', '#ff7a1a') +
+      path('M156 180 Q154 164 162 152 Q164 166 170 168 Q174 176 170 180Z', '#ffd84d', NS) +
+      spark(184, 118, 7, '#fff1b0'),
+  },
 };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */

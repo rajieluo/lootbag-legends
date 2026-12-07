@@ -18,6 +18,10 @@ export const MAX_ATTACKS_PER_SEC = 2.5;
 export const HP_ON_HIT_CD = 1;
 /** Blade Recall's slash still lands if the enemy is within the ult's range + this when the last blade gets back. */
 export const RECALL_SLASH_LEEWAY = 80;
+/** Searra's fire grid: the arena is split into square cells this many units wide; each is on fire or not. */
+export const FIRE_CELL = 25;
+export const FIRE_COLS = ARENA.w / FIRE_CELL;
+export const FIRE_ROWS = ARENA.h / FIRE_CELL;
 /** Slow Field+ (Hektor): how long the tug toward the centre lasts each time the enemy enters the field. */
 export const FIELD_PULL_TIME = 0.5;
 /** Most extra physical damage giant slayer can give. */
@@ -44,7 +48,7 @@ export type Side = 0 | 1;
 /** uid is the item that caused the event, or -1 for the champion itself. */
 export type BattleEvent =
   | { t: number; kind: 'hit'; side: Side; uid: number; amount: number; blocked: number; crit: boolean; magic: boolean; skill?: string }
-  | { t: number; kind: 'cast'; side: Side; skill: string; slot: 0 | 1 }
+  | { t: number; kind: 'cast'; side: Side; skill: string; slot: 0 | 1; dragon?: boolean }
   | { t: number; kind: 'heal'; side: Side; uid: number; amount: number }
   | { t: number; kind: 'armor'; side: Side; uid: number; amount: number; stat?: 'armor' | 'mr' | 'dr' }
   | { t: number; kind: 'shield'; side: Side; uid: number; amount: number }
@@ -88,6 +92,8 @@ export type BattleEvent =
   | { t: number; kind: 'beam'; side: Side; x0: number; y0: number; x1: number; y1: number; wall: boolean }
   /** Orbital Laser (Hektor): `side`'s beam struck x, y (radius r); `hit` = it caught the enemy. */
   | { t: number; kind: 'orbital'; side: Side; x: number; y: number; r: number; hit: boolean }
+  /** Scorch (Searra): these cells (index = col + row × FIRE_COLS) of `side`'s fire grid caught fire; they burn until the fight ends. */
+  | { t: number; kind: 'fire'; side: Side; cells: number[] }
   | { t: number; kind: 'fatigue'; amount: number };
 
 export interface Snapshot {
@@ -132,6 +138,11 @@ export interface Snapshot {
     pools?: [number, number, number, Side][];
     reticles?: [number, number, number, Side, number][];
   };
+  /**
+   * Searra: lit cells in each side's fire grid (changes whenever more catches fire; the cells come from 'fire' events),
+   * burn stacks on each fighter from the enemy's fire, dragon form per side, and Flame Waves rolling (x0, y0, x1, y1, owner).
+   */
+  scorch?: { cells: [number, number]; burn: [number, number]; dragon: [0 | 1, 0 | 1]; waves?: [number, number, number, number, Side][] };
   /** Orbiting weapon angle per side in radians, ever increasing (null for champions without one). */
   wpn?: [number | null, number | null];
 }
@@ -332,7 +343,8 @@ interface FighterRt extends FighterStats {
   /** Blade Recall: blades are flying back; the slash lands when the last one arrives. */
   recalling: boolean;
   /** Blade Step: charging straight ahead until `until` (ignores the enemy's body), dropping blades along the way. */
-  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number } | null;
+  /** Wyrmform (Searra) uses it too: `trail` sets the ground on fire along the path, `stop` ends the charge at the enemy. */
+  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean } | null;
   /** Blade Step: bonus armor and magic resist (already added to armor/mr) and when it comes off. */
   chargeReduce: { amount: number; until: number } | null;
   /** Hundredfold Scabbard (Varrie legendary): more blades allowed, and My Best Weapon drops extra. */
@@ -349,6 +361,17 @@ interface FighterRt extends FighterStats {
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Slow Field until this time (-1 = not holding). */
   orbitalHoldUntil: number;
+  /** Searra: in dragon form until this time (-1 = not). */
+  dragonUntil: number;
+  /** Bite (dragon A1): the next basic attack that lands is a bite. */
+  biteReady: NonNullable<SkillDef['bite']> | null;
+  /** Burn stacks on this fighter from the enemy's fire: the first refreshes while it stands in fire, the second comes from the breath. */
+  fireUntil: number;
+  fireUntil2: number;
+  /** Cleave knockback: slamming into a wall before the shove ends stuns for this long. */
+  wallStun: number;
+  /** Legendary (Searra): a pin casts the dragon A2 at once. */
+  pinCleave: boolean;
 }
 
 /** Varrie's My Best Weapon weapon: the Weapon in the bag with the highest shop price; ties go to more AD. */
@@ -544,6 +567,12 @@ function buildFighter(f: FighterInput): FighterRt {
     instantOrbital: items.some((i) => !!i.def.instantOrbital),
     orbital: null,
     orbitalHoldUntil: -1,
+    dragonUntil: -1,
+    biteReady: null,
+    fireUntil: -1,
+    fireUntil2: -1,
+    wallStun: 0,
+    pinCleave: items.some((i) => !!i.def.pinCleave),
   };
 }
 
@@ -973,6 +1002,125 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (p) burners.push({ side, kind: 'pool', x0: x, y0: y, x1: x, y1: y, r: p.radius, until: t + p.duration, dps: p.base + p.ap * f.ap, name: 'Burning Ground' });
   };
 
+  /**
+   * Scorch (Searra): each side's fire grid. A cell is on fire (1) or not (0), and stays on fire for the rest of the fight.
+   * Standing in fire is one cell lookup under the fighter's centre, so a fully painted arena costs no more than an empty one.
+   */
+  const hasScorch = F.some((f) => !!f.champ.scorch);
+  const fire = [new Uint8Array(FIRE_COLS * FIRE_ROWS), new Uint8Array(FIRE_COLS * FIRE_ROWS)];
+  const fireCount: [number, number] = [0, 0];
+  const cellOf = (x: number, y: number) =>
+    Math.min(FIRE_COLS - 1, Math.max(0, Math.floor(x / FIRE_CELL))) + Math.min(FIRE_ROWS - 1, Math.max(0, Math.floor(y / FIRE_CELL))) * FIRE_COLS;
+  const onFire = (side: Side, f: FighterRt) => fire[side][cellOf(f.x, f.y)] === 1;
+  /** Set every cell whose centre is within r of (x, y) on fire; with `half`, only the half facing (nx, ny). */
+  const ignite = (side: Side, t: number, x: number, y: number, r: number, half?: { nx: number; ny: number }) => {
+    const lit: number[] = [];
+    const c0 = Math.max(0, Math.floor((x - r) / FIRE_CELL)), c1 = Math.min(FIRE_COLS - 1, Math.floor((x + r) / FIRE_CELL));
+    const r0 = Math.max(0, Math.floor((y - r) / FIRE_CELL)), r1 = Math.min(FIRE_ROWS - 1, Math.floor((y + r) / FIRE_CELL));
+    const grid = fire[side];
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const k = col + row * FIRE_COLS;
+        if (grid[k]) continue;
+        const cx = (col + 0.5) * FIRE_CELL - x, cy = (row + 0.5) * FIRE_CELL - y;
+        if (cx * cx + cy * cy > r * r) continue;
+        if (half && cx * half.nx + cy * half.ny < -FIRE_CELL * 0.5) continue;
+        grid[k] = 1;
+        lit.push(k);
+      }
+    }
+    if (lit.length) {
+      fireCount[side] += lit.length;
+      events.push({ t, kind: 'fire', side, cells: lit });
+    }
+  };
+  /** The enemy standing in `side`'s fire burns (the first stack) for the scorch duration. */
+  const scorchNow = (side: Side, t: number) => {
+    const sc = F[side].champ.scorch, foe = F[1 - side];
+    if (sc && foe.hp > 0 && t > foe.itemStasisUntil && onFire(side, foe)) foe.fireUntil = Math.max(foe.fireUntil, t + sc.duration);
+  };
+  const burnStacks = (f: FighterRt, t: number) => (t <= f.fireUntil ? 1 : 0) + (t <= f.fireUntil2 ? 1 : 0);
+  /** Flame Waves rolling out: a wall of fire moving straight ahead. */
+  interface Wave { side: Side; x: number; y: number; ux: number; uy: number; half: number; depth: number; speed: number; left: number; hit: boolean; land: (t: number) => void }
+  let waves: Wave[] = [];
+  const stepWaves = (t: number) => {
+    for (const w of [...waves]) {
+      const f = F[w.side], foe = F[1 - w.side];
+      const step = Math.min(w.left, w.speed * TICK);
+      w.x += w.ux * step;
+      w.y += w.uy * step;
+      w.left -= step;
+      // Light the cells under the wave front: a row of small circles across it.
+      const px = -w.uy, py = w.ux;
+      const n = Math.ceil((2 * w.half) / (FIRE_CELL * 0.8));
+      for (let i = 0; i <= n; i++) {
+        const o = -w.half + (2 * w.half * i) / n;
+        const x = w.x + px * o, y = w.y + py * o;
+        if (x < -FIRE_CELL || y < -FIRE_CELL || x > ARENA.w + FIRE_CELL || y > ARENA.h + FIRE_CELL) continue;
+        ignite(w.side, t, x, y, Math.max(FIRE_CELL * 0.6, w.depth / 2));
+      }
+      if (!w.hit && f.hp > 0 && foe.hp > 0) {
+        const dx = foe.x - w.x, dy = foe.y - w.y;
+        const along = dx * w.ux + dy * w.uy, across = dx * px + dy * py;
+        if (Math.abs(along) <= w.depth / 2 + foe.radius && Math.abs(across) <= w.half + foe.radius) {
+          w.hit = true;
+          w.land(t);
+          checkSaves((1 - w.side) as Side, t);
+          checkSaves(w.side, t);
+        }
+      }
+      if (w.left <= 1e-6 || f.hp <= 0) waves = waves.filter((q) => q !== w);
+    }
+  };
+  /** Burn and heal reported twice a second: [burn dealt, dragon heal from it, healing from standing in fire]. */
+  const scorchAcc: [{ burn: number; blocked: number; burnHeal: number; standHeal: number }, { burn: number; blocked: number; burnHeal: number; standHeal: number }] = [
+    { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 }, { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 },
+  ];
+  const stepScorch = (t: number) => {
+    const tickN = Math.round(t / TICK);
+    for (const side of [0, 1] as const) {
+      const f = F[side], foe = F[1 - side];
+      const sc = f.champ.scorch;
+      const acc = scorchAcc[side];
+      if (sc) {
+        // Dragon form ends: back to her normal size.
+        if (f.dragonUntil >= 0 && t >= f.dragonUntil - 1e-9) {
+          f.dragonUntil = -1;
+          f.radius = f.champ.body.radius;
+        }
+        // Every `tick` s: an enemy standing in her fire (re)starts burning.
+        if (tickN % Math.max(1, Math.round(sc.tick / TICK)) === 0) scorchNow(side, t);
+        const stacks = burnStacks(foe, t);
+        if (stacks > 0 && foe.hp > 0 && f.hp > 0 && t > foe.itemStasisUntil) {
+          const raw = (sc.pctMaxHp * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
+          const { dealt, blocked } = takeDamage(foe, raw, t, true, 'skill', true);
+          acc.burn += raw;
+          acc.blocked += blocked;
+          const ult = f.champ.ult;
+          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
+          checkSaves((1 - side) as Side, t);
+        }
+        // She heals standing in her own fire.
+        if (f.hp > 0 && onFire(side, f)) acc.standHeal += heal(f, f.maxHp * sc.heal * TICK);
+        // Dragon form: a fire trail follows just behind her as she moves (never under her, Roger).
+        const ult = f.champ.ult;
+        if (ult.kind === 'dragon' && t <= f.dragonUntil && !f.charge && f.hp > 0) {
+          const v = Math.hypot(f.vx, f.vy);
+          if (v > 1) {
+            const back = f.radius + ult.walkTrail * 0.6;
+            ignite(side, t, f.x - (f.vx / v) * back, f.y - (f.vy / v) * back, ult.walkTrail);
+          }
+        }
+      }
+      if (tickN % 10 === 0) {
+        if (acc.burn > 0) events.push({ t, kind: 'hit', side, uid: -1, amount: round1(acc.burn), blocked: round1(acc.blocked), crit: false, magic: true, skill: 'Scorch' });
+        const healed = acc.burnHeal + acc.standHeal;
+        if (healed >= 0.5) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+        scorchAcc[side] = { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 };
+      }
+    }
+  };
+
   /** Push a ball out of every boulder it overlaps and reflect its velocity, like a wall bounce. */
   const bounceOffRocks = (f: FighterRt, t: number) => {
     const side = F.indexOf(f) as Side;
@@ -1031,8 +1179,17 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         const wall = f.x < r || f.x > ARENA.w - r || f.y < r || f.y > ARENA.h - r;
         f.x = Math.min(ARENA.w - r, Math.max(r, f.x));
         f.y = Math.min(ARENA.h - r, Math.max(r, f.y));
+        if (c.trail) ignite(side, t, f.x, f.y, c.trail);
+        let stopped = false;
         if (!c.hit && f.hp > 0 && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
           c.hit = true;
+          // Wyrmform: the charge stops at the enemy, pinning it just in front of her.
+          if (c.stop) {
+            const v = Math.hypot(c.vx, c.vy) || 1;
+            f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
+            f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * (foe.radius + r + 2)));
+            stopped = true;
+          }
           c.land(t);
           checkSaves((1 - side) as Side, t);
           checkSaves(side, t);
@@ -1043,7 +1200,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           c.lastY += (f.y - c.lastY) * k;
           dropBladeAt(side, c.lastX, c.lastY);
         }
-        if (wall || t >= c.until - 1e-9) {
+        if (wall || stopped || t >= c.until - 1e-9) {
           // Back to bouncing at normal speed, same heading.
           const v = Math.hypot(c.vx, c.vy) || 1;
           f.vx = (c.vx / v) * f.speed;
@@ -1058,7 +1215,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Knockback starts fast and eases off, so the shove reads as a push rather than a launch.
       // Tar Pot: moves slower for a while.
       const tarred = t <= f.moveSlowUntil ? 1 - f.moveSlowPct : 1;
-      const sp = knocked ? f.knockSpeed * Math.max(0.2, (f.knockUntil - t) / f.knockDur) : f.speed * (frozen ? 0 : tarred);
+      // Scorch (Searra): she moves at half speed in her own fire, except in dragon form.
+      const scorched = f.champ.scorch && t > f.dragonUntil && onFire(side, f) ? 1 - f.champ.scorch.slow : 1;
+      if (!knocked) f.wallStun = 0;
+      const sp = knocked ? f.knockSpeed * Math.max(0.2, (f.knockUntil - t) / f.knockDur) : f.speed * (frozen ? 0 : tarred * scorched);
       if (sp > 0) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -1081,6 +1241,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Small random kick off walls so free bouncers never lock into a loop that misses the enemy.
       // A knocked-back ball that hits a wall stops being shoved and rebounds at its normal speed.
       if (hitWall && t <= f.knockUntil) {
+        // Cleave and Breath: slammed into a wall, stunned.
+        if (f.wallStun > 0 && f.hp > 0) {
+          stunFoe(f, f.wallStun, t);
+          events.push({ t, kind: 'stun', side: (1 - side) as Side, uid: -1, duration: f.wallStun });
+          f.wallStun = 0;
+        }
         f.knockUntil = t;
         const v = Math.hypot(f.vx, f.vy) || 1;
         f.vx = (f.vx / v) * f.speed;
@@ -1227,6 +1393,16 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       ...(blades.length ? { blades: blades.map((b) => [Math.round(b.x), Math.round(b.y), b.side, b.flying ? 1 : 0, b.id] as [number, number, Side, 0 | 1, number]) } : {}),
       ...(traps.length ? { traps: traps.map((k) => [Math.round(k.x), Math.round(k.y), round1(k.r), k.side] as [number, number, number, Side]) } : {}),
       ...(rocks.length ? { rocks: rocks.map((k) => [Math.round(k.x), Math.round(k.y), round1(k.r), k.side, k.hits] as [number, number, number, Side, number]) } : {}),
+      ...(hasScorch
+        ? {
+            scorch: {
+              cells: [fireCount[0], fireCount[1]] as [number, number],
+              burn: [burnStacks(F[0], t), burnStacks(F[1], t)] as [number, number],
+              dragon: [t <= F[0].dragonUntil ? 1 : 0, t <= F[1].dragonUntil ? 1 : 0] as [0 | 1, 0 | 1],
+              ...(waves.length ? { waves: waves.map((w) => [Math.round(w.x - w.uy * w.half), Math.round(w.y + w.ux * w.half), Math.round(w.x + w.uy * w.half), Math.round(w.y - w.ux * w.half), w.side] as [number, number, number, number, Side]) } : {}),
+            },
+          }
+        : {}),
       ...(beams.length || burners.length || fields.length || F[0].orbital || F[1].orbital
         ? {
             doom: {
@@ -1381,6 +1557,19 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const r = takeDamage(foe, extra, t, true, 'skill');
       events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Field Shot' });
     }
+    // Bite (Searra): this basic attack bites, harder and healing double on a burning enemy, and sets a big patch of fire under it.
+    if (f.biteReady && foe.hp > 0) {
+      const b = f.biteReady;
+      f.biteReady = null;
+      const burning = burnStacks(foe, t) > 0;
+      const extra = Math.round((b.base + b.ap * f.ap) * magicMult(f, foe) * (burning ? b.burningDamage : 1));
+      const r = takeDamage(foe, extra, t, true, 'skill');
+      events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Bite' });
+      const healed = heal(f, (b.heal.base + b.heal.ap * f.ap) * (burning ? b.burningHeal : 1));
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+      ignite(side, t, foe.x, foe.y, b.ignite);
+      scorchNow(side, t);
+    }
     // Berserker's Heart: hits while Berserk don't charge the ultimate (Roger).
     if (t > f.berserkUntil && ultCharging(f, t)) f.ultCharge += f.champ.ult.chargePerAuto + (crit ? f.champ.critCharge ?? 0 : 0);
     if (f.rampAs && f.rampStacks < f.rampAs.max) f.rampStacks++;
@@ -1410,7 +1599,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const f = F[side];
     const foeSide = (1 - side) as Side;
     const foe = F[foeSide];
-    if (!drop) events.push({ t, kind: 'cast', side, skill: sk.name, slot });
+    if (!drop) events.push({ t, kind: 'cast', side, skill: sk.name, slot, ...(f.champ.dragonSkills?.includes(sk) ? { dragon: true } : {}) });
     // Damage is worked out when cast; it applies when the skill lands.
     let dmg = 0;
     if (sk.damage) {
@@ -1519,16 +1708,31 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         foe.slowUntil = t + sk.slow.duration;
         events.push({ t, kind: 'slow', side, duration: sk.slow.duration });
       }
-      if (sk.knockback && t > guardUntil) {
+      // Scorch (Searra): the skill sets the ground around the enemy on fire, and it starts burning at once.
+      if (sk.ignite && foe.hp > 0) {
+        ignite(side, t, foe.x, foe.y, sk.ignite);
+        scorchNow(side, t);
+      }
+      // Cleave and Breath: fire breath on a half circle in front of her; an enemy already burning gets a second stack.
+      if (sk.cleave && f.champ.scorch) {
+        const dx = foe.x - f.x, dy = foe.y - f.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (t > guardUntil && burnStacks(foe, t) > 0) foe.fireUntil2 = t + f.champ.scorch.duration;
+        ignite(side, t, f.x, f.y, f.radius + sk.cleave.breath, { nx: dx / d, ny: dy / d });
+        scorchNow(side, t);
+      }
+      const knock = sk.knockback ?? sk.cleave?.knock;
+      if (knock && t > guardUntil) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
         const d = Math.hypot(dx, dy) || 1;
         // Bigger bodies are heavier: a grown Pebble is shoved less far.
-        const kb = sk.knockback.speed * (foe.champ.body.radius / foe.radius);
+        const kb = knock.speed * (foe.champ.body.radius / foe.radius);
         foe.vx = (dx / d) * kb;
         foe.vy = (dy / d) * kb;
         foe.knockSpeed = kb;
-        foe.knockUntil = t + sk.knockback.duration;
-        foe.knockDur = sk.knockback.duration;
+        foe.knockUntil = t + knock.duration;
+        foe.knockDur = knock.duration;
+        foe.wallStun = sk.cleave?.wallStun ?? 0;
         // The caster recoils the other way at its normal speed, so the two separate instead of the caster following.
         if (t > f.stunUntil) {
           f.vx = (-dx / d) * f.speed;
@@ -1537,6 +1741,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         events.push({ t, kind: 'knock', side });
       }
     };
+    // Bite (Searra, dragon form): the next basic attack bites, and it is ready now.
+    if (sk.bite) {
+      f.biteReady = sk.bite;
+      f.attackCd = 0;
+      return;
+    }
+    // Flame Wave (Searra): a wide wall of fire rolls out toward the enemy.
+    if (sk.flameWave) {
+      const fw = sk.flameWave;
+      const dx = foe.x - f.x, dy = foe.y - f.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+      waves.push({ side, x: f.x + ux * f.radius, y: f.y + uy * f.radius, ux, uy, half: fw.width / 2, depth: fw.depth, speed: fw.speed, left: fw.distance, hit: false, land });
+      return;
+    }
     // Doom Laser (Hektor): a warning line from the enemy along (roughly) its heading, then the beam.
     if (sk.beam) {
       const bm = sk.beam;
@@ -1669,6 +1888,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   /** Ironclad Challenge (Brakka): no ult charge from autos, skills or crits while it is active; charging resumes when it ends (Roger). */
   function ultCharging(f: FighterRt, t: number): boolean {
     if (f.recalling) return false;
+    // Wyrmform: no charge while she is a dragon (the ultimate is greyed out).
+    if (t <= f.dragonUntil) return false;
     return !(f.champ.ult.kind === 'taunt' && t <= f.ultThornsUntil);
   }
 
@@ -1699,6 +1920,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     stepProjectiles(t);
     if (blades.length) stepBlades(t);
     if (beams.length || burners.length || fields.length || burnAcc[0].amount || burnAcc[1].amount) stepZones(t);
+    if (waves.length) stepWaves(t);
+    if (hasScorch) stepScorch(t);
     const g = gap();
     for (const side of [0, 1] as Side[]) {
       const f = F[side];
@@ -1750,7 +1973,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         }
         // Skills, cast in turn
         const slot = f.nextSkill;
-        const sk = f.champ.skills[slot];
+        // Wyrmform (Searra): dragon skills while the form lasts.
+        const sk = t <= f.dragonUntil && f.champ.dragonSkills ? f.champ.dragonSkills[slot] : f.champ.skills[slot];
         // Nightfall Kris: the next cast of the reset skill is free.
         const cost = f.freeSkill === slot ? 0 : sk.cost;
         // My Best Weapon reaches as far as the weapon is long.
@@ -1835,12 +2059,50 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall') || g <= ult.range) && !f.recalling && !f.orbital;
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil;
       if (ultReady) {
         f.ultCharge -= ult.charge;
         f.ultUsed = true;
       }
-      if (ult.kind === 'orbital') {
+      if (ult.kind === 'dragon') {
+        // Wyrmform (Searra): charge at the enemy (pinning it if she reaches it), and become a dragon for a while.
+        if (ultReady) {
+          const foe = F[foeSide];
+          f.dragonUntil = t + ult.duration;
+          f.radius = f.champ.body.radius * ult.size;
+          f.x = Math.min(ARENA.w - f.radius, Math.max(f.radius, f.x));
+          f.y = Math.min(ARENA.h - f.radius, Math.max(f.radius, f.y));
+          events.push({ t, kind: 'ult', side, amount: 1 });
+          const dx = foe.x - f.x, dy = foe.y - f.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const ux = dx / d, uy = dy / d;
+          const dur = ult.distance / ult.speed;
+          // Where the charge would end if it misses: along its line, stopped by a wall.
+          let reach = ult.distance;
+          if (ux > 1e-9) reach = Math.min(reach, (ARENA.w - f.radius - f.x) / ux);
+          if (ux < -1e-9) reach = Math.min(reach, (f.radius - f.x) / ux);
+          if (uy > 1e-9) reach = Math.min(reach, (ARENA.h - f.radius - f.y) / uy);
+          if (uy < -1e-9) reach = Math.min(reach, (f.radius - f.y) / uy);
+          reach = Math.max(0, Math.min(reach, Math.max(0, d - foe.radius - f.radius)));
+          events.push({ t, kind: 'dash', side, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(f.x + ux * reach), y1: Math.round(f.y + uy * reach), dur: round1(reach / ult.speed) });
+          f.charge = {
+            until: t + dur, vx: ux * ult.speed, vy: uy * ult.speed, hit: false, lastX: f.x, lastY: f.y, every: Infinity, trail: ult.trail, stop: true,
+            land: (t2) => {
+              if (t2 <= foe.stasisUntil || foe.hp <= 0) return;
+              const crit = ultCrit(f);
+              const dmg = Math.round((ult.damage.base + ult.damage.ap * f.ap) * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
+              const { blocked } = takeDamage(foe, dmg, t2, true, 'ult');
+              events.push({ t: t2, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic: true, skill: ult.name });
+              reflectThorns(side, t2);
+              stunFoe(foe, ult.pin, t2);
+              events.push({ t: t2, kind: 'stun', side, uid: -1, duration: ult.pin });
+              // Legendary: straight into Cleave and Breath, free, while the enemy is pinned in front of her.
+              const ds = f.champ.dragonSkills?.[1];
+              if (f.pinCleave && ds && foe.hp > 0) castSkill(side, 1, ds, t2);
+            },
+          };
+        }
+      } else if (ult.kind === 'orbital') {
         // Orbital Laser (Hektor): a target circle drifts after the enemy, then the beam strikes.
         const foe = F[foeSide];
         if (ultReady) {

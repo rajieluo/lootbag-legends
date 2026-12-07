@@ -50,6 +50,8 @@ export const ITEMS: ItemDef[] = [
     desc: "+30 ability power. +10 haste. After Big Boom, its 3 new mines become bouncing mines that roll around the arena. One that hits the enemy blasts it away. Unique: no stacking.", stats: { ap: 30, haste: 10 }, bouncingMines: { speed: 220, knock: { speed: 500, duration: 0.7 } } },
   { kind: 'item', id: 'doomsday_array', name: 'Doomsday Array', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '📡', champion: 'hektor',
     desc: "+30 ability power. +10 haste. Orbital Laser fires instantly: the beam strikes the enemy the moment it is ready, with no countdown. Unique: no stacking.", stats: { ap: 30, haste: 10 }, instantOrbital: true },
+  { kind: 'item', id: 'emberheart_crest', name: 'Emberheart Crest', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🐲', champion: 'searra',
+    desc: "+30 ability power. +10 haste. When Wyrmform's charge pins the enemy, Searra breathes fire at once: a free Cleave and Breath that leaves her cooldowns alone. Unique: no stacking.", stats: { ap: 30, haste: 10 }, pinCleave: true },
   // Big bases (2x4)
   { kind: 'item', id: 'ga_sword', name: 'H.A. Sword', rarity: 'Rare', w: 2, h: 4, tags: ['Weapon'], icon: '⚔️', price: 7,
     desc: '+20 attack damage. A great big sword that builds into 4 finished swords.', stats: { ad: 20 } },

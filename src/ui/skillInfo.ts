@@ -4,7 +4,7 @@ import type { Upgrade } from '../game/grid';
 import { hasteMult, type FighterStats } from '../sim/combat';
 import { C, H, W, hex, text } from './theme';
 
-export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀' };
+export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓' };
 /** Ultimate icon for a champion. */
 export const ultIcon = (champ: ChampionDef) => champ.ult.icon;
 /** Short trigger label for the ultimate tile, e.g. "Ult · 90 charge". */
@@ -81,7 +81,10 @@ export function showSkillInfo(
         ? `\n\n✦ Upgraded. ${sk.upgradeDesc}`
         : `\n\nUpgrade (one of three picks, after rounds ${up.first - 1}, ${up.second - 1} and ${up.ult - 1}): ${sk.upgradeDesc}`
       : '';
-    body = clean(sk.desc) + upNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2, A1, A2. A skill fires when you have the mana, it is off cooldown, and the enemy is inside its range.`;
+    // Searra: what this slot becomes in Wyrmform.
+    const ds = champ.dragonSkills?.[slot];
+    const dragonNote = ds ? `\n\n🐲 In Wyrmform: ${ds.desc}` : '';
+    body = clean(sk.desc) + upNote + dragonNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2, A1, A2. A skill fires when you have the mana, it is off cooldown, and the enemy is inside its range.`;
     const d = sk.damage;
     const sw = champ.skills.find((k) => k.weaponSwing)?.weaponSwing;
     if (sw && sk.weaponSwing) {
@@ -116,7 +119,7 @@ export function showSkillInfo(
     const ult = champ.ult;
     icon = ult.icon;
     title = `${ult.name} (ultimate)` + (isUpgraded(opts.upgrades, 2) ? ' ✦' : '');
-    meta = `Ult · ${ult.charge} charge · fires every time it fills${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' ? ` · range ${ult.range}` : ''}`;
+    meta = `Ult · ${ult.charge} charge · fires every time it fills${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' ? ` · range ${ult.range}` : ''}`;
     body = clean(champ.ultimate) + `\n\nCharge: +1 for each mana spent on A1 and A2, and +${ult.chargePerAuto} for each basic attack that lands. More mana and more attack speed both mean more ultimates.`;
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
@@ -155,6 +158,10 @@ export function showSkillInfo(
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
       total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR (+${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field)`;
+    } else if (ult.kind === 'dragon') {
+      const v = ult.damage.ap * st.ap;
+      scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap}) on the charge`, value: v });
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage if the charge reaches the enemy, which is pinned for ${ult.pin}s. Then ${ult.duration}s as a dragon, healing ${Math.round(ult.healOnBurn * 100)}% of her burn damage. No charge while in dragon form`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
