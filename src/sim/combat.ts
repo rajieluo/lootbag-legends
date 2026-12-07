@@ -352,8 +352,8 @@ interface FighterRt extends FighterStats {
   /** Blade Recall: blades are flying back; the slash lands when the last one arrives. */
   recalling: boolean;
   /** Blade Step: charging straight ahead until `until` (ignores the enemy's body), dropping blades along the way. */
-  /** Wyrmform (Searra) uses it too: `trail` sets the ground on fire along the path, `stop` ends the charge at the enemy. */
-  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean } | null;
+  /** Dragonborn (Searra) uses it too: `trail` sets the ground on fire along the path, `stop` ends the charge at the enemy. */
+  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean; drive?: boolean; carrying?: boolean } | null;
   /** Blade Step: bonus armor and magic resist (already added to armor/mr) and when it comes off. */
   chargeReduce: { amount: number; until: number } | null;
   /** Hundredfold Scabbard (Varrie legendary): more blades allowed, and My Best Weapon drops extra. */
@@ -1117,8 +1117,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     }
   };
   /** Burn and heal reported twice a second: [burn dealt, dragon heal from it, healing from standing in fire]. */
-  const scorchAcc: [{ burn: number; blocked: number; burnHeal: number; standHeal: number }, { burn: number; blocked: number; burnHeal: number; standHeal: number }] = [
-    { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 }, { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 },
+  const scorchAcc: [{ burn: number; blocked: number; landed: number; burnHeal: number; standHeal: number }, { burn: number; blocked: number; landed: number; burnHeal: number; standHeal: number }] = [
+    { burn: 0, blocked: 0, landed: 0, burnHeal: 0, standHeal: 0 }, { burn: 0, blocked: 0, landed: 0, burnHeal: 0, standHeal: 0 },
   ];
   const stepScorch = (t: number) => {
     const tickN = Math.round(t / TICK);
@@ -1136,10 +1136,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (tickN % Math.max(1, Math.round(sc.tick / TICK)) === 0) scorchNow(side, t);
         const stacks = burnStacks(foe, t);
         if (stacks > 0 && foe.hp > 0 && f.hp > 0 && t > foe.itemStasisUntil) {
-          const raw = (sc.pctMaxHp * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
+          const raw = ((sc.pctMaxHp + ((sc.pctPer100Ap ?? 0) * f.ap) / 100) * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
           const { dealt, blocked } = takeDamage(foe, raw, t, true, 'skill', true);
           acc.burn += raw;
           acc.blocked += blocked;
+          acc.landed += dealt;
           const ult = f.champ.ult;
           if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
           checkSaves((1 - side) as Side, t);
@@ -1157,10 +1158,20 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         }
       }
       if (tickN % 10 === 0) {
-        if (acc.burn > 0) events.push({ t, kind: 'hit', side, uid: -1, amount: round1(acc.burn), blocked: round1(acc.blocked), crit: false, magic: true, skill: 'Scorch' });
+        // Every burn tick deals at least 1 damage (Roger): low-HP, high-MR targets like Varrie otherwise took under 0.5 and showed 0.
+        if (sc && acc.landed > 0 && acc.landed < 1 && foe.hp > 0) {
+          const top = ((1 - acc.landed) * acc.burn) / acc.landed;
+          const { dealt, blocked } = takeDamage(foe, top, t, true, 'skill', true);
+          acc.burn += top;
+          acc.blocked += blocked;
+          const ult = f.champ.ult;
+          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
+          checkSaves((1 - side) as Side, t);
+        }
+        if (acc.burn > 0) events.push({ t, kind: 'hit', side, uid: -1, amount: round1(acc.burn), blocked: round1(acc.blocked), crit: false, magic: true, skill: 'Scorched Earth' });
         const healed = acc.burnHeal + acc.standHeal;
         if (healed >= 0.5) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
-        scorchAcc[side] = { burn: 0, blocked: 0, burnHeal: 0, standHeal: 0 };
+        scorchAcc[side] = { burn: 0, blocked: 0, landed: 0, burnHeal: 0, standHeal: 0 };
       }
     }
   };
@@ -1225,9 +1236,37 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         f.y = Math.min(ARENA.h - r, Math.max(r, f.y));
         if (c.trail) ignite(side, t, f.x, f.y, c.trail);
         let stopped = false;
-        if (!c.hit && f.hp > 0 && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
+        // Dragonborn drive (Roger): the caught enemy is carried just in front of her for the rest of the charge,
+        // then pinned where it ends (a wall stops it early).
+        if (c.carrying) {
+          const v = Math.hypot(c.vx, c.vy) || 1;
+          const gap = foe.radius + r + 2;
+          const fx = f.x + (c.vx / v) * gap, fy = f.y + (c.vy / v) * gap;
+          const rr = foe.radius;
+          const cx = Math.min(ARENA.w - rr, Math.max(rr, fx)), cy = Math.min(ARENA.h - rr, Math.max(rr, fy));
+          foe.x = cx; foe.y = cy; foe.vx = 0; foe.vy = 0;
+          if (f.hp <= 0 || foe.hp <= 0 || wall || Math.abs(cx - fx) > 1e-6 || Math.abs(cy - fy) > 1e-6 || t >= c.until - 1e-9) {
+            f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * gap));
+            f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * gap));
+            c.carrying = false;
+            stopped = true;
+            if (f.hp > 0) c.land(t);
+            checkSaves((1 - side) as Side, t);
+            checkSaves(side, t);
+          }
+        } else if (!c.hit && f.hp > 0 && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
           c.hit = true;
-          // Wyrmform: the charge stops at the enemy, pinning it just in front of her.
+          const v = Math.hypot(c.vx, c.vy) || 1;
+          if (c.drive && t > foe.stasisUntil && foe.hp > 0) {
+            // Caught: held helpless while she drives it along.
+            f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
+            f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * (foe.radius + r + 2)));
+            c.carrying = true;
+            stunFoe(foe, Math.max(0, c.until - t) + TICK, t);
+            events.push({ t, kind: 'stun', side, uid: -1, duration: round1(Math.max(0, c.until - t)) });
+            continue;
+          }
+          // Dragonborn: the charge stops at the enemy, pinning it just in front of her.
           if (c.stop) {
             const v = Math.hypot(c.vx, c.vy) || 1;
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
@@ -1285,7 +1324,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Small random kick off walls so free bouncers never lock into a loop that misses the enemy.
       // A knocked-back ball that hits a wall stops being shoved and rebounds at its normal speed.
       if (hitWall && t <= f.knockUntil) {
-        // Cleave and Breath: slammed into a wall, stunned.
+        // Fury Wing: slammed into a wall, stunned.
         if (f.wallStun > 0 && f.hp > 0) {
           stunFoe(f, f.wallStun, t);
           events.push({ t, kind: 'stun', side: (1 - side) as Side, uid: -1, duration: f.wallStun });
@@ -1612,7 +1651,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const burning = burnStacks(foe, t) > 0;
       const extra = Math.round((b.base + b.ap * f.ap) * magicMult(f, foe) * (burning ? b.burningDamage : 1));
       const r = takeDamage(foe, extra, t, true, 'skill');
-      events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Bite' });
+      events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Gorge' });
       const healed = heal(f, (b.heal.base + b.heal.ap * f.ap) * (burning ? b.burningHeal : 1));
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
       ignite(side, t, foe.x, foe.y, b.ignite);
@@ -1765,7 +1804,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         ignite(side, t, foe.x, foe.y, sk.ignite);
         scorchNow(side, t);
       }
-      // Cleave and Breath: fire breath on a half circle in front of her; an enemy already burning gets a second stack.
+      // Fury Wing: fire breath on a half circle in front of her; an enemy already burning gets a second stack.
       if (sk.cleave && f.champ.scorch) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
         const d = Math.hypot(dx, dy) || 1;
@@ -1969,7 +2008,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   /** Ironclad Challenge (Brakka): no ult charge from autos, skills or crits while it is active; charging resumes when it ends (Roger). */
   function ultCharging(f: FighterRt, t: number): boolean {
     if (f.recalling) return false;
-    // Wyrmform: no charge while she is a dragon (the ultimate is greyed out).
+    // Dragonborn: no charge while she is a dragon (the ultimate is greyed out).
     if (t <= f.dragonUntil) return false;
     // Demo and Close fires once per fight: no more charge after it.
     if (f.champ.ult.kind === 'demo' && f.ultUsed) return false;
@@ -2057,7 +2096,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         }
         // Skills, cast in turn
         const slot = f.nextSkill;
-        // Wyrmform (Searra): dragon skills while the form lasts.
+        // Dragonborn (Searra): dragon skills while the form lasts.
         const sk = t <= f.dragonUntil && f.champ.dragonSkills ? f.champ.dragonSkills[slot] : f.champ.skills[slot];
         // Nightfall Kris: the next cast of the reset skill is free.
         const cost = f.freeSkill === slot ? 0 : sk.cost;
@@ -2149,7 +2188,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         f.ultUsed = true;
       }
       if (ult.kind === 'dragon') {
-        // Wyrmform (Searra): charge at the enemy (pinning it if she reaches it), and become a dragon for a while.
+        // Dragonborn (Searra): charge at the enemy (pinning it if she reaches it), and become a dragon for a while.
         if (ultReady) {
           const foe = F[foeSide];
           f.dragonUntil = t + ult.duration;
@@ -2167,10 +2206,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           if (ux < -1e-9) reach = Math.min(reach, (f.radius - f.x) / ux);
           if (uy > 1e-9) reach = Math.min(reach, (ARENA.h - f.radius - f.y) / uy);
           if (uy < -1e-9) reach = Math.min(reach, (f.radius - f.y) / uy);
-          reach = Math.max(0, Math.min(reach, Math.max(0, d - foe.radius - f.radius)));
+          // The dash streak shows the full charge line: she drives a caught enemy along it.
           events.push({ t, kind: 'dash', side, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(f.x + ux * reach), y1: Math.round(f.y + uy * reach), dur: round1(reach / ult.speed) });
           f.charge = {
-            until: t + dur, vx: ux * ult.speed, vy: uy * ult.speed, hit: false, lastX: f.x, lastY: f.y, every: Infinity, trail: ult.trail, stop: true,
+            until: t + dur, vx: ux * ult.speed, vy: uy * ult.speed, hit: false, lastX: f.x, lastY: f.y, every: Infinity, trail: ult.trail, stop: true, drive: true,
             land: (t2) => {
               if (t2 <= foe.stasisUntil || foe.hp <= 0) return;
               const crit = ultCrit(f);
@@ -2182,7 +2221,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
               events.push({ t: t2, kind: 'stun', side, uid: -1, duration: ult.pin });
               // She holds the pin (Roger): she stays put in front of the enemy instead of bouncing off it.
               f.rootUntil = Math.max(f.rootUntil, t2 + ult.pin);
-              // Legendary: straight into Cleave and Breath, free, while the enemy is pinned in front of her.
+              // Legendary: straight into Fury Wing, free, while the enemy is pinned in front of her.
               const ds = f.champ.dragonSkills?.[1];
               if (f.pinCleave && ds && foe.hp > 0) castSkill(side, 1, ds, t2);
             },

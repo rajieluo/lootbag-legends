@@ -310,6 +310,41 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       spark(184, 118, 7, '#fff1b0'),
   },
 
+  // Searra in Dragonborn (Roger, Dec 7): swapped onto her token and fight portrait while she is a dragon. Just a red dragon:
+  // horned head facing out, golden slit eyes under heavy brows, spiked cheek frills, fangs and wings behind.
+  searra_dragon: {
+    bg: ['#ffb347', '#6a1406'],
+    art:
+      // wings behind, spread wide
+      both(path('M64 132 Q22 92 -10 34 Q2 84 -8 116 Q10 108 20 124 Q14 142 24 160 Q42 146 58 160Z', '#8f1d1d') +
+        line('M64 132 Q26 94 -8 38 M58 140 Q26 120 -4 114 M58 150 Q36 142 24 158', '#5a0f0f', 4)) +
+      // neck with a pale scaled belly
+      path('M58 204 Q62 150 76 128 L124 128 Q138 150 142 204Z', '#b3241a') +
+      path('M80 204 Q82 160 90 136 L110 136 Q118 160 120 204Z', '#e8a948') +
+      [148, 162, 176, 190].map((y) => line(`M${86 - (y - 148) * 0.05} ${y} Q100 ${y + 5} ${114 + (y - 148) * 0.05} ${y}`, '#b9732c', 3)).join('') +
+      // swept-back horns
+      both(path('M70 58 Q46 34 40 6 Q60 22 84 48Z', '#3d2a20') + line('M66 50 Q52 32 46 18', '#7a5a44', 3)) +
+      // spiked cheek frills
+      both(path('M62 92 L34 80 L50 98 L28 104 L52 112 L36 126 L64 120Z', '#7a1610')) +
+      // head: broad brow tapering to the snout
+      path('M58 84 Q56 44 100 40 Q144 44 142 84 Q142 110 132 130 Q122 160 100 164 Q78 160 68 130 Q58 110 58 84Z', '#d1301f') +
+      path('M72 60 Q86 46 108 46 Q86 54 78 72Z', 'rgba(255,220,180,0.3)', NS) +
+      // scale ridge down the middle of the head
+      [52, 64, 76].map((y) => path(`M94 ${y} L100 ${y - 8} L106 ${y}Z`, '#8f1d1d', 'stroke-width="2.5"')).join('') +
+      // snout plate
+      path('M84 112 Q100 104 116 112 L118 146 Q100 158 82 146Z', '#e04a2c', 'stroke-width="3.5"') +
+      // heavy brows and golden slit eyes
+      both(path('M66 92 Q78 80 94 90 Q80 100 66 92Z', '#ffd23f', 'stroke-width="3"') + ell(81, 91, 1.8, 5, O, NS) +
+        path('M60 84 Q78 70 98 82 L96 88 Q78 78 62 90Z', '#7a1610', 'stroke-width="3"')) +
+      // flared nostrils
+      both(path('M88 120 Q92 114 96 122 Q92 126 88 120Z', '#3a0b07', NS)) +
+      // mouth and fangs
+      line('M82 144 Q100 152 118 144', O, 4) +
+      both(path('M86 145 L89 157 L93 147Z', '#fff4d6', 'stroke-width="2.5"')) +
+      // embers
+      spark(160, 46, 7, '#fff1b0') + spark(38, 150, 5, '#ffd27a'),
+  },
+
   // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
   // jacket over a white shirt and a red tie, a backwards cap, eyes narrowed to slants, and a big sales grin.
   rex: {

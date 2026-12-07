@@ -25,6 +25,8 @@ export interface ChampIcon {
   root: Phaser.GameObjects.Container;
   /** Resize the round portrait to `d` px across. */
   setSize(d: number): void;
+  /** Show another portrait (e.g. Searra's dragon form), or the champion's own again with no argument. Ignored until its art is loaded. */
+  setArt(artId?: string): void;
 }
 
 /**
@@ -60,6 +62,10 @@ export function champIcon(scene: Phaser.Scene, x: number, y: number, id: string,
       size = n;
       img?.setDisplaySize(n, n);
       emoji?.setFontSize(Math.round(n * 0.55));
+    },
+    setArt(artId?: string) {
+      const k = champKey(artId ?? id);
+      if (img && scene.textures.exists(k) && img.texture.key !== k) img.setTexture(k).setDisplaySize(size, size);
     },
   };
 }
