@@ -32,53 +32,51 @@ const both = (body: string) => body + flip(body);
 interface Portrait { bg: [string, string]; art: string }
 
 /**
- * Searra as a dragon (Roger, Dec 7): front-facing, roaring. Crimson scales, a crown of gold horns, glaring eyes under heavy brows,
- * fire glowing in the open throat and four fangs top and bottom.
+ * Searra as a dragon (Roger, Dec 7): side view, breathing fire. Crimson scales, dark swept-back crest horns,
+ * a scowling brow over a glowing eye, an open jaw full of teeth and ember-lit seams on the neck plates.
  */
-const dragonRoar = () => {
-  const skin = '#a3161a', snout = '#c22a22', jaw = '#7e1014', wing = '#5c0c10', horn = '#e0a63a', hornHi = '#fff0b0', belly = '#f2c35c';
-  const W = 24; // half-width of the open mouth
-  const jawTop = 126, jawBot = 178 + (W - 20) * 0.4, mid = (jawTop + jawBot) / 2 + 2;
-  const FANGS = 4;
-  return (
-    // wings behind
-    both(path('M64 132 Q22 92 -10 34 Q2 84 -8 116 Q10 108 20 124 Q14 142 24 160 Q42 146 58 160Z', wing) +
-      line('M64 132 Q26 94 -8 38 M58 140 Q26 120 -4 114 M58 150 Q36 142 24 158', 'rgba(0,0,0,0.35)', 4)) +
-    // neck and pale belly
-    path('M58 204 Q62 150 76 128 L124 128 Q138 150 142 204Z', jaw) +
-    path('M80 204 Q82 160 90 136 L110 136 Q118 160 120 204Z', belly) +
-    [178, 192].map((y) => line(`M86 ${y} Q100 ${y + 5} 114 ${y}`, 'rgba(120,60,20,0.6)', 3)).join('') +
-    // gold horns swept back, with a crown of smaller horns
-    both(path('M68 60 Q30 44 18 4 Q50 24 84 46Z', horn) + line('M62 52 Q38 38 28 16', hornHi, 3) + path('M62 74 Q40 70 26 54 Q44 58 64 64Z', horn) +
-      path('M84 44 Q76 24 80 6 Q90 24 94 42Z', horn) + path('M74 50 Q60 34 58 18 Q70 30 82 46Z', horn)) +
-    // spiked cheek frills
-    both(path('M62 88 L22 70 L44 94 L14 100 L46 112 L22 128 L62 122Z', wing)) +
-    // head with a scale ridge
-    path('M58 80 Q56 42 100 38 Q144 42 142 80 Q142 104 134 124 L120 136 L80 136 L66 124 Q58 104 58 80Z', skin) +
-    path('M72 58 Q86 44 108 44 Q86 52 78 70Z', 'rgba(255,220,180,0.3)', NS) +
-    [50, 62, 74].map((y) => path(`M94 ${y} L100 ${y - 8} L106 ${y}Z`, wing, 'stroke-width="2.5"')).join('') +
-    // dropped jaw, dark mouth and the fire glowing in the throat
-    path(`M${100 - W - 4} ${jawTop} Q100 ${jawTop - 8} ${100 + W + 4} ${jawTop} L${100 + W + 6} ${jawBot - 8} Q100 ${jawBot + 10} ${100 - W - 6} ${jawBot - 8}Z`, jaw) +
-    path(`M${100 - W} ${jawTop + 4} Q100 ${jawTop} ${100 + W} ${jawTop + 4} L${100 + W} ${jawBot - 12} Q100 ${jawBot} ${100 - W} ${jawBot - 12}Z`, '#4a0a06', 'stroke-width="3"') +
-    ell(100, mid, W - 4, 10, '#ffb02e', NS) + ell(100, mid, W - 10, 5, '#fff1b0', NS) +
-    // upper snout with flared nostrils
-    path('M80 100 Q100 92 120 100 L120 124 Q100 129 80 124Z', snout, 'stroke-width="3.5"') +
-    both(path('M86 108 Q91 102 96 110 Q91 114 86 108Z', '#3a0b07', NS)) +
-    both(line('M86 118 Q91 115 96 118', 'rgba(70,0,0,0.45)', 2.5)) +
-    // four fangs top and bottom; the outer pair are big canines
-    Array.from({ length: FANGS }, (_, k) => {
-      const x = 100 - W + 3 + ((2 * W - 6) * k) / (FANGS - 1), big = k === 0 || k === FANGS - 1;
-      // Upper fangs hang from the roof of the mouth, just below the snout, so dark mouth shows above them.
-      const top = 135 - (Math.abs(x - 100) > 18 ? 1 : 0);
-      return path(`M${x - 3.5} ${top} L${x} ${top + (big ? 16 : 9)} L${x + 3.5} ${top}Z`, '#fff4d6', 'stroke-width="2.2"') +
-        path(`M${x - 3.5} ${jawBot - 12} L${x} ${jawBot - 12 - (big ? 12 : 6)} L${x + 3.5} ${jawBot - 12}Z`, '#fff4d6', 'stroke-width="2.2"');
-    }).join('') +
-    // glaring eyes under heavy brows that slope down to the middle
-    both(ell(80, 98, 17, 9, 'rgba(255,200,40,0.45)', NS) +
-      path('M62 92 L97 101 Q80 110 62 92Z', '#ffe14d', 'stroke-width="3"') + ell(84, 100, 1.8, 4.6, O, NS) + circ(74, 97, 1.6, '#fffbe0', NS) +
-      path('M54 76 L98 90 L97 95 L58 84Z', '#5a0f0f', 'stroke-width="3"')) +
-    spark(160, 46, 7, '#fff1b0') + spark(38, 150, 5, '#ffd27a')
-  );
+const dragonBreath = () => {
+  const skin = '#a3161a', dark = '#5e0c0c', horn = '#2e1f18', glow = '#ff8a1a', wing = '#6e120f', tooth = '#fff3dc';
+  const seam = (d: string, w = 2.5) => line(d, glow, w) + line(d, '#fff3b0', w * 0.4);
+  const k = 1.1; // how hard the brow is furrowed (Roger picked the strongest)
+  let s = '';
+  // wing behind, upper left
+  s += path('M60 140 L8 40 L28 58 L26 14 L50 50 L66 8 L76 62 L96 30 L92 100 Z', wing);
+  s += line('M60 140 L26 14 M60 140 L66 8 M62 138 L96 30', dark, 3);
+  // chest and neck with plated, glowing seams
+  s += path('M-5 205 Q6 150 52 138 Q100 134 132 205 Z', skin);
+  s += path('M40 205 Q48 165 76 152 Q100 160 108 205 Z', dark);
+  s += seam('M30 170 L48 160 M60 172 L78 160 M86 176 L100 166 M22 192 L40 184');
+  s += path('M48 160 Q46 112 88 82 L112 94 Q86 118 96 170 Z', skin);
+  s += path('M70 158 Q66 126 92 100 L104 106 Q84 128 90 160 Z', dark);
+  s += seam('M74 148 L90 142 M76 132 L92 126 M82 116 L98 112');
+  // head, drawn with the jaw hinge at 0,0 and the snout pointing along +x
+  let h = '';
+  h += path('M14 -24 Q-20 -44 -62 -50 Q-28 -34 -14 -14 Z', horn);
+  h += line('M10 -24 Q-20 -42 -56 -48', glow, 2);
+  h += path('M-4 -8 Q-34 -16 -58 -4 Q-30 0 -12 6 Z', horn);
+  h += path('M-20 8 L4 6 L52 36 L58 46 L46 48 L0 30 L-22 20 Z', skin);
+  h += path('M4 6 L68 -2 L54 38 L4 10 Z', '#3a0604', NS);
+  h += path('M10 8 L60 2 L48 30 Z', '#ff5a14', `${NS} opacity="0.8"`);
+  // fire breath
+  h += path('M40 16 L175 -42 Q228 25 175 88 Z', '#ff4a10', `${NS} opacity="0.55"`);
+  h += path('M40 16 L170 -24 Q205 22 170 66 Z', '#ffb02a', NS);
+  h += path('M44 16 L155 0 Q170 20 155 36 Z', '#fff6c0', `${NS} opacity="0.85"`);
+  for (const x of [14, 26, 38, 50, 61]) { const y = 6 - (8 * (x - 4)) / 64; h += path(`M${x - 4} ${y} L${x} ${y + 8} L${x + 4} ${y - 0.5}`, tooth, 'stroke-width="1.5"'); }
+  for (const x of [16, 28, 40, 50]) { const y = 10 + (26 * (x - 4)) / 48; h += path(`M${x - 4} ${y} L${x} ${y - 8} L${x + 4} ${y + 1.5}`, tooth, 'stroke-width="1.5"'); }
+  h += path('M-30 -10 L-10 -28 L24 -27 L58 -17 L74 -10 L72 -2 L40 1 L4 6 L-26 8 Z', skin);
+  h += path('M30 -25 L36 -33 L40 -23 M46 -20 L52 -27 L55 -18', horn, 'stroke-width="2.5"');
+  h += path('M-26 6 L-8 -6 L10 0 L4 6 Z', dark, 'stroke-width="2.5"');
+  h += seam('M-20 -2 L-4 -12 L14 -12', 2);
+  // slanted glowing eye under a brow that drops toward the snout
+  const eye = `M18 -17 L43 ${-16 + 6 * k} L33 -6 Z`;
+  h += path(eye, '#ffd23a', 'stroke-width="2"') + path(eye, '#fff', `${NS} opacity="0.35"`);
+  h += line(`M30 ${-15 + 3 * k} L31 -8`, O, 2.4);
+  h += path(`M10 ${-24 - 3 * k} L52 ${-24 + 9 * k} L46 ${-18 + 7 * k} L16 -19 Z`, dark, 'stroke-width="2.5"');
+  h += circ(68, -9, 1.8, O, NS);
+  s += `<g transform="translate(96 84) rotate(-10) scale(1.05)">${h}</g>`;
+  for (const [x, y, r] of [[30, 80, 2], [150, 150, 2.5], [170, 130, 1.6], [24, 120, 1.4], [130, 40, 1.8]]) s += circ(x, y, r, '#ffb02a', `${NS} opacity="0.8"`);
+  return `<g stroke-width="4">${s}</g>`;
 };
 
 
@@ -361,8 +359,8 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       spark(184, 118, 7, '#fff1b0'),
   },
 
-  // Searra as a dragon during Dragonborn (Roger, Dec 7): see dragonRoar above.
-  searra_dragon: { bg: ['#ff8a3d', '#3a0806'], art: dragonRoar() },
+  // Searra as a dragon during Dragonborn (Roger, Dec 7): see dragonBreath above.
+  searra_dragon: { bg: ['#ff8a3d', '#3a0806'], art: dragonBreath() },
 
   // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
   // jacket over a white shirt and a red tie, a backwards cap, eyes narrowed to slants, and a big sales grin.
