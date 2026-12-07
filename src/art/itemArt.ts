@@ -2,7 +2,7 @@
  * Placeholder item art (Roger, Nov 30): one hand-authored flat SVG per item and bag, until real artists take over.
  * Each drawing uses 100 units per backpack cell in the item's unrotated bounding box (w*100 x h*100),
  * and is clipped to the item's real cells, so shaped items never paint into their holes.
- * Style: flat 2D high fantasy, dark ink outline, one highlight. No League art or likenesses.
+ * Style: flat 2D high fantasy, dark ink outline, one highlight. No art or likenesses from other games.
  */
 
 // ---- palette ----
@@ -162,7 +162,7 @@ export const ITEM_ART: Record<string, string> = {
     path('M36 12 q-8 -2 -10 6', 'none', `stroke="${O}" stroke-width="6" stroke-linecap="round"`) +
     path('M36 188 q-8 2 -10 -6', 'none', `stroke="${O}" stroke-width="6" stroke-linecap="round"`),
 
-  blasting_wand: // Sparkcaster Wand, 1x2, AP + mana
+  sparkcaster_wand: // Sparkcaster Wand, 1x2, AP + mana
     rect(43, 66, 14, 124, '#5a3d8a', 6) + rect(41, 80, 18, 8, gold, 3) + rect(41, 160, 18, 8, gold, 3) +
     star(50, 40, 30, '#ffb52e', 0.42) + star(50, 40, 14, '#fff1a8', 0.45) +
     spark(18, 16, 8) + spark(84, 70, 7, '#ffd34d') + spark(82, 14, 5),
@@ -248,7 +248,7 @@ export const ITEM_ART: Record<string, string> = {
     line('M22 206 L38 214 M22 224 L38 232 M62 206 L78 214 M62 224 L78 232', O, 2.5) +
     circ(30, 266, 11, gold) + circ(70, 266, 11, gold) + circ(30, 266, 4, red, NS) + circ(70, 266, 4, '#3a86ff', NS),
 
-  giants_belt: // Titan's Girdle, Epic, Brakka
+  titans_girdle: // Titan's Girdle, Epic, Brakka
     rect(24, 4, 52, 292, leather, 10) + line('M30 4 V296 M70 4 V296', leatherD, 3, 'stroke-dasharray="8 7"') +
     [40, 70, 230, 260].map((y) => circ(50, y, 6, O, NS)).join('') +
     rect(10, 104, 80, 92, gold, 12) + rect(24, 118, 52, 64, leather, 6) + rect(46, 112, 8, 76, steel, 3) +

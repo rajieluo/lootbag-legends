@@ -25,7 +25,7 @@ export interface Stats {
   mana?: number;
   /** Mana generated per second. */
   manaRegen?: number;
-  /** Haste (like League's ability haste): skill cooldowns become base × 100 / (100 + haste). Soft cap: haste above 40 counts half (hasteMult in combat.ts). */
+  /** Haste: skill cooldowns become base × 100 / (100 + haste). Soft cap: haste above 40 counts half (hasteMult in combat.ts). */
   haste?: number;
 }
 
@@ -42,7 +42,7 @@ export interface ItemDef {
   desc: string;
   champion?: string;
   // ---- combat behaviour (all optional, read by the sim) ----
-  /** Stats this item gives your champion, League-style. */
+  /** Stats this item gives your champion. */
   stats?: Stats;
   /** Overrides the rarity price (big bases and finished items). */
   price?: number;
@@ -195,9 +195,9 @@ export interface SkillDef {
    * My Best Weapon (Varrie): swing the strongest Weapon in the bag (highest shop price, ties go to more AD) in a full circle.
    * Reaches `reach` + `perCell` per cell of the weapon's long side beyond 2, up to 6 cells (edge to edge; casts only when the enemy is that close), and deals
    * base + ad × AD + wpnAd × the weapon's own AD physical, plus wpnAp × the weapon's own AP as a separate magic hit.
-   * Rolls the weapon's own crit chance and heals by its own lifesteal. No weapon: fists, reach `reach`. Drops `blades` blades.
+   * Rolls the weapon's own crit chance and heals by `lifesteal` × its own lifesteal. No weapon: fists, reach `reach`. Drops `blades` blades.
    */
-  weaponSwing?: { base: number; ad: number; ap?: number; wpnAd: number; wpnAp: number; reach: number; perCell: number; blades: number };
+  weaponSwing?: { base: number; ad: number; ap?: number; wpnAd: number; wpnAp: number; reach: number; perCell: number; blades: number; lifesteal: number };
   /**
    * Blade Step (Varrie): a visible charge at `speed` straight through the enemy, ending `past` units beyond its far edge
    * (stopped early by a wall). A blade drops where the charge starts and every `every` units along the path, so the
@@ -221,6 +221,8 @@ export interface SkillDef {
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
   mineAmp?: number;
+  /** Tar Pot (Roger, Dec 6): each puddle stepped in adds a stack; the next mine hit lights them all, burning pctMaxHp per stack of the enemy's max HP per second as magic damage for `duration` s on its own timer; sets still burning add up. */
+  tarBurn?: { pctMaxHp: number; duration: number };
   rock?: {
     radius: number; duration: number; hits: number; impact: number; growthSize: number; max: number;
     /** An enemy that bounces off the boulder takes base + maxHp × caster's max HP + ap × caster's AP damage, and the boulder is used up. */
@@ -448,7 +450,7 @@ export interface ChampionDef {
   arsenal?: { adPer: number; max?: number };
   /** Every `critEvery`-th basic attack is a guaranteed crit (Wren's Bullseye). */
   critEvery?: number;
-  /** League-style attack speed ratio: bonus attack speed from items counts this much (default 1). */
+  /** Attack speed ratio: bonus attack speed from items counts this much (default 1). */
   asRatio?: number;
   /** All your damage is this much higher against ranged champions (ones whose basic attacks are projectiles) (Kesh). */
   bonusVsRanged?: number;

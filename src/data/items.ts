@@ -1,6 +1,6 @@
 import type { ItemDef } from './types';
 
-// Items give the champion stats, League-style. Weapon/Magic/Armor tags drive neighbour effects.
+// Items give the champion stats. Weapon/Magic/Armor tags drive neighbour effects.
 export const ITEMS: ItemDef[] = [
   // Neutral
   { kind: 'item', id: 'wooden_sword', name: 'Wooden Sword', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🗡️',
@@ -17,7 +17,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+25 start mana. +50% attack speed for the first 10s. Used up after the fight. Unique.', stats: { mana: 25 }, haste: { as: 0.5, duration: 10 } },
   { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙',
     desc: '+1 gold per round. +5% crit.', goldPerRound: 1, stats: { crit: 0.05 } },
-  // Health (League's Ruby Crystal → Giant's Belt line)
+  // Health
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
     desc: '+28 HP. Pebble: +1 Growth at the start.', stats: { hp: 28 }, startGrowth: 1 },
   { kind: 'item', id: 'ogre_sash', name: "Ogre's Sash", rarity: 'Rare', w: 1, h: 3, tags: ['Armor'], icon: '🎀',
@@ -31,7 +31,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+8 AD. +28 HP. Melee autoattacks stun 0.2s, once per second. Unique.', stats: { ad: 8, hp: 28 }, crushingBlow: { maxHpPct: 0, stun: 0.2, cooldown: 1 } },
   { kind: 'item', id: 'bramble_mail', name: 'Thornweave Mail', rarity: 'Epic', w: 2, h: 3, tags: ['Armor'], icon: '🥀',
     desc: '+67 armor. Thorns 4: attackers take 4 damage.', stats: { armor: 67, thorns: 4 } },
-  { kind: 'item', id: 'giants_belt', name: "Titan's Girdle", rarity: 'Epic', w: 1, h: 3, tags: ['Armor'], icon: '🎗️',
+  { kind: 'item', id: 'titans_girdle', name: "Titan's Girdle", rarity: 'Epic', w: 1, h: 3, tags: ['Armor'], icon: '🎗️',
     desc: '+25 armor. +20 HP. +3 HP regen. Thorns 2. Adjacent Armor items: +5% armor and MR.', stats: { armor: 25, regen: 3, thorns: 2, hp: 20 }, adjArmorPct: 0.05, synergy: { needs: 'armor', max: 4 } },
   { kind: 'item', id: 'berserkers_heart', name: "Berserker's Heart", rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '❤️‍🔥', champion: 'brakka',
     desc: '+15 armor. +10 MR. Ironclad Challenge: Berserk for 4s, trading half your armor and MR for attack speed. Unique.', stats: { armor: 15, mr: 10 }, berserk: { share: 0.5, asPer: 0.0075, duration: 4 } },
@@ -45,7 +45,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'nightfall_kris', name: 'Nightfall Kris', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon', 'Magic'], icon: '🌘', champion: 'kesh',
     desc: '+15 AP. +10% crit. Veil Flurry resets your skills and readies a free Shadowstep. Unique.', stats: { ap: 15, crit: 0.1 }, ultResetSkill: 0 },
   { kind: 'item', id: 'hundredfold_scabbard', name: 'Hundredfold Scabbard', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🗡️', champion: 'varro',
-    desc: '+25 AD. +15% attack speed. Up to 12 blades. My Best Weapon drops 2 more. Unique.', stats: { ad: 25, as: 0.15 }, bladeSheath: { max: 12, swing: 2, slash: 4 } },
+    desc: '+20 AD. +15% attack speed. Up to 12 blades. My Best Weapon drops 2 more. Unique.', stats: { ad: 20, as: 0.15 }, bladeSheath: { max: 12, swing: 2, slash: 4 } },
   { kind: 'item', id: 'blast_powder_barrel', name: 'Blast Powder Barrel', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🧨', champion: 'fizzwick',
     desc: '+30 AP. +10 haste. Big Boom\'s new mines roll around and blast the enemy away. Unique.', stats: { ap: 30, haste: 10 }, bouncingMines: { speed: 220, knock: { speed: 500, duration: 0.7 } } },
   { kind: 'item', id: 'doomsday_array', name: 'Doomsday Array', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '📡', champion: 'hektor',
@@ -62,7 +62,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+3% lifesteal per adjacent Weapon. Autoattacks only.', adjWeaponLifesteal: 0.03, synergy: { needs: 'weapon', max: 4 } },
   { kind: 'item', id: 'recurve_bow', name: 'Hornbow', rarity: 'Common', w: 1, h: 2, tags: ['Trinket'], icon: '🏹',
     desc: '+5% attack speed per adjacent Weapon.', adjWeaponAs: 0.05, synergy: { needs: 'weapon', max: 4 } },
-  { kind: 'item', id: 'blasting_wand', name: 'Sparkcaster Wand', rarity: 'Common', w: 1, h: 2, tags: ['Weapon', 'Magic'], icon: '🎇',
+  { kind: 'item', id: 'sparkcaster_wand', name: 'Sparkcaster Wand', rarity: 'Common', w: 1, h: 2, tags: ['Weapon', 'Magic'], icon: '🎇',
     desc: '+15 AP.', stats: { ap: 15 } },
   { kind: 'item', id: 'warded_bracer', name: 'Warded Bracer', rarity: 'Common', w: 1, h: 2, tags: ['Armor'], icon: '🧤',
     desc: '+13 armor.', stats: { armor: 13 } },
@@ -125,13 +125,13 @@ export const ITEMS: ItemDef[] = [
     desc: '+40 MR. +65 HP. +2.5 HP regen.', stats: { mr: 40, hp: 65, regen: 2.5 } },
   { kind: 'item', id: 'natures_bulwark', name: "Nature's Bulwark", rarity: 'Epic', w: 2, h: 3, tags: ['Armor'], icon: '🌿',
     desc: '+85 MR. +20 armor. +25 HP. +16 haste.', stats: { mr: 85, armor: 20, haste: 16, hp: 25 } },
-  // Bruiser (League's Giant's Belt + hammer → Titanic Hydra / Sterak's): HP + AD, hits harder the bigger you are
+  // Bruiser (HP item + hammer): HP + AD, hits harder the bigger you are
   { kind: 'item', id: 'colossus_maul', name: 'Colossus Maul', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓',
     desc: '+10 AD. +80 HP. Every 2s an autoattack deals +2% of your max HP. Melee: also stuns 0.2s. Unique.', stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
     desc: '+75 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 75, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
-  // Wren's items: attack speed / crit / on-hit tree (Dagger → Zeal (Zephyr Blade), Noonquiver (Twinblades) → Phantom Dancer, Runaan's, Kraken, BotRK)
+  // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
   { kind: 'item', id: 'zephyr_charm', name: 'Zephyr Blade', rarity: 'Rare', w: 2, h: 3, tags: ['Weapon'], icon: '🗡️',
@@ -158,8 +158,8 @@ export const RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'wooden_sword', b: 'leech_fang', result: 'leech_blade' },
   { a: 'recurve_bow', b: 'quill_dagger', result: 'hunters_recurve' },
   { a: 'iron_plate', b: 'warded_bracer', result: 'chain_hauberk' },
-  { a: 'blasting_wand', b: 'primer_tome', result: 'runic_codex' },
-  { a: 'blasting_wand', b: 'garnet_shard', result: 'wailing_mask' },
+  { a: 'sparkcaster_wand', b: 'primer_tome', result: 'runic_codex' },
+  { a: 'sparkcaster_wand', b: 'garnet_shard', result: 'wailing_mask' },
   // Purple (Epic) items: always two blues (Roger, Dec 1)
   { a: 'ga_sword', b: 'zephyr_charm', result: 'boundless_edge' },
   { a: 'ga_sword', b: 'leech_blade', result: 'crimson_drinker' },
@@ -180,7 +180,7 @@ export const RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'wailing_mask', b: 'ogre_sash', result: 'sorrowveil' },
   { a: 'spiked_shield', b: 'chain_hauberk', result: 'bramble_mail' },
   { a: 'rimeguard_buckler', b: 'spiked_shield', result: 'frostcore_aegis' },
-  { a: 'spiked_shield', b: 'troll_hide', result: 'giants_belt' },
+  { a: 'spiked_shield', b: 'troll_hide', result: 'titans_girdle' },
   { a: 'ogre_sash', b: 'troll_hide', result: 'mountainheart' },
   { a: 'ogre_sash', b: 'war_hammer', result: 'colossus_maul' },
   { a: 'warding_cloak', b: 'troll_hide', result: 'spirit_mantle' },

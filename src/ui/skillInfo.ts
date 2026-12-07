@@ -96,8 +96,9 @@ export function showSkillInfo(
       if (vTot) scales.push({ key: 'ap', label: `${Math.round((sw.ap ?? 0) * 100)}% of AP (${Math.round(st.ap)}) as magic`, value: vTot });
       const vAp = sw.wpnAp * (w?.ap ?? 0) + vTot;
       if (w?.ap && sw.wpnAp) scales.push({ key: 'ap', label: `${Math.round(sw.wpnAp * 100)}% of ${name}'s AP (${w.ap}) as magic`, value: sw.wpnAp * w.ap });
-      const extras = [w?.crit ? `${Math.round(w.crit * 100)}% crit chance` : '', w?.lifesteal ? `${Math.round(w.lifesteal * 100)}% lifesteal` : ''].filter(Boolean).join(' and ');
-      total = `Weapon: ${name}${w ? `, reach ${st.swingReach}` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras ? `. Uses the weapon's ${extras}` : ''}`;
+      const extras = w?.crit ? `. Uses the weapon's ${Math.round(w.crit * 100)}% crit chance` : '';
+      const steal = w?.lifesteal ? `. Lifesteal ${Math.round(w.lifesteal * sw.lifesteal * 100)}%, half the weapon's` : '';
+      total = `Weapon: ${name}${w ? `, reach ${st.swingReach}` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras}${steal}`;
     } else if (d) {
       let sum = d.base;
       for (const k of Object.keys(STAT_LABEL) as ScaleKey[]) {
@@ -159,7 +160,7 @@ export function showSkillInfo(
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
       scales.push({ key: 'ap', label: `${Math.round((mine.ap ?? 0) * ult.mult * 100)}% of AP (${st.ap}) per mine`, value: v });
       const each = mine.base * ult.mult + v;
-      total = `${Math.round(mine.base * ult.mult)} base + scaling = ${Math.round(each)} magic damage per mine within ${ult.blast} of the enemy, before the target's MR. Then ${ult.reseed} fresh armed mines land around the enemy`;
+      total = `${Math.round(mine.base * ult.mult)} base + scaling = ${Math.round(each)} magic damage per mine within ${ult.blast} of the enemy, before the target's MR. More mines out means a bigger boom, so haste pays off. Then ${ult.reseed} fresh armed mines land around the enemy`;
     } else {
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap}) per star`, value: v });

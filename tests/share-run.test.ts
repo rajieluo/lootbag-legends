@@ -75,12 +75,12 @@ describe('share run', () => {
   it('writes format A text', () => {
     const r = { ...finishedRun(), wins: 10, history: [true, true, false, true, true, true, false, true, true, true, true, true].map((won, i) => ({ round: i + 1, won, enemy: 'x' })) };
     const txt = shareText(r, 'URL');
-    expect(txt).toBe('Backpack Battler ⚔ Varrie\n🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩\n10–2 🏆 Best streak 🔥5\nURL');
+    expect(txt).toBe('Lootbag Legends ⚔ Varrie\n🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩\n10–2 🏆 Best streak 🔥5\nURL');
     expect(bestStreak([{ won: false }])).toBe(0);
   });
 
   it('links to the page itself on the hosted game, else the public game', () => {
-    expect(shareBase({ protocol: 'https:', hostname: 'rajieluo.github.io', origin: 'https://rajieluo.github.io', pathname: '/backpack-battler/' })).toBe('https://rajieluo.github.io/backpack-battler/');
+    expect(shareBase({ protocol: 'https:', hostname: 'rajieluo.github.io', origin: 'https://rajieluo.github.io', pathname: '/lootbag-legends/' })).toBe('https://rajieluo.github.io/lootbag-legends/');
     expect(shareBase({ protocol: 'https:', hostname: 'abc.claudeusercontent.com', origin: 'https://abc.claudeusercontent.com', pathname: '/' })).toBe(PUBLIC_URL);
   });
 

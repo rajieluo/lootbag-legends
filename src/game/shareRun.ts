@@ -24,11 +24,11 @@ import { cleanName, safeName } from './playerName';
 
 export const SHARE_PARAM = 'r';
 /** The public game, used for links shared from anywhere else (the artifact prototype, a saved copy). */
-export const PUBLIC_URL = 'https://rajieluo.github.io/backpack-battler/';
+export const PUBLIC_URL = 'https://rajieluo.github.io/lootbag-legends/';
 
 /** One letter per champion, fixed forever so old links keep decoding. New champions get a new letter. */
-const LETTER: Record<string, string> = { brakka: 'b', lyra: 'l', pebble: 'p', wren: 'w', kesh: 'k', fizzwick: 'f', varro: 'v', hektor: 'h' };
-const BY_LETTER = Object.fromEntries(Object.entries(LETTER).map(([id, l]) => [l, id]));
+export const LETTER: Record<string, string> = { brakka: 'b', lyra: 'l', pebble: 'p', wren: 'w', kesh: 'k', fizzwick: 'f', varro: 'v', hektor: 'h' };
+export const BY_LETTER = Object.fromEntries(Object.entries(LETTER).map(([id, l]) => [l, id]));
 
 /** A run opened from a shared link. History rows have no boards or fight stats. */
 export interface SharedRun extends PastRun {
@@ -186,7 +186,7 @@ export function sharedFromGhost(g: GhostRun): SharedRun | null {
 
 /**
  * The text to paste (format A, Roger's pick):
- *   Backpack Battler ⚔ Varrie
+ *   Lootbag Legends ⚔ Varrie
  *   🟩🟩🟥🟩🟩🟩🟥🟩🟩🟩🟩🟩
  *   10–2 🏆 Best streak 🔥6
  *   <link>
@@ -197,7 +197,7 @@ export function shareText(run: PastRun, url: string): string {
   const won = run.wins >= WINS_TO_WIN;
   const streak = bestStreak(run.history);
   const record = `${run.wins}–${losses(run.history)} ${won ? '🏆' : '💀'}${streak ? ` Best streak 🔥${streak}` : ''}`;
-  return [`Backpack Battler ⚔ ${champ}`, grid, record, url].join('\n');
+  return [`Lootbag Legends ⚔ ${champ}`, grid, record, url].join('\n');
 }
 
 /** The share code in this page's URL, if it was opened from a share link. */

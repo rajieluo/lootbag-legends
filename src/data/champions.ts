@@ -4,7 +4,7 @@ export const BRAKKA: ChampionDef = {
   id: 'brakka',
   name: 'Brakka',
   title: 'the Ironhide',
-  role: 'Tank',
+  role: 'Fighter',
   baseHp: 105,
   hpPerRound: 10,
   baseAd: 5,
@@ -231,7 +231,7 @@ export const KESH: ChampionDef = {
     },
   ],
   ult: { kind: 'flurry', name: 'Veil Flurry', icon: '🌒', charge: 80, chargePerAuto: 8, strikes: 4, interval: 0.15, damage: { base: 3, ap: 0.06 } },
-  starter: ['blasting_wand', 'agility_cloak'],
+  starter: ['sparkcaster_wand', 'agility_cloak'],
 };
 
 export const FIZZWICK: ChampionDef = {
@@ -239,7 +239,7 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
-  baseHp: 104,
+  baseHp: 110,
   hpPerRound: 10,
   baseAd: 9,
   attackSpeed: 0.7,
@@ -266,7 +266,7 @@ export const FIZZWICK: ChampionDef = {
     },
     {
       name: 'Tar Pot',
-      desc: 'Tar Pot (15 mana, 3s cooldown): drop hidden tar that slows the enemy for 2.5s. Its next mine hit deals 20% more.',
+      desc: 'Tar Pot (15 mana, 3s cooldown): drop hidden tar that slows the enemy for 2.5s. Its next mine hit deals 25% more and lights the tar, burning 2% max HP per second for 3s. Stacks per puddle.',
       cost: 15,
       cooldown: 3,
       range: 9999,
@@ -274,12 +274,13 @@ export const FIZZWICK: ChampionDef = {
       trap: { radius: 50, arm: 0.5, max: 2, look: 'tar' },
       slow: { pct: 0.2, duration: 2.5 },
       moveSlow: { pct: 0.4, duration: 2.5 },
-      mineAmp: 0.2,
+      mineAmp: 0.25,
+      tarBurn: { pctMaxHp: 0.02, duration: 3 },
     },
   ],
   skillGap: 1,
   ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 300, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
-  starter: ['blasting_wand', 'glimmer_mote'],
+  starter: ['sparkcaster_wand', 'glimmer_mote'],
 };
 
 /**
@@ -294,8 +295,8 @@ const VARRO: ChampionDef = {
   id: 'varro',
   name: 'Varrie',
   title: 'the Hundred Blades',
-  role: 'Weaponmaster',
-  baseHp: 95,
+  role: 'Fighter',
+  baseHp: 90, // was 95 (Roger, Dec 6: still strong after the swing lifesteal cut)
   hpPerRound: 10,
   baseAd: 5,
   attackSpeed: 0.75,
@@ -310,12 +311,12 @@ const VARRO: ChampionDef = {
   skills: [
     {
       name: 'My Best Weapon',
-      desc: 'My Best Weapon (30 mana, 5s cooldown): spin your strongest Weapon in a full circle. Longer weapons reach further. Deals 8 + 40% AD + 35% of the weapon\'s AD physical, plus 25% AP magic. Uses its crit and lifesteal. Drops 2 blades.',
+      desc: 'My Best Weapon (30 mana, 5s cooldown): spin your strongest Weapon in a full circle. Longer weapons reach further. Deals 8 + 40% AD + 35% of the weapon\'s AD physical, plus 25% AP magic. Uses its crit and half its lifesteal. Drops 2 blades.',
       cost: 30,
       cooldown: 5,
       range: 120,
       fx: 'swing',
-      weaponSwing: { base: 8, ad: 0.4, ap: 0.25, wpnAd: 0.35, wpnAp: 0, reach: 120, perCell: 10, blades: 2 },
+      weaponSwing: { base: 8, ad: 0.4, ap: 0.25, wpnAd: 0.35, wpnAp: 0, reach: 120, perCell: 10, blades: 2, lifesteal: 0.5 }, // swing heals at half the weapon's lifesteal (Roger, Dec 6: Crimson Drinker swings were too strong)
     },
     {
       name: 'Blade Step',
@@ -349,7 +350,7 @@ export const HEKTOR: ChampionDef = {
   id: 'hektor',
   name: 'Hektor Van Doom',
   title: 'the Doomcaller',
-  role: 'Zone Mage',
+  role: 'Mage',
   baseHp: 90,
   hpPerRound: 10,
   baseAd: 4,
@@ -394,7 +395,7 @@ export const HEKTOR: ChampionDef = {
     damage: { base: 30, ap: 0.3 },
     upgrade: { pool: { radius: 110, duration: 6, base: 2, ap: 0.03 } },
   },
-  starter: ['blasting_wand', 'blasting_wand'],
+  starter: ['sparkcaster_wand', 'sparkcaster_wand'],
 };
 
 export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR };

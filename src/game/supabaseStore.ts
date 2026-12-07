@@ -139,6 +139,7 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },
+    fetchOne: (runId) => fetchRun(cfg, runId),
     async save(run) {
       // Upsert: insert the first round, update the same row each round after.
       await rest(`${TABLE}?on_conflict=run_id`, {

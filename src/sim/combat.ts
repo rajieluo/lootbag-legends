@@ -29,7 +29,7 @@ export const effectiveHaste = (haste: number) => {
   const h = Math.max(0, haste);
   return h <= HASTE_SOFT_CAP ? h : HASTE_SOFT_CAP + (h - HASTE_SOFT_CAP) / 2;
 };
-/** League-style haste with a soft cap: cooldown multiplier for a haste value. 25 haste = 0.8x, 40 = 0.71x, 100 haste = 0.59x. */
+/** Haste with a soft cap: cooldown multiplier for a haste value. 25 haste = 0.8x, 40 = 0.71x, 100 haste = 0.59x. */
 export const hasteMult = (haste: number) => 100 / (100 + effectiveHaste(haste));
 
 export interface FighterInput {
@@ -113,6 +113,10 @@ export interface Snapshot {
   traps?: [number, number, number, Side][];
   /** Fizzwick's traps: x, y, radius, owner, armed (1) or not yet (0), look (0 mine, 1 tar, 2 bouncing mine). */
   mines?: [number, number, number, Side, 0 | 1, 0 | 1 | 2][];
+  /** Tar Pot stacks on each fighter not yet lit by a mine (left out when both are 0). */
+  oil?: [number, number];
+  /** Tar burn on each fighter: % of max HP per second from every lit set still burning (left out when neither burns). */
+  tarFire?: [number, number];
   /** Spinning Galaxy stars (Starcaller's Galaxy): x, y, owner. */
   stars?: [number, number, Side][];
   /** Varrie's blades: x, y, owner, flying back (1) or stuck in the ground (0), id (stable, for drawing). */
@@ -318,6 +322,11 @@ interface FighterRt extends FighterStats {
   moveSlowPct: number;
   moveSlowUntil: number;
   mineAmp: number;
+  /** Tar Pot burn on this fighter: unlit stacks wait for a mine hit; each lit set burns pct of max HP per second until its own `until`. */
+  tarStacks: number;
+  tarBurn: { pctMaxHp: number; duration: number } | null;
+  tarBurns: { pct: number; until: number }[];
+  tarBurnAcc: number;
   /** Blast Powder Barrel (Fizzwick legendary): the ultimate's mines bounce around and blast the enemy away. */
   bouncingMines: { speed: number; knock: { speed: number; duration: number } } | null;
   /** Blade Recall: blades are flying back; the slash lands when the last one arrives. */
@@ -422,7 +431,7 @@ function buildFighter(f: FighterInput): FighterRt {
     const kinds = new Set(items.filter((i) => i.def.tags.includes('Weapon')).map((i) => i.def.id)).size;
     st.ad += champ.arsenal.adPer * Math.min(champ.arsenal.max ?? Infinity, kinds);
   }
-  // League-style caps: crit chance tops out at 100%.
+  // Caps: crit chance tops out at 100%.
   st.crit = Math.min(1, st.crit);
   const ramp = items.find((i) => i.def.rampAs)?.def.rampAs ?? null;
   const haste = items.map((i) => i.def.haste).filter((h) => h).sort((a, b) => b!.as - a!.as)[0];
@@ -520,6 +529,10 @@ function buildFighter(f: FighterInput): FighterRt {
     moveSlowPct: 0,
     moveSlowUntil: -1,
     mineAmp: 0,
+    tarStacks: 0,
+    tarBurn: null,
+    tarBurns: [],
+    tarBurnAcc: 0,
     bouncingMines: items.map((i) => i.def.bouncingMines).find((b) => !!b) ?? null,
     ...weaponOf(champ, f.board),
     recalling: false,
@@ -778,7 +791,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
 
   /**
    * One My Best Weapon hit from `side`: physical from AD and the weapon's AD,
-   * plus a magic hit from a staff's AP. Rolls the weapon's crit chance and heals by its lifesteal.
+   * plus a magic hit from a staff's AP. Rolls the weapon's crit chance and heals by sw.lifesteal × its lifesteal.
    */
   const swingHit = (side: Side, t: number, name: string) => {
     const f = F[side], foeSide = (1 - side) as Side, foe = F[foeSide];
@@ -790,7 +803,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const { blocked, dealt } = takeDamage(foe, phys, t, false, 'skill');
     events.push({ t, kind: 'hit', side, uid: -1, amount: phys, blocked, crit, magic: false, skill: name });
     if (w && w.lifesteal > 0 && dealt > 0) {
-      const healed = heal(f, dealt * w.lifesteal, 'lifesteal');
+      const healed = heal(f, dealt * w.lifesteal * sw.lifesteal, 'lifesteal');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
     }
     // Magic part: a share of her total AP on every swing, plus a share of a swung staff's own AP.
@@ -1203,6 +1216,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       ...(galaxies.length
         ? { stars: galaxies.flatMap((o) => o.alive.flatMap((a, i) => (a ? [[...starPos(o, i, t).map(Math.round), o.side] as [number, number, Side]] : []))) }
         : {}),
+      ...(F[0].tarStacks || F[1].tarStacks ? { oil: [F[0].tarStacks, F[1].tarStacks] as [number, number] } : {}),
+      ...(F[0].tarBurns.length || F[1].tarBurns.length
+        ? (() => {
+            const fire = F.map((f) => Math.round(100 * f.tarBurns.reduce((a, b) => a + (t <= b.until ? b.pct : 0), 0) * 10) / 10) as [number, number];
+            return fire[0] || fire[1] ? { tarFire: fire } : {};
+          })()
+        : {}),
       ...(mines.length ? { mines: mines.map((m) => [Math.round(m.x), Math.round(m.y), m.r, m.side, t >= m.armAt - 1e-9 ? 1 : 0, m.look === 'tar' ? 1 : m.vx !== undefined ? 2 : 0] as [number, number, number, Side, 0 | 1, 0 | 1 | 2]) } : {}),
       ...(blades.length ? { blades: blades.map((b) => [Math.round(b.x), Math.round(b.y), b.side, b.flying ? 1 : 0, b.id] as [number, number, Side, 0 | 1, number]) } : {}),
       ...(traps.length ? { traps: traps.map((k) => [Math.round(k.x), Math.round(k.y), round1(k.r), k.side] as [number, number, number, Side]) } : {}),
@@ -1223,7 +1243,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     });
 
   /**
-   * League-style mitigation: armor cuts physical damage and magic resist cuts magic damage
+   * Percentage mitigation: armor cuts physical damage and magic resist cuts magic damage
    * by 100 / (100 + stat). What's left hits shield first, then HP.
    */
   const takeDamage = (f: FighterRt, amount: number, t: number, magic = false, src: 'auto' | 'skill' | 'ult' | 'thorns' = 'auto', pierceVeil = false) => {
@@ -1467,6 +1487,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           mult *= 1 + foe.mineAmp;
           foe.mineAmp = 0;
         }
+        // A mine hit lights the tar stacks as one set with its own timer; sets still burning add up (Roger).
+        if (isMine && foe.tarStacks > 0 && foe.tarBurn) {
+          foe.tarBurns = foe.tarBurns.filter((b) => t <= b.until);
+          foe.tarBurns.push({ pct: foe.tarStacks * foe.tarBurn.pctMaxHp, until: t + foe.tarBurn.duration });
+          foe.tarStacks = 0;
+        }
         const amount = Math.round(dmg * mult);
         const { blocked } = takeDamage(foe, amount, t, sk.damage.magic, src, !!sk.trap);
         events.push({ t, kind: 'hit', side, uid: -1, amount, blocked, crit: skillCrit, magic: !!sk.damage.magic, skill: name });
@@ -1483,6 +1509,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       // Tar stacks (Roger): each puddle the enemy steps in adds its bonus until a mine hit uses them all up.
       if (sk.mineAmp) foe.mineAmp += sk.mineAmp;
+      // Tar burn (Roger, Dec 6): each puddle adds an unlit stack; the next mine hit lights them all.
+      if (sk.tarBurn && t > guardUntil) {
+        foe.tarStacks++;
+        foe.tarBurn = sk.tarBurn;
+      }
       if (sk.slow) {
         foe.slowPct = Math.max(foe.slowPct, sk.slow.pct);
         foe.slowUntil = t + sk.slow.duration;
@@ -1693,7 +1724,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (t <= f.skillHasteUntil) as += f.skillHasteAs;
         // Berserker's Heart: bonus attack speed while Berserk, from the armor it took.
         if (t <= f.berserkUntil) as += f.berserkAs;
-        // League-style cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.
+        // Cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.
         as = Math.min(as, MAX_ATTACKS_PER_SEC / f.champ.attackSpeed);
         if (t <= f.slowUntil) as *= 1 - f.slowPct;
         as *= 1 - F[foeSide].chillAura;
@@ -1764,6 +1795,20 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (Math.round(t / TICK) % 10 === 0 || t + TICK > f.burnUntil) {
           events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.burnAcc.amount), blocked: round1(f.burnAcc.blocked), crit: false, magic: true, skill: 'Burn' });
           f.burnAcc = { amount: 0, blocked: 0 };
+        }
+        checkSaves(side, t);
+      }
+
+      // Tar burn from the enemy's Tar Pot stacks: magic damage every tick, shown twice a second.
+      const tarPct = f.tarBurns.reduce((a, b) => a + (t <= b.until ? b.pct : 0), 0);
+      if (tarPct > 0 && f.hp > 0) {
+        const raw = tarPct * f.maxHp * TICK * magicMult(F[foeSide], f);
+        takeDamage(f, raw, t, true, 'skill', true);
+        f.tarBurnAcc += raw;
+        const last = Math.max(...f.tarBurns.map((b) => b.until));
+        if (Math.round(t / TICK) % 10 === 0 || t + TICK > last) {
+          events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.tarBurnAcc), blocked: 0, crit: false, magic: true, skill: 'Tar Burn' });
+          f.tarBurnAcc = 0;
         }
         checkSaves(side, t);
       }

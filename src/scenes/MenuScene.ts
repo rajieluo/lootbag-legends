@@ -10,6 +10,7 @@ import { C, H, W, button, hex, text } from '../ui/theme';
 import { volumeSlider } from '../ui/soundButton';
 import { sfx } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
+import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
 import { buildSummary, showBuildInfo } from '../ui/buildInfo';
 import { getPlayerName, shouldAskName } from '../game/playerName';
@@ -17,9 +18,15 @@ import { askPlayerName } from '../ui/nameDialog';
 import { avgWins, champStats, loadStats, type PlayerStats } from '../game/playerStats';
 import { streakColors } from '../game/runHistory';
 import { decodeShare, isShortCode, shareCodeFromUrl } from '../game/shareRun';
+import { replayCodeFromUrl } from '../game/replayLink';
+import { openReplayLink } from '../ui/replayOpen';
+import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
+import { loadSavedReplays } from '../game/savedReplays';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
+/** A fight sent as a replay link (`?f=`) plays once, before the menu, on the first visit. */
+let replayPending = replayCodeFromUrl();
 
 const PICK_KEY = 'backpack-battler:champion';
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
@@ -41,6 +48,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    if (replayPending) {
+      const code = replayPending;
+      replayPending = null;
+      return openReplayLink(this, code);
+    }
     if (sharedPending) {
       const code = sharedPending;
       sharedPending = null;
@@ -64,7 +76,10 @@ export class MenuScene extends Phaser.Scene {
     this.nameChip();
     // Past runs on this device (same screen as the end of a run, opened on the list).
     button(this, W - 100, 120, 170, 54, '📜 Past runs', () => this.scene.start('end', { browse: true }), { size: 20 });
-    text(this, W / 2, 222, '🎒 Backpack Battler', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+    // Saved replays (Roger, Dec 5): only once there is one.
+    if (loadSavedReplays().length) button(this, 72, 44, 120, 50, '🎬 Replays', () => showSavedReplays(this), { size: 17 });
+    if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
+    text(this, W / 2, 222, '🎒 Lootbag Legends', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
     text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
 
     // Champion cards side by side.
@@ -74,9 +89,10 @@ export class MenuScene extends Phaser.Scene {
       const g = this.add.graphics();
       // Icon on top, short name and role below, so four or more cards still fit across.
       champIcon(this, x + cw / 2, cy + 32, c.id, 52);
-      text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+      const nameT = text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+      if (nameT.width > cw - 6) nameT.setScale((cw - 6) / nameT.width); // long names (Fizzwick) shrink to fit narrow cards
       const roleT = text(this, x + cw / 2, cy + 92, c.role, 15, hex(C.accent)).setOrigin(0.5);
-      if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles (Weaponmaster) shrink to fit the card
+      if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles shrink to fit the card
       if (!isReleased(c.id)) text(this, x + cw - 6, cy + 4, 'DEV', 13, '#fbbf24', { fontStyle: 'bold' }).setOrigin(1, 0).setDepth(5); // dev-unlocked, not released yet
       // Your fight record with this champion (wins–losses), or "No runs" yet.
       const cs = champStats(this.stats, c.id);
@@ -113,15 +129,20 @@ export class MenuScene extends Phaser.Scene {
     // Async PvP pool: other players' recorded runs you can be matched against.
     const poolText = text(this, W / 2, H - 58, '', 16, '#a59fc0').setOrigin(0.5);
     const showPool = () => {
+      if (!poolText.active) return;
+      const before = poolText.text;
       const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'local' ? 'on this device only' : '';
       poolText.setText(ghosts.loaded
         ? `👻 ${ghosts.size} recorded ${ghosts.size === 1 ? 'run' : 'runs'} to fight (${where}) · 🤖 bots fill the gaps`
         : '👻 Loading recorded player runs…');
+      if (poolText.text !== before) wakeRendering();
     };
     showPool();
     // Tip jar (Roger, Dec 5): Ko-fi link at the very bottom, under the pool line.
     tipLink(this, W / 2, H - 24, undefined, 23);
-    this.time.addEvent({ delay: 1000, repeat: 9, callback: showPool });
+    // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
+    // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
+    for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
   }
 
   /**

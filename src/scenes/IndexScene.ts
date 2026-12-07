@@ -1,3 +1,4 @@
+import { freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
 import { BAGS, CHAMPIONS, ITEMS, RECIPES, craftCost, getDef, priceOf, type Rarity } from '../data';
 import { cellCount, size } from '../game/grid';
@@ -116,6 +117,8 @@ export class IndexScene extends Phaser.Scene {
     }
     this.contentH = y - HEAD;
     this.minY = Math.min(0, H - 104 - HEAD - this.contentH);
+    // Rows never change in place: draw their shapes once as images (cheaper on every scroll frame).
+    freezeStaticGraphics(list);
     this.scrollTo(0);
   }
 
@@ -170,7 +173,7 @@ export class IndexScene extends Phaser.Scene {
     list.add(shape);
 
     g.fillStyle(C.panel, 1).fillRoundedRect(16, y, W - 32, rowH, 14);
-    if (!bag) g.fillStyle(RARITY_COLOR[def.rarity], 1).fillRoundedRect(16, y, 6, rowH, { tl: 14, bl: 14, tr: 0, br: 0 });
+    if (!bag) g.fillStyle(RARITY_COLOR[def.rarity], 1).fillPoints(accentStrip(16, y, 6, rowH, 14), true);
     return rowH;
   }
 
@@ -183,4 +186,20 @@ export class IndexScene extends Phaser.Scene {
     const bh = Math.max(40, (viewH * viewH) / this.contentH);
     this.bar.fillStyle(0xffffff, 0.25).fillRoundedRect(W - 10, HEAD + (this.list.y / this.minY) * (viewH - bh), 5, bh, 3);
   }
+}
+
+/** A `w` px wide strip along the left edge of a rounded panel (corner radius `r`), following its corners. */
+function accentStrip(x: number, y: number, w: number, h: number, r: number): Phaser.Math.Vector2[] {
+  const pts: Phaser.Math.Vector2[] = [];
+  const a0 = Math.acos((r - w) / r); // angle from the corner centre where the strip's right edge meets the arc
+  const steps = 8;
+  for (let i = steps; i >= 0; i--) {
+    const t = (a0 * i) / steps; // top-left corner, from the strip's right edge round to the left edge
+    pts.push(new Phaser.Math.Vector2(x + r - Math.cos(t) * r, y + r - Math.sin(t) * r));
+  }
+  for (let i = 0; i <= steps; i++) {
+    const t = (a0 * i) / steps; // bottom-left corner, from the left edge to the strip's right edge
+    pts.push(new Phaser.Math.Vector2(x + r - Math.cos(t) * r, y + h - r + Math.sin(t) * r));
+  }
+  return pts;
 }

@@ -18,7 +18,7 @@ angels_bargain            27     12     8     29   0.93
 boundless_edge            26     12     8     29   0.90  
 crimson_drinker           25     12     8     29   0.85  
 spirit_mantle             25     10     6     21   1.15  
-giants_belt               23     10     3     17   1.34  3/4 armor nbrs
+titans_girdle               23     10     3     17   1.34  3/4 armor nbrs
 natures_bulwark           23     10     6     21   1.07  
 galeshot_longbow          21     12     8     29   0.71  
 bramble_mail              18     10     6     21   0.85  
@@ -39,7 +39,7 @@ iron_plate                 5      3     4      4   1.09
 warded_bracer              4      3     2      4   1.19  
 apple                      4      3     1      3   1.21  
 wooden_sword               4      3     2      4   1.01  
-blasting_wand              4      3     2      4   1.01  
+sparkcaster_wand              4      3     2      4   1.01  
 whetstone                  3      6     1      7   0.51  3/4 weapon nbrs
 leech_fang                 2      3     1      3   0.61  3/4 weapon nbrs
 recurve_bow                2      3     2      4   0.46  3/4 weapon nbrs
