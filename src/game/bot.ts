@@ -3,7 +3,7 @@ import { RECOMMENDED } from '../data/recommended';
 import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
-import { incomeFor, rarityOdds, tierWeights, START_GOLD, SHOP_SIZE } from './run';
+import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD, SHOP_SIZE } from './run';
 
 const NAMES = ['Grimwald', 'Sera', 'Old Tomas', 'Ivy', 'Barrow', 'Kestrel', 'Mira', 'Dunmore', 'Pip', 'Halvard'];
 
@@ -182,13 +182,15 @@ function pickGoal(rng: Rng, championId: string, exclude: Set<string>, owned: str
 }
 
 /** One shop of offers, rolled with the player's rarity odds and item weights (bags are bought as needed instead). */
-function rollBotShop(rng: Rng, championId: string, round: number): string[] {
-  const pool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
+function rollBotShop(rng: Rng, championId: string, round: number, owned: string[] = []): string[] {
+  const fullPool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
   const odds = rarityOdds(round);
-  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
-  const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
   const out: string[] = [];
   for (let n = 0; n < SHOP_SIZE; n++) {
+    // Same rule as the player's shop: no Legendary the bot already owns, none twice in one shop.
+    const pool = withoutOwnedLegendaries(fullPool, [...owned, ...out]);
+    const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+    const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
     let t = rng.next() * tierTotal;
     let tier = tiers[tiers.length - 1];
     for (const r of tiers) if ((t -= odds[r]) <= 0) {
@@ -350,7 +352,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
     if (debt && r > 1) gold += board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
     let left: string[] = [];
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
-      const offers = rollBotShop(rng, championId, r);
+      const offers = rollBotShop(rng, championId, r, onBoard());
       left = offers;
       const reserve = r < round && goals.length ? GOAL_RESERVE : 0;
       // Goal parts first (the ones that cut the most off the plan), then (opportunists) anything that
