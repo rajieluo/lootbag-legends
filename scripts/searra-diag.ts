@@ -10,7 +10,7 @@ for (const foe of foes) for (let i = 0; i < N; i++) {
   const r = simulate({ name: 'a', championId: 'searra', round, board: A }, { name: 'b', championId: foe, round, board: B }, i);
   n++;
   for (const x of r.events) {
-    if (x.kind === 'hit' && x.side === 0) { const k = x.skill ?? 'auto'; dmg[k] = (dmg[k] ?? 0) + x.amount - x.blocked; if (k === 'Wyrmform') pins++; }
+    if (x.kind === 'hit' && x.side === 0) { const k = x.skill ?? 'auto'; dmg[k] = (dmg[k] ?? 0) + x.amount - x.blocked; if (k === 'Dragonborn') pins++; }
     if (x.kind === 'ult' && x.side === 0) ults++;
   }
   heal += r.totals[0].healed.items + r.totals[0].healed.regen + r.totals[0].healed.lifesteal;

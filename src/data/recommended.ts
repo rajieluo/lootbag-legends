@@ -101,9 +101,9 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   },
   searra: {
     stats: [
-      { stat: 'ap', why: 'Fireball, Flame Wave, her burn, Bite and Cleave and Breath all scale with AP.' },
+      { stat: 'ap', why: 'Fireblast, Flame Wave, her burn, Gorge and Fury Wing all scale with AP.' },
       { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
-      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Wyrmform sooner.' },
+      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Dragonborn sooner.' },
     ],
     item: 'gloomfire_staff',
     why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
