@@ -21,7 +21,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
     desc: '+28 HP. Pebble: +1 Growth at the start.', stats: { hp: 28 }, startGrowth: 1 },
   { kind: 'item', id: 'ogre_sash', name: "Ogre's Sash", rarity: 'Rare', w: 1, h: 3, tags: ['Armor'], icon: '🎀',
-    desc: '+55 HP.', stats: { hp: 55 } },
+    desc: '+45 HP.', stats: { hp: 45 } },
   // Brakka's items
   { kind: 'item', id: 'spiked_shield', name: 'Spiked Shield', rarity: 'Rare', w: 2, h: 2, tags: ['Armor'], icon: '🌵',
     desc: '+25 armor. Thorns 2: attackers take 2 damage.', stats: { armor: 25, thorns: 2 } },
@@ -102,7 +102,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'echoing_lantern', name: 'Echoing Lantern', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '🏮', price: 12,
     desc: '+30 AP. +20 MR. +25 HP. +15 haste. +15 start mana. +2 mana regen. Skills fire an echo bolt. Unique.', stats: { ap: 30, manaRegen: 2, haste: 15, mana: 15, mr: 20, hp: 25 }, skillEcho: { base: 6, ap: 0.05 } },
   { kind: 'item', id: 'sorrowveil', name: 'Sorrowveil', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '👺', price: 12,
-    desc: '+25 AP. +95 HP. Skills burn 2% max HP per second for 3s. Unique.', stats: { ap: 25, hp: 95 }, skillBurn: { pctMaxHp: 0.02, duration: 3 } },
+    desc: '+25 AP. +85 HP. Skills burn 2% max HP per second for 3s. Unique.', stats: { ap: 25, hp: 85 }, skillBurn: { pctMaxHp: 0.02, duration: 3 } },
   { kind: 'item', id: 'hollowvoid_rod', name: 'Hollowvoid Rod', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '🕳️', price: 12,
     desc: '+55 AP. +40 HP. +15 start mana. +2 mana regen. Ignore 45% MR.', stats: { ap: 55, manaRegen: 2, mana: 15, hp: 40 }, magicPen: 0.45 },
   { kind: 'item', id: 'wardveil_scepter', name: 'Wardveil Scepter', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic', 'Armor'], icon: '🫧', price: 12,
@@ -131,10 +131,10 @@ export const ITEMS: ItemDef[] = [
     desc: '+85 MR. +20 armor. +25 HP. +16 haste.', stats: { mr: 85, armor: 20, haste: 16, hp: 25 } },
   // Bruiser (HP item + hammer): HP + AD, hits harder the bigger you are
   { kind: 'item', id: 'colossus_maul', name: 'Colossus Maul', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓',
-    desc: '+10 AD. +80 HP. Every 2s an autoattack deals +2% of your max HP. Melee: also stuns 0.2s. Unique.', stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
+    desc: '+10 AD. +70 HP. Every 2s an autoattack deals +2% of your max HP. Melee: also stuns 0.2s. Unique.', stats: { ad: 10, hp: 70 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
-    desc: '+75 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 75, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
+    desc: '+65 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 65, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
