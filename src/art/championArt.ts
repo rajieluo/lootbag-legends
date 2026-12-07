@@ -61,6 +61,8 @@ const dragonRoar = () => {
     path(`M${100 - W - 4} ${jawTop} Q100 ${jawTop - 8} ${100 + W + 4} ${jawTop} L${100 + W + 6} ${jawBot - 8} Q100 ${jawBot + 10} ${100 - W - 6} ${jawBot - 8}Z`, jaw) +
     path(`M${100 - W} ${jawTop + 4} Q100 ${jawTop} ${100 + W} ${jawTop + 4} L${100 + W} ${jawBot - 12} Q100 ${jawBot} ${100 - W} ${jawBot - 12}Z`, '#4a0a06', 'stroke-width="3"') +
     ell(100, mid, W - 4, 10, '#ffb02e', NS) + ell(100, mid, W - 10, 5, '#fff1b0', NS) +
+    // roof of the mouth: a gum ridge the upper fangs hang from
+    path(`M${100 - W + 1} 141 Q100 ${136} ${100 + W - 1} 141 L${100 + W - 1} 145 Q100 ${140} ${100 - W + 1} 145Z`, '#7e1014', NS) +
     // upper snout with flared nostrils
     path('M80 100 Q100 92 120 100 L120 134 Q100 140 80 134Z', snout, 'stroke-width="3.5"') +
     both(path('M86 108 Q91 102 96 110 Q91 114 86 108Z', '#3a0b07', NS)) +
@@ -68,7 +70,8 @@ const dragonRoar = () => {
     // four fangs top and bottom; the outer pair are big canines
     Array.from({ length: FANGS }, (_, k) => {
       const x = 100 - W + 3 + ((2 * W - 6) * k) / (FANGS - 1), big = k === 0 || k === FANGS - 1;
-      const top = 133 + (Math.abs(x - 100) > 18 ? -2 : 0);
+      // Upper fangs hang from the roof of the mouth, a little below the snout, so dark mouth shows above them.
+      const top = 143 - (Math.abs(x - 100) > 18 ? 1 : 0);
       return path(`M${x - 3.5} ${top} L${x} ${top + (big ? 16 : 9)} L${x + 3.5} ${top}Z`, '#fff4d6', 'stroke-width="2.2"') +
         path(`M${x - 3.5} ${jawBot - 12} L${x} ${jawBot - 12 - (big ? 12 : 6)} L${x + 3.5} ${jawBot - 12}Z`, '#fff4d6', 'stroke-width="2.2"');
     }).join('') +
