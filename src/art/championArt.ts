@@ -274,7 +274,7 @@ export const CHAMPION_ART: Record<string, Portrait> = {
   },
 
   // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
-  // jacket over a white shirt and a red tie, a backwards cap, mirrored shades, a big sales grin, and a flip phone at his ear.
+  // jacket over a white shirt and a red tie, a backwards cap, eyes closed in a smug smile, a big sales grin, and a flip phone at his ear.
   rex: {
     bg: ['#4ade80', '#0f3b2a'],
     art:
@@ -297,9 +297,9 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       // big sales grin with teeth
       path('M82 118 Q100 136 118 118 Q100 126 82 118Z', '#ffffff', `stroke="${O}" stroke-width="3"`) +
       path('M100 100 L97 111 L103 111', 'none', `stroke="${O}" stroke-width="3"`) +
-      // mirrored shades
-      both(path('M70 88 L96 88 Q96 102 84 102 Q72 102 70 92Z', '#0f172a') + path('M74 91 L88 91 L80 98Z', 'rgba(125,211,252,0.7)', NS)) +
-      line('M96 90 L104 90', '#0f172a', 4) +
+      // eyes closed in a smug, satisfied smile, with confident brows
+      both(path('M73 96 Q83 103 93 96', 'none', `stroke="${O}" stroke-width="4" stroke-linecap="round"`) +
+        line('M72 84 Q82 79 94 83', O, 4)) +
       // backwards cap: crown, then the brim poking out the back
       path('M64 84 Q64 50 100 48 Q136 50 136 84 Q100 74 64 84Z', '#16a34a') +
       path('M120 60 Q146 56 156 70 Q142 72 128 74Z', '#15803d') +
