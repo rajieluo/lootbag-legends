@@ -571,10 +571,18 @@ export class ShopScene extends Phaser.Scene {
       this.selected = uid;
       this.selectedOffer = null;
       const scale = CELL / startCell;
-      // Grab point keeps its relative position while the item grows to board size.
-      offX = (p.x - v.x) * scale;
-      offY = (p.y - v.y) * scale;
+      if (hitArea) {
+        // From storage (Roger, Dec 7): the grab can start anywhere in the slot, even outside the
+        // small sprite, so centre the board-size item on the finger instead of keeping the grab point.
+        offX = (v.getData('pw') * scale) / 2;
+        offY = (v.getData('ph') * scale) / 2;
+      } else {
+        // Grab point keeps its relative position while the item grows to board size.
+        offX = (p.x - v.x) * scale;
+        offY = (p.y - v.y) * scale;
+      }
       v.setScale(scale);
+      v.setPosition(p.x - offX, p.y - offY);
       // Lift the dragged item out of the layer onto its own depth: above the board, shop cards and
       // placement glow (20), below the combine hint (25) and result panel (26). Bringing the whole
       // layer to the top used to leave the shop cards drawn over the combine tooltip.
