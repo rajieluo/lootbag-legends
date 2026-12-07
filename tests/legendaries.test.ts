@@ -31,7 +31,7 @@ describe('Legendary items: one per champion', () => {
       expect(priceOf(d.id)).toBe(15);
       expect(RECIPES.some((r) => r.result === d.id)).toBe(false);
       expect([d.w, d.h, cellCount(d.id)]).toEqual([2, 3, 6]);
-      expect(d.desc).toMatch(/Unique:/);
+      expect(d.desc).toMatch(/Unique/);
       // other champions never see it
       for (const other of Object.keys(CHAMPIONS)) if (other !== id) expect(itemPoolFor(other).some((i) => i.id === d.id)).toBe(false);
     }

@@ -126,7 +126,7 @@ export class ShopScene extends Phaser.Scene {
       const icon = sk ? SKILL_ICON[sk.fx] : ult.icon;
       const desc = sk
         ? (sk.upgradeDesc ?? '').replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase())
-        : pool ? `Every strike burns the ground underneath: a ${pool.radius}-wide circle burns for ${pool.duration}s (${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second).` : '';
+        : pool ? `The strike leaves burning ground for ${pool.duration}s: ${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second.` : '';
       const y = PY + 150 + i * (CH + GAP);
       const cg = this.add.graphics();
       cg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 24, y, PW - 48, CH, 16);

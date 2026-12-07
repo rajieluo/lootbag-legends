@@ -22,8 +22,8 @@ type ScaleKey = keyof typeof STAT_LABEL;
 /** Whether this build's skills and ultimate can crit (only Boundless Orb / Boundless Edge / Frostwaltz Fan allow it). */
 const critNote = (st: FighterStats) =>
   st.skillCrit
-    ? `Crits: yes, with this build (${Math.round(st.crit * 100)}% chance, ${st.skillCritMult}x damage).`
-    : `Crits: skills and ultimates only crit with Boundless Orb (Big Staff + Zephyr Blade), Boundless Edge (H.A. Sword + Zephyr Blade) or Frostwaltz Fan (Zephyr Blade + Rimeguard Buckler).`;
+    ? `Crits: ${Math.round(st.crit * 100)}% chance, ${st.skillCritMult}x damage.`
+    : `Crits: only with Boundless Orb, Boundless Edge or Frostwaltz Fan.`;
 
 /** Is ability `slot` (0, 1, or 2 = ultimate) upgraded on this board (Hektor)? */
 export const isUpgraded = (upgrades: Upgrade[] | undefined, slot: number) => !!upgrades?.includes((['a1', 'a2', 'ult'] as const)[slot]);
@@ -78,10 +78,10 @@ export function showSkillInfo(
     const up = champ.upgrades;
     const upNote = sk.upgradeDesc && up
       ? isUpgraded(opts.upgrades, slot)
-        ? `\n\n✦ Upgraded. ${sk.upgradeDesc}`
-        : `\n\nUpgrade (one of three picks, after rounds ${up.first - 1}, ${up.second - 1} and ${up.ult - 1}): ${sk.upgradeDesc}`
+        ? `\n\n✦ Upgraded: ${clean(sk.upgradeDesc)}`
+        : `\n\nUpgrade: ${clean(sk.upgradeDesc)}`
       : '';
-    body = clean(sk.desc) + upNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2, A1, A2. A skill fires when you have the mana, it is off cooldown, and the enemy is inside its range.`;
+    body = clean(sk.desc) + upNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2.`;
     const d = sk.damage;
     const sw = champ.skills.find((k) => k.weaponSwing)?.weaponSwing;
     if (sw && sk.weaponSwing) {
@@ -98,7 +98,7 @@ export function showSkillInfo(
       if (w?.ap && sw.wpnAp) scales.push({ key: 'ap', label: `${Math.round(sw.wpnAp * 100)}% of ${name}'s AP (${w.ap}) as magic`, value: sw.wpnAp * w.ap });
       const extras = w?.crit ? `. Uses the weapon's ${Math.round(w.crit * 100)}% crit chance` : '';
       const steal = w?.lifesteal ? `. Lifesteal ${Math.round(w.lifesteal * sw.lifesteal * 100)}%, half the weapon's` : '';
-      total = `Weapon: ${name}${w ? ` (reach ${st.swingReach})` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras}${steal}`;
+      total = `Weapon: ${name}${w ? `, reach ${st.swingReach}` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras}${steal}`;
     } else if (d) {
       let sum = d.base;
       for (const k of Object.keys(STAT_LABEL) as ScaleKey[]) {
@@ -117,11 +117,11 @@ export function showSkillInfo(
     icon = ult.icon;
     title = `${ult.name} (ultimate)` + (isUpgraded(opts.upgrades, 2) ? ' ✦' : '');
     meta = `Ult · ${ult.charge} charge · fires every time it fills${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' ? ` · range ${ult.range}` : ''}`;
-    body = clean(champ.ultimate) + `\n\nCharge: +1 for each mana spent on A1 and A2, and +${ult.chargePerAuto} for each basic attack that lands. More mana and more attack speed both mean more ultimates.`;
+    body = clean(champ.ultimate) + `\n\nCharges +1 per mana spent on A1 and A2, +${ult.chargePerAuto} per autoattack.`;
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
-      const what = `every strike burns the ground underneath: a ${p.radius}-wide circle burns for ${p.duration}s (${p.base} + ${Math.round(p.ap * 1000) / 10}% AP magic damage per second).`;
-      body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade (a pick after round ${champ.upgrades.first - 1}, ${champ.upgrades.second - 1} or ${champ.upgrades.ult - 1}): ${what}`;
+      const what = `the strike leaves burning ground for ${p.duration}s: ${p.base} + ${Math.round(p.ap * 1000) / 10}% AP magic damage per second.`;
+      body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade: ${what.charAt(0).toUpperCase() + what.slice(1)}`;
     }
     body += `\n\n${critNote(st)}`;
     body += `\n\nPassive: ${champ.passive}`;
@@ -150,11 +150,11 @@ export function showSkillInfo(
       scales.push({ key: 'ad', label: `${Math.round(ult.perBlade.ad * 100)}% of AD (${Math.round(st.ad)}) per blade`, value: vB });
       scales.push({ key: 'ad', label: `${Math.round(ult.slash.ad * 100)}% of AD (${Math.round(st.ad)}) on the slash`, value: vS });
       const max = champ.blades?.max ?? 8;
-      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade that passes through the enemy (up to ${max} blades: ${Math.round((ult.perBlade.base + vB) * max)}), then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
+      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade that passes through the enemy, up to ${max} blades for ${Math.round((ult.perBlade.base + vB) * max)}, then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
     } else if (ult.kind === 'orbital') {
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
-      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR (+${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field)`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR, +${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
