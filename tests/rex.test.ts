@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simulate, openHeading, ARENA } from '../src/sim/combat';
-import { CHAMPIONS, ITEM_BY_ID, sellValue, devCodeHash, UNRELEASED } from '../src/data';
+import { CHAMPIONS, ITEM_BY_ID, sellValue, UNRELEASED } from '../src/data';
 import { applyResult, buy, canAfford, debtInterest, fight, newRun, reroll } from '../src/game/run';
 import { ghostRoundProblem } from '../src/game/ghostCheck';
 import type { Board, Placed } from '../src/game/grid';
