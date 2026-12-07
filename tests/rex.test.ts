@@ -65,6 +65,14 @@ describe('Rex Revenue: Demo and Close', () => {
     }
   });
 
+  it('never throws a consumable', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const r = simulate(rex(['lucky_coin', 'health_potion', 'apple', 'ga_sword']), foe('pebble', 10), seed);
+      const d = demos(r);
+      if (d.length) expect(d[0].item).toBe('ga_sword');
+    }
+  });
+
   it('with only Lucky Coins, throws a coin purse that pays nothing', () => {
     const r = simulate(rex(['lucky_coin', 'lucky_coin']), foe('pebble'), 3);
     const d = demos(r);

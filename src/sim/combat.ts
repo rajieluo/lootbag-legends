@@ -1,4 +1,4 @@
-import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, type ItemDef, type ChampionDef, type SkillDef } from '../data';
+import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef } from '../data';
 import { neighbours, size, type Board, type Placed, type Upgrade } from '../game/grid';
 import { Rng } from './rng';
 
@@ -1673,7 +1673,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const ult = f.champ.ult;
     if (ult.kind !== 'demo') return;
     const RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
-    const pool = f.items.filter((i) => i.def.id !== LUCKY_COIN && i.def.rarity !== 'Legendary');
+    const pool = f.items.filter((i) => i.def.id !== LUCKY_COIN && i.def.rarity !== 'Legendary' && !isConsumable(i.def.id));
     const low = Math.min(...pool.map((i) => RANK[i.def.rarity]));
     const ties = pool.filter((i) => RANK[i.def.rarity] === low);
     const it = ties.length ? ties[Math.floor(rng.next() * ties.length)] : null;

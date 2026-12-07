@@ -159,7 +159,7 @@ export function showSkillInfo(
       const v = ult.damage.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)})`, value: v });
       const b = ult.rarityBonus;
-      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} physical damage, +${b.Common} for a Common item, +${b.Rare} Rare, +${b.Epic} Epic. Never throws a Lucky Coin or a Legendary. The thrown item pays its sell value after the fight. Execute: ${Math.round(ult.execute.per * 100)}% max HP per Lucky Coin in your bag, up to ${ult.execute.maxCoins} coins`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} physical damage, +${b.Common} for a Common item, +${b.Rare} Rare, +${b.Epic} Epic. Never throws a Lucky Coin, a Legendary or a consumable. The thrown item pays its sell value after the fight. Execute: ${Math.round(ult.execute.per * 100)}% max HP per Lucky Coin in your bag, up to ${ult.execute.maxCoins} coins`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
