@@ -332,11 +332,10 @@ export const ITEM_ART: Record<string, string> = {
     circ(102, 212, 40, 'rgba(255,93,115,0.3)', NS) + heart(102, 210, 26, '#ff5d73') +
     path('M88 196 Q92 188 100 190', 'none', `stroke="${HI}" stroke-width="5" stroke-linecap="round"`),
 
-  mountainheart_v2: // ['##.','###','###']: a stone heart tilted 45° (notch at the missing corner, tip bottom-left), snowy lobes, ruby core
-    rect(0, 0, 300, 300, '#5d6773', 0, NS) + line('M22 252 L52 236 M250 276 L268 254 M18 112 L40 126', '#4a525c', 4) +
+  mountainheart_v2: // ['##.','###','###']: a stone heart tilted 45° (notch at the missing corner, tip bottom-left), snowy lobes, ruby core; no backdrop, so the purple Epic tile shows (Roger)
     g('rotate(45 150 150)',
-      heart(150, 170, 128, '#7b8794') +
-      heart(150, 170, 128, 'rgba(0,0,0,0.14)', 'stroke="none" clip-path="inset(0 0 0 50%)"') +
+      heart(150, 170, 120, '#7b8794') +
+      heart(150, 170, 120, 'rgba(0,0,0,0.14)', 'stroke="none" clip-path="inset(0 0 0 50%)"') +
       path('M50 96 Q58 76 74 74 Q92 74 100 90 L88 86 L78 98 L68 86 L58 94Z', '#ffffff', 'stroke-width="3"') +
       path('M200 90 Q208 74 226 74 Q242 76 250 96 L242 94 L232 86 L222 98 L212 86Z', '#ffffff', 'stroke-width="3"') +
       line('M96 120 L122 132 M198 214 L182 236', '#5d6773', 4) +
