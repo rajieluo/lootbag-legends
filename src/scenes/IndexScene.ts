@@ -38,7 +38,7 @@ export class IndexScene extends Phaser.Scene {
     } catch { /* storage blocked */ }
 
     text(this, W / 2, 40, '📚 Item Index', 34, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 80, `${ITEMS.length} items · ${BAGS.filter((b) => b.price > 0).length} bags · ${RECIPES.length} recipes · tap an item to see its recipes`, 15, '#a59fc0').setOrigin(0.5);
+    text(this, W / 2, 80, `${ITEMS.filter((i) => !i.retired).length} items · ${BAGS.filter((b) => b.price > 0).length} bags · ${RECIPES.length} recipes · tap an item to see its recipes`, 15, '#a59fc0').setOrigin(0.5);
 
     // Filter tabs.
     const gap = 8, tw = (W - 32 - gap * (FILTERS.length - 1)) / FILTERS.length, ty = 112, th = 52;
@@ -87,7 +87,8 @@ export class IndexScene extends Phaser.Scene {
 
   private ids(f: Filter): string[] {
     if (f === 'Bags') return BAGS.filter((b) => b.price > 0).map((b) => b.id);
-    const pool = f === 'All' ? ITEMS : ITEMS.filter((i) => i.rarity === f);
+    const listed = ITEMS.filter((i) => !i.retired);
+    const pool = f === 'All' ? listed : listed.filter((i) => i.rarity === f);
     return [...pool].sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)).map((i) => i.id);
   }
 

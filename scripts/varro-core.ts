@@ -14,7 +14,7 @@ const DEF = (e.DEF ?? 'spirit_mantle,titans_girdle').split(',');
 const CORE: Record<string, string[]> = {
   brakka: ['angels_bargain', 'colossus_maul', 'berserkers_heart'],
   lyra: ['echoing_lantern', 'wizards_overhat', 'starcallers_galaxy'],
-  pebble: ['mountainheart', 'colossus_maul', 'worldspine_core'],
+  pebble: ['mountainheart_v2', 'colossus_maul', 'worldspine_core'],
   wren: ['boundless_edge', 'galeshot_longbow', 'trappers_snarebow'],
   kesh: ['boundless_orb', 'wizards_overhat', 'nightfall_kris'],
   fizzwick: ['hollowvoid_rod', 'wizards_overhat', 'blast_powder_barrel'],
