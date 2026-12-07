@@ -301,7 +301,7 @@ export class BattleScene extends Phaser.Scene {
     m.setVisible(thr > 0).setPosition(x, y - this.rad(side) * AS - 26 + Math.sin(this.elapsed * 6) * 4);
   }
 
-  /** Rex's envelope: a white letter with a red wax seal; gold and bigger for the Platinum Deck's empowered one. */
+  /** Rex's envelope: a white letter with a red wax seal; gold and bigger for Followup Cadence's empowered one. */
   private drawEnvelope(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, gold: boolean) {
     const k = gold ? 1.5 : 1;
     const w = 22 * k, h = 15 * k;

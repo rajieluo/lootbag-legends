@@ -50,7 +50,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+30 AP. +10 haste. Big Boom\'s new mines roll around and blast the enemy away. Unique.', stats: { ap: 30, haste: 10 }, bouncingMines: { speed: 220, knock: { speed: 500, duration: 0.7 } } },
   { kind: 'item', id: 'doomsday_array', name: 'Doomsday Array', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '📡', champion: 'hektor',
     desc: '+30 AP. +10 haste. Orbital Laser strikes instantly. Unique.', stats: { ap: 30, haste: 10 }, instantOrbital: true },
-  { kind: 'item', id: 'platinum_deck', name: 'Platinum Deck', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🛹', champion: 'rex',
+  { kind: 'item', id: 'followup_cadence', name: 'Followup Cadence', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🛹', champion: 'rex',
     desc: '+18 AD. +20% attack speed. After each ability, your next basic attack deals double damage. Unique.', stats: { ad: 18, as: 0.2 }, pitchAmp: 2 },
   // Big bases (2x4)
   { kind: 'item', id: 'ga_sword', name: 'H.A. Sword', rarity: 'Rare', w: 2, h: 4, tags: ['Weapon'], icon: '⚔️', price: 7,

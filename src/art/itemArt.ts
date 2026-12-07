@@ -630,7 +630,7 @@ export const ITEM_ART: Record<string, string> = {
     ell(100, 30, 30, 12, steelD) + line('M100 30 L100 52', steel, 5) + circ(100, 14, 6, gold) +
     // red eye
     circ(100, 124, 16, '#1a1420') + circ(100, 124, 10, red, NS) + circ(96, 120, 4, '#ffd0c8', NS),
-  platinum_deck: // Legendary, Rex. 2x3: a platinum skateboard deck standing on end, gold trucks and wheels, a big dollar sign on it
+  followup_cadence: // Legendary, Rex. 2x3: a platinum skateboard deck standing on end, gold trucks and wheels, a big dollar sign on it
     circ(100, 150, 110, 'rgba(250,204,21,0.14)', NS) +
     // the deck: a long rounded board with kicked-up nose and tail
     path('M60 40 Q100 4 140 40 L144 260 Q100 296 56 260Z', '#e5e7eb') +

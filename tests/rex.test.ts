@@ -57,7 +57,7 @@ describe('Rex Revenue: Buy Now, Pay Later', () => {
 describe('Rex Revenue: Demo and Close', () => {
   it('fires once per fight and throws the lowest-rarity item, never a Lucky Coin or a Legendary', () => {
     for (let seed = 1; seed <= 15; seed++) {
-      const r = simulate(rex(['lucky_coin', 'platinum_deck', 'agility_cloak', 'ga_sword']), foe('pebble', 10), seed);
+      const r = simulate(rex(['lucky_coin', 'followup_cadence', 'agility_cloak', 'ga_sword']), foe('pebble', 10), seed);
       const d = demos(r);
       expect(d.length).toBeLessThanOrEqual(1);
       if (d.length) expect(ITEM_BY_ID[d[0].item!].rarity).toBe('Common');
@@ -131,9 +131,9 @@ describe('Rex Revenue: kit', () => {
     expect(r.events.some((e) => e.kind === 'hit' && e.side === 0 && !e.skill)).toBe(true);
   });
 
-  it('Platinum Deck doubles the first basic attack after an ability', () => {
+  it('Followup Cadence doubles the first basic attack after an ability', () => {
     const plain = simulate(rex(['lucky_coin', 'whetstone']), foe('pebble'), 5);
-    const deck = simulate(rex(['lucky_coin', 'whetstone', 'platinum_deck']), foe('pebble'), 5);
+    const deck = simulate(rex(['lucky_coin', 'whetstone', 'followup_cadence']), foe('pebble'), 5);
     const autos = (r: ReturnType<typeof simulate>) => r.events.filter((e) => e.kind === 'hit' && e.side === 0 && !e.skill && !e.crit).map((e) => (e as { amount: number }).amount);
     const a = autos(deck);
     expect(Math.max(...a)).toBeGreaterThanOrEqual(2 * Math.min(...a) - 1);

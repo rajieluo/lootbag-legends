@@ -20,7 +20,7 @@ const LEGENDARY: Record<string, string> = {
   fizzwick: 'blast_powder_barrel',
   varro: 'hundredfold_scabbard',
   hektor: 'doomsday_array',
-  rex: 'platinum_deck',
+  rex: 'followup_cadence',
 };
 
 describe('Legendary items: one per champion', () => {
