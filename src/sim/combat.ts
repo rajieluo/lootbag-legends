@@ -353,7 +353,7 @@ interface FighterRt extends FighterStats {
   recalling: boolean;
   /** Blade Step: charging straight ahead until `until` (ignores the enemy's body), dropping blades along the way. */
   /** Dragonborn (Searra) uses it too: `trail` sets the ground on fire along the path, `stop` ends the charge at the enemy. */
-  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean; drive?: boolean; carrying?: boolean } | null;
+  charge: { until: number; vx: number; vy: number; land: (t: number) => void; hit: boolean; lastX: number; lastY: number; every: number; trail?: number; stop?: boolean; drive?: boolean; carrying?: boolean; foeV?: [number, number] } | null;
   /** Blade Step: bonus armor and magic resist (already added to armor/mr) and when it comes off. */
   chargeReduce: { amount: number; until: number } | null;
   /** Hundredfold Scabbard (Varrie legendary): more blades allowed, and My Best Weapon drops extra. */
@@ -1244,12 +1244,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const fx = f.x + (c.vx / v) * gap, fy = f.y + (c.vy / v) * gap;
           const rr = foe.radius;
           const cx = Math.min(ARENA.w - rr, Math.max(rr, fx)), cy = Math.min(ARENA.h - rr, Math.max(rr, fy));
-          foe.x = cx; foe.y = cy; foe.vx = 0; foe.vy = 0;
+          foe.x = cx; foe.y = cy;
           if (f.hp <= 0 || foe.hp <= 0 || wall || Math.abs(cx - fx) > 1e-6 || Math.abs(cy - fy) > 1e-6 || t >= c.until - 1e-9) {
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * gap));
             f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * gap));
             c.carrying = false;
             stopped = true;
+            // Let go with the heading it had when caught, so it bounces on once the pin ends (Roger: it sat stuck on the wall).
+            if (c.foeV) { foe.vx = c.foeV[0]; foe.vy = c.foeV[1]; }
             if (f.hp > 0) c.land(t);
             checkSaves((1 - side) as Side, t);
             checkSaves(side, t);
@@ -1262,6 +1264,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
             f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * (foe.radius + r + 2)));
             c.carrying = true;
+            c.foeV = [foe.vx, foe.vy];
             stunFoe(foe, Math.max(0, c.until - t) + TICK, t);
             events.push({ t, kind: 'stun', side, uid: -1, duration: round1(Math.max(0, c.until - t)) });
             continue;

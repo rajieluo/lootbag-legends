@@ -310,39 +310,44 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       spark(184, 118, 7, '#fff1b0'),
   },
 
-  // Searra in Dragonborn (Roger, Dec 7): swapped onto her token and fight portrait while she is a dragon. Just a red dragon:
-  // horned head facing out, golden slit eyes under heavy brows, spiked cheek frills, fangs and wings behind.
+  // Searra as a dragon (Roger, Dec 7): swapped onto her token and fight portrait during Dragonborn. A red dragon in side
+  // profile facing right: long snout with a smoking nostril, horns swept back, a spined neck with a pale scaled throat,
+  // a golden slit eye under a heavy brow, a row of fangs, and a wing raised behind.
   searra_dragon: {
     bg: ['#ffb347', '#6a1406'],
     art:
-      // wings behind, spread wide
-      both(path('M64 132 Q22 92 -10 34 Q2 84 -8 116 Q10 108 20 124 Q14 142 24 160 Q42 146 58 160Z', '#8f1d1d') +
-        line('M64 132 Q26 94 -8 38 M58 140 Q26 120 -4 114 M58 150 Q36 142 24 158', '#5a0f0f', 4)) +
-      // neck with a pale scaled belly
-      path('M58 204 Q62 150 76 128 L124 128 Q138 150 142 204Z', '#b3241a') +
-      path('M80 204 Q82 160 90 136 L110 136 Q118 160 120 204Z', '#e8a948') +
-      [148, 162, 176, 190].map((y) => line(`M${86 - (y - 148) * 0.05} ${y} Q100 ${y + 5} ${114 + (y - 148) * 0.05} ${y}`, '#b9732c', 3)).join('') +
-      // swept-back horns
-      both(path('M70 58 Q46 34 40 6 Q60 22 84 48Z', '#3d2a20') + line('M66 50 Q52 32 46 18', '#7a5a44', 3)) +
-      // spiked cheek frills
-      both(path('M62 92 L34 80 L50 98 L28 104 L52 112 L36 126 L64 120Z', '#7a1610')) +
-      // head: broad brow tapering to the snout
-      path('M58 84 Q56 44 100 40 Q144 44 142 84 Q142 110 132 130 Q122 160 100 164 Q78 160 68 130 Q58 110 58 84Z', '#d1301f') +
-      path('M72 60 Q86 46 108 46 Q86 54 78 72Z', 'rgba(255,220,180,0.3)', NS) +
-      // scale ridge down the middle of the head
-      [52, 64, 76].map((y) => path(`M94 ${y} L100 ${y - 8} L106 ${y}Z`, '#8f1d1d', 'stroke-width="2.5"')).join('') +
-      // snout plate
-      path('M84 112 Q100 104 116 112 L118 146 Q100 158 82 146Z', '#e04a2c', 'stroke-width="3.5"') +
-      // heavy brows and golden slit eyes
-      both(path('M66 92 Q78 80 94 90 Q80 100 66 92Z', '#ffd23f', 'stroke-width="3"') + ell(81, 91, 1.8, 5, O, NS) +
-        path('M60 84 Q78 70 98 82 L96 88 Q78 78 62 90Z', '#7a1610', 'stroke-width="3"')) +
-      // flared nostrils
-      both(path('M88 120 Q92 114 96 122 Q92 126 88 120Z', '#3a0b07', NS)) +
-      // mouth and fangs
-      line('M82 144 Q100 152 118 144', O, 4) +
-      both(path('M86 145 L89 157 L93 147Z', '#fff4d6', 'stroke-width="2.5"')) +
+      '<g transform="translate(-14 6)">' +
+      // wing raised behind the neck
+      path('M70 120 Q40 60 6 20 Q12 60 2 92 Q20 86 30 100 Q24 120 34 138 Q50 126 66 138Z', '#8f1d1d') +
+      line('M70 120 Q42 64 8 24 M64 128 Q34 104 4 92 M62 134 Q44 124 32 136', '#5a0f0f', 4) +
+      // neck rising from the bottom left, pale throat scales on its front
+      path('M40 204 Q46 150 70 118 Q84 98 104 92 L128 116 Q104 128 98 150 Q92 176 100 204Z', '#c0281c') +
+      path('M100 204 Q92 176 98 150 Q104 130 126 116 L134 124 Q114 138 110 158 Q106 180 116 204Z', '#e8a948') +
+      [136, 152, 168, 186].map((y, k) => line(`M${100 + k * 0} ${y} Q${108 - k} ${y - 4} ${114 + (k < 1 ? 8 : 2)} ${y - 8}`, '#b9732c', 2.5)).join('') +
+      // spines down the back of the neck
+      [[54, 150], [62, 128], [74, 108], [90, 94]].map(([x, y]) => path(`M${x - 6} ${y + 4} L${x - 16} ${y - 12} L${x + 6} ${y - 4}Z`, '#7a1610', 'stroke-width="3"')).join('') +
+      // horns swept back
+      path('M98 58 Q66 40 44 8 Q74 26 108 48Z', '#3d2a20') + line('M94 52 Q72 36 54 18', '#7a5a44', 3) +
+      path('M112 52 Q92 26 86 2 Q104 20 122 46Z', '#4a342a') +
+      // head: skull and long snout pointing right
+      path('M92 72 Q96 46 126 46 Q150 48 166 66 L190 80 Q198 86 194 96 L188 104 Q170 108 150 106 L128 118 Q104 120 94 100 Q88 86 92 72Z', '#d1301f') +
+      path('M104 60 Q118 50 140 54 Q120 56 110 70Z', 'rgba(255,220,180,0.35)', NS) +
+      // lower jaw and mouth line with fangs
+      path('M128 118 Q150 106 188 104 Q182 116 160 120 Q142 124 128 118Z', '#a5221a', 'stroke-width="3.5"') +
+      line('M130 112 Q156 104 188 104', O, 4) +
+      path('M150 106 L154 116 L158 106Z', '#fff4d6', 'stroke-width="2.5"') + path('M170 104 L173 113 L177 104Z', '#fff4d6', 'stroke-width="2.5"') +
+      // ridge scales along the snout
+      [[146, 58], [160, 66], [174, 74]].map(([x, y]) => path(`M${x - 5} ${y + 2} L${x} ${y - 6} L${x + 5} ${y + 3}Z`, '#8f1d1d', 'stroke-width="2.5"')).join('') +
+      // nostril with a wisp of smoke
+      ell(184, 86, 4, 2.5, '#3a0b07', NS) + line('M190 80 Q198 70 192 60 Q186 50 194 40', 'rgba(255,236,210,0.6)', 3) +
+      // heavy brow and a golden slit eye
+      path('M114 76 Q124 66 138 72 Q126 82 114 76Z', '#ffd23f', 'stroke-width="3"') + ell(126, 75, 1.8, 4.6, O, NS) +
+      path('M106 70 Q124 54 146 66 L142 70 Q124 62 110 74Z', '#7a1610', 'stroke-width="3"') +
+      // cheek frill
+      path('M100 96 L80 100 L96 106 L84 116 L104 110Z', '#7a1610', 'stroke-width="3"') +
       // embers
-      spark(160, 46, 7, '#fff1b0') + spark(38, 150, 5, '#ffd27a'),
+      spark(160, 30, 7, '#fff1b0') + spark(176, 150, 5, '#ffd27a') +
+      '</g>',
   },
 
   // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
