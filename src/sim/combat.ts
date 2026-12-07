@@ -1136,7 +1136,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (tickN % Math.max(1, Math.round(sc.tick / TICK)) === 0) scorchNow(side, t);
         const stacks = burnStacks(foe, t);
         if (stacks > 0 && foe.hp > 0 && f.hp > 0 && t > foe.itemStasisUntil) {
-          const raw = (sc.pctMaxHp * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
+          const raw = ((sc.pctMaxHp + ((sc.pctPer100Ap ?? 0) * f.ap) / 100) * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
           const { dealt, blocked } = takeDamage(foe, raw, t, true, 'skill', true);
           acc.burn += raw;
           acc.blocked += blocked;

@@ -544,7 +544,7 @@ export interface ChampionDef {
    * checked every `tick` s and burns for `duration` s (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack).
    * She heals `heal` of her max HP per second while standing in it, and moves `slow` slower there (not in dragon form).
    */
-  scorch?: { pctMaxHp: number; ap: number; duration: number; tick: number; heal: number; slow: number };
+  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; duration: number; tick: number; heal: number; slow: number };
   /** Searra's dragon-form skills, used in place of `skills` while her dragon ultimate lasts. */
   dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */

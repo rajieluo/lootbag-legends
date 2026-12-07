@@ -1,6 +1,6 @@
 // Searra matchups vs bots of every champion: `N=60 npx vite-node scripts/searra.ts` (ROUNDS=1,3,..., FOES=a,b).
 // Also prints how much of the arena is on fire when fights end, and her damage split.
-// What-if overrides (no code edits): HP, HPR, AD, BP (burn % max HP/s), BA (burn AP/s), SH (stand heal % max HP/s), CHG (ult charge),
+// What-if overrides (no code edits): HP, HPR, AD, BP (burn % max HP/s), BA (burn AP/s), BK (burn % max HP/s per 100 AP), SH (stand heal % max HP/s), CHG (ult charge),
 // FB (Fireball ignite radius), WW (wave width), WD (wave distance), WT (dragon walk trail radius), BR (breath radius), HOB (dragon heal on burn).
 import { simulate, FIRE_COLS, FIRE_ROWS } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
@@ -9,7 +9,7 @@ const S = CHAMPIONS.searra as any;
 const e = process.env, num = (k: string) => (e[k] !== undefined ? +e[k]! : undefined);
 const set = (k: string, f: (v: number) => void) => { const v = num(k); if (v !== undefined) f(v); };
 set('HP', (v) => (S.baseHp = v)); set('HPR', (v) => (S.hpPerRound = v)); set('AD', (v) => (S.baseAd = v));
-set('BP', (v) => (S.scorch.pctMaxHp = v)); set('BA', (v) => (S.scorch.ap = v)); set('SH', (v) => (S.scorch.heal = v));
+set('BP', (v) => (S.scorch.pctMaxHp = v)); set('BA', (v) => (S.scorch.ap = v)); set('BK', (v) => (S.scorch.pctPer100Ap = v)); set('SH', (v) => (S.scorch.heal = v));
 set('CHG', (v) => (S.ult.charge = v)); set('FB', (v) => (S.skills[0].ignite = v)); set('WW', (v) => (S.skills[1].flameWave.width = v));
 set('WD', (v) => (S.skills[1].flameWave.distance = v)); set('WT', (v) => (S.ult.walkTrail = v)); set('BR', (v) => (S.dragonSkills[1].cleave.breath = v));
 set('HOB', (v) => (S.ult.healOnBurn = v));
