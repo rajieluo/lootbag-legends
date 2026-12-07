@@ -135,7 +135,7 @@ export const ITEMS: ItemDef[] = [
   // Pebble's items: HP that feeds Growth
   // Retired Dec 7 (Roger): Sash + Troll Hide now builds Mountainheart v2. Kept for old saves and ghosts; price pinned to its old crafted price.
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️', price: 15, retired: true,
-    desc: '+55 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 55, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
+    desc: '+50 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 50, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Mountainheart v2 (Roger, Dec 7): Sash + Troll Hide builds this now, a 3x3 heart minus a corner. The original stays (retired) so old saves and ghosts keep it.
   { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart v2', rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
     desc: '+70 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 70, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
