@@ -1,3 +1,4 @@
+import { bakedTexture } from './cachedGraphics';
 import Phaser from 'phaser';
 import type { Rarity } from '../data';
 import { sfx } from '../audio/sfx';
@@ -68,14 +69,16 @@ export interface Button extends Phaser.GameObjects.Container {
 export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, onClick: () => void, opts: { fill?: number; size?: number } = {}): Button {
   const fill = opts.fill ?? C.button;
   const c = scene.add.container(x, y) as Button;
-  const bg = scene.add.graphics();
-  const draw = (hi: boolean, enabled: boolean) => {
-    bg.clear();
-    bg.fillStyle(enabled ? (hi ? Phaser.Display.Color.IntegerToColor(fill).lighten(12).color : fill) : 0x2a2735, 1);
-    bg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-    bg.lineStyle(2, enabled ? 0xffffff : 0x444055, enabled ? 0.15 : 0.4);
-    bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
-  };
+  // Background drawn once per look into a shared texture: a live Graphics is re-traced every frame.
+  const look = (hi: boolean, enabled: boolean) =>
+    bakedTexture(scene, `btn:${w}x${h}:${fill}:${enabled ? (hi ? 'hi' : 'on') : 'off'}`, w + 4, h + 4, (g) => {
+      g.fillStyle(enabled ? (hi ? Phaser.Display.Color.IntegerToColor(fill).lighten(12).color : fill) : 0x2a2735, 1);
+      g.fillRoundedRect(2, 2, w, h, 14);
+      g.lineStyle(2, enabled ? 0xffffff : 0x444055, enabled ? 0.15 : 0.4);
+      g.strokeRoundedRect(2, 2, w, h, 14);
+    });
+  const bg = scene.add.image(0, 0, look(false, true));
+  const draw = (hi: boolean, enabled: boolean) => bg.setTexture(look(hi, enabled));
   let enabled = true;
   draw(false, true);
   const t = text(scene, 0, 0, label, opts.size ?? 26).setOrigin(0.5);

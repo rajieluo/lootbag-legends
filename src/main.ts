@@ -10,7 +10,7 @@ import { initGhostStore } from './game/ghostStore';
 import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
 import { installFrameRate } from './ui/frameRate';
-import { installSingleTouch } from './ui/singleTouch';
+import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
 
 installSingleTouch();
 
@@ -27,10 +27,13 @@ const game = new Phaser.Game({
   // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
   // keeps the second finger away from everything else (one interaction at a time).
   input: { activePointers: 2 },
+  // Right-click rotates a dragged item on PC (ui/singleTouch.ts), so no browser menu over the game.
+  disableContextMenu: true,
   // Capped (and paused on still screens) to keep phones cool; see ui/frameRate.ts.
   fps: { limit: 30 },
 } as Phaser.Types.Core.GameConfig);
 installFrameRate(game);
+installRightClickRotate(game);
 
 // Placeholder item art (SVG -> textures); items show their emoji until it is ready.
 loadItemArt(game);

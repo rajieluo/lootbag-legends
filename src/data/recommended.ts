@@ -51,7 +51,7 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
       { stat: 'ad', why: 'Each Growth stack adds AD, so attack damage pays off more as he grows.' },
       { stat: 'mr', why: 'Pebble starts small and slow. Resists keep mages from killing him before he grows.' },
     ],
-    item: 'mountainheart',
+    item: 'mountainheart_v2',
     why: 'His own core item: he starts every fight with Growth stacks, and each stack gives more max HP.',
   },
   wren: {
@@ -98,5 +98,23 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     ],
     item: 'wizards_overhat',
     why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
+  },
+  searra: {
+    stats: [
+      { stat: 'ap', why: 'Fireblast, Flame Wave, her burn, Gorge and Fury Wing all scale with AP.' },
+      { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
+      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Dragonborn sooner.' },
+    ],
+    item: 'gloomfire_staff',
+    why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
+  },
+  rex: {
+    stats: [
+      { stat: 'ad', why: 'Envelopes, Cold Call, Slide Deck and Demo and Close all scale with AD.' },
+      { stat: 'as', why: 'More envelopes from any range, and faster charge for Demo and Close.' },
+      { stat: 'crit', why: 'His envelopes can crit, and Lucky Coins bring crit along with gold.' },
+    ],
+    item: 'lucky_coin',
+    why: 'His core item: gold every round, and each coin raises the execute line on Demo and Close.',
   },
 };

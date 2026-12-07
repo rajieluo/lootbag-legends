@@ -239,14 +239,14 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
-  baseHp: 104,
+  baseHp: 110,
   hpPerRound: 10,
   baseAd: 9,
   attackSpeed: 0.7,
   body: { radius: 24, speed: 270, attackRange: 230, chase: 0 },
   icon: '💣',
-  passive: 'Volatile: skills drop hidden traps where Fizzwick stands. They arm after 0.5s and last the whole fight (up to 6 mines and 2 tar pots; a new one pops the oldest), cast at least 1s apart. Basic attacks are blowdarts that deal 60% AD + 10% AP magic damage.',
-  ultimate: 'Big Boom: charges as you spend mana on skills and land basic attacks. Each time it fills, every mine blast range swells to 300 and they all go off at once for normal mine damage, stunning the enemy for 1.5s if any hit. Then 3 armed mines land around the enemy.',
+  passive: 'Volatile: skills drop hidden traps at his feet. They arm after 0.5s and last all fight, up to 6 mines and 2 tar pots. Blowdarts deal 60% AD + 10% AP magic damage.',
+  ultimate: 'Big Boom: every mine goes off at once with a huge blast for its 8 + 15% AP magic damage, stunning for 1.5s. Then 3 armed mines land around the enemy.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 14,
@@ -256,7 +256,7 @@ export const FIZZWICK: ChampionDef = {
   skills: [
     {
       name: 'Blast Mine',
-      desc: 'Blast Mine (20 mana, 3s cooldown): drop a mine at your feet. When the enemy touches it, it blows for 6 + 15% AP magic damage.',
+      desc: 'Blast Mine (20 mana, 3s cooldown): drop a mine that blows up when the enemy touches it, for 8 + 15% AP magic damage.',
       cost: 20,
       cooldown: 3,
       range: 9999,
@@ -266,7 +266,7 @@ export const FIZZWICK: ChampionDef = {
     },
     {
       name: 'Tar Pot',
-      desc: 'Tar Pot (15 mana, 3s cooldown): drop a hidden tar puddle at your feet. The enemy stepping in moves 40% slower and attacks 20% slower for 2.5s, and its next mine hit deals 20% more (stacks per puddle).',
+      desc: 'Tar Pot (15 mana, 3s cooldown): drop hidden tar that slows the enemy for 2.5s. Its next mine hit deals 25% more and lights the tar, burning 2% max HP per second for 3s. Stacks per puddle.',
       cost: 15,
       cooldown: 3,
       range: 9999,
@@ -274,7 +274,8 @@ export const FIZZWICK: ChampionDef = {
       trap: { radius: 50, arm: 0.5, max: 2, look: 'tar' },
       slow: { pct: 0.2, duration: 2.5 },
       moveSlow: { pct: 0.4, duration: 2.5 },
-      mineAmp: 0.2,
+      mineAmp: 0.25,
+      tarBurn: { pctMaxHp: 0.02, duration: 3 },
     },
   ],
   skillGap: 1,
@@ -295,14 +296,14 @@ const VARRO: ChampionDef = {
   name: 'Varrie',
   title: 'the Hundred Blades',
   role: 'Fighter',
-  baseHp: 95,
+  baseHp: 90, // was 95 (Roger, Dec 6: still strong after the swing lifesteal cut)
   hpPerRound: 10,
   baseAd: 5,
   attackSpeed: 0.75,
   body: { radius: 30, speed: 280, attackRange: 120, chase: 0 },
   icon: '⚔️',
-  passive: 'Arsenal: +1 AD for each different Weapon in your bag (no limit). Every 2nd basic attack, and her skills, drop blades that stick in the ground past the enemy (up to 8; a new one pushes out the oldest).',
-  ultimate: 'Blade Recall: charges as you spend mana on skills and land basic attacks. Each time it fills with the enemy in basic attack range, every blade flies back to Varrie, hurting the enemy each time one passes through it, then she slashes the enemy.',
+  passive: 'Arsenal: +1 AD per different Weapon in your bag. Every 2nd autoattack and each skill drops a blade past the enemy, up to 8.',
+  ultimate: 'Blade Recall: every blade flies back through the enemy for 1 + 15% AD each, then Varrie slashes it for 8 + 80% AD physical damage.',
   armorMult: 1,
   baseArmor: 15,
   baseMr: 15,
@@ -310,7 +311,7 @@ const VARRO: ChampionDef = {
   skills: [
     {
       name: 'My Best Weapon',
-      desc: 'My Best Weapon (30 mana, 5s cooldown): swing the strongest Weapon in your bag in a full circle (reach 120, +10 for each cell of weapon length past 2, up to 160) for 8 + 40% AD + 35% of that weapon\'s AD physical damage plus 25% AP as magic damage. Uses the weapon\'s crit and half its lifesteal. Drops 2 blades.',
+      desc: 'My Best Weapon (30 mana, 5s cooldown): spin your strongest Weapon in a full circle. Longer weapons reach further. Deals 8 + 40% AD + 35% of the weapon\'s AD physical, plus 25% AP magic. Uses its crit and half its lifesteal. Drops 2 blades.',
       cost: 30,
       cooldown: 5,
       range: 120,
@@ -319,7 +320,7 @@ const VARRO: ChampionDef = {
     },
     {
       name: 'Blade Step',
-      desc: 'Blade Step (20 mana, 7s cooldown): charge straight through the enemy, dealing 5 + 30% AD physical damage as you pass, and leave a trail of blades behind you (one where you start, then one every 110 units). Takes 30% less damage from the start of the charge until 2s after it.',
+      desc: 'Blade Step (20 mana, 7s cooldown): charge through the enemy for 5 + 30% AD physical damage, leaving a trail of blades. Take 30% less damage until 2s after.',
       cost: 20,
       cooldown: 7,
       range: 200,
@@ -356,8 +357,8 @@ export const HEKTOR: ChampionDef = {
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire walls, burning ground or Slow Fields take 10% more damage from his skills and ultimate. Upgrades: after rounds 4, 7 and 10, pick one of Laser+, Field+ and Orbital+. Zaps deal 60% AD + 10% AP magic.',
-  ultimate: 'Orbital Laser: charges as you spend mana on skills and land basic attacks. Each time it fills, a target circle locks onto the enemy and drifts after it, then a beam from the sky strikes it after 1.5s. Enemies slowed by a Slow Field cannot outrun it.',
+  passive: 'Doom Mark: enemies in his fire or Slow Fields take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
+  ultimate: 'Orbital Laser: a target locks onto the enemy and follows it, then a sky beam strikes after 1.5s for 30 + 30% AP magic damage.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 14,
@@ -367,8 +368,8 @@ export const HEKTOR: ChampionDef = {
   skills: [
     {
       name: 'Doom Laser',
-      desc: 'Doom Laser (25 mana, 5s cooldown): a warning line runs through the enemy along where it is heading, then a beam fires along it for 8 + 15% AP magic damage.',
-      upgradeDesc: 'Laser+: the beam leaves its line burning as a fire wall until the next Doom Laser (2 + 3% AP magic damage per second to an enemy touching it).',
+      desc: 'Doom Laser (25 mana, 5s cooldown): a warning line along the enemy\'s path, then a beam for 8 + 15% AP magic damage.',
+      upgradeDesc: 'Laser+: the beam leaves a fire wall until the next Doom Laser, burning for 2 + 3% AP magic damage per second.',
       cost: 25,
       cooldown: 5,
       range: 280,
@@ -378,8 +379,8 @@ export const HEKTOR: ChampionDef = {
     },
     {
       name: 'Slow Field',
-      desc: 'Slow Field (20 mana, 6s cooldown): a field (radius 90) lands just ahead of the enemy and stays until the next Slow Field replaces it. Inside it the enemy moves 50% slower, and Hektor\'s next basic attack after it is caught adds 4 + 10% AP magic skill damage.',
-      upgradeDesc: 'Field+: the first time the enemy steps into each field, it is yanked toward the centre for 0.5s.',
+      desc: 'Slow Field (20 mana, 6s cooldown): a field ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.',
+      upgradeDesc: 'Field+: the enemy is yanked to the centre the first time it steps in.',
       cost: 20,
       cooldown: 6,
       range: 280,
@@ -397,5 +398,149 @@ export const HEKTOR: ChampionDef = {
   starter: ['sparkcaster_wand', 'sparkcaster_wand'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR];
+/**
+ * Searra, the Hearthwyrm (Roger, Dec 6): melee fire dragon. Every ability sets cells of the arena on fire for the rest of the
+ * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Dragonborn turns her into
+ * a dragon for 10s with melee skills that bite, cleave and breathe more fire.
+ * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~54% overall (r1 55, r3 56, r5 58, r7 53, r9 56, r11 48, r13 50).
+ * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
+ * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
+ */
+export const SEARRA: ChampionDef = {
+  id: 'searra',
+  name: 'Searra',
+  title: 'the Hearthwyrm',
+  role: 'Fighter',
+  baseHp: 105,
+  hpPerRound: 8,
+  baseAd: 6,
+  attackSpeed: 0.75,
+  body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
+  icon: '🐉',
+  auto: { look: 'claw' },
+  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
+  ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
+  armorMult: 1,
+  apMult: 1,
+  baseArmor: 16,
+  baseMr: 14,
+  mana: { start: 20, regen: 7, max: 100 },
+  skills: [
+    {
+      name: 'Fireblast',
+      desc: 'Fireblast (20 mana, 4s cooldown): a fireball that cannot miss deals 5 + 20% AP magic damage and sets the ground around the enemy on fire.',
+      cost: 20,
+      cooldown: 4,
+      range: 300,
+      fx: 'fireball',
+      damage: { base: 5, ap: 0.2, magic: true },
+      projectile: { speed: 650 },
+      ignite: 70,
+    },
+    {
+      name: 'Flame Wave',
+      desc: 'Flame Wave (30 mana, 7s cooldown): a slow, wide wave of fire rolls toward the enemy, setting everything it crosses on fire. It deals 8 + 25% AP magic damage if it reaches the enemy.',
+      cost: 30,
+      cooldown: 7,
+      range: 260,
+      fx: 'flamewave',
+      damage: { base: 8, ap: 0.25, magic: true },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
+    },
+  ],
+  dragonSkills: [
+    {
+      name: 'Gorge',
+      desc: 'Gorge (20 mana, 3s cooldown): her next basic attack is a savage bite for 6 + 30% AP magic damage that heals her 4 + 10% AP and sets a big patch of fire under the enemy. A burning enemy takes 1.5x damage and she heals double.',
+      cost: 20,
+      cooldown: 3,
+      range: 110,
+      fx: 'bite',
+      bite: { base: 6, ap: 0.3, heal: { base: 4, ap: 0.1 }, ignite: 60, burningDamage: 1.5, burningHeal: 2 },
+    },
+    {
+      name: 'Fury Wing',
+      desc: 'Fury Wing (30 mana, 6s cooldown): a half-circle cleave and fire breath for 10 + 40% AP magic damage. It knocks the enemy back into the flames and stuns it for 1s if it hits a wall. A burning enemy gets a second burn stack.',
+      cost: 30,
+      cooldown: 6,
+      range: 110,
+      fx: 'cleave',
+      damage: { base: 10, ap: 0.4, magic: true },
+      cleave: { knock: { speed: 520, duration: 0.5 }, wallStun: 1, breath: 190 },
+    },
+  ],
+  // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
+  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  ult: {
+    kind: 'dragon', name: 'Dragonborn', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
+    damage: { base: 8, ap: 0.3 }, duration: 10, size: 1.3, walkTrail: 28, healOnBurn: 0.5,
+  },
+  starter: ['sparkcaster_wand', 'warded_bracer'],
+};
+
+/**
+ * Balance (Dec 7, scripts/rex.ts vs bots, N=40). His bots always buy one item into debt each round (Roger: Lucky Coin,
+ * else the priciest item left) and pay the interest. HP 72 +8, AD 16, envelopes 41% AD, half attack speed past 280,
+ * move speed 250 like the other ranged champs (Roger). Small damage nerf (Roger, Dec 7) from AD 17 / 43%.
+ * Sim: r1 62, r3 47, r5 34, r7 42, r9 37, r11 51, r13 58 (avg 47). Brakka's Thorns is his hard counter.
+ */
+/**
+ * Rex Revenue, the Returner (Roger, Dec 7): a skateboarding salesman. Buy Now, Pay Later lets him shop into debt; envelope
+ * autos fly from anywhere (slower past his range); Cold Call slows, Slide Deck rides away and throws the board; Demo and Close
+ * throws his cheapest item once per fight and marks the enemy for an execute that grows with his Lucky Coins.
+ */
+export const REX: ChampionDef = {
+  id: 'rex',
+  name: 'Rex Revenue',
+  title: 'the Returner',
+  role: 'Marksman',
+  baseHp: 72,
+  hpPerRound: 8,
+  baseAd: 16,
+  attackSpeed: 0.65,
+  body: { radius: 26, speed: 250, attackRange: 280, chase: 0 },
+  icon: '🛹',
+  passive: 'Buy Now, Pay Later: shop with any gold above 0 and go into debt. Interest is half the debt, rounded up, charged when you fight. No buying while in debt. Envelopes reach any range, but fly half as often past 280.',
+  ultimate: 'Demo and Close: once per fight, throw your lowest-rarity item at the enemy and sell it. The enemy is marked, and dies at 5% HP per Lucky Coin you own, up to 25%.',
+  armorMult: 1,
+  baseArmor: 22,
+  baseMr: 18,
+  mana: { start: 10, regen: 6, max: 100 },
+  auto: { projectile: { speed: 750 }, adRatio: 0.41, far: 0.5, look: 'envelope' },
+  debt: true,
+  autoBuild: true,
+  skills: [
+    {
+      name: 'Cold Call',
+      desc: 'Cold Call (25 mana, 5s cooldown): throw a telephone for 8 + 60% AD physical damage. It slows the enemy 50% for 1s.',
+      cost: 25,
+      cooldown: 5,
+      range: 400,
+      fx: 'phone',
+      projectile: { speed: 600, look: 'phone' },
+      damage: { base: 8, ad: 0.6 },
+      moveSlow: { pct: 0.5, duration: 1 },
+    },
+    {
+      name: 'Slide Deck',
+      desc: 'Slide Deck (30 mana, 7s cooldown): ride away from the enemy and fling the skateboard for 12 + 100% AD physical damage.',
+      cost: 30,
+      cooldown: 7,
+      range: 280,
+      fx: 'skate',
+      projectile: { speed: 1000, look: 'board' },
+      damage: { base: 12, ad: 1 },
+      dash: { speed: 720, duration: 0.5, smart: true },
+    },
+  ],
+  ult: {
+    kind: 'demo', name: 'Demo and Close', icon: '💲', charge: 60, chargePerAuto: 6, speed: 600,
+    damage: { base: 10, ad: 0.8 },
+    rarityBonus: { Common: 10, Rare: 20, Epic: 35, Legendary: 0 },
+    execute: { per: 0.05, maxCoins: 5 },
+  },
+  starter: ['lucky_coin'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA];

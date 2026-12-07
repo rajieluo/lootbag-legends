@@ -3,7 +3,7 @@ import { RECOMMENDED } from '../data/recommended';
 import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
-import { incomeFor, rarityOdds, tierWeights, START_GOLD, SHOP_SIZE } from './run';
+import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD, SHOP_SIZE } from './run';
 
 const NAMES = ['Grimwald', 'Sera', 'Old Tomas', 'Ivy', 'Barrow', 'Kestrel', 'Mira', 'Dunmore', 'Pip', 'Halvard'];
 
@@ -17,7 +17,7 @@ export function starterBoard(nextUid: () => number, championId = 'brakka'): Boar
 }
 
 /** Items a champion can be offered: neutral ones plus its own. */
-export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.champion || i.champion === championId);
+export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && (!i.champion || i.champion === championId));
 
 /** Picks the champion a bot plays this fight. */
 /** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
@@ -46,6 +46,8 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   fizzwick: { manaRegen: 0.5, mana: 0.3 },
   varro: { as: 0.4, lifesteal: 0.3 },
   hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
+  searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
+  rex: { ad: 0.3, as: 0.2, crit: 0.2 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */
@@ -180,13 +182,15 @@ function pickGoal(rng: Rng, championId: string, exclude: Set<string>, owned: str
 }
 
 /** One shop of offers, rolled with the player's rarity odds and item weights (bags are bought as needed instead). */
-function rollBotShop(rng: Rng, championId: string, round: number): string[] {
-  const pool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
+function rollBotShop(rng: Rng, championId: string, round: number, owned: string[] = []): string[] {
+  const fullPool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
   const odds = rarityOdds(round);
-  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
-  const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
   const out: string[] = [];
   for (let n = 0; n < SHOP_SIZE; n++) {
+    // Same rule as the player's shop: no Legendary the bot already owns, none twice in one shop.
+    const pool = withoutOwnedLegendaries(fullPool, [...owned, ...out]);
+    const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+    const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
     let t = rng.next() * tierTotal;
     let tier = tiers[tiers.length - 1];
     for (const r of tiers) if ((t -= odds[r]) <= 0) {
@@ -341,10 +345,15 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
     return true;
   };
 
+  const debt = !!CHAMPIONS[championId]?.debt;
   for (let r = 1; r <= round; r++) {
     gold += (r === 1 ? START_GOLD : incomeFor(r)) * budgetMult;
+    // Rex keeps his Lucky Coin income.
+    if (debt && r > 1) gold += board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+    let left: string[] = [];
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
-      const offers = rollBotShop(rng, championId, r);
+      const offers = rollBotShop(rng, championId, r, onBoard());
+      left = offers;
       const reserve = r < round && goals.length ? GOAL_RESERVE : 0;
       // Goal parts first (the ones that cut the most off the plan), then (opportunists) anything that
       // combines with an owned item, best result for the champion first, then the best filler per gold.
@@ -374,6 +383,19 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       if (gold < 4 || !goals.length || roll === MAX_REROLLS) break;
       gold -= 1;
     }
+    // Buy Now, Pay Later (Roger, Dec 7): a Rex bot always ends its shopping by buying one more item into debt,
+    // a Lucky Coin if the shop has one, else the most expensive item left, then pays the interest at the fight.
+    if (debt && gold >= 1) {
+      const pick = left.includes('lucky_coin') ? 'lucky_coin'
+        : [...left].filter((id) => !dupUnique(id, onBoard())).sort((a, b) => priceOf(b) - priceOf(a))[0];
+      const s = pick ? place(pick, priceOf(pick)) : null;
+      if (pick && s) {
+        board.items.push({ ...s, uid: nextUid() });
+        gold -= priceOf(pick);
+        combine();
+      }
+    }
+    if (gold < 0) gold -= Math.ceil(-gold / 2);
   }
   // sanity: drop anything unknown
   board.items = board.items.filter((i) => getDef(i.defId));
