@@ -12,6 +12,7 @@
  */
 export const UNRELEASED: Record<string, string> = {
   hektor: '2f31396b',
+  searra: '82413835',
   rex: '60c189b5',
 };
 

@@ -113,6 +113,8 @@ export interface ItemDef {
   /** Legendary (Fizzwick): the mines the ultimate drops roll around the arena at `speed`, bouncing off walls, and the one that hits the enemy
    * blasts it away (knockback at `knock.speed` for `knock.duration` s) on top of its damage. */
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
+  /** Legendary (Searra): when Wyrmform's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
+  pinCleave?: boolean;
   /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
@@ -163,7 +165,7 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'phone' | 'skate';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
@@ -219,6 +221,24 @@ export interface SkillDef {
    * Upgraded: the first time the enemy steps in, it is pulled toward the field's centre at `pull` units/s for FIELD_PULL_TIME s (then it can walk out).
    */
   field?: { radius: number; duration: number; slow: number; shot: { base: number; ap: number }; pull: number; /** Lands this far ahead of the enemy along its movement. */ lead?: number };
+  /** Searra: sets the arena on fire in a circle of this radius where the skill lands (on the enemy). */
+  ignite?: number;
+  /**
+   * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
+   * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.
+   */
+  flameWave?: { width: number; depth: number; speed: number; distance: number };
+  /**
+   * Bite (Searra, dragon form): the next basic attack is a bite. It adds base + ap × AP magic skill damage, heals heal.base + heal.ap × AP
+   * and sets a circle of `ignite` on fire under the enemy. Against a burning enemy: damage × burningDamage, healing × burningHeal.
+   */
+  bite?: { base: number; ap: number; heal: { base: number; ap: number }; ignite: number; burningDamage: number; burningHeal: number };
+  /**
+   * Cleave and Breath (Searra, dragon form): the skill's damage lands in a half circle in front of her, the enemy is knocked away
+   * (knock.speed for knock.duration s; slamming into a wall stuns it for wallStun s), and fire breath sets a half circle of radius
+   * `breath` (past her edge) on fire. A burning enemy hit by it gets a second burn stack (double burn).
+   */
+  cleave?: { knock: { speed: number; duration: number }; wallStun: number; breath: number };
   /** Hektor: what the upgraded version adds, shown once the upgrade is taken. */
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
@@ -378,6 +398,32 @@ export interface UltOrbitalDef {
 }
 
 /**
+ * Dragon-style (Searra's Wyrmform): held, fully charged, until the enemy is within `range`. She charges at it at `speed` for up to
+ * `distance` units, leaving a fire trail `trail` wide; if she reaches it, it takes base + ap × AP magic damage and is pinned (stunned)
+ * for `pin` s. Charge or miss, she becomes a dragon for `duration` s: `size` times bigger, her skills become her dragon skills,
+ * she is not slowed by fire, a fire trail (radius walkTrail) follows just behind her, and she heals `healOnBurn` of her burn damage.
+ * No ult charge while in dragon form.
+ */
+export interface UltDragonDef {
+  kind: 'dragon';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  range: number;
+  speed: number;
+  distance: number;
+  trail: number;
+  pin: number;
+  damage: { base: number; ap: number };
+  duration: number;
+  size: number;
+  walkTrail: number;
+  healOnBurn: number;
+}
+
+/**
  * Demo-style (Rex's Demo and Close): once per fight. Throws the lowest-rarity item in the bag at the enemy (never a Lucky Coin or
  * a Legendary; ties picked at random) for base + ad × AD + rarityBonus physical damage. With nothing to throw, a coin purse
  * flies instead (no rarity bonus). The hit marks the enemy for the rest of the fight: at or below `execute.per` × Lucky Coins
@@ -397,7 +443,7 @@ export interface UltDemoDef {
   execute: { per: number; maxCoins: number };
 }
 
-export type UltDef = UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+export type UltDef = UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -493,6 +539,14 @@ export interface ChampionDef {
   upgrades?: { first: number; second: number; ult: number };
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
+  /**
+   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy standing in her fire is
+   * checked every `tick` s and burns for `duration` s (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack).
+   * She heals `heal` of her max HP per second while standing in it, and moves `slow` slower there (not in dragon form).
+   */
+  scorch?: { pctMaxHp: number; ap: number; duration: number; tick: number; heal: number; slow: number };
+  /** Searra's dragon-form skills, used in place of `skills` while her dragon ultimate lasts. */
+  dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */
   debt?: boolean;
   /** Starting bag id (default 'backpack', 4x3). */

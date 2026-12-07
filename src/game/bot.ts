@@ -46,6 +46,7 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   fizzwick: { manaRegen: 0.5, mana: 0.3 },
   varro: { as: 0.4, lifesteal: 0.3 },
   hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
+  searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
   rex: { ad: 0.3, as: 0.2, crit: 0.2 },
 };
 

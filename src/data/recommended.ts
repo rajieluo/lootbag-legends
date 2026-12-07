@@ -99,6 +99,15 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'wizards_overhat',
     why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
   },
+  searra: {
+    stats: [
+      { stat: 'ap', why: 'Fireball, Flame Wave, her burn, Bite and Cleave and Breath all scale with AP.' },
+      { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
+      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Wyrmform sooner.' },
+    ],
+    item: 'gloomfire_staff',
+    why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
+  },
   rex: {
     stats: [
       { stat: 'ad', why: 'Envelopes, Cold Call, Slide Deck and Demo and Close all scale with AD.' },

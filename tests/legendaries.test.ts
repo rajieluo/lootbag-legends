@@ -20,6 +20,7 @@ const LEGENDARY: Record<string, string> = {
   fizzwick: 'blast_powder_barrel',
   varro: 'hundredfold_scabbard',
   hektor: 'doomsday_array',
+  searra: 'emberheart_crest',
   rex: 'followup_cadence',
 };
 
