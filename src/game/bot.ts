@@ -342,12 +342,15 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
     return true;
   };
 
+  const debt = !!CHAMPIONS[championId]?.debt;
   for (let r = 1; r <= round; r++) {
     gold += (r === 1 ? START_GOLD : incomeFor(r)) * budgetMult;
-    // Buy Now, Pay Later (Rex): a bot of his borrows a few gold early and keeps his Lucky Coin income.
-    if (CHAMPIONS[championId]?.debt) gold += r === 1 ? 4 : board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+    // Rex keeps his Lucky Coin income.
+    if (debt && r > 1) gold += board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+    let left: string[] = [];
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
       const offers = rollBotShop(rng, championId, r);
+      left = offers;
       const reserve = r < round && goals.length ? GOAL_RESERVE : 0;
       // Goal parts first (the ones that cut the most off the plan), then (opportunists) anything that
       // combines with an owned item, best result for the champion first, then the best filler per gold.
@@ -377,6 +380,19 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       if (gold < 4 || !goals.length || roll === MAX_REROLLS) break;
       gold -= 1;
     }
+    // Buy Now, Pay Later (Roger, Dec 7): a Rex bot always ends its shopping by buying one more item into debt,
+    // a Lucky Coin if the shop has one, else the most expensive item left, then pays the interest at the fight.
+    if (debt && gold >= 1) {
+      const pick = left.includes('lucky_coin') ? 'lucky_coin'
+        : [...left].filter((id) => !dupUnique(id, onBoard())).sort((a, b) => priceOf(b) - priceOf(a))[0];
+      const s = pick ? place(pick, priceOf(pick)) : null;
+      if (pick && s) {
+        board.items.push({ ...s, uid: nextUid() });
+        gold -= priceOf(pick);
+        combine();
+      }
+    }
+    if (gold < 0) gold -= Math.ceil(-gold / 2);
   }
   // sanity: drop anything unknown
   board.items = board.items.filter((i) => getDef(i.defId));

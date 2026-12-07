@@ -274,14 +274,14 @@ export const CHAMPION_ART: Record<string, Portrait> = {
   },
 
   // Rex Revenue, the Returner (Marksman): a skateboarding salesman. A skateboard slung behind his shoulder, a sharp blue suit
-  // jacket over a white shirt and a red tie, a backwards cap, eyes closed in a smug smile, a big sales grin, and a flip phone at his ear.
+  // jacket over a white shirt and a red tie, a backwards cap, eyes narrowed to slants, and a big sales grin.
   rex: {
     bg: ['#4ade80', '#0f3b2a'],
     art:
       // skateboard slung behind him, deck up, wheels showing
-      path('M28 40 Q20 30 30 24 L176 110 Q186 118 178 128Z', '#f97316') +
-      path('M38 40 L168 116', 'none', `stroke="#1f2937" stroke-width="9"`) +
-      circ(54, 30, 7, '#fde047') + circ(42, 50, 7, '#fde047') + circ(170, 104, 7, '#fde047') + circ(160, 124, 7, '#fde047') +
+      path('M30 18 Q14 22 18 40 L22 50 L170 136 Q186 140 190 124 L186 112 L40 26Z', '#f97316') +
+      path('M34 34 L176 116', 'none', `stroke="#1f2937" stroke-width="14"`) +
+      circ(58, 22, 9, '#fde047') + circ(40, 54, 9, '#fde047') + circ(178, 98, 9, '#fde047') + circ(160, 130, 9, '#fde047') +
       // suit jacket with lapels, white shirt, red tie
       path('M-4 204 Q4 150 64 142 L136 142 Q196 150 204 204Z', '#1d4ed8') +
       path('M74 142 L100 204 L126 142Z', '#f8fafc') +
@@ -297,16 +297,12 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       // big sales grin with teeth
       path('M82 118 Q100 136 118 118 Q100 126 82 118Z', '#ffffff', `stroke="${O}" stroke-width="3"`) +
       path('M100 100 L97 111 L103 111', 'none', `stroke="${O}" stroke-width="3"`) +
-      // eyes closed in a smug, satisfied smile, with confident brows
-      both(path('M73 96 Q83 103 93 96', 'none', `stroke="${O}" stroke-width="4" stroke-linecap="round"`) +
-        line('M72 84 Q82 79 94 83', O, 4)) +
+      // eyes: two flat, slanted slits
+      both(line('M73 94 L93 98', O, 4.5, 'stroke-linecap="round"')) +
       // backwards cap: crown, then the brim poking out the back
       path('M64 84 Q64 50 100 48 Q136 50 136 84 Q100 74 64 84Z', '#16a34a') +
       path('M120 60 Q146 56 156 70 Q142 72 128 74Z', '#15803d') +
       path('M84 54 Q100 50 116 54', 'none', `stroke="#86efac" stroke-width="3"`) +
-      // flip phone at his ear
-      rect(30, 94, 16, 34, '#334155') + rect(33, 98, 10, 12, '#7dd3fc') +
-      path('M36 128 Q44 144 58 144 L60 132 Q50 128 48 120Z', '#f0c29a') +
       // a little sparkle of a done deal
       spark(170, 54, 8, '#fef08a') + spark(18, 150, 6, '#bbf7d0'),
   },

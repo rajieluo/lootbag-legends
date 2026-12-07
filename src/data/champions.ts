@@ -399,8 +399,9 @@ export const HEKTOR: ChampionDef = {
 };
 
 /**
- * Balance (Dec 7, scripts/rex.ts vs bots, N=40): HP 64 +8, AD 14, envelopes 42% AD, half attack speed past 280.
- * Sim: r1 48, r3 48, r5 44, r7 48, r9 51, r11 61, r13 58 (avg 51). Brakka's Thorns is his hard counter (5-48%).
+ * Balance (Dec 7, scripts/rex.ts vs bots, N=40). His bots always buy one item into debt each round (Roger: Lucky Coin,
+ * else the priciest item left) and pay the interest. HP 72 +8, AD 17, envelopes 43% AD, half attack speed past 280.
+ * Sim: r1 59, r3 47, r5 40, r7 42, r9 41, r11 52, r13 61 (avg 49). Brakka's Thorns is his hard counter.
  */
 /**
  * Rex Revenue, the Returner (Roger, Dec 7): a skateboarding salesman. Buy Now, Pay Later lets him shop into debt; envelope
@@ -412,9 +413,9 @@ export const REX: ChampionDef = {
   name: 'Rex Revenue',
   title: 'the Returner',
   role: 'Marksman',
-  baseHp: 64,
+  baseHp: 72,
   hpPerRound: 8,
-  baseAd: 14,
+  baseAd: 17,
   attackSpeed: 0.65,
   body: { radius: 26, speed: 290, attackRange: 280, chase: 0 },
   icon: '🛹',
@@ -424,7 +425,7 @@ export const REX: ChampionDef = {
   baseArmor: 22,
   baseMr: 18,
   mana: { start: 10, regen: 6, max: 100 },
-  auto: { projectile: { speed: 750 }, adRatio: 0.42, far: 0.5, look: 'envelope' },
+  auto: { projectile: { speed: 750 }, adRatio: 0.43, far: 0.5, look: 'envelope' },
   debt: true,
   autoBuild: true,
   skills: [
