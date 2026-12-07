@@ -2136,10 +2136,18 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Burn from the enemy's Sorrowveil: magic damage every tick, shown twice a second.
       if (t <= f.burnUntil && f.hp > 0) {
         const raw = f.burnPct * f.maxHp * TICK * magicMult(F[foeSide], f);
-        const { blocked } = takeDamage(f, raw, t, true, 'skill');
-        f.burnAcc.amount += raw;
-        f.burnAcc.blocked += blocked;
-        if (Math.round(t / TICK) % 10 === 0 || t + TICK > f.burnUntil) {
+        const { dealt, blocked } = takeDamage(f, raw, t, true, 'skill');
+        if (F[foeSide].champ.scorch) {
+          // Searra (Roger): the item burn joins her Scorch, so each tick shows one burn number instead of two.
+          const acc = scorchAcc[foeSide];
+          acc.burn += raw;
+          acc.blocked += blocked;
+          acc.landed += dealt;
+        } else {
+          f.burnAcc.amount += raw;
+          f.burnAcc.blocked += blocked;
+        }
+        if (f.burnAcc.amount > 0 && (Math.round(t / TICK) % 10 === 0 || t + TICK > f.burnUntil)) {
           events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.burnAcc.amount), blocked: round1(f.burnAcc.blocked), crit: false, magic: true, skill: 'Burn' });
           f.burnAcc = { amount: 0, blocked: 0 };
         }
