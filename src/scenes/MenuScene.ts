@@ -29,6 +29,9 @@ let sharedPending = shareCodeFromUrl();
 let replayPending = replayCodeFromUrl();
 
 const PICK_KEY = 'backpack-battler:champion';
+/** Top bar layout: screen-edge margin, gap between buttons, row centres, sound button and slider. */
+const EDGE = 24, GAP = 12, ROW1_Y = 46, ROW2_Y = 116, SLIDER_W = 170;
+const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
 
@@ -43,6 +46,8 @@ export class MenuScene extends Phaser.Scene {
   /** Continue run and New run side by side (two rows of champion cards leave no room to stack them). */
   private pairedRunButtons = false;
   private panelBottom = 950;
+  /** Top of the footer lines (dev/test notes, ghost pool, Ko-fi); run buttons stay above it. */
+  private footerTop = H - 100;
   /** Extra height taken by a second row of champion cards; the champion panel moves down by it. */
   private cardsDy = 0;
   private stats!: PlayerStats;
@@ -75,22 +80,27 @@ export class MenuScene extends Phaser.Scene {
       if (saved && this.champs.some((c) => c.id === saved)) this.picked = saved;
     } catch { /* storage blocked: keep the default */ }
     this.stats = loadStats();
-    this.streakChip();
-    volumeSlider(this, W - 250, 44, 180);
+    // Top bar (Roger, Dec 6): you and your settings on the first row (name, sound), then the
+    // screens on the second: Item index, and your history (Past runs + Replays) side by side.
+    volumeSlider(this, SOUND_X, ROW1_Y, SLIDER_W);
     this.nameChip();
+    const third = (W - 2 * EDGE - 2 * GAP) / 3, col = (i: number) => EDGE + third / 2 + i * (third + GAP);
+    // Item index: every item's shape, price, effect and recipe.
+    button(this, col(0), ROW2_Y, third, 56, '📚 Item index', () => this.scene.start('index'), { size: 20 });
     // Past runs on this device (same screen as the end of a run, opened on the list).
-    button(this, W - 100, 120, 170, 54, '📜 Past runs', () => this.scene.start('end', { browse: true }), { size: 20 });
-    // Saved replays (Roger, Dec 5): only once there is one.
-    if (loadSavedReplays().length) button(this, 72, 44, 120, 50, '🎬 Replays', () => showSavedReplays(this), { size: 17 });
+    button(this, col(1), ROW2_Y, third, 56, '📜 Past runs', () => this.scene.start('end', { browse: true }), { size: 20 });
+    // Saved replays (Roger, Dec 5), next to Past runs (Roger, Dec 6). The list says how to save one when empty.
+    button(this, col(2), ROW2_Y, third, 56, `🎬 Replays${loadSavedReplays().length ? ` (${loadSavedReplays().length})` : ''}`, () => showSavedReplays(this), { size: 20 });
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
-    text(this, W / 2, 222, '🎒 Lootbag Legends', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+    text(this, W / 2, 196, '🎒 Lootbag Legends', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
     // Dev unlocks (Roger, Dec 4) say which unreleased champions this device can play, in place of the
     // tagline: with them the picker has a second row of cards and the page has no room at the bottom.
     const dev = devUnlocked();
     const tagline = dev.length
-      ? text(this, W / 2, 278, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
-      : text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
+      ? text(this, W / 2, 246, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
+      : text(this, W / 2, 246, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
     if (tagline.width > W - 40) tagline.setScale((W - 40) / tagline.width);
+    this.streakChip();
 
     // Champion cards side by side; 8 or more wrap into two rows, the top row taking the extra card
     // (4/4, 5/4, 5/5...) so dev-unlocked champions don't squish the cards (Roger, Dec 7).
@@ -138,14 +148,16 @@ export class MenuScene extends Phaser.Scene {
     }, { size: 30, fill: saved ? C.button : 0x166534 }));
     // Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here.
     this.runButtons.push(button(this, W / 2, 0, 500, 60, '🎓 How to play (tutorial)', () => this.startTutorial(), { size: 22 }));
+    // Footer, stacked up from the bottom with even gaps: Ko-fi link, ghost pool line, then the test-mode
+    // note if any. The run buttons are laid out above whatever this stack needs (pick → layoutRunButtons).
+    let fy = H - 70; // ghost pool line
+    if (TEST_LEGENDARY) { fy -= 30; text(this, W / 2, fy, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5); }
+    this.footerTop = fy - 22;
     this.pairedRunButtons = pair;
     this.pick(this.picked);
-    if (TEST_LEGENDARY) text(this, W / 2, H - 96, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
-    // Item index: every item's shape, price, effect and recipe (top left).
-    button(this, 110, 120, 190, 54, '📚 Item index', () => this.scene.start('index'), { size: 20 });
 
     // Async PvP pool: other players' recorded runs you can be matched against.
-    const poolText = text(this, W / 2, H - 58, '', 16, '#a59fc0').setOrigin(0.5);
+    const poolText = text(this, W / 2, H - 70, '', 16, '#a59fc0').setOrigin(0.5);
     const showPool = () => {
       if (!poolText.active) return;
       const before = poolText.text;
@@ -157,7 +169,7 @@ export class MenuScene extends Phaser.Scene {
     };
     showPool();
     // Tip jar (Roger, Dec 5): Ko-fi link at the very bottom, under the pool line.
-    tipLink(this, W / 2, H - 24, undefined, 23);
+    tipLink(this, W / 2, H - 32, undefined, 23);
     // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
     // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
     for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
@@ -193,10 +205,12 @@ export class MenuScene extends Phaser.Scene {
 
   private nameChip() {
     const label = () => `👤 ${getPlayerName() || 'Set your name'} ✏️`;
-    const chip = button(this, 280, 44, 290, 50, label(), () => edit(false), { size: 19 });
+    // Fills the first row from the left edge up to the sound button.
+    const w = SOUND_X - 28 - GAP - EDGE;
+    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 52, label(), () => edit(false), { size: 20 });
     const fit = () => {
       chip.label.setText(label());
-      if (chip.label.width > 270) chip.label.setScale(270 / chip.label.width); else chip.label.setScale(1);
+      if (chip.label.width > w - 20) chip.label.setScale((w - 20) / chip.label.width); else chip.label.setScale(1);
     };
     const edit = async (first: boolean) => {
       const before = playableChampions().length;
@@ -225,23 +239,26 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
-   * Overall streak (Roger, Dec 2): 10-win runs in a row with any champion, top centre of the home screen.
+   * Overall streak (Roger, Dec 2): 10-win runs in a row with any champion, a slim pill under the title.
    * Not the in-run 🔥 fight streak, which lives on the shop and battle screens.
    */
   private streakChip() {
     const { streak, bestStreak } = this.stats;
-    const w = 300, h = 58, x = W / 2 - w / 2, y = 120 - h / 2;
+    const cy = 284, h = 34;
     const [fill, line] = streak > 0 ? streakColors(streak) : [C.panel, C.panelLine];
     const g = this.add.graphics();
-    g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, 16);
-    g.lineStyle(2, line, 1).strokeRoundedRect(x, y, w, h, 16);
-    text(this, W / 2, 120 - 11, `🏆 10-win streak: ${streak}`, 20, streak > 0 ? '#ffffff' : '#e7e2f7', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 120 + 14, bestStreak > 0 ? `best ${bestStreak} in a row` : 'win 10 fights in a run to start one', 14, streak > 0 ? '#fff7ed' : '#a59fc0').setOrigin(0.5);
+    const main = text(this, 0, cy, `🏆 10-win streak: ${streak}`, 18, streak > 0 ? '#ffffff' : '#e7e2f7', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const sub = text(this, 0, cy, bestStreak > 0 ? ` · best ${bestStreak} in a row` : ' · win 10 fights in a run to start one', 15, streak > 0 ? '#fff7ed' : '#a59fc0').setOrigin(0, 0.5);
+    const w = main.width + sub.width + 36, x = W / 2 - w / 2;
+    main.setX(x + 18);
+    sub.setX(x + 18 + main.width);
+    g.fillStyle(fill, 1).fillRoundedRect(x, cy - h / 2, w, h, h / 2);
+    g.lineStyle(2, line, 1).strokeRoundedRect(x, cy - h / 2, w, h, h / 2);
   }
 
   /**
    * Run buttons under the champion panel: 20px below it, 16px apart. A long champion panel plus
-   * Continue run would push the last button onto the ghost-pool line, so the gaps shrink (to 6px)
+   * Continue run would push the last button onto the footer lines, so the gaps shrink (to 6px)
    * and, if that is still not enough, the buttons shrink a little (to 75%) to fit.
    */
   private layoutRunButtons() {
@@ -250,7 +267,7 @@ export class MenuScene extends Phaser.Scene {
     const rows = this.pairedRunButtons ? [bs.slice(0, 2), ...bs.slice(2).map((b) => [b])] : bs.map((b) => [b]);
     const n = rows.length;
     const full = rows.reduce((a, r) => a + r[0].height, 0);
-    const room = H - 76 - this.panelBottom; // leaves the pool line and the Ko-fi link below
+    const room = this.footerTop - this.panelBottom; // leaves the footer lines below
     const scale = Math.max(0.75, Math.min(1, (room - 6 * n) / full));
     const hs = rows.map((r) => r[0].height * scale);
     const k = Math.max(6 / 16, Math.min(1, (room - full * scale) / (20 + 16 * (n - 1))));
