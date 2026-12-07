@@ -341,12 +341,15 @@ const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
   cash: (a, p) => {
-    // cash register: keys clack, the drawer slams out, and the bell rings "ka-ching"
-    [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.03, gain: 0.12, at }));
-    a.noise({ filter: 'lowpass', freq: 900, to: 300, dur: 0.12, gain: 0.25, at: 0.16 });
-    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.5, gain: 0.2, at: 0.22 });
-    a.tone({ type: 'sine', freq: 2637 * p, dur: 0.6, gain: 0.16, at: 0.3 });
-    a.tone({ type: 'sine', freq: 4186 * p, dur: 0.4, gain: 0.05, at: 0.3 });
+    // cash register: keys clack, the drawer slams out, and the bell rings a loud "ka-CHING" (Roger: make it louder)
+    [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.035, gain: 0.3, at }));
+    a.noise({ filter: 'lowpass', freq: 1200, to: 300, dur: 0.14, gain: 0.5, at: 0.15 });
+    a.tone({ type: 'triangle', freq: 220 * p, to: 110 * p, dur: 0.1, gain: 0.3, at: 0.15 });
+    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.7, gain: 0.45, at: 0.22 });
+    a.tone({ type: 'sine', freq: 2637 * p, dur: 0.8, gain: 0.4, at: 0.3 });
+    a.tone({ type: 'triangle', freq: 1318.5 * p, dur: 0.6, gain: 0.2, at: 0.3 });
+    a.tone({ type: 'sine', freq: 4186 * p, dur: 0.5, gain: 0.12, at: 0.3 });
+    a.noise({ filter: 'highpass', freq: 7000, dur: 0.25, gain: 0.08, at: 0.3 });
   },
   buy: (a, p) => {
     // coin: two bright pings and a little shimmer

@@ -1499,6 +1499,8 @@ export class BattleScene extends Phaser.Scene {
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const hs: Sfx = e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
         sfx.play(hs, e.side === 0 ? 1 : 0.9);
+        // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
+        if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
           // Tempest Bow's extra arrow lands with the main one: a smaller, paler number beside the target so the two don't stack (Roger, Dec 1).
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
@@ -1787,8 +1789,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'demo': {
-        // Demo and Close: the item goes flying; a price tag pops off Rex.
-        sfx.play('cash');
+        // Demo and Close: the item goes flying; a price tag pops off Rex. The cash register rings when it lands.
         const p = this.ballPos(e.side);
         const name = e.item ? ITEM_BY_ID[e.item]?.name ?? 'item' : 'coin purse';
         floatText(this, p.x, p.y + 60, e.item ? `Sold ${name}! +${e.gold} 🪙` : `${name}!`, '#86efac', 22);
