@@ -91,7 +91,7 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.render();
     });
-    // A second finger tapping while you drag rotates the dragged item (Roger, Dec 1); see ui/singleTouch.ts.
+    // A second finger tapping while you drag (or a right-click on PC) rotates the dragged item; see ui/singleTouch.ts.
     this.input.on(SECONDARY_TAP, () => this.rotateDrag?.());
     this.render();
     // Hektor: time to pick an upgrade (after rounds 4, 7 and 10).
@@ -286,7 +286,7 @@ export class ShopScene extends Phaser.Scene {
     }, { size: 21 }).setEnabled(run.gold >= REROLL_COST);
     L(rr);
     if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
-    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
+    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
 
     // ---- board ----
     // Static grids are baked into images once: a live Graphics is re-traced every frame (this one was the
