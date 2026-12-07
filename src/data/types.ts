@@ -41,6 +41,8 @@ export interface ItemDef {
   icon: string;
   desc: string;
   champion?: string;
+  /** Kept only so old saves and ghosts still load: never offered in shops, bot builds or the Item index (old Mountainheart, Dec 7). */
+  retired?: boolean;
   // ---- combat behaviour (all optional, read by the sim) ----
   /** Stats this item gives your champion. */
   stats?: Stats;

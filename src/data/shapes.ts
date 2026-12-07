@@ -18,6 +18,7 @@ export const SHAPES: Record<string, string[]> = {
   wardveil_scepter: ['#####', '..#..', '..#..', '..#..'], // T
   hollowvoid_rod: ['###.', '.##.', '.###'], // Z
   colossus_maul: ['###', '###', '.#.', '.#.'], // maul: big head on a short haft
+  mountainheart_v2: ['##.', '###', '###'], // heart tilted 45°: 3x3 minus its top-right corner (Roger Dec 7)
   // 7 cells (stronger Epics, were 2x3; stats raised ~12% for the extra cell, Roger Nov 30)
   tempest_bow: ['#...#', '#####'], // wide bow
   fallen_kings_edge: ['.#.', '###', '.#.', '.#.', '.#.'], // sword with crossguard
@@ -41,6 +42,7 @@ export const SHAPES: Record<string, string[]> = {
 export const SHAPE_CELLS_CHANGED: Record<string, number> = {
   tempest_bow: 7, fallen_kings_edge: 7, specter_waltz: 7, frostwaltz_fan: 7, frostcore_aegis: 7, leviathan_slayer: 7, // grew a cell
   war_hammer: 5, // shrank to a 5-cell T
+  mountainheart_v2: 8, // 3x3 heart minus a corner
   hunters_recurve: 5, // C shape
   leech_blade: 4, zephyr_charm: 4, // L shapes
 };

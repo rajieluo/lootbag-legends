@@ -133,8 +133,12 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'colossus_maul', name: 'Colossus Maul', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓',
     desc: '+10 AD. +80 HP. Every 2s an autoattack deals +2% of your max HP. Melee: also stuns 0.2s. Unique.', stats: { ad: 10, hp: 80 }, crushingBlow: { maxHpPct: 0.02, stun: 0.2, cooldown: 2 } },
   // Pebble's items: HP that feeds Growth
-  { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
+  // Retired Dec 7 (Roger): Sash + Troll Hide now builds Mountainheart v2. Kept for old saves and ghosts; price pinned to its old crafted price.
+  { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️', price: 15, retired: true,
     desc: '+55 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 55, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
+  // Mountainheart v2 (Roger, Dec 7): Sash + Troll Hide builds this now, a 3x3 heart minus a corner. The original stays (retired) so old saves and ghosts keep it.
+  { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart v2', rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
+    desc: '+70 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 70, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',
     desc: '+15% attack speed.', stats: { as: 0.15 } },
@@ -185,7 +189,7 @@ export const RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'spiked_shield', b: 'chain_hauberk', result: 'bramble_mail' },
   { a: 'rimeguard_buckler', b: 'spiked_shield', result: 'frostcore_aegis' },
   { a: 'spiked_shield', b: 'troll_hide', result: 'titans_girdle' },
-  { a: 'ogre_sash', b: 'troll_hide', result: 'mountainheart' },
+  { a: 'ogre_sash', b: 'troll_hide', result: 'mountainheart_v2' }, // was Mountainheart until Dec 7 (Roger)
   { a: 'ogre_sash', b: 'war_hammer', result: 'colossus_maul' },
   { a: 'warding_cloak', b: 'troll_hide', result: 'spirit_mantle' },
   { a: 'warding_cloak', b: 'wraith_cowl', result: 'natures_bulwark' },

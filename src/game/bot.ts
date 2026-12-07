@@ -17,7 +17,7 @@ export function starterBoard(nextUid: () => number, championId = 'brakka'): Boar
 }
 
 /** Items a champion can be offered: neutral ones plus its own. */
-export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.champion || i.champion === championId);
+export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && (!i.champion || i.champion === championId));
 
 /** Picks the champion a bot plays this fight. */
 /** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
