@@ -45,7 +45,7 @@ interface Bars {
 interface SkillTiles {
   g: CachedGraphics;
   cdText: [Phaser.GameObjects.Text, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
-  /** A1 and A2 icons (Searra swaps them for her dragon skills in Wyrmform), and whether they show the dragon ones. */
+  /** A1 and A2 icons (Searra swaps them for her dragon skills in Dragonborn), and whether they show the dragon ones. */
   icons: [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
   dragon: boolean;
   y: number;
@@ -211,12 +211,16 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- layout ----------
 
+  /** The HUD portraits, kept to swap in Searra's dragon portrait during Dragonborn. */
+  private hudIcon: (ChampIcon | null)[] = [null, null];
+  private dragonArt: [boolean, boolean] = [false, false];
+
   private makeBars(name: string, y: number, side: Side): Bars {
     new CachedGraphics(this, `hud-portrait-${side}`, 20, y - 14, 72, 72).draw('static', (g) => {
       g.fillStyle(SIDE_COLOR[side], 1).fillCircle(56, y + 22, 34);
       g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
     });
-    champIcon(this, 56, y + 22, this.champs[side].id, 64);
+    this.hudIcon[side] = champIcon(this, 56, y + 22, this.champs[side].id, 64);
     // Tap the portrait (or the bag badge) to look inside this fighter's backpack.
     new CachedGraphics(this, `hud-bag-badge-${side}`, 67, y + 29, 34, 34).draw('static', (g) => {
       g.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
@@ -497,10 +501,17 @@ export class BattleScene extends Phaser.Scene {
       ring.clear();
       const dragon = !!s.scorch?.dragon[side];
       if (dragon) this.drawDragonForm(ring, side, p.x, p.y);
+      // Dragonborn (Roger): her token and HUD portrait become a red dragon while it lasts.
+      if (dragon !== this.dragonArt[side]) {
+        this.dragonArt[side] = dragon;
+        const art = dragon ? `${this.champs[side].id}_dragon` : undefined;
+        this.ballParts[side].icon.setArt(art);
+        this.hudIcon[side]?.setArt(art);
+      }
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
 
       const t = this.tiles[side];
-      // Wyrmform (Searra): A1 and A2 show the dragon skills while it lasts.
+      // Dragonborn (Searra): A1 and A2 show the dragon skills while it lasts.
       const ds = this.champs[side].dragonSkills;
       if (ds && dragon !== t.dragon) {
         t.dragon = dragon;
@@ -520,7 +531,7 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
         [0, 1, 2].forEach((i) => {
           const x = tileX(i);
-          // In Wyrmform the ultimate is greyed out: it can't charge or fire until the form ends (Roger).
+          // In Dragonborn the ultimate is greyed out: it can't charge or fire until the form ends (Roger).
           const off = (i < 2 && cds[i] > 0) || (i === 2 && dragon);
           g.fillStyle(off ? 0x1b1828 : 0x2a2440, 1).fillRoundedRect(x, t.y, 80, 60, 10);
           if (i === 2 && !dragon) {
@@ -661,7 +672,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Wyrmform: leathery wings out to either side of the ball and a hot glow around it. */
+  /** Dragonborn: leathery wings out to either side of the ball and a hot glow around it. */
   private drawDragonForm(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number) {
     const r = this.rad(side) * AS;
     const flap = Math.sin(this.elapsed * 8) * 0.25;
@@ -675,13 +686,13 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Cleave and Breath: a half-circle claw sweep, then a cone of fire rolling out past it. */
+  /** Fury Wing: a half-circle claw sweep, then a cone of fire rolling out past it. */
   private cleaveArc(side: Side) {
     const foe = (1 - side) as Side;
     const a0 = this.ballPos(side), b0 = this.ballPos(foe);
     const ang = Math.atan2(b0.y - a0.y, b0.x - a0.x);
     const sk = this.champs[side].dragonSkills?.find((k) => k.cleave);
-    const R = (this.rad(side) + (sk?.cleave?.breath ?? 150)) * AS;
+    const R = (this.rad(side) + (sk?.cleave?.breath ?? 190)) * AS;
     const g = this.add.graphics().setDepth(8);
     const o = { k: 0 };
     this.tweens.add({
@@ -1184,6 +1195,49 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * Searra's basic attack: three red claw marks rake across the enemy, side by side, drawn in from one end and fading.
+   * Alternates direction per swipe; a crit is gold-tipped and longer. Follows the enemy while it moves.
+   */
+  private clawSwipe(side: Side, crit: boolean) {
+    const foe = (1 - side) as Side;
+    const dir = this.slashFlip[side]++ % 2 ? 1 : -1;
+    const g = this.add.graphics().setDepth(13);
+    const o = { t: 0 };
+    const draw = () => {
+      const a = this.ballPos(side), b = this.ballPos(foe);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      // Marks run across the attack line, tilted a little so they read as a swipe.
+      const across = ang + Math.PI / 2 + dir * 0.45;
+      const ux = Math.cos(across), uy = Math.sin(across);
+      const nx = Math.cos(ang), ny = Math.sin(ang);
+      const L = this.rad(foe) * AS + (crit ? 34 : 24);
+      const head = Math.min(1, o.t / 0.4), fade = 1 - Math.max(0, o.t - 0.45) / 0.55;
+      g.clear();
+      for (let k = -1; k <= 1; k++) {
+        const off = k * 13, len = L * (k === 0 ? 1 : 0.85);
+        const W = (crit ? 12 : 10) * (k === 0 ? 1 : 0.8);
+        // A tapered, slightly curved gash: pointed at both ends, fattest in the middle, bowing away from Searra.
+        const N = 14, edgeA: Phaser.Math.Vector2[] = [], edgeB: Phaser.Math.Vector2[] = [], mid: Phaser.Math.Vector2[] = [];
+        for (let i = 0; i <= N; i++) {
+          const u = (i / N) * head;
+          const along = (2 * u - 1) * len * dir;
+          const bow = (1 - (2 * u - 1) ** 2) * 10;
+          const px = b.x + nx * (off + bow) + ux * along, py = b.y + ny * (off + bow) + uy * along;
+          const w = W * 0.5 * Math.sin(Math.PI * (i / N)) + 0.4;
+          edgeA.push(new Phaser.Math.Vector2(px + nx * w, py + ny * w));
+          edgeB.push(new Phaser.Math.Vector2(px - nx * w, py - ny * w));
+          mid.push(new Phaser.Math.Vector2(px, py));
+        }
+        g.lineStyle(W * 2, 0xff4a1c, 0.22 * fade).strokePoints(mid, false, false);
+        g.fillStyle(crit ? 0xfbbf24 : 0xdc2626, 0.95 * fade).fillPoints([...edgeA, ...edgeB.reverse()], true);
+        g.lineStyle(1.5, 0xffd7a8, 0.9 * fade).strokePoints(mid, false, false);
+      }
+    };
+    draw();
+    this.tweens.add({ targets: o, t: 1, duration: crit ? 300 : 240, ease: 'Sine.easeOut', onUpdate: draw, onComplete: () => g.destroy() });
+  }
+
   /** A four-point flash where a blade lands, stretched along the stab direction. */
   private stabSpark(x: number, y: number, ang: number, crit: boolean) {
     const g = this.add.graphics().setDepth(13).setPosition(x, y).setRotation(ang);
@@ -1578,7 +1632,7 @@ export class BattleScene extends Phaser.Scene {
         g.fillStyle(0xecfeff, 0.95).fillCircle(p.x, p.y, 5);
         return;
       }
-      // Searra's Fireball flies orange.
+      // Searra's Fireblast flies orange.
       const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, this.champs[q[2] as Side].scorch ? 0xff7a1a : 0xe879f9] : [11, 0xfde047];
       // Starfall (Lyra's bolt ultimate) flies as spinning gold stars, like the Galaxy's (Roger).
       if (q[3] === 2 && this.champs[q[2] as Side].ult.kind === 'barrage') {
@@ -1686,7 +1740,7 @@ export class BattleScene extends Phaser.Scene {
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
           break;
         }
-        if (e.skill === 'Tar Burn' || e.skill === 'Scorch') {
+        if (e.skill === 'Tar Burn' || e.skill === 'Scorched Earth') {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
           break;
@@ -1699,6 +1753,7 @@ export class BattleScene extends Phaser.Scene {
         if (e.skill === 'Recall Slash') this.recallSlash(e.side);
         if (!e.skill && this.champs[e.side].auto?.look === 'dagger') this.daggerJab(e.side, e.crit);
         else if (!e.skill && this.champs[e.side].auto?.look === 'slash') this.swordSlash(e.side, e.crit);
+        else if (!e.skill && this.champs[e.side].auto?.look === 'claw') this.clawSwipe(e.side, e.crit);
         else if (!e.skill && !this.champs[e.side].auto?.projectile && !this.champs[e.side].auto?.orbit) {
           // swing: a quick line from attacker to target
           const a = this.ballPos(e.side);
@@ -1709,7 +1764,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'cast': {
-        // Wyrmform casts come from Searra's dragon skills.
+        // Dragonborn casts come from Searra's dragon skills.
         const sk = (e.dragon ? this.champs[e.side].dragonSkills?.[e.slot] : undefined) ?? this.champs[e.side].skills[e.slot];
         sfx.cast(this.champs[e.side].id, e.slot);
         const reach = (this.rad(e.side) + sk.range) * AS;
@@ -1786,7 +1841,7 @@ export class BattleScene extends Phaser.Scene {
             const b = this.ballPos(e.side);
             const fade = Math.min(1, Math.max(0, (1 - o.k) * 3));
             g.clear();
-            // Wyrmform's charge streaks fire (the burning trail itself comes from the fire layer); Blade Step is steel.
+            // Dragonborn's charge streaks fire (the burning trail itself comes from the fire layer); Blade Step is steel.
             const hot = !!this.champs[e.side].scorch;
             g.lineStyle(this.rad(e.side) * AS * 1.6, hot ? 0xff7a1a : 0xe2e8f0, (hot ? 0.3 : 0.16) * fade).lineBetween(a.x, a.y, b.x, b.y);
             g.lineStyle(5, hot ? 0xfff1b0 : 0xffffff, 0.7 * fade).lineBetween(a.x, a.y, b.x, b.y);
@@ -1941,7 +1996,7 @@ export class BattleScene extends Phaser.Scene {
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
         } else if (ult.kind === 'dragon') {
-          // Wyrmform: a burst of flame and a roar; the charge and the wings are the show.
+          // Dragonborn: a burst of flame and a roar; the charge and the wings are the show.
           this.wave(e.side, 160, 0xff7a1a, true);
           this.cameras.main.flash(180, 140, 60, 10);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fb923c', 30);

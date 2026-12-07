@@ -400,10 +400,11 @@ export const HEKTOR: ChampionDef = {
 
 /**
  * Searra, the Hearthwyrm (Roger, Dec 6): melee fire dragon. Every ability sets cells of the arena on fire for the rest of the
- * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Wyrmform turns her into
+ * fight, so the longer a fight goes, the more of the floor burns: enemies burn in it, she heals in it. Dragonborn turns her into
  * a dragon for 10s with melee skills that bite, cleave and breathe more fire.
- * Balance (Dec 7, scripts/searra.ts vs bots, N=20): ~53% overall (r1 40, r3 48, r5 52, r7 58, r9 61, r11 55, r13 54).
- * About a quarter of the arena burns by 10s and about half by the end of a fight. Kesh is her worst matchup (she wins ~85%).
+ * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~52% overall (r1 55, r3 59, r5 56, r7 52, r9 53, r11 47, r13 46).
+ * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
+ * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
@@ -416,8 +417,9 @@ export const SEARRA: ChampionDef = {
   attackSpeed: 0.75,
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: '🐉',
-  passive: 'Scorch: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
-  ultimate: 'Wyrmform: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges it, pinning it if she reaches it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
+  auto: { look: 'claw' },
+  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
+  ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges, drives the enemy she catches along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
   baseArmor: 16,
@@ -425,15 +427,15 @@ export const SEARRA: ChampionDef = {
   mana: { start: 20, regen: 7, max: 100 },
   skills: [
     {
-      name: 'Fireball',
-      desc: 'Fireball (20 mana, 4s cooldown): a fireball that cannot miss deals 5 + 20% AP magic damage and sets the ground around the enemy on fire.',
+      name: 'Fireblast',
+      desc: 'Fireblast (20 mana, 4s cooldown): a fireball that cannot miss deals 5 + 20% AP magic damage and sets the ground around the enemy on fire.',
       cost: 20,
       cooldown: 4,
       range: 300,
       fx: 'fireball',
       damage: { base: 5, ap: 0.2, magic: true },
       projectile: { speed: 650 },
-      ignite: 55,
+      ignite: 70,
     },
     {
       name: 'Flame Wave',
@@ -443,13 +445,13 @@ export const SEARRA: ChampionDef = {
       range: 260,
       fx: 'flamewave',
       damage: { base: 8, ap: 0.25, magic: true },
-      flameWave: { width: 240, depth: 30, speed: 180, distance: 260 },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
     },
   ],
   dragonSkills: [
     {
-      name: 'Bite',
-      desc: 'Bite (20 mana, 3s cooldown): her next basic attack is a bite for 6 + 30% AP magic damage that heals her 4 + 10% AP and sets a big patch of fire under the enemy. A burning enemy takes 1.5x damage and she heals double.',
+      name: 'Gorge',
+      desc: 'Gorge (20 mana, 3s cooldown): her next basic attack is a savage bite for 6 + 30% AP magic damage that heals her 4 + 10% AP and sets a big patch of fire under the enemy. A burning enemy takes 1.5x damage and she heals double.',
       cost: 20,
       cooldown: 3,
       range: 110,
@@ -457,19 +459,20 @@ export const SEARRA: ChampionDef = {
       bite: { base: 6, ap: 0.3, heal: { base: 4, ap: 0.1 }, ignite: 60, burningDamage: 1.5, burningHeal: 2 },
     },
     {
-      name: 'Cleave and Breath',
-      desc: 'Cleave and Breath (30 mana, 6s cooldown): a half-circle cleave and fire breath for 10 + 40% AP magic damage. It knocks the enemy back into the flames and stuns it for 1s if it hits a wall. A burning enemy gets a second burn stack.',
+      name: 'Fury Wing',
+      desc: 'Fury Wing (30 mana, 6s cooldown): a half-circle cleave and fire breath for 10 + 40% AP magic damage. It knocks the enemy back into the flames and stuns it for 1s if it hits a wall. A burning enemy gets a second burn stack.',
       cost: 30,
       cooldown: 6,
       range: 110,
       fx: 'cleave',
       damage: { base: 10, ap: 0.4, magic: true },
-      cleave: { knock: { speed: 520, duration: 0.5 }, wallStun: 1, breath: 150 },
+      cleave: { knock: { speed: 520, duration: 0.5 }, wallStun: 1, breath: 190 },
     },
   ],
-  scorch: { pctMaxHp: 0.01, ap: 0.02, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
+  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
   ult: {
-    kind: 'dragon', name: 'Wyrmform', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
+    kind: 'dragon', name: 'Dragonborn', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
     damage: { base: 8, ap: 0.3 }, duration: 10, size: 1.3, walkTrail: 28, healOnBurn: 0.5,
   },
   starter: ['sparkcaster_wand', 'warded_bracer'],
