@@ -6,7 +6,7 @@ import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
-import { C, H, W, button, hex, text } from '../ui/theme';
+import { C, H, W, button, hex, text, type Button } from '../ui/theme';
 import { volumeSlider } from '../ui/soundButton';
 import { sfx } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
@@ -39,8 +39,12 @@ export class MenuScene extends Phaser.Scene {
   private detail?: Phaser.GameObjects.Container;
   private cards: Phaser.GameObjects.Graphics[] = [];
   /** Run buttons sit just under the champion panel, whose height depends on the champion. */
-  private runButtons: Phaser.GameObjects.Container[] = [];
+  private runButtons: Button[] = [];
+  /** Continue run and New run side by side (two rows of champion cards leave no room to stack them). */
+  private pairedRunButtons = false;
   private panelBottom = 950;
+  /** Extra height taken by a second row of champion cards; the champion panel moves down by it. */
+  private cardsDy = 0;
   private stats!: PlayerStats;
 
   constructor() {
@@ -80,37 +84,53 @@ export class MenuScene extends Phaser.Scene {
     if (loadSavedReplays().length) button(this, 72, 44, 120, 50, '🎬 Replays', () => showSavedReplays(this), { size: 17 });
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
     text(this, W / 2, 222, '🎒 Lootbag Legends', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
+    // Dev unlocks (Roger, Dec 4) say which unreleased champions this device can play, in place of the
+    // tagline: with them the picker has a second row of cards and the page has no room at the bottom.
+    const dev = devUnlocked();
+    const tagline = dev.length
+      ? text(this, W / 2, 278, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
+      : text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
+    if (tagline.width > W - 40) tagline.setScale((W - 40) / tagline.width);
 
-    // Champion cards side by side.
-    const n = this.champs.length, gap = 16, cw = (W - 80 - gap * (n - 1)) / n, cy = 318, ch = 130;
+    // Champion cards side by side; 8 or more wrap into two rows, the top row taking the extra card
+    // (4/4, 5/4, 5/5...) so dev-unlocked champions don't squish the cards (Roger, Dec 7).
+    const n = this.champs.length, rows = n >= 8 ? 2 : 1, perRow = Math.ceil(n / rows), gap = 16, rowGap = 10;
+    const cw = (W - 80 - gap * (perRow - 1)) / perRow, ch = rows > 1 ? 114 : 130;
+    this.cardsDy = (rows - 1) * (ch + rowGap) - (rows > 1 ? 130 - ch : 0); // how far the champion panel moves down
     this.cards = this.champs.map((c, i) => {
-      const x = 40 + i * (cw + gap);
+      const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
+      const x = (W - (inRow * cw + gap * (inRow - 1))) / 2 + col * (cw + gap), cy = 318 + row * (ch + rowGap);
       const g = this.add.graphics();
       // Icon on top, short name and role below, so four or more cards still fit across.
-      champIcon(this, x + cw / 2, cy + 32, c.id, 52);
-      const nameT = text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+      const two = rows > 1;
+      champIcon(this, x + cw / 2, cy + (two ? 28 : 32), c.id, two ? 44 : 52);
+      const nameT = text(this, x + cw / 2, cy + (two ? 61 : 69), c.name.split(' ')[0], two ? 19 : 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
       if (nameT.width > cw - 6) nameT.setScale((cw - 6) / nameT.width); // long names (Fizzwick) shrink to fit narrow cards
-      const roleT = text(this, x + cw / 2, cy + 92, c.role, 15, hex(C.accent)).setOrigin(0.5);
+      const roleT = text(this, x + cw / 2, cy + (two ? 81 : 92), c.role, two ? 14 : 15, hex(C.accent)).setOrigin(0.5);
       if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles shrink to fit the card
       if (!isReleased(c.id)) text(this, x + cw - 6, cy + 4, 'DEV', 13, '#fbbf24', { fontStyle: 'bold' }).setOrigin(1, 0).setDepth(5); // dev-unlocked, not released yet
       // Your fight record with this champion (wins–losses), or "No runs" yet.
       const cs = champStats(this.stats, c.id);
-      text(this, x + cw / 2, cy + 115, cs.runs ? `${cs.fightWins}–${cs.fightLosses}` : 'No runs', 15, cs.runs ? '#c7f9d4' : '#7c7598', { fontStyle: cs.runs ? 'bold' : 'normal' }).setOrigin(0.5);
+      text(this, x + cw / 2, cy + (two ? 101 : 115), cs.runs ? `${cs.fightWins}–${cs.fightLosses}` : 'No runs', two ? 14 : 15, cs.runs ? '#c7f9d4' : '#7c7598', { fontStyle: cs.runs ? 'bold' : 'normal' }).setOrigin(0.5);
       this.add.zone(x, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => { sfx.play('click'); this.pick(c.id); });
       g.setData('rect', [x, cy, cw, ch]);
       return g;
     });
     const saved = loadRun();
     this.runButtons = [];
+    // With two rows of champion cards there is no room for three stacked run buttons, so Continue run
+    // and New run share one row.
+    const pair = !!saved && this.cardsDy > 0;
     if (saved) {
       const sc = CHAMPION_LIST.find((c) => c.id === saved.championId);
-      this.runButtons.push(button(this, W / 2, 0, 500, 76, `Continue run (${sc?.name ?? 'Brakka'}, round ${saved.round})`, () => {
+      const label = pair ? `Continue run\n${sc?.name.split(' ')[0] ?? 'Brakka'}, round ${saved.round}` : `Continue run (${sc?.name ?? 'Brakka'}, round ${saved.round})`;
+      this.runButtons.push(button(this, pair ? W / 2 - 164 : W / 2, 0, pair ? 312 : 500, 76, label, () => {
         session.run = saved;
         this.scene.start('shop');
-      }, { size: 26, fill: 0x166534 }));
+      }, { size: pair ? 22 : 26, fill: 0x166534 }));
+      if (pair) this.runButtons[0].label.setAlign('center');
     }
-    this.runButtons.push(button(this, W / 2, 0, 500, 76, 'New run', () => {
+    this.runButtons.push(button(this, pair ? W / 2 + 164 : W / 2, 0, pair ? 312 : 500, 76, 'New run', () => {
       // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
       session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY });
       saveRun(session.run);
@@ -118,10 +138,8 @@ export class MenuScene extends Phaser.Scene {
     }, { size: 30, fill: saved ? C.button : 0x166534 }));
     // Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here.
     this.runButtons.push(button(this, W / 2, 0, 500, 60, '🎓 How to play (tutorial)', () => this.startTutorial(), { size: 22 }));
+    this.pairedRunButtons = pair;
     this.pick(this.picked);
-    // Dev unlocks (Roger, Dec 4): say which unreleased champions this device can play.
-    const dev = devUnlocked();
-    if (dev.length) text(this, W / 2, H - 122, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 16, '#fbbf24').setOrigin(0.5);
     if (TEST_LEGENDARY) text(this, W / 2, H - 96, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
     // Item index: every item's shape, price, effect and recipe (top left).
     button(this, 110, 120, 190, 54, '📚 Item index', () => this.scene.start('index'), { size: 20 });
@@ -227,15 +245,18 @@ export class MenuScene extends Phaser.Scene {
    * and, if that is still not enough, the buttons shrink a little (to 75%) to fit.
    */
   private layoutRunButtons() {
-    const n = this.runButtons.length;
-    const full = this.runButtons.reduce((a, b) => a + b.height, 0);
+    // Rows of buttons: Continue run and New run may share the first row.
+    const bs = this.runButtons;
+    const rows = this.pairedRunButtons ? [bs.slice(0, 2), ...bs.slice(2).map((b) => [b])] : bs.map((b) => [b]);
+    const n = rows.length;
+    const full = rows.reduce((a, r) => a + r[0].height, 0);
     const room = H - 76 - this.panelBottom; // leaves the pool line and the Ko-fi link below
     const scale = Math.max(0.75, Math.min(1, (room - 6 * n) / full));
-    const hs = this.runButtons.map((b) => b.height * scale);
+    const hs = rows.map((r) => r[0].height * scale);
     const k = Math.max(6 / 16, Math.min(1, (room - full * scale) / (20 + 16 * (n - 1))));
     let y = this.panelBottom + 20 * k;
-    this.runButtons.forEach((b, i) => {
-      b.setScale(scale).setY(y + hs[i] / 2);
+    rows.forEach((r, i) => {
+      r.forEach((b) => b.setScale(scale).setY(y + hs[i] / 2));
       y += hs[i] + 16 * k;
     });
   }
@@ -255,16 +276,17 @@ export class MenuScene extends Phaser.Scene {
     const c = this.champs.find((ch) => ch.id === id)!;
     const root = this.add.container(0, 0);
     this.detail = root;
+    const dy = this.cardsDy;
     const g = this.add.graphics();
     // Panel height is set once the text below is laid out.
     root.add(g);
-    root.add(champIcon(this, 92, 501, c.id, 46).root);
-    root.add(text(this, 126, 484, `${c.name}, ${c.title}`, 28, '#f3efe0', { fontStyle: 'bold' }));
+    root.add(champIcon(this, 92, 501 + dy, c.id, 46).root);
+    root.add(text(this, 126, 484 + dy, `${c.name}, ${c.title}`, 28, '#f3efe0', { fontStyle: 'bold' }));
     const starter = c.starter.map((s) => ITEM_BY_ID[s]?.name ?? s).join(' and ');
     const reach = c.auto?.orbit ? (c.auto.orbit.look === 'boulder' ? 'swinging boulder' : 'spinning sword') : c.body.attackRange >= 200 ? 'long range' : 'melee range';
-    const sub = text(this, 70, 526, `${c.role} · ${c.baseHp} HP · ${reach} · starts with ${starter}`, 18, hex(C.accent), { wordWrap: { width: W - 140 } });
+    const sub = text(this, 70, 526 + dy, `${c.role} · ${c.baseHp} HP · ${reach} · starts with ${starter}`, 18, hex(C.accent), { wordWrap: { width: W - 140 } });
     root.add(sub);
-    const statsLine = text(this, 70, 526 + sub.height + 10, this.statsText(c.id, c.name.split(' ')[0]), 17, '#c7f9d4', { wordWrap: { width: W - 140 } });
+    const statsLine = text(this, 70, 526 + dy + sub.height + 10, this.statsText(c.id, c.name.split(' ')[0]), 17, '#c7f9d4', { wordWrap: { width: W - 140 } });
     root.add(statsLine);
     const kit = text(this, 70, statsLine.y + statsLine.height + 14,
       `Passive: ${c.passive}\n\nA1 · ${c.skills[0].desc}\n\nA2 · ${c.skills[1].desc}\n\nUlt · ${c.ultimate}`,
@@ -280,8 +302,8 @@ export class MenuScene extends Phaser.Scene {
     root.add(text(this, W - 76, ry + rh / 2, 'Build ›', 16, '#f3efe0').setOrigin(1, 0.5));
     root.add(this.add.zone(60, ry, W - 120, rh).setOrigin(0).setInteractive({ useHandCursor: true })
       .on('pointerup', () => { sfx.play('click'); showBuildInfo(this, c); }));
-    this.panelBottom = Math.max(900, ry + rh + 18);
-    g.fillStyle(C.panel, 1).fillRoundedRect(40, 460, W - 80, this.panelBottom - 460, 20);
+    this.panelBottom = Math.max(900 + dy, ry + rh + 18);
+    g.fillStyle(C.panel, 1).fillRoundedRect(40, 460 + dy, W - 80, this.panelBottom - 460 - dy, 20);
     // Run buttons (76 tall), then the shorter tutorial button.
     this.layoutRunButtons();
   }
