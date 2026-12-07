@@ -113,7 +113,7 @@ export interface ItemDef {
   /** Legendary (Fizzwick): the mines the ultimate drops roll around the arena at `speed`, bouncing off walls, and the one that hits the enemy
    * blasts it away (knockback at `knock.speed` for `knock.duration` s) on top of its damage. */
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
-  /** Legendary (Searra): when Wyrmform's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
+  /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
   /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
   instantOrbital?: boolean;
@@ -234,7 +234,7 @@ export interface SkillDef {
    */
   bite?: { base: number; ap: number; heal: { base: number; ap: number }; ignite: number; burningDamage: number; burningHeal: number };
   /**
-   * Cleave and Breath (Searra, dragon form): the skill's damage lands in a half circle in front of her, the enemy is knocked away
+   * Fury Wing (Searra, dragon form): the skill's damage lands in a half circle in front of her, the enemy is knocked away
    * (knock.speed for knock.duration s; slamming into a wall stuns it for wallStun s), and fire breath sets a half circle of radius
    * `breath` (past her edge) on fire. A burning enemy hit by it gets a second burn stack (double burn).
    */
@@ -398,7 +398,7 @@ export interface UltOrbitalDef {
 }
 
 /**
- * Dragon-style (Searra's Wyrmform): held, fully charged, until the enemy is within `range`. She charges at it at `speed` for up to
+ * Dragon-style (Searra's Dragonborn): held, fully charged, until the enemy is within `range`. She charges at it at `speed` for up to
  * `distance` units, leaving a fire trail `trail` wide; if she reaches it, it takes base + ap × AP magic damage and is pinned (stunned)
  * for `pin` s. Charge or miss, she becomes a dragon for `duration` s: `size` times bigger, her skills become her dragon skills,
  * she is not slowed by fire, a fire trail (radius walkTrail) follows just behind her, and she heals `healOnBurn` of her burn damage.

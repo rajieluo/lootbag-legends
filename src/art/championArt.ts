@@ -310,7 +310,7 @@ export const CHAMPION_ART: Record<string, Portrait> = {
       spark(184, 118, 7, '#fff1b0'),
   },
 
-  // Searra in Wyrmform (Roger, Dec 7): swapped onto her token and fight portrait while she is a dragon. Just a red dragon:
+  // Searra in Dragonborn (Roger, Dec 7): swapped onto her token and fight portrait while she is a dragon. Just a red dragon:
   // horned head facing out, golden slit eyes under heavy brows, spiked cheek frills, fangs and wings behind.
   searra_dragon: {
     bg: ['#ffb347', '#6a1406'],

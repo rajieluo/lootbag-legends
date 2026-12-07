@@ -685,7 +685,7 @@ const SKILLS: Record<string, [Synth, Synth]> = {
     },
   ],
   searra: [
-    // Fireball: a whooshing roar
+    // Fireblast: a whooshing roar
     (a, p) => {
       a.noise({ filter: 'bandpass', freq: 600, to: 1800, q: 1.5, dur: 0.3, gain: 0.22, attack: 0.04 });
       a.tone({ type: 'sawtooth', freq: 160 * p, to: 90 * p, dur: 0.25, gain: 0.05, lp: 900 });
@@ -757,7 +757,7 @@ const ULTS: Record<string, Synth> = {
     [0, 0.18, 0.32, 0.42].forEach((at) => a.tone({ type: 'square', freq: 1400 * p, dur: 0.06, gain: 0.06, at, lp: 3000 }));
     a.tone({ type: 'sine', freq: 120 * p, to: 240 * p, dur: 0.6, gain: 0.12, attack: 0.2 });
   },
-  // Wyrmform: a dragon roar over a burst of flame
+  // Dragonborn: a dragon roar over a burst of flame
   searra: (a, p) => {
     a.tone({ type: 'sawtooth', freq: 140 * p, to: 70 * p, dur: 0.9, gain: 0.14, attack: 0.08, lp: 900, vib: [7, 20] });
     a.tone({ type: 'square', freq: 95 * p, to: 55 * p, dur: 0.9, gain: 0.05, attack: 0.1, lp: 600 });

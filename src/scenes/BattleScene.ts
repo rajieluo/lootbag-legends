@@ -45,7 +45,7 @@ interface Bars {
 interface SkillTiles {
   g: CachedGraphics;
   cdText: [Phaser.GameObjects.Text, Phaser.GameObjects.Text, Phaser.GameObjects.Text];
-  /** A1 and A2 icons (Searra swaps them for her dragon skills in Wyrmform), and whether they show the dragon ones. */
+  /** A1 and A2 icons (Searra swaps them for her dragon skills in Dragonborn), and whether they show the dragon ones. */
   icons: [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
   dragon: boolean;
   y: number;
@@ -211,7 +211,7 @@ export class BattleScene extends Phaser.Scene {
 
   // ---------- layout ----------
 
-  /** The HUD portraits, kept to swap in Searra's dragon portrait during Wyrmform. */
+  /** The HUD portraits, kept to swap in Searra's dragon portrait during Dragonborn. */
   private hudIcon: (ChampIcon | null)[] = [null, null];
   private dragonArt: [boolean, boolean] = [false, false];
 
@@ -501,7 +501,7 @@ export class BattleScene extends Phaser.Scene {
       ring.clear();
       const dragon = !!s.scorch?.dragon[side];
       if (dragon) this.drawDragonForm(ring, side, p.x, p.y);
-      // Wyrmform (Roger): her token and HUD portrait become a red dragon while it lasts.
+      // Dragonborn (Roger): her token and HUD portrait become a red dragon while it lasts.
       if (dragon !== this.dragonArt[side]) {
         this.dragonArt[side] = dragon;
         const art = dragon ? `${this.champs[side].id}_dragon` : undefined;
@@ -511,7 +511,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.shield[side] > 0) ring.lineStyle(4, C.shield, 0.9).strokeCircle(p.x, p.y, this.rad(side) * AS + 6);
 
       const t = this.tiles[side];
-      // Wyrmform (Searra): A1 and A2 show the dragon skills while it lasts.
+      // Dragonborn (Searra): A1 and A2 show the dragon skills while it lasts.
       const ds = this.champs[side].dragonSkills;
       if (ds && dragon !== t.dragon) {
         t.dragon = dragon;
@@ -531,7 +531,7 @@ export class BattleScene extends Phaser.Scene {
         g.lineStyle(2, SIDE_COLOR[side], 1).strokeRoundedRect(tileX(ATTACK), t.y, TILE_W, 60, 10);
         [0, 1, 2].forEach((i) => {
           const x = tileX(i);
-          // In Wyrmform the ultimate is greyed out: it can't charge or fire until the form ends (Roger).
+          // In Dragonborn the ultimate is greyed out: it can't charge or fire until the form ends (Roger).
           const off = (i < 2 && cds[i] > 0) || (i === 2 && dragon);
           g.fillStyle(off ? 0x1b1828 : 0x2a2440, 1).fillRoundedRect(x, t.y, 80, 60, 10);
           if (i === 2 && !dragon) {
@@ -672,7 +672,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Wyrmform: leathery wings out to either side of the ball and a hot glow around it. */
+  /** Dragonborn: leathery wings out to either side of the ball and a hot glow around it. */
   private drawDragonForm(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number) {
     const r = this.rad(side) * AS;
     const flap = Math.sin(this.elapsed * 8) * 0.25;
@@ -686,7 +686,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Cleave and Breath: a half-circle claw sweep, then a cone of fire rolling out past it. */
+  /** Fury Wing: a half-circle claw sweep, then a cone of fire rolling out past it. */
   private cleaveArc(side: Side) {
     const foe = (1 - side) as Side;
     const a0 = this.ballPos(side), b0 = this.ballPos(foe);
@@ -1632,7 +1632,7 @@ export class BattleScene extends Phaser.Scene {
         g.fillStyle(0xecfeff, 0.95).fillCircle(p.x, p.y, 5);
         return;
       }
-      // Searra's Fireball flies orange.
+      // Searra's Fireblast flies orange.
       const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, this.champs[q[2] as Side].scorch ? 0xff7a1a : 0xe879f9] : [11, 0xfde047];
       // Starfall (Lyra's bolt ultimate) flies as spinning gold stars, like the Galaxy's (Roger).
       if (q[3] === 2 && this.champs[q[2] as Side].ult.kind === 'barrage') {
@@ -1740,7 +1740,7 @@ export class BattleScene extends Phaser.Scene {
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
           break;
         }
-        if (e.skill === 'Tar Burn' || e.skill === 'Scorch') {
+        if (e.skill === 'Tar Burn' || e.skill === 'Scorched Earth') {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
           break;
@@ -1764,7 +1764,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'cast': {
-        // Wyrmform casts come from Searra's dragon skills.
+        // Dragonborn casts come from Searra's dragon skills.
         const sk = (e.dragon ? this.champs[e.side].dragonSkills?.[e.slot] : undefined) ?? this.champs[e.side].skills[e.slot];
         sfx.cast(this.champs[e.side].id, e.slot);
         const reach = (this.rad(e.side) + sk.range) * AS;
@@ -1841,7 +1841,7 @@ export class BattleScene extends Phaser.Scene {
             const b = this.ballPos(e.side);
             const fade = Math.min(1, Math.max(0, (1 - o.k) * 3));
             g.clear();
-            // Wyrmform's charge streaks fire (the burning trail itself comes from the fire layer); Blade Step is steel.
+            // Dragonborn's charge streaks fire (the burning trail itself comes from the fire layer); Blade Step is steel.
             const hot = !!this.champs[e.side].scorch;
             g.lineStyle(this.rad(e.side) * AS * 1.6, hot ? 0xff7a1a : 0xe2e8f0, (hot ? 0.3 : 0.16) * fade).lineBetween(a.x, a.y, b.x, b.y);
             g.lineStyle(5, hot ? 0xfff1b0 : 0xffffff, 0.7 * fade).lineBetween(a.x, a.y, b.x, b.y);
@@ -1996,7 +1996,7 @@ export class BattleScene extends Phaser.Scene {
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
         } else if (ult.kind === 'dragon') {
-          // Wyrmform: a burst of flame and a roar; the charge and the wings are the show.
+          // Dragonborn: a burst of flame and a roar; the charge and the wings are the show.
           this.wave(e.side, 160, 0xff7a1a, true);
           this.cameras.main.flash(180, 140, 60, 10);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fb923c', 30);

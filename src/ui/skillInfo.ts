@@ -81,9 +81,9 @@ export function showSkillInfo(
         ? `\n\n✦ Upgraded: ${clean(sk.upgradeDesc)}`
         : `\n\nUpgrade: ${clean(sk.upgradeDesc)}`
       : '';
-    // Searra: what this slot becomes in Wyrmform.
+    // Searra: what this slot becomes in Dragonborn.
     const ds = champ.dragonSkills?.[slot];
-    const dragonNote = ds ? `\n\n🐲 In Wyrmform: ${ds.desc}` : '';
+    const dragonNote = ds ? `\n\n🐲 In Dragonborn: ${ds.desc}` : '';
     body = clean(sk.desc) + upNote + dragonNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2.`;
     const d = sk.damage;
     const sw = champ.skills.find((k) => k.weaponSwing)?.weaponSwing;

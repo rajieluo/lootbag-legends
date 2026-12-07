@@ -1,7 +1,7 @@
 // Searra matchups vs bots of every champion: `N=60 npx vite-node scripts/searra.ts` (ROUNDS=1,3,..., FOES=a,b).
 // Also prints how much of the arena is on fire when fights end, and her damage split.
 // What-if overrides (no code edits): HP, HPR, AD, BP (burn % max HP/s), BA (burn AP/s), BK (burn % max HP/s per 100 AP), SH (stand heal % max HP/s), CHG (ult charge),
-// FB (Fireball ignite radius), WW (wave width), WD (wave distance), WT (dragon walk trail radius), BR (breath radius), HOB (dragon heal on burn).
+// FB (Fireblast ignite radius), WW (wave width), WD (wave distance), WT (dragon walk trail radius), BR (breath radius), HOB (dragon heal on burn).
 import { simulate, FIRE_COLS, FIRE_ROWS } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
 import { CHAMPIONS } from '../src/data';
@@ -33,7 +33,7 @@ for (const round of ROUNDS) {
         const fireEv = r.events.filter((x) => x.kind === 'fire' && x.side === me) as { t: number; cells: number[] }[];
         cov += fireEv.reduce((s, x) => s + x.cells.length, 0) / CELLS;
         if (r.duration >= 10) { at10 += fireEv.filter((x) => x.t <= 10).reduce((s, x) => s + x.cells.length, 0) / CELLS; n10++; }
-        for (const x of r.events) if (x.kind === 'hit' && x.side === me) { tot += x.amount - x.blocked; if (x.skill === 'Scorch') burn += x.amount; }
+        for (const x of r.events) if (x.kind === 'hit' && x.side === me) { tot += x.amount - x.blocked; if (x.skill === 'Scorched Earth') burn += x.amount; }
         heal += r.events.filter((x) => x.kind === 'heal' && x.side === me).reduce((s, x: any) => s + x.amount, 0);
         ults += r.events.filter((x) => x.kind === 'ult' && x.side === me).length;
       }

@@ -35,17 +35,17 @@ describe('Searra, the Hearthwyrm', () => {
     let burn = 0, heal = 0;
     for (const seed of [1, 2, 3, 4]) {
       const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
-      burn += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Scorch').length;
+      burn += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Scorched Earth').length;
       heal += r.totals[0].healed.items;
     }
     expect(burn).toBeGreaterThan(0);
     expect(heal).toBeGreaterThan(0);
   });
 
-  it('Wyrmform: dragon skills while it lasts, bigger body, no ult charge, then back to normal', () => {
+  it('Dragonborn: dragon skills while it lasts, bigger body, no ult charge, then back to normal', () => {
     const S = CHAMPIONS.searra;
     const ult = S.ult;
-    if (ult.kind !== 'dragon') throw new Error('Wyrmform is a dragon ultimate');
+    if (ult.kind !== 'dragon') throw new Error('Dragonborn is a dragon ultimate');
     let checked = false;
     for (const seed of [1, 2, 3, 4, 5]) {
       const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
@@ -68,14 +68,14 @@ describe('Searra, the Hearthwyrm', () => {
     expect(checked).toBe(true);
   });
 
-  it('Emberheart Crest: a pin casts Cleave and Breath at once', () => {
+  it('Emberwing Crest: a pin casts Fury Wing at once', () => {
     expect(ITEM_BY_ID.emberheart_crest.champion).toBe('searra');
     let pins = 0;
     for (let seed = 1; seed <= 8; seed++) {
       const r = simulate(fighter('searra', ['emberheart_crest', 'big_staff']), fighter('brakka'), seed);
-      for (const pin of r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Wyrmform')) {
+      for (const pin of r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Dragonborn')) {
         pins++;
-        expect(r.events.some((e) => e.kind === 'cast' && e.side === 0 && e.t === pin.t && e.skill === 'Cleave and Breath')).toBe(true);
+        expect(r.events.some((e) => e.kind === 'cast' && e.side === 0 && e.t === pin.t && e.skill === 'Fury Wing')).toBe(true);
       }
     }
     expect(pins).toBeGreaterThan(0);
