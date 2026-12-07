@@ -170,6 +170,12 @@ export function tierWeights(list: ItemDef[], championId: string): number[] {
   return list.map((i, k) => (CORE_COMPONENTS.has(i.id) ? base[k] * m : base[k]));
 }
 
+/** The pool minus any Legendary already in `owned` (each Legendary is one per run, for players and bots). */
+export const withoutOwnedLegendaries = (pool: ItemDef[], owned: Iterable<string>): ItemDef[] => {
+  const have = owned instanceof Set ? owned : new Set(owned);
+  return pool.filter((i) => i.rarity !== 'Legendary' || !have.has(i.id));
+};
+
 export function rollShop(run: RunState): void {
   if (run.tutorial) {
     // Tutorial: the scripted offers for this round (and reroll); locked offers keep their slot.
@@ -182,15 +188,20 @@ export function rollShop(run: RunState): void {
     return;
   }
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
-  const pool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= run.round);
+  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= run.round);
   const odds = rarityOdds(run.round);
-  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
-  const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
+  // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
+  // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
+  const taken = new Set([...run.board.items.map((i) => i.defId), ...run.bench.map((b) => b.defId)]);
+  for (const o of run.shop) if (o.locked && o.defId) taken.add(o.defId);
   const isBag = (o: Offer) => !!o.defId && !!BAG_BY_ID[o.defId];
   let bags = run.shop.filter((o) => o.locked && isBag(o)).length;
   for (const offer of run.shop) {
     if (offer.locked && offer.defId) continue;
     offer.locked = false;
+    const pool = withoutOwnedLegendaries(fullPool, taken);
+    const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+    const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
     // ~1 in 6 offers is a bag, a bit more often early when space is tight.
     // Capped at MAX_SHOP_BAGS per shop, so there is always room for items.
     if (rng.next() < (run.round <= 4 ? 0.22 : 0.14) && bags < MAX_SHOP_BAGS) {
@@ -220,6 +231,7 @@ export function rollShop(run: RunState): void {
         break;
       }
     }
+    taken.add(offer.defId);
   }
 }
 
