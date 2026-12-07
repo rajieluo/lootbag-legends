@@ -439,10 +439,11 @@ function buildFighter(f: FighterInput): FighterRt {
       if (tags.includes('Armor')) it.armorMult += n.adjArmorPct ?? 0;
     }
   }
+  // Unique: the HP bonus for non-Growth champions (Mountainheart's +50) counts once, whichever Mountainheart(s) you carry.
+  if (!champ.growth) st.maxHp += Math.max(0, ...items.map((i) => i.def.noGrowthHp ?? 0));
   for (const it of items) {
     const s = it.def.stats ?? {};
     st.maxHp += s.hp ?? 0;
-    if (!champ.growth) st.maxHp += it.def.noGrowthHp ?? 0;
     st.ad += s.ad ?? 0;
     st.ap += (s.ap ?? 0) * (champ.apMult ?? 1);
     st.as += s.as ?? 0;
@@ -482,10 +483,11 @@ function buildFighter(f: FighterInput): FighterRt {
     growBaseHp: st.maxHp,
     growBaseAd: st.ad,
     growthCap: champ.growth ? Math.min(champ.growth.maxStacks, Math.floor(champ.growth.capStart + champ.growth.capPerRound * (f.round - 1))) : 0,
-    // Unique: the per-stack HP bonus and the starting Growth of items that have one (Mountainheart) count once per item kind;
-    // plain startGrowth items (Garnet Shard) still add up.
+    // Unique: the per-stack HP bonus and the starting Growth of items that have one (old Mountainheart and v2) count once in
+    // total, not once per kind (Roger, Dec 7); plain startGrowth items (Garnet Shard) still add up.
     growthHpMult: 1 + Math.max(0, ...items.map((i) => i.def.growthHp ?? 0)),
-    startGrowth: [...new Map(items.map((i) => [i.def.growthHp ? i.def.id : `#${i.p.uid}`, i.def.startGrowth ?? 0])).values()].reduce((s, n) => s + n, 0),
+    startGrowth: Math.max(0, ...items.filter((i) => i.def.growthHp).map((i) => i.def.startGrowth ?? 0))
+      + items.filter((i) => !i.def.growthHp).reduce((s, i) => s + (i.def.startGrowth ?? 0), 0),
     x: 0,
     y: 0,
     vx: 0,
