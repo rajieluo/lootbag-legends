@@ -1,4 +1,5 @@
 import type { ItemDef } from './types';
+import { PLANT_ITEMS } from './plants';
 
 // Items give the champion stats. Weapon/Magic/Armor tags drive neighbour effects.
 export const ITEMS: ItemDef[] = [
@@ -155,6 +156,8 @@ export const ITEMS: ItemDef[] = [
     desc: '+16 AD. +70% attack speed. Each autoattack: +5% attack speed, up to 10 times. Unique.', stats: { ad: 16, as: 0.7 }, rampAs: { perAttack: 0.05, max: 10 } },
   { kind: 'item', id: 'fallen_kings_edge', name: "Fallen King's Edge", rarity: 'Epic', w: 2, h: 3, tags: ['Weapon'], icon: '👑',
     desc: '+24 AD. +30% attack speed. +11% lifesteal, autoattacks only. Autoattacks deal +3% of enemy current HP. Up to +50% damage vs bigger enemies.', stats: { ad: 24, as: 0.3, lifesteal: 0.11 }, currentHpOnHit: 0.03, giantSlayer: 0.1 },
+  // Burdock's seeds, sprouts and plants (src/data/plants.ts).
+  ...PLANT_ITEMS,
 ];
 
 export const RECIPES: { a: string; b: string; result: string }[] = [

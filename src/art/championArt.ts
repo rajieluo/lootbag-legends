@@ -431,7 +431,44 @@ const rex: Portrait = { bg: ['#5ee896', '#0a3022'], art:
   spark(172, 52, 9, '#fef08a') + spark(18, 150, 7, '#d4ffe2') + spark(30, 96, 4, '#fef08a'),
 };
 
-export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex };
+const burdock: Portrait = {
+    bg: ['#d9f99d', '#14532d'],
+    art: `<g stroke="none">` +
+      // sun rays behind him
+      [-60, -30, 0, 30, 60].map((a) => `<g transform="translate(100 96) rotate(${a})">${path('M-7 -70 L0 -118 L7 -70Z', 'rgba(254,240,138,0.55)')}</g>`).join('') +
+      // moss cloak
+      path('M-6 206 Q2 150 62 140 L138 140 Q198 150 206 206Z', '#3f8f4a') +
+      path('M100 140 L138 140 Q198 150 206 206 L100 206Z', '#2a6335') +
+      both(path('M30 160 Q40 152 52 158 Q44 168 30 160Z', '#86efac')) + path('M70 176 Q82 168 92 176 Q82 184 70 176Z', '#86efac') +
+      // neck and bark face
+      path('M84 120 L116 120 L118 148 L82 148Z', '#6b4226') +
+      path('M62 92 Q62 130 100 146 Q138 130 138 92 Q136 62 100 60 Q64 62 62 92Z', '#a06a3c') +
+      path('M100 60 Q136 62 138 92 Q138 130 100 146Z', '#7c4f2b') +
+      // bark grain
+      line('M76 84 Q74 100 80 116 M122 80 Q126 98 120 118', '#5b3a1f', 2.5) +
+      // leaf beard
+      [[66, 118, 100, 34], [78, 130, 95, 36], [92, 138, 90, 38], [108, 138, 90, 38], [122, 130, 85, 36], [134, 118, 80, 34]].map(([x, y, a, l], k) =>
+        `<g transform="translate(${x} ${y}) rotate(${a})">${path(`M0 0 Q${l * 0.5} ${-l * 0.36} ${l} 0 Q${l * 0.5} ${l * 0.36} 0 0Z`, k < 3 ? '#4ade80' : '#22a355')}</g>`).join('') +
+      // nose and a gentle smile
+      path('M96 96 L92 114 L106 114Z', '#8a5a36') + path('M100 96 L106 114 L100 114Z', '#5b3a1f') +
+      line('M88 122 Q100 130 112 122', '#4a2c17', 3.5) +
+      // eyes: glowing green with halos, heavy bark brows
+      both(circ(82, 94, 11, 'rgba(190,242,100,0.35)') + circ(82, 94, 6.5, '#bef264') + circ(82, 94, 3, '#f7fee7')) +
+      path('M68 84 L94 82 L92 88 L70 90Z', '#5b3a1f') + path('M132 84 L106 82 L108 88 L130 90Z', '#4a2c17') +
+      // straw hat: wide brim, crown, green band
+      ell(100, 66, 82, 17, '#e8c66a') + path('M100 49 Q182 50 182 66 Q182 83 100 83Z', '#c79f45') +
+      path('M62 64 Q62 26 100 24 Q138 26 138 64 Q100 54 62 64Z', '#f0d37f') + path('M100 24 Q138 26 138 64 Q118 58 100 57Z', '#cfa84c') +
+      path('M62 60 Q100 48 138 60 L138 66 Q100 56 62 66Z', '#15803d') +
+      line('M74 40 Q80 36 86 40 M96 34 Q102 30 108 34', '#b8892f', 2) +
+      // a sprout tucked in the band
+      line('M132 56 Q136 40 132 26', '#166534', 4) +
+      path('M132 28 Q118 20 110 6 Q128 6 132 28Z', '#4ade80') + path('M132 30 Q146 22 156 10 Q138 8 132 30Z', '#22a355') +
+      // drifting seeds
+      spark(24, 60, 6, '#fef9c3') + spark(176, 120, 5, '#fef9c3') + circ(30, 112, 4, '#fde68a') + circ(170, 40, 3.5, '#fde68a') +
+      '</g>',
+  };
+
+export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */
 export function championSvg(id: string, px = 256): string | null {

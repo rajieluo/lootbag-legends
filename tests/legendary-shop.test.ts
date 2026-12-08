@@ -22,7 +22,8 @@ const offersOf = (run: RunState, legId: string, rolls = 400) => {
   return { seen, twice };
 };
 
-const champs = CHAMPION_LIST.filter((c) => legendaryFor(c.id));
+// Burdock's Legendary is a plant: the shop sells its seed, and the one-per-run rule is covered in burdock.test.ts.
+const champs = CHAMPION_LIST.filter((c) => legendaryFor(c.id) && !legendaryFor(c.id)!.plant);
 
 describe('shop never offers a Legendary the player already has', () => {
   it('every champion has a Legendary to test', () => {

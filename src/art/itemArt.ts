@@ -1,3 +1,4 @@
+import { PLANT_ART } from './plantArt';
 /**
  * Placeholder item art (Roger, Nov 30): one hand-authored flat SVG per item and bag, until real artists take over.
  * Each drawing uses 100 units per backpack cell in the item's unrotated bounding box (w*100 x h*100),
@@ -685,6 +686,9 @@ for (const [id, w, h] of [['berserkers_heart', 300, 300], ['starcallers_galaxy',
   const k = Math.min(200 / w, 300 / h);
   ITEM_ART[id] = g(`translate(${(200 - w * k) / 2} ${(300 - h * k) / 2}) scale(${k})`, ITEM_ART[id]);
 }
+
+// Burdock's seeds, sprouts and plants live in their own file.
+Object.assign(ITEM_ART, PLANT_ART);
 
 /** Bag art (atlas only; in game bags are drawn as leather slots). Same 100-units-per-cell layout. */
 export const BAG_ART: Record<string, string> = {

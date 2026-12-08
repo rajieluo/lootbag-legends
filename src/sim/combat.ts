@@ -1,5 +1,5 @@
-import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef } from '../data';
-import { neighbours, size, type Board, type Placed, type Upgrade } from '../game/grid';
+import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef, type PlantDef, type Stats } from '../data';
+import { neighbours, areAdjacent, size, BOARD_W, BOARD_H, type Board, type Placed, type Upgrade } from '../game/grid';
 import { Rng } from './rng';
 
 /** Max random turn (radians) when a ball bounces off a wall. */
@@ -98,10 +98,14 @@ export type BattleEvent =
   | { t: number; kind: 'demo'; side: Side; item: string | null; uid: number; gold: number }
   /** `side` executed the marked enemy, taking its last `amount` HP. */
   | { t: number; kind: 'execute'; side: Side; amount: number }
+  /** Leechvine (Burdock): `side`'s vine holds the enemy for `duration` s. */
+  | { t: number; kind: 'leech'; side: Side; duration: number }
+  /** Photosynthesis (Burdock): `side`'s plant `plant` (item uid `uid`) at x, y fired its active. */
+  | { t: number; kind: 'bloom'; side: Side; uid: number; plant: string; x: number; y: number }
   | { t: number; kind: 'fatigue'; amount: number };
 
-/** Projectile kinds in snapshots: 0 basic attack, 1 skill, 2 ultimate, 3 empowered/special, 4 telephone, 5 skateboard, 6 thrown item (Rex). */
-export type ProjKind = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+/** Projectile kinds in snapshots: 0 basic attack, 1 skill, 2 ultimate, 3 empowered/special, 4 telephone, 5 skateboard, 6 thrown item (Rex), 7 thorn (Burdock's plants). */
+export type ProjKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export interface Snapshot {
   t: number;
@@ -152,6 +156,8 @@ export interface Snapshot {
    * burn stacks on each fighter from the enemy's fire, dragon form per side, and Flame Waves rolling (x0, y0, x1, y1, owner).
    */
   scorch?: { cells: [number, number]; burn: [number, number]; dragon: [0 | 1, 0 | 1]; waves?: [number, number, number, number, Side][] };
+  /** Poison stacks on each fighter from the enemy's Sporecap (left out when both are 0). */
+  spores?: [number, number];
   /** Orbiting weapon angle per side in radians, ever increasing (null for champions without one). */
   wpn?: [number | null, number | null];
 }
@@ -197,6 +203,21 @@ interface ItemRt {
   /** Armor/MR multiplier: champion passive plus neighbour bonuses. */
   armorMult: number;
   used: boolean;
+  /** Plants: multiplier on the passive (1 + boosts from booster plants). */
+  power: number;
+}
+
+/** A grown plant standing in the arena. */
+interface PlantRt { it: ItemRt; plant: PlantDef; x: number; y: number; nextAt: number }
+
+/**
+ * Where a plant stands in the arena: its backpack cell mapped onto the floor (side 1's garden is turned half a circle,
+ * like its start corner). Plants never block or collide with anyone.
+ */
+export function plantSpot(p: Pick<Placed, 'x' | 'y'>, side: Side): [number, number] {
+  const m = 55;
+  const x = m + ((p.x + 0.5) / BOARD_W) * (ARENA.w - 2 * m), y = m + ((p.y + 0.5) / BOARD_H) * (ARENA.h - 2 * m);
+  return side === 0 ? [Math.round(x), Math.round(y)] : [Math.round(ARENA.w - x), Math.round(ARENA.h - y)];
 }
 
 /** Final champion stats after items. */
@@ -370,6 +391,18 @@ interface FighterRt extends FighterStats {
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Slow Field until this time (-1 = not holding). */
   orbitalHoldUntil: number;
+  /** Burdock: grown plants in the arena. */
+  plants: PlantRt[];
+  /** Charge the ultimate needs this fight (the champion's, less any plant discount). */
+  ultCost: number;
+  /** Leechvine: the vine holding the enemy (damage per tick, share healed). */
+  leech: { until: number; next: number; every: number; per: number; heal: number; pull: number; name: string; magic: boolean } | null;
+  /** Snarevine: extra Leechvine time. */
+  pullBonus: number;
+  /** Sporecap poison (magic) on this fighter: when each stack runs out, and the damage per second of one stack. */
+  spores: number[];
+  sporeDps: number;
+  sporeAcc: number;
   /** Searra: in dragon form until this time (-1 = not). */
   dragonUntil: number;
   /** Bite (dragon A1): the next basic attack that lands is a bite. */
@@ -406,7 +439,14 @@ function buildFighter(f: FighterInput): FighterRt {
   const seenUnique = new Set<string>();
   const items: ItemRt[] = f.board.items
     .filter((p) => !ITEM_BY_ID[p.defId]?.unique || (!seenUnique.has(p.defId) && !!seenUnique.add(p.defId)))
-    .map((p) => ({ p, def: ITEM_BY_ID[p.defId], cd: 0, armorMult: champ.armorMult, used: false }));
+    .map((p) => ({ p, def: ITEM_BY_ID[p.defId], cd: 0, armorMult: champ.armorMult, used: false, power: 1 }));
+  // Plants: booster plants (Mirror Orchid, Worldtree Sapling) strengthen the passives of other plants; boosters are never boosted.
+  for (const it of items) {
+    const pl = it.def.plant;
+    if (!pl || pl.boostAdjacent || pl.boostAll) continue;
+    const near = neighbours(f.board, it.p).map((q) => ITEM_BY_ID[q.defId]?.plant?.boostAdjacent ?? 0);
+    it.power = 1 + near.reduce((a, b) => a + b, 0) + Math.max(0, ...items.map((o) => o.def.plant?.boostAll ?? 0));
+  }
   const st: FighterStats = {
     maxHp: champ.baseHp + champ.hpPerRound * (f.round - 1),
     ad: champ.baseAd,
@@ -440,8 +480,9 @@ function buildFighter(f: FighterInput): FighterRt {
     }
   }
   for (const it of items) {
-    const s = it.def.stats ?? {};
-    st.maxHp += s.hp ?? 0;
+    let s = it.def.stats ?? {};
+    if (it.power !== 1) s = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, (v as number) * it.power])) as Stats;
+    st.maxHp += Math.round(s.hp ?? 0);
     if (!champ.growth) st.maxHp += it.def.noGrowthHp ?? 0;
     st.ad += s.ad ?? 0;
     st.ap += (s.ap ?? 0) * (champ.apMult ?? 1);
@@ -468,6 +509,8 @@ function buildFighter(f: FighterInput): FighterRt {
     const kinds = new Set(items.filter((i) => i.def.tags.includes('Weapon')).map((i) => i.def.id)).size;
     st.ad += champ.arsenal.adPer * Math.min(champ.arsenal.max ?? Infinity, kinds);
   }
+  // Bloodrose: a share more attack damage.
+  st.ad = Math.round(st.ad * (1 + items.reduce((a, i) => a + (i.def.plant?.adPct ?? 0) * i.power, 0)) * 10) / 10;
   // Caps: crit chance tops out at 100%.
   st.crit = Math.min(1, st.crit);
   const ramp = items.find((i) => i.def.rampAs)?.def.rampAs ?? null;
@@ -590,6 +633,14 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
     pitchReady: false,
     markThr: 0,
+    plants: [],
+    // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
+    ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
+    leech: null,
+    pullBonus: items.reduce((a, i) => a + (i.def.plant?.pullBonus ?? 0) * i.power, 0),
+    spores: [],
+    sporeDps: 0,
+    sporeAcc: 0,
   };
 }
 
@@ -670,6 +721,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const ang = startAngle(!!f.champ.auto?.projectile, rng.next());
     f.vx = Math.cos(ang) * f.speed;
     f.vy = Math.sin(ang) * f.speed;
+    // Grown plants take their places (spread out a little, so their first shots don't all land at once).
+    f.plants = f.items.filter((i) => !!i.def.plant).map((it, k) => {
+      const [x, y] = plantSpot(it.p, side);
+      return { it, plant: it.def.plant!, x, y, nextAt: 1 + 0.3 * (k % 5) };
+    });
   }
   const gap = () => Math.hypot(F[0].x - F[1].x, F[0].y - F[1].y) - F[0].radius - F[1].radius;
 
@@ -1382,8 +1438,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   /** Homing projectiles: they always reach their target, and their effects apply on impact. */
   interface Projectile { side: Side; x: number; y: number; speed: number; kind: ProjKind; land: (t: number) => void }
   let projs: Projectile[] = [];
-  const launch = (side: Side, speed: number, kind: ProjKind, land: (t: number) => void) => {
-    const f = F[side];
+  const launch = (side: Side, speed: number, kind: ProjKind, land: (t: number) => void, from?: { x: number; y: number }) => {
+    const f = from ?? F[side];
     projs.push({ side, x: f.x, y: f.y, speed, kind, land });
   };
   const stepProjectiles = (t: number) => {
@@ -1476,7 +1532,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       mana: [Math.floor(F[0].mana), Math.floor(F[1].mana)],
       pos: [[Math.round(F[0].x), Math.round(F[0].y)], [Math.round(F[1].x), Math.round(F[1].y)]],
       cd: [[round1(F[0].skillCd[0]), round1(F[0].skillCd[1])], [round1(F[1].skillCd[0]), round1(F[1].skillCd[1])]],
-      ult: [Math.min(1, round1(F[0].ultCharge / F[0].champ.ult.charge)), Math.min(1, round1(F[1].ultCharge / F[1].champ.ult.charge))],
+      ult: [Math.min(1, round1(F[0].ultCharge / F[0].ultCost)), Math.min(1, round1(F[1].ultCharge / F[1].ultCost))],
       size: [round1(F[0].radius), round1(F[1].radius)],
       proj: projs.map((q) => [Math.round(q.x), Math.round(q.y), q.side, q.kind]),
       ...(F[0].markThr || F[1].markThr ? { mark: [F[0].markThr, F[1].markThr] as [number, number] } : {}),
@@ -1486,6 +1542,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       ...(galaxies.length
         ? { stars: galaxies.flatMap((o) => o.alive.flatMap((a, i) => (a ? [[...starPos(o, i, t).map(Math.round), o.side] as [number, number, Side]] : []))) }
         : {}),
+      ...(F[0].spores.length || F[1].spores.length ? { spores: [F[0].spores.length, F[1].spores.length] as [number, number] } : {}),
       ...(F[0].tarStacks || F[1].tarStacks ? { oil: [F[0].tarStacks, F[1].tarStacks] as [number, number] } : {}),
       ...(F[0].tarBurns.length || F[1].tarBurns.length
         ? (() => {
@@ -1701,6 +1758,123 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     }
   };
 
+  // ---- Burdock's plants ----
+  const hasPlants = F.some((f) => f.plants.length > 0);
+  /** A Sporecap poison stack on `foe` (at most `max`; a full set refreshes its oldest stack). */
+  const addSpore = (f: FighterRt, foe: FighterRt, pl: PlantRt, t: number, n = 1) => {
+    const sp = pl.plant.spore ?? f.plants.map((q) => q.plant.spore).find((x) => !!x);
+    if (!sp || t <= foe.itemStasisUntil) return;
+    foe.spores = foe.spores.filter((u) => t <= u);
+    for (let k = 0; k < n; k++) {
+      if (foe.spores.length >= sp.max) foe.spores.shift();
+      foe.spores.push(t + sp.duration);
+    }
+    foe.sporeDps = Math.max(foe.sporeDps, (sp.base + sp.ad * f.ad) * pl.it.power);
+  };
+  /** Plant passives that act in the arena: Thornbush shots and Sporecap poison, each only while the enemy is near the plant. */
+  const stepPlants = (t: number) => {
+    for (const side of [0, 1] as const) {
+      const f = F[side], foe = F[1 - side];
+      if (f.hp <= 0 || foe.hp <= 0) continue;
+      for (const pl of f.plants) {
+        const every = pl.plant.thorn?.every ?? pl.plant.spore?.every;
+        if (!every || t < pl.nextAt - 1e-9 || t <= foe.veilUntil) continue;
+        const d = Math.hypot(foe.x - pl.x, foe.y - pl.y) - foe.radius;
+        if (pl.plant.thorn && d <= pl.plant.thorn.range) {
+          pl.nextAt = t + every;
+          const th = pl.plant.thorn;
+          const dmg = Math.round((th.base + th.ad * f.ad) * pl.it.power * 10) / 10;
+          launch(side, 700, 7, (t2) => {
+            if (foe.hp <= 0) return;
+            const { blocked } = takeDamage(foe, dmg, t2, false, 'skill');
+            events.push({ t: t2, kind: 'hit', side, uid: pl.it.p.uid, amount: dmg, blocked, crit: false, magic: false, skill: pl.it.def.name });
+          }, pl);
+        } else if (pl.plant.spore && d <= pl.plant.spore.range) {
+          pl.nextAt = t + every;
+          addSpore(f, foe, pl, t);
+        }
+      }
+    }
+  };
+  /** Photosynthesis: one plant fires its active. `echo` = fired again by a booster plant (boosters never re-fire each other). */
+  const bloom = (side: Side, pl: PlantRt, t: number, echo = false) => {
+    const f = F[side], foeSide = (1 - side) as Side, foe = F[foeSide];
+    const a = pl.plant.active;
+    const uid = pl.it.p.uid, name = pl.it.def.name;
+    if (a.kind === 'echo') {
+      if (echo) return;
+      events.push({ t, kind: 'bloom', side, uid, plant: pl.it.def.id, x: pl.x, y: pl.y });
+      for (const o of f.plants)
+        {
+        if (o === pl || o.plant.active.kind === 'echo') continue;
+        // 'column': only the plants in the cells directly above and directly below this one.
+        const hit = a.scope === 'all' || (a.scope === 'column' ? o.it.p.x === pl.it.p.x && Math.abs(o.it.p.y - pl.it.p.y) === 1 : areAdjacent(pl.it.p, o.it.p));
+        if (hit) bloom(side, o, t, true);
+      }
+      return;
+    }
+    events.push({ t, kind: 'bloom', side, uid, plant: pl.it.def.id, x: pl.x, y: pl.y });
+    if (a.kind === 'thorns') {
+      const dmg = Math.round((a.base + a.ad * f.ad) * 10) / 10;
+      for (let k = 0; k < a.count; k++)
+        launch(side, 520 + 70 * k, 7, (t2) => {
+          if (foe.hp <= 0) return;
+          const { blocked } = takeDamage(foe, dmg, t2, false, 'ult');
+          events.push({ t: t2, kind: 'hit', side, uid, amount: dmg, blocked, crit: false, magic: false, skill: name });
+        }, pl);
+    } else if (a.kind === 'shield') {
+      const amt = Math.round(a.base + a.ad * f.ad + (a.maxHp ?? 0) * f.maxHp);
+      addShield(f, amt);
+      events.push({ t, kind: 'shield', side, uid, amount: amt });
+      if (a.thorns) {
+        f.ultThorns = a.thorns.amount;
+        f.ultThornsUntil = t + a.thorns.duration;
+      }
+      if (a.cleanse && t < f.stunUntil) f.stunUntil = t;
+    } else if (a.kind === 'heal') {
+      const healed = heal(f, a.base + a.ad * f.ad);
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid, amount: round1(healed) });
+    } else if (a.kind === 'poison') {
+      addSpore(f, foe, pl, t, pl.plant.spore?.max ?? 1);
+    } else if (a.kind === 'root') {
+      if (t > foe.stasisUntil && foe.hp > 0) {
+        foe.rootUntil = Math.max(foe.rootUntil, t + a.duration);
+        events.push({ t, kind: 'snare', side, duration: a.duration });
+      }
+    } else if (a.kind === 'beam') {
+      if (foe.hp <= 0) return;
+      const dmg = Math.round(a.base + a.ad * f.ad);
+      const { blocked, dealt } = takeDamage(foe, dmg, t, false, 'ult');
+      events.push({ t, kind: 'hit', side, uid, amount: dmg, blocked, crit: false, magic: false, skill: name });
+      reflectThorns(side, t);
+      const healed = heal(f, dealt * a.heal);
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid, amount: round1(healed) });
+    }
+  };
+  /** Leechvine: drag the held enemy toward the caster and drain it, tick by tick. */
+  const stepLeech = (side: Side, t: number) => {
+    const f = F[side], foe = F[1 - side];
+    const l = f.leech;
+    if (!l) return;
+    if (f.hp <= 0 || foe.hp <= 0) { f.leech = null; return; }
+    if (t > foe.stasisUntil && !foe.charge && !f.charge) {
+      const dx = f.x - foe.x, dy = f.y - foe.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const step = Math.min(l.pull * TICK, Math.max(0, d - f.radius - foe.radius - 2));
+      foe.x = Math.min(ARENA.w - foe.radius, Math.max(foe.radius, foe.x + (dx / d) * step));
+      foe.y = Math.min(ARENA.h - foe.radius, Math.max(foe.radius, foe.y + (dy / d) * step));
+    }
+    while (f.leech && t >= l.next - 1e-9) {
+      l.next += l.every;
+      const { blocked, dealt } = takeDamage(foe, l.per, t, l.magic, 'skill');
+      events.push({ t, kind: 'hit', side, uid: -1, amount: l.per, blocked, crit: false, magic: l.magic, skill: l.name });
+      const healed = heal(f, dealt * l.heal, 'lifesteal');
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+      checkSaves((1 - side) as Side, t);
+      if (l.next > l.until + 1e-9) f.leech = null;
+    }
+  };
+
   /** `drop` (Big Boom's reseed): place this trap skill's trap at x, y, already armed, without a cast. */
   const castSkill = (side: Side, slot: 0 | 1, sk: SkillDef, t: number, drop?: { x: number; y: number }) => {
     const f = F[side];
@@ -1730,6 +1904,25 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       f.skillHasteAs = sk.selfHaste.as;
       f.skillHasteUntil = t + sk.selfHaste.duration;
       f.attackCd = 0;
+    }
+    // Leechvine (Burdock): the vine catches the enemy; the pull and the drain run tick by tick (stepLeech).
+    if (sk.leech) {
+      if (t <= foe.stasisUntil) return;
+      if (Number.isFinite(foe.spellShieldCd) && t >= foe.spellShieldReadyAt) {
+        foe.spellShieldReadyAt = t + foe.spellShieldCd;
+        events.push({ t, kind: 'block', side: foeSide });
+        return;
+      }
+      const lc = sk.leech;
+      const dur = lc.duration + f.pullBonus;
+      const every = lc.duration / lc.ticks;
+      const per = Math.round((dmg / lc.ticks) * 10) / 10;
+      f.leech = { until: t + dur, next: t + every, every, per, heal: lc.heal, pull: lc.pull, name: sk.name, magic: !!sk.damage?.magic };
+      foe.moveSlowPct = Math.max(t <= foe.moveSlowUntil ? foe.moveSlowPct : 0, lc.slow);
+      foe.moveSlowUntil = Math.max(foe.moveSlowUntil, t + dur);
+      events.push({ t, kind: 'leech', side, duration: round1(dur) });
+      if (f.burn) { foe.burnUntil = t + f.burn.duration; foe.burnPct = f.burn.pctMaxHp; }
+      return;
     }
     // My Best Weapon: one full circle with the best weapon in the bag.
     if (sk.weaponSwing) {
@@ -2064,6 +2257,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (beams.length || burners.length || fields.length || burnAcc[0].amount || burnAcc[1].amount) stepZones(t);
     if (waves.length) stepWaves(t);
     if (hasScorch) stepScorch(t);
+    if (hasPlants) stepPlants(t);
+    stepLeech(0, t);
+    stepLeech(1, t);
     const g = gap();
     for (const side of [0, 1] as Side[]) {
       const f = F[side];
@@ -2180,6 +2376,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         checkSaves(side, t);
       }
 
+      // Poison from the enemy's Sporecap: magic damage every tick per stack, shown twice a second.
+      if (f.spores.length) {
+        f.spores = f.spores.filter((u) => t <= u);
+        if (f.spores.length && f.hp > 0) {
+          const raw = f.spores.length * f.sporeDps * TICK * magicMult(F[foeSide], f);
+          takeDamage(f, raw, t, true, 'skill', true);
+          f.sporeAcc += raw;
+          checkSaves(side, t);
+        }
+        if (f.sporeAcc > 0 && (Math.round(t / TICK) % 10 === 0 || !f.spores.length)) {
+          events.push({ t, kind: 'hit', side: foeSide, uid: -1, amount: round1(f.sporeAcc), blocked: 0, crit: false, magic: true, skill: 'Poison' });
+          f.sporeAcc = 0;
+        }
+      }
+
       // Champion ultimate
       const ult = f.champ.ult;
       // Fills from mana spent on skills; fires every time it is full.
@@ -2188,7 +2399,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Orbital Laser (Roger): with the enemy outside every Slow Field and the next Slow Field due soon, a full charge
       // waits for that field (never longer than waitForField) so the strike lands on a slowed enemy.
       let ultHold = false;
-      if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && !f.orbital) {
+      if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && !f.orbital) {
         const fs = f.champ.skills.findIndex((s) => !!s.field);
         let soon = false;
         if (fs >= 0 && f.nextSkill === fs && !inField(side)) {
@@ -2202,12 +2413,23 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
       if (ultReady) {
-        f.ultCharge -= ult.charge;
+        f.ultCharge -= f.ultCost;
         f.ultUsed = true;
       }
-      if (ult.kind === 'dragon') {
+      if (ult.kind === 'bloom') {
+        // Photosynthesis (Burdock): a heal, then every grown plant fires its active (boosters last, so they re-fire the rest).
+        if (ultReady) {
+          events.push({ t, kind: 'ult', side, amount: f.plants.length });
+          const healed = heal(f, ult.heal.base + ult.heal.ad * f.ad);
+          if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+          for (const pl of f.plants) if (pl.plant.active.kind !== 'echo') bloom(side, pl, t);
+          for (const pl of f.plants) if (pl.plant.active.kind === 'echo') bloom(side, pl, t);
+          checkSaves(foeSide, t);
+          checkSaves(side, t);
+        }
+      } else if (ult.kind === 'dragon') {
         // Dragonborn (Searra): charge at the enemy (pinning it if she reaches it), and become a dragon for a while.
         if (ultReady) {
           const foe = F[foeSide];

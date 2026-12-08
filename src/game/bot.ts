@@ -17,7 +17,31 @@ export function starterBoard(nextUid: () => number, championId = 'brakka'): Boar
 }
 
 /** Items a champion can be offered: neutral ones plus its own. */
-export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && (!i.champion || i.champion === championId));
+/** Seeds, sprouts and plants (Burdock) are never in this pool: seeds come from their own shop roll (seedPoolFor) and the rest are grown. */
+export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && !i.family && (!i.champion || i.champion === championId));
+/** Seeds a champion's shop can offer (none unless the champion has `seeds`). */
+export const seedPoolFor = (championId: string) => (CHAMPIONS[championId]?.seeds ? ITEMS.filter((i) => i.seed && i.champion === championId) : []);
+/** Seeds and sprouts on the board grow one stage (after a fight spent in the backpack). */
+export function growPlants(board: Board): void {
+  for (const it of board.items) {
+    const next = ITEM_BY_ID[it.defId]?.growsInto;
+    if (next && ITEM_BY_ID[next]) it.defId = next;
+  }
+}
+/** Picks a seed of a rarity rolled with the round's odds (Legendary seeds follow the one-per-run rule by plant family). */
+export function rollSeed(rng: Rng, championId: string, round: number, ownedFamilies: Set<string>): string | null {
+  const pool = seedPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round && !(i.rarity === 'Legendary' && ownedFamilies.has(i.family!)));
+  if (!pool.length) return null;
+  const odds = rarityOdds(round);
+  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+  let t = rng.next() * tiers.reduce((s, r) => s + odds[r], 0);
+  let tier = tiers[tiers.length - 1];
+  for (const r of tiers) if ((t -= odds[r]) <= 0) {
+    tier = r;
+    break;
+  }
+  return rng.pick(pool.filter((i) => i.rarity === tier)).id;
+}
 
 /** Picks the champion a bot plays this fight. */
 /** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
@@ -48,6 +72,7 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
   searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
   rex: { ad: 0.3, as: 0.2, crit: 0.2 },
+  burdock: { as: 0.4, armor: 0.3, mr: 0.3 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */
@@ -88,6 +113,8 @@ export function itemFit(championId: string, id: string): number {
   let fit = statFit(championId, id);
   if (RECOMMENDED[championId]?.item === id) fit += 1.5;
   if (d?.champion === championId) fit += 1.5;
+  // Plants are the gardener's kit: never sold off as filler.
+  if (d?.family) fit += 3;
   if (d?.skillCrit && (w.crit ?? 0) >= 0.5) fit += 1;
   // Frostwaltz Fan turns off basic-attack crits: only AP champions want it.
   if (d?.critToSkills && (w.ap ?? 0) < 0.5) fit -= 3;
@@ -346,10 +373,20 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   };
 
   const debt = !!CHAMPIONS[championId]?.debt;
+  const seedChance = CHAMPIONS[championId]?.seeds?.chance ?? 0;
   for (let r = 1; r <= round; r++) {
     gold += (r === 1 ? START_GOLD : incomeFor(r)) * budgetMult;
     // Rex keeps his Lucky Coin income.
     if (debt && r > 1) gold += board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+    // Burdock: last round's seeds grew during the fight, and each shop slot may offer a new seed. Bots buy the first one they can afford.
+    if (seedChance > 0) {
+      if (r > 1) growPlants(board);
+      for (let n = 0; n < SHOP_SIZE; n++) {
+        if (rng.next() >= seedChance) continue;
+        const seed = rollSeed(rng, championId, r, new Set(board.items.map((i) => ITEM_BY_ID[i.defId]?.family ?? '')));
+        if (seed && buy(seed)) break;
+      }
+    }
     let left: string[] = [];
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
       const offers = rollBotShop(rng, championId, r, onBoard());

@@ -142,6 +142,46 @@ export interface ItemDef {
   adjArmorPct?: number;
   /** For balance scoring: which neighbours this item needs, and the most it can usefully have. */
   synergy?: { needs: 'weapon' | 'magic' | 'armor'; max: number };
+  // ---- seeds and plants (Burdock) ----
+  /** A seed as the shop sells it (the first growth stage). */
+  seed?: boolean;
+  /** Seeds and sprouts: the item this turns into after a fight spent in the backpack. */
+  growsInto?: string;
+  /** Seed, sprout and plant all carry the grown plant's id. */
+  family?: string;
+  /** A grown plant: its passive runs all fight, its active fires with the Photosynthesis ultimate. */
+  plant?: PlantDef;
+}
+
+/**
+ * A grown plant. It stands in the arena where it sits in the backpack (sim/combat.ts plantSpot) and never blocks anyone.
+ * Plain stat passives use ItemDef.stats. Every passive number is multiplied by the plant's power
+ * (1, plus boosts from neighbouring or global booster plants).
+ */
+export interface PlantDef {
+  /** Passive: shoots a thorn at an enemy within `range` of the plant every `every` s for base + ad × AD physical damage. */
+  thorn?: { every: number; range: number; base: number; ad: number };
+  /** Passive: every `every` s an enemy within `range` of the plant gets a poison stack (at most `max`): base + ad × AD physical damage per second for `duration` s. */
+  spore?: { every: number; range: number; base: number; ad: number; duration: number; max: number };
+  /** Passive: Leechvine lasts this many seconds longer. */
+  pullBonus?: number;
+  /** Passive: +this share of attack damage. */
+  adPct?: number;
+  /** Passive: plants next to this one in the backpack are this much stronger (passives). */
+  boostAdjacent?: number;
+  /** Passive: every other plant is this much stronger (passives). */
+  boostAll?: number;
+  /** Passive: the ultimate needs this share less charge (0.2 = 20%). Unique: the biggest applies. */
+  ultDiscount?: number;
+  /** What it does when Photosynthesis fires. */
+  active:
+    | { kind: 'thorns'; count: number; base: number; ad: number }
+    | { kind: 'shield'; base: number; ad: number; maxHp?: number; thorns?: { amount: number; duration: number }; cleanse?: boolean }
+    | { kind: 'heal'; base: number; ad: number }
+    | { kind: 'poison' }
+    | { kind: 'root'; duration: number }
+    | { kind: 'beam'; base: number; ad: number; heal: number }
+    | { kind: 'echo'; scope: 'adjacent' | 'all' | 'column' };
 }
 
 /** A bag adds backpack cells. Bags sit on the board, items sit on bags. */
@@ -167,7 +207,7 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
@@ -241,6 +281,11 @@ export interface SkillDef {
    * `breath` (past her edge) on fire. A burning enemy hit by it gets a second burn stack (double burn).
    */
   cleave?: { knock: { speed: number; duration: number }; wallStun: number; breath: number };
+  /**
+   * Leechvine (Burdock): a vine holds the enemy for `duration` s, dragging it toward the caster at `pull` units/s and slowing its own
+   * movement by `slow`. The skill's damage is spread over `ticks` hits during that time, and the caster heals `heal` of what they deal.
+   */
+  leech?: { duration: number; pull: number; slow: number; ticks: number; heal: number };
   /** Hektor: what the upgraded version adds, shown once the upgrade is taken. */
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
@@ -445,7 +490,18 @@ export interface UltDemoDef {
   execute: { per: number; maxCoins: number };
 }
 
-export type UltDef = UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+/** Bloom-style (Burdock's Photosynthesis): heal base + ad × AD, then every grown plant in the backpack fires its active. Fires every time the ult charge fills. */
+export interface UltBloomDef {
+  kind: 'bloom';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  heal: { base: number; ad: number };
+}
+
+export type UltDef = UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -504,7 +560,7 @@ export interface ChampionDef {
   /** Basic attacks: melee swing by default, or a homing projectile. Damage is AD (+ apRatio × AP), physical unless magic.
    *  `look: 'dagger'` draws a melee hit as a quick dagger jab (Kesh); `'slash'` as a sweeping sword slash (Varrie); visual only. */
   auto?: {
-    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope';
+    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope' | 'whip';
     /** Rex: basic attacks also reach an enemy beyond attackRange, at this share of the attack speed (soft range). */
     far?: number;
   };
@@ -551,6 +607,8 @@ export interface ChampionDef {
   dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */
   debt?: boolean;
+  /** Seeds (Burdock): each shop slot has this chance to offer a seed instead of an item. */
+  seeds?: { chance: number };
   /** Starting bag id (default 'backpack', 4x3). */
   startBag?: string;
   /** Items you start a run with. */
@@ -558,4 +616,6 @@ export interface ChampionDef {
 }
 
 export const PRICE: Record<Rarity, number> = { Common: 3, Rare: 6, Epic: 10, Legendary: 15 };
+/** Seeds are cheaper than items of their rarity (Roger, Dec 8); a Legendary seed costs what any Legendary does. */
+export const SEED_PRICE: Record<Rarity, number> = { Common: 2, Rare: 4, Epic: 7, Legendary: 15 };
 export const RARITY_MIN_ROUND: Record<Rarity, number> = { Common: 1, Rare: 3, Epic: 6, Legendary: 9 };

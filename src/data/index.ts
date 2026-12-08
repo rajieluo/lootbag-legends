@@ -58,6 +58,7 @@ export function sellValue(id: string): number {
 export * from './types';
 export * from './items';
 export * from './bags';
+export * from './plants';
 export * from './champions';
 export * from './shapes';
 
