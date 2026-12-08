@@ -588,7 +588,7 @@ export const BURDOCK: ChampionDef = {
     },
   ],
   ult: { kind: 'bloom', name: 'Photosynthesis', icon: '🌞', charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
-  starter: ['thornbush', 'sunpetal'],
+  starter: ['warded_bracer', 'thornbush'],
 };
 
 export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };

@@ -176,7 +176,7 @@ describe('Burdock, the Seedkeeper', () => {
       for (let seed = 1; seed <= 12; seed++) {
         const b = botBoard(round, seed, undefined, 'burdock').board;
         expect(ghostRoundProblem('burdock', round, 0, 5, b), `r${round} s${seed}`).toBeNull();
-        if (round === 1) expect(b.items.filter((i) => ITEM_BY_ID[i.defId].plant).length).toBe(2);
+        if (round === 1) expect(b.items.filter((i) => ITEM_BY_ID[i.defId].plant).length).toBe(1);
       }
     }
     const b = board([['sunpetal_seed', 2, 1]]);
