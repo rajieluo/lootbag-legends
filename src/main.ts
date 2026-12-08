@@ -40,7 +40,7 @@ installRightClickRotate(game);
 loadItemArt(game);
 // Placeholder champion portraits, same approach.
 loadChampionArt(game);
-// Arena floor, same approach (only when one is chosen).
+// Arena floors, same approach.
 loadArenaArt(game);
 
 // Dev builds only: lets scripts/power.mjs drive scenes and read the loop state.
