@@ -11,34 +11,49 @@ import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
 import { installFrameRate } from './ui/frameRate';
 import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
+import cinzelUrl from '@fontsource/cinzel/files/cinzel-latin-700-normal.woff2?url';
 
 installSingleTouch();
 
 // Load other players' recorded runs (async PvP) in the background; bots fill in until then.
 void initGhostStore();
 
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game',
-  backgroundColor: C.bg,
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
-  resolution: Math.min(window.devicePixelRatio || 1, 2),
-  scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene],
-  // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
-  // keeps the second finger away from everything else (one interaction at a time).
-  input: { activePointers: 2 },
-  // Right-click rotates a dragged item on PC (ui/singleTouch.ts), so no browser menu over the game.
-  disableContextMenu: true,
-  // Capped (and paused on still screens) to keep phones cool; see ui/frameRate.ts.
-  fps: { limit: 30 },
-} as Phaser.Types.Core.GameConfig);
-installFrameRate(game);
-installRightClickRotate(game);
+/**
+ * The display face (Cinzel, bundled into the page) must be ready before the first screen draws its text:
+ * canvas text does not redraw when a font arrives later. A slow or blocked load falls back to a serif.
+ */
+async function loadFonts() {
+  try {
+    const face = new FontFace('Cinzel', `url(${cinzelUrl}) format("woff2")`, { weight: '700' });
+    (document.fonts as unknown as { add(f: FontFace): void }).add(face);
+    await Promise.race([face.load(), new Promise((r) => setTimeout(r, 1500))]);
+  } catch { /* keep the fallback serif */ }
+}
 
-// Placeholder item art (SVG -> textures); items show their emoji until it is ready.
-loadItemArt(game);
-// Placeholder champion portraits, same approach.
-loadChampionArt(game);
+void loadFonts().then(() => {
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game',
+    backgroundColor: C.bg,
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
+    resolution: Math.min(window.devicePixelRatio || 1, 2),
+    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene],
+    // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
+    // keeps the second finger away from everything else (one interaction at a time).
+    input: { activePointers: 2 },
+    // Right-click rotates a dragged item on PC (ui/singleTouch.ts), so no browser menu over the game.
+    disableContextMenu: true,
+    // Capped (and paused on still screens) to keep phones cool; see ui/frameRate.ts.
+    fps: { limit: 30 },
+  } as Phaser.Types.Core.GameConfig);
+  installFrameRate(game);
+  installRightClickRotate(game);
 
-// Dev builds only: lets scripts/power.mjs drive scenes and read the loop state.
-if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+  // Placeholder item art (SVG -> textures); items show their emoji until it is ready.
+  loadItemArt(game);
+  // Placeholder champion portraits, same approach.
+  loadChampionArt(game);
+
+  // Dev builds only: lets scripts/power.mjs drive scenes and read the loop state.
+  if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
+});

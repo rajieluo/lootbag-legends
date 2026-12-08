@@ -1,4 +1,4 @@
-import { bakedTexture } from './cachedGraphics';
+import { PAD, buttonTexture } from './paint';
 import Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { C, text } from './theme';
@@ -14,11 +14,7 @@ const STEPS = [1, 0.6, 0.3];
  */
 export function soundButton(scene: Phaser.Scene, x: number, y: number, w = 56, h = 50) {
   const c = scene.add.container(x, y);
-  // Baked once: a live Graphics is re-traced every frame.
-  const bg = scene.add.image(0, 0, bakedTexture(scene, `soundbtn:${w}x${h}`, w + 4, h + 4, (g) => {
-    g.fillStyle(C.button, 1).fillRoundedRect(2, 2, w, h, 12);
-    g.lineStyle(2, 0xffffff, 0.15).strokeRoundedRect(2, 2, w, h, 12);
-  }));
+  const bg = scene.add.image(-w / 2 - PAD, -h / 2 - PAD, buttonTexture(scene, w, h, C.button, 'on', false)).setOrigin(0);
   const t = text(scene, 0, 0, icon(), 24).setOrigin(0.5);
   c.add([bg, t]);
   c.setSize(w, h);
