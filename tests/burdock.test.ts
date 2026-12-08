@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAMPIONS, ITEM_BY_ID, PLANTS, SEED_PRICE, isReleased, priceOf, seedId, sproutId } from '../src/data';
+import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, PLANTS, SEED_PRICE, isReleased, priceOf, seedId, sproutId } from '../src/data';
 import { applyResult, fight, newRun, rollShop } from '../src/game/run';
 import { botBoard, growPlants, itemPoolFor, seedPoolFor } from '../src/game/bot';
 import { ghostRoundProblem } from '../src/game/ghostCheck';
@@ -55,6 +55,28 @@ describe('Burdock, the Seedkeeper', () => {
     }
     expect(seeds / slots).toBeGreaterThan(0.16);
     expect(seeds / slots).toBeLessThan(0.24);
+  });
+
+  it('no other champion ever sees a seed, sprout or plant: not in the shop pool, a rolled shop, a reroll, or a bot board (Roger)', () => {
+    for (const c of CHAMPION_LIST) {
+      if (c.id === 'burdock') continue;
+      expect(seedPoolFor(c.id), c.id).toHaveLength(0);
+      expect(itemPoolFor(c.id).some((i) => i.family || i.champion === 'burdock'), c.id).toBe(false);
+      for (const round of [1, 3, 6, 9, 12]) {
+        for (let seed = 1; seed <= 40; seed++) {
+          const run = newRun(seed * 31 + round, c.id);
+          run.round = round;
+          for (let r = 0; r < 3; r++) {
+            run.rerolls = r;
+            rollShop(run);
+            expect(run.shop.some((o) => o.defId && ITEM_BY_ID[o.defId]?.family), `${c.id} r${round}`).toBe(false);
+          }
+        }
+        expect(botBoard(round, round * 17 + 3, undefined, c.id).board.items.some((i) => ITEM_BY_ID[i.defId]?.family), c.id).toBe(false);
+      }
+      // A made-up ghost of another champion holding a plant is thrown out.
+      expect(ghostRoundProblem(c.id, 9, 0, 5, board([['thornbush', 2, 1]])), c.id).toMatch(/another champion/);
+    }
   });
 
   it('the Legendary seed is one per run: never offered while any stage of it is owned, never twice in a shop', () => {
