@@ -9,6 +9,7 @@ import { C, H, W } from './ui/theme';
 import { initGhostStore } from './game/ghostStore';
 import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
+import { loadArenaArt } from './ui/arenaView';
 import { installFrameRate } from './ui/frameRate';
 import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
 
@@ -39,6 +40,8 @@ installRightClickRotate(game);
 loadItemArt(game);
 // Placeholder champion portraits, same approach.
 loadChampionArt(game);
+// Arena floor, same approach (only when one is chosen).
+loadArenaArt(game);
 
 // Dev builds only: lets scripts/power.mjs drive scenes and read the loop state.
 if (import.meta.env.DEV) (window as unknown as { __game: Phaser.Game }).__game = game;
