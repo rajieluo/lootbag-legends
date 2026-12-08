@@ -40,7 +40,7 @@ const PICK_KEY = 'backpack-battler:champion';
 const EDGE = 24, GAP = 12, ROW1_Y = 56, SLIDER_W = 170, FULL = W - 2 * EDGE;
 const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
 const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT + 26;
-const ROSTER_Y = 688, PLAY_Y = 794, ROW_Y = 907, NAV_Y = 1016;
+const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1008;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
 
@@ -56,7 +56,9 @@ export class MenuScene extends Phaser.Scene {
   private hero?: Phaser.GameObjects.Container;
   /** Gold ring and glow around the picked champion in the roster strip. */
   private rosterMark?: Phaser.GameObjects.Container;
-  private rosterAt: Record<string, { x: number; d: number }> = {};
+  private rosterAt: Record<string, { x: number; y: number; d: number }> = {};
+  /** How far a second roster row pushes the run buttons and the screens row down. */
+  private below = 0;
   /** Second line of the New run button when it is the main action: "with Brakka". */
   private newRunSub?: Phaser.GameObjects.Text;
   private sheet?: Phaser.GameObjects.Container;
@@ -151,21 +153,27 @@ export class MenuScene extends Phaser.Scene {
     legends.setFill(grad as unknown as string);
   }
 
-  /** Every playable champion as a round portrait; tap to pick. The picked one gets a gold ring. */
+  /**
+   * Every playable champion as a round portrait, in two rows (Roger, Dec 8): the top row takes the extra
+   * one (4/3, 4/4, 5/4, 5/5). Tap to pick; the picked one gets a gold ring.
+   */
   private roster() {
-    const n = this.champs.length;
-    const d = Math.min(68, Math.floor(FULL / n) - 12), step = n > 1 ? Math.min(d + 22, (FULL - d - 10) / (n - 1)) : 0;
-    const x0 = W / 2 - (step * (n - 1)) / 2;
+    const n = this.champs.length, rows = n >= 4 ? 2 : 1, perRow = Math.ceil(n / rows);
+    const d = Math.min(ROSTER_D, Math.floor(FULL / perRow) - 16), step = Math.min(d + 34, FULL / perRow);
     this.rosterAt = {};
-    this.rosterMark = this.add.container(0, ROSTER_Y);
+    this.rosterMark = this.add.container(0, 0);
     this.champs.forEach((c, i) => {
-      const x = x0 + i * step;
-      this.rosterAt[c.id] = { x, d };
-      champIcon(this, x, ROSTER_Y, c.id, d);
-      if (!isReleased(c.id)) text(this, x, ROSTER_Y + d / 2 + 2, 'DEV', 12, '#fbbf24', { fontStyle: 'bold' }).setOrigin(0.5, 0).setDepth(5); // dev-unlocked, not released yet
-      this.add.zone(x, ROSTER_Y, Math.max(44, step || d + 12), d + 24).setInteractive({ useHandCursor: true })
+      const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
+      const x = W / 2 + (col - (inRow - 1) / 2) * step, y = ROSTER_Y + row * ROSTER_PITCH;
+      this.rosterAt[c.id] = { x, y, d };
+      champIcon(this, x, y, c.id, d);
+      // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
+      if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+      this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
         .on('pointerup', () => { if (c.id !== this.picked) { sfx.play('click'); this.pick(c.id); } });
     });
+    // A second row pushes the buttons below it down.
+    this.below = (rows - 1) * ROSTER_PITCH;
   }
 
   /** Main action in gold (Continue run, or New run when nothing is saved), the rest in a row below. */
@@ -179,7 +187,7 @@ export class MenuScene extends Phaser.Scene {
       this.scene.start('shop');
     };
     const big = (label: string, sub: string, onClick: () => void) => {
-      const b = button(this, W / 2, PLAY_Y, FULL, 104, label, onClick, { primary: true, display: true, size: 32 });
+      const b = button(this, W / 2, PLAY_Y + this.below, FULL, 104, label, onClick, { primary: true, display: true, size: 32 });
       b.label.setY(-14);
       const ic = icon(this, -b.label.width / 2 - 30, -14, 'fight', 34, 0x2a1c05);
       const subT = fitWidth(text(this, 0, 26, sub, 19, INK.onGold, { fontStyle: 'bold' }).setOrigin(0.5), FULL - 40);
@@ -194,7 +202,7 @@ export class MenuScene extends Phaser.Scene {
         session.run = saved;
         this.scene.start('shop');
       });
-      button(this, EDGE + half / 2, ROW_Y, half, 72, 'New run', startNew, { display: true });
+      button(this, EDGE + half / 2, ROW_Y + this.below, half, 72, 'New run', startNew, { display: true });
       this.tutorialButton(W - EDGE - half / 2, half);
     } else {
       this.newRunSub = big('New run', '', startNew);
@@ -204,7 +212,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here. */
   private tutorialButton(x: number, w: number): Button {
-    const b = button(this, x, ROW_Y, w, 72, 'How to play', () => this.startTutorial(), { display: true });
+    const b = button(this, x, ROW_Y + this.below, w, 72, 'How to play', () => this.startTutorial(), { display: true });
     b.label.setX(16);
     b.add(icon(this, 16 - b.label.width / 2 - 22, 0, 'cap', 26));
     return b;
@@ -214,7 +222,7 @@ export class MenuScene extends Phaser.Scene {
   private navRow() {
     const third = (FULL - 2 * GAP) / 3;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y, third, 96, label, onClick, { size: 20 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 20 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -329,8 +337,8 @@ export class MenuScene extends Phaser.Scene {
     if (this.rosterMark && at) {
       this.rosterMark.removeAll(true);
       const ring = this.add.graphics();
-      ring.lineStyle(3, 0xe8c170, 1).strokeCircle(at.x, 0, at.d / 2 + 5);
-      this.rosterMark.add([glow(this, at.x, 0, at.d / 2 + 22, 0xe8c170, 0.6), ring]);
+      ring.lineStyle(3, 0xe8c170, 1).strokeCircle(at.x, at.y, at.d / 2 + 5);
+      this.rosterMark.add([glow(this, at.x, at.y, at.d / 2 + 22, 0xe8c170, 0.6), ring]);
     }
     this.newRunSub?.setText(`with ${shortName(c)}`);
 
