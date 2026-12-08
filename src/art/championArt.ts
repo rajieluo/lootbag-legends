@@ -129,40 +129,57 @@ const pebble: Portrait = { bg: ['#a6e6fa', '#2a6a9c'], art:
   flip(path('M0 180 Q-2 150 24 148 Q48 150 48 178 Q46 206 20 206Z', '#857a70') + path('M4 162 Q10 150 24 148 Q40 150 46 164 Q26 154 4 162Z', '#a0958a') + line('M14 172 Q24 166 34 172', '#4a4038', 3)),
 };
 
+/** Refined front head. sk = [lit, base, shade, deep]. Tapered jaw, a cheek-side shadow band, lit brow, soft nose. */
+const head2 = (sk: string[]) =>
+  path('M88 122 L112 122 L115 154 L85 154Z', sk[2]) + path('M88 128 Q100 148 112 128 L112 122 L88 122Z', sk[3]) +
+  ell(66.5, 101, 5.5, 9.5, sk[1]) + ell(133.5, 101, 5.5, 9.5, sk[2]) +
+  path('M67 88 Q66 58 100 56 Q134 58 133 88 Q133 108 124 124 Q112 142 100 144 Q88 142 76 124 Q67 108 67 88Z', sk[1]) +
+  path('M133 88 Q133 108 124 124 Q112 142 100 144 Q113 134 119 118 Q125 102 125 78 Q132 76 133 88Z', sk[2]) +
+  path('M73 84 Q74 66 94 61 Q83 70 80 88Z', sk[0]) +
+  path('M100 96 Q103 106 105 112 Q101 118 95 113 Q99 112 99 104Z', sk[2]) + ell(97, 111, 2.6, 1.8, sk[0]);
+/** Detailed eye. dir = 1 for the eye on the viewer's left (lash flicks left), -1 for the right. */
+const eye2 = (x: number, y: number, iris: string, ring: string, dir: number, slit = false, pupil = '#14101a') =>
+  path(`M${x - 10} ${y + 1} Q${x} ${y - 8} ${x + 10} ${y + 0.5} Q${x} ${y + 6.5} ${x - 10} ${y + 1}Z`, '#fffdf8') +
+  circ(x, y - 0.4, 5.2, ring) + circ(x, y - 0.4, 4.2, iris) + (slit ? ell(x, y - 0.4, 1.5, 4.6, '#1a0e0a') : circ(x, y - 0.4, 2, pupil)) + circ(x + 1.8, y - 2.4, 1.4, '#fff') +
+  path(`M${x - 11} ${y + 1.4} Q${x} ${y - 9.6} ${x + 11} ${y + 0.6} Q${x} ${y - 6.4} ${x - 11} ${y + 1.4}Z`, '#1e1418') +
+  line(`M${x - dir * 10} ${y + 1} l${-dir * 3.4} -2.6`, '#1e1418', 1.8);
+const brow = (x: number, y: number, col: string, dir: number, tilt = 0) => path(`M${x - dir * 12} ${y + 2 - tilt} Q${x - dir * 2} ${y - 5} ${x + dir * 11} ${y + tilt} Q${x - dir * 2} ${y - 1.4} ${x - dir * 12} ${y + 2 - tilt}Z`, col) ;
+
 const wren: Portrait = { bg: ['#fbe59a', '#a3641c'], art:
-  rays(106, 100, 'rgba(255,255,255,0.10)', 10) +
-  // leaves on the wind
-  [[24, 150, 30], [176, 150, -40], [30, 30, 60], [150, 20, 10]].map(([x, y, r]) => `<g transform="translate(${x} ${y}) rotate(${r})">${path('M0 0 Q8 -8 18 0 Q8 8 0 0Z', '#6fae3c')}${path('M0 0 Q8 4 18 0 Q8 8 0 0Z', '#3f7d2a')}</g>`).join('') +
-  // quiver and arrows over the right shoulder
-  line('M150 112 L166 40 M164 118 L186 56', '#6b4426', 4.5) +
-  path('M160 62 L153 34 L172 26 L175 54Z', '#ea4444') + path('M166 46 L172 26 L175 54Z', '#a82228') +
-  path('M178 76 L174 50 L191 46 L191 70Z', '#fff3d6') + path('M184 60 L191 46 L191 70Z', '#cdb98c') +
-  // hood and cloak
-  path('M28 204 Q28 112 56 70 Q82 32 112 36 Q158 44 162 112 Q168 160 174 204Z', '#2f8040') +
-  path('M112 36 Q158 44 162 112 Q168 160 174 204 L140 204 Q150 150 146 110 Q142 60 112 36Z', '#1c5229') +
-  path('M44 196 Q38 118 62 80 Q82 50 106 44 Q70 82 68 196Z', '#58a85c') +
-  // hood opening, neck, face
-  ell(106, 116, 39, 45, '#11301c') +
-  path('M94 150 L118 150 L116 172 L106 180 L96 172Z', '#dba882') +
-  ell(106, 122, 31, 36, '#f6cda6') + path('M106 86 Q138 90 137 124 Q136 152 108 158 Q126 142 124 116 Q122 98 106 86Z', '#dfae88') +
-  path('M76 114 Q80 92 106 86 Q134 90 137 114 Q120 100 106 102 Q90 100 76 114Z', '#b98672') +
-  // hair
-  path('M72 114 Q82 76 124 82 Q142 88 140 114 Q124 96 108 110 Q94 98 72 114Z', '#d0582a') +
-  path('M108 110 Q124 96 140 114 Q142 88 124 82 Q132 96 108 110Z', '#9c3a1c') + path('M80 100 Q90 86 106 86 Q94 92 88 104Z', '#f08a4a') +
-  path('M134 112 Q152 148 132 180 L122 170 Q134 148 130 124Z', '#b84a22') + path('M138 124 Q148 150 132 180 Q140 152 134 124Z', '#8a3018') +
-  // eyes, brows, freckles, smirk
-  [93, 119].map((x) => ell(x, 125, 6.5, 8, '#fff') + ell(x + 0.6, 125.5, 5, 6.6, '#2a9a4a') + ell(x + 0.6, 126.5, 2.6, 3.6, '#12381e') + circ(x + 2.2, 122.6, 2, '#fff') + line(`M${x - 7} 120 Q${x} 115 ${x + 7} 119`, '#3a2018', 2.2)).join('') +
-  line('M84 112 Q92 108 100 111 M112 111 Q120 107 128 109', '#8a3018', 3.4) +
-  [[88, 138], [95, 141], [91, 144], [118, 141], [125, 138], [122, 144]].map(([x, y]) => circ(x, y, 1.4, '#c9825a')).join('') +
-  path('M104 130 L102 138 L108 138Z', 'rgba(180,110,80,0.6)') +
-  line('M97 147 Q108 154 118 145', '#8f3e34', 3) +
-  // clasp
-  path('M92 178 L106 166 L120 178 L106 192Z', '#f6c544') + path('M106 166 L120 178 L106 192Z', '#c9902a') + circ(106, 178, 3.4, '#fff3c0') +
-  // feather
-  path('M112 40 Q138 4 174 12 Q162 40 126 58Z', '#ea4444') + path('M118 50 Q146 28 174 12 Q162 40 126 58Z', '#a82228') + line('M118 50 Q144 28 170 14', '#ffd0c0', 1.6) +
-  // bow
-  line('M50 18 Q-4 100 42 186', '#6b4020', 11) + line('M50 18 Q-4 100 42 186', '#c08a50', 6) + line('M46 26 Q6 96 36 170', 'rgba(255,230,180,0.6)', 2) +
-  line('M50 18 L42 186', '#fff3d6', 1.8),
+  rays(100, 100, 'rgba(255,255,255,0.10)', 10) +
+  [[22, 150, 30], [180, 150, -40], [28, 34, 60], [176, 96, 10]].map(([x, y, r]) => `<g transform="translate(${x} ${y}) rotate(${r})">${path('M0 0 Q8 -8 18 0 Q8 8 0 0Z', '#6fae3c')}${path('M0 0 Q8 4 18 0 Q8 8 0 0Z', '#3f7d2a')}</g>`).join('') +
+  // quiver arrows over her shoulder
+  line('M150 120 L164 36 M162 124 L184 50', '#6b4426', 4.5) +
+  path('M158 58 L150 30 L170 22 L174 50Z', '#ea4444') + path('M164 42 L170 22 L174 50Z', '#a82228') + path('M177 72 L172 46 L190 42 L191 66Z', '#fff3d6') + path('M183 56 L190 42 L191 66Z', '#cdb98c') +
+  // bow behind her other shoulder
+  line('M46 14 Q-8 100 38 190', '#6b4020', 11) + line('M46 14 Q-8 100 38 190', '#c08a50', 6) + line('M42 22 Q2 96 32 174', 'rgba(255,230,180,0.6)', 2) + line('M46 14 L38 190', '#fff3d6', 1.8) +
+  // hood: lit left, shaded right, dark opening
+  path('M28 204 Q26 122 48 76 Q70 22 104 18 Q142 24 154 76 Q174 122 172 204Z', '#2f8040') +
+  path('M104 18 Q142 24 154 76 Q174 122 172 204 L142 204 Q152 130 142 82 Q132 36 104 18Z', '#1c5229') +
+  path('M40 198 Q36 124 54 82 Q70 40 100 26 Q72 60 66 110 Q62 150 66 198Z', '#58a85c') +
+  path('M58 104 Q54 42 100 38 Q146 42 142 104 Q142 142 126 164 L74 164 Q58 142 58 104Z', '#11301c') +
+  path('M62 100 Q60 52 100 48 Q140 52 138 100 Q138 124 130 138 L70 138 Q62 124 62 100Z', '#7a2a14') +
+  // cloak over the shoulders
+  path('M-4 204 Q8 164 66 154 Q100 176 134 154 Q192 164 204 204Z', '#2a7038') + path('M100 168 Q120 164 134 154 Q192 164 204 204 L116 204Z', '#1a4e26') +
+  path('M66 154 Q100 176 134 154 L132 162 Q100 184 68 162Z', '#58a85c') + path('M100 172 Q120 166 134 154 L132 162 Q116 176 100 180Z', '#2f8040') +
+  head2(['#fdd9b8', '#f6cda6', '#dfae88', '#b98672']) +
+  both(ell(79, 117, 7, 3.6, 'rgba(230,110,90,0.26)')) +
+  [[84, 110], [90, 113], [96, 110], [104, 110], [110, 113], [116, 110], [87, 116], [113, 116]].map(([x, y]) => circ(x, y, 1.2, '#c9825a')).join('') +
+  // one eye open, the other winking, and a wide grin
+  eye2(83, 100, '#35b05a', '#14562a', 1) + path('M107 100 Q117 106 127 99 Q117 102 107 100Z', '#1e1418') + line('M107 100 Q117 106 127 99', '#1e1418', 2.4) + line('M127 99 l3 -2 M124 102 l2.6 1.2', '#1e1418', 1.6) +
+      path('M88 124 Q100 138 114 121 Q101 128 88 124Z', '#7a2a22') + path('M90.5 125.2 Q101 130 111.5 123.4 Q106 131 100 131.6 Q94 131 90.5 125.2Z', '#ffffff') +
+  brow(83, 89, '#8a3018', 1, 0.6) + brow(117, 91, '#8a3018', -1, -1) +
+  // side-swept fringe and two locks falling out of the hood
+  path('M64 96 Q56 48 100 46 Q144 48 136 96 Q130 78 116 72 Q100 90 78 84 Q70 88 64 96Z', '#d0582a') +
+  path('M116 72 Q130 78 136 96 Q144 48 100 46 Q120 54 116 72Z', '#9c3a1c') + path('M68 72 Q78 54 104 52 Q88 60 80 78Z', '#f08a4a') + line('M90 58 Q102 66 114 72 M82 64 Q94 74 104 80', 'rgba(110,30,10,0.4)', 1.6) +
+  path('M67 90 Q52 118 60 144 Q62 158 72 168 Q69 152 73 140 Q68 118 77 96Z', '#d0582a') + path('M65 108 Q59 128 64 148 Q63 128 69 110Z', '#f08a4a') +
+  path('M133 90 Q148 118 140 144 Q138 158 128 168 Q131 152 127 140 Q132 118 123 96Z', '#9c3a1c') +
+  // gold leaf clasp
+  path('M100 164 Q112 172 100 190 Q88 172 100 164Z', '#f6c544') + path('M100 164 Q112 172 100 190Z', '#c9902a') + line('M100 168 L100 186', '#fff3c0', 1.2) +
+  // feather tucked into the hood
+  path('M116 34 Q144 0 180 8 Q166 38 130 54Z', '#ea4444') + path('M122 46 Q150 24 180 8 Q166 38 130 54Z', '#a82228') + line('M122 46 Q148 24 176 10', '#ffd0c0', 1.6) +
+  // an arrow held up beside her
+  line('M36 204 L60 120', '#6b4426', 4.5) + path('M60 122 L54 96 L66 100Z', '#dfe7ef') + path('M60 122 L60 98 L66 100Z', '#8794a6') + spark(58, 92, 6, '#ffffff'),
 };
 
 const kesh: Portrait = { bg: ['#bb6ae6', '#240d48'], art:
@@ -194,45 +211,40 @@ const kesh: Portrait = { bg: ['#bb6ae6', '#240d48'], art:
   spark(50, 72, 11, '#f0fffd'),
 };
 
-/** Shared adult head: neck, face with a shaded right side and a shadow under the chin. */
-const head = (skin: string, shade: string, deep: string) =>
-  path('M88 122 L112 122 L112 150 L88 150Z', shade) + path('M88 136 Q100 148 112 136 L112 128 L88 128Z', deep) +
-  path('M66 92 Q66 132 100 146 Q134 132 134 92 Q132 58 100 56 Q68 58 66 92Z', skin) +
-  path('M100 56 Q132 58 134 92 Q134 132 100 146 Q122 130 121 98 Q120 70 100 56Z', shade);
-const eye = (x: number, y: number, iris: string, slit = false) =>
-  path(`M${x - 9} ${y + 1} Q${x} ${y - 7} ${x + 9} ${y} Q${x} ${y + 6} ${x - 9} ${y + 1}Z`, '#fff') +
-  (slit ? circ(x, y, 4.4, iris) + ell(x, y, 1.4, 4.2, '#1a0e0a') : circ(x, y, 3.8, iris) + circ(x, y, 1.7, '#14101a')) + circ(x + 1.6, y - 1.8, 1.2, '#fff') +
-  line(`M${x - 9.5} ${y + 0.5} Q${x} ${y - 7.5} ${x + 9.5} ${y - 0.5}`, '#2a1a1e', 2.2);
-
-const varro: Portrait = { bg: ['#6f97c2', '#131c30'], art:
+const scarLine = (d: string, w: number) => line(d, '#c0604a', w) + line(d, 'rgba(255,220,205,0.6)', w * 0.3);
+const varro: Portrait = { bg: ['#7ba3cf', '#101828'], art:
   rays(100, 90, 'rgba(255,255,255,0.06)', 10) +
-  // crossed swords behind her
-  both(line('M30 196 L150 26', '#8794a6', 11) + line('M28 193 L148 23', '#e6edf4', 5) + 
-    line('M52 148 L80 168', '#d4a72c', 8) + line('M38 176 L24 196', '#3a2a1a', 8)) +
-  // hair behind
-  path('M58 96 Q50 150 70 170 L130 170 Q150 150 142 96 Q140 52 100 48 Q60 52 58 96Z', '#122042') +
-  // coat, pauldron, bandolier
-  path('M-4 204 Q6 150 66 144 L134 144 Q194 150 204 204Z', '#7a4a30') + path('M100 144 L134 144 Q194 150 204 204 L120 204Z', '#553220') +
-  path('M76 144 L100 176 L124 144 L116 144 L100 164 L84 144Z', '#3a2216') +
-  path('M118 144 Q178 144 198 190 Q160 172 122 172Z', '#a9b6c6') + path('M118 144 Q178 144 198 190 Q168 160 122 156Z', '#dfe7ef') + path('M122 164 Q160 164 198 190 Q160 172 122 172Z', '#6f7b8c') +
-  path('M42 158 L150 204 L132 204 L38 172Z', '#2e2014') +
-  [70, 92, 114].map((x, i) => path(`M${x} ${174 + i * 9} l6 -24 l6 24Z`, '#e6edf4') + path(`M${x + 6} ${150 + i * 9} l6 24 l-6 0Z`, '#9aa8b8')).join('') +
-  head('#ecb692', '#cf9070', '#a8694e') +
-  both(ell(79, 119, 7, 4, 'rgba(214,96,96,0.3)')) +
-  path('M90 128 Q100 134 110 128 Q100 131 90 128Z', '#a84444') + line('M90 128 Q100 132 110 128', '#8a3030', 2.4) +
-  path('M100 100 L96 115 L104 115Z', 'rgba(170,100,80,0.55)') +
-  eye(83, 99, '#3b7fc4') + eye(117, 99, '#2f6aa8') +
-  line('M72 90 Q82 84 93 90 M107 90 Q118 84 128 90', '#0e1830', 4) +
-  // scar over her left eye
-  line('M77 80 L88 113', '#b5523b', 3) + line('M77 80 L88 113', 'rgba(255,200,180,0.5)', 1) +
-  // fringe, circlet, gem
-  path('M64 94 Q58 50 100 46 Q142 50 136 94 Q126 72 108 70 Q96 82 74 80 Q68 86 64 94Z', '#1e3a6e') +
-  path('M100 46 Q142 50 136 94 Q126 72 108 70 Q112 56 100 46Z', '#132850') + path('M70 66 Q84 52 104 52 Q86 58 76 72Z', '#4a7ac4') +
-  path('M64 74 Q100 62 136 74 L136 81 Q100 69 64 81Z', '#c9d3de') + path('M100 66 Q120 68 136 74 L136 81 Q120 73 100 70Z', '#8794a6') +
-  path('M100 59 L108 69 L100 79 L92 69Z', '#e0443a') + path('M100 59 L108 69 L100 69Z', '#ff8a7a') + path('M100 79 L108 69 L100 69Z', '#9a1f1a') +
-  // braid over her right shoulder
-  [0, 1, 2, 3, 4].map((k) => ell(56 - k * 3, 118 + k * 16, 11.5 - k, 10.5, k % 2 ? '#1a3160' : '#24468a') + path(`M${46 - k * 3} ${116 + k * 16} q10 -8 20 0 q-10 -3 -20 0Z`, 'rgba(120,170,240,0.4)')).join('') +
-  path('M36 195 L50 195 L50 203 L36 203Z', '#e0443a'),
+  // crossed swords behind her: blade with a lit edge, gold crossguard, wrapped grip
+  [1, -1].map((d) => { const b = path('M26 200 L33 205 L154 34 L156 20 L144 28Z', d > 0 ? '#aab6c6' : '#7c8898') + path('M26 200 L29.5 202.5 L156 20 L144 28Z', d > 0 ? '#eef3f8' : '#b4bec9') +
+    path('M44 150 L52 142 L86 166 L78 174Z', '#e0b030') + path('M48 146 L52 142 L86 166 L82 170Z', '#fff0a8'); return d > 0 ? b : flip(b); }).join('') +
+  // hair mass behind, with strands
+  path('M56 98 Q46 152 66 176 L134 176 Q154 152 144 98 Q142 50 100 46 Q58 50 56 98Z', '#12204a') +
+  path('M100 46 Q142 50 144 98 Q154 152 134 176 L120 176 Q138 140 132 96 Q128 60 100 46Z', '#0a1430') +
+  line('M62 110 Q56 146 68 172 M70 120 Q66 150 76 174', '#2a4a8e', 2.4) +
+  // coat with fur collar, pauldron, bandolier
+  path('M-4 204 Q6 152 66 146 L134 146 Q194 152 204 204Z', '#7a4a30') + path('M100 146 L134 146 Q194 152 204 204 L118 204Z', '#553220') +
+  path('M60 150 l8 12 l6 -10 l8 14 l8 -10 l10 16 l10 -16 l8 10 l8 -14 l6 10 l8 -12 l-6 -8 l-74 0Z', '#e6dcc8') + path('M100 172 l10 -16 l8 10 l8 -14 l6 10 l8 -12 l-6 -8 l-34 0Z', '#b8aa90') +
+  path('M118 148 Q178 146 200 192 Q160 174 122 174Z', '#a9b6c6') + path('M118 148 Q178 146 200 192 Q168 160 122 158Z', '#eef3f8') + path('M122 166 Q160 166 200 192 Q160 174 122 174Z', '#6f7b8c') +
+  circ(132, 166, 2.6, '#e0b030') + circ(150, 168, 2.6, '#e0b030') + circ(168, 174, 2.6, '#e0b030') +
+  path('M40 162 L148 204 L128 204 L36 176Z', '#2e2014') + path('M40 162 L148 204 L142 204 L39 165Z', '#5a4028') +
+  [66, 88, 110].map((x, i) => path(`M${x} ${178 + i * 8.5} l6 -24 l6 24Z`, '#eef3f8') + path(`M${x + 6} ${154 + i * 8.5} l6 24 l-6 0Z`, '#9aa8b8')).join('') +
+  head2(['#f8cfae', '#edb894', '#cf9070', '#a8694e']) +
+  both(ell(79, 119, 7, 3.6, 'rgba(214,96,96,0.28)')) +
+  path('M90 126.5 Q100 133.5 111 124.5 Q100 129.5 90 126.5Z', '#a84444') + line('M90 126.5 Q100 132.5 111 124.5', '#a84444', 2.2) +
+  eye2(83, 100, '#4a90d8', '#1e3a6e', 1) + eye2(117, 100, '#3f7fc4', '#1e3a6e', -1) +
+  brow(83, 89, '#0e1830', 1, 1.5) + brow(117, 89, '#0e1830', -1, 1.5) +
+  // scar across her left brow and cheek
+  // the scar over her left eye stops above and below it, so the eye itself is whole (Roger, Dec 8)
+  scarLine('M77 82 L80 91', 2.6) + scarLine('M86.5 108 L89.5 117', 2.6) +
+  // fringe swept from a side part, steel circlet with a ruby
+  path('M64 96 Q56 48 100 44 Q144 48 136 96 Q130 76 116 70 Q98 86 76 82 Q68 86 64 96Z', '#1e3a6e') +
+  path('M116 70 Q130 76 136 96 Q144 48 100 44 Q120 52 116 70Z', '#132850') +
+  path('M68 70 Q78 52 104 50 Q88 58 80 76Z', '#4a7ac4') + line('M88 56 Q100 64 112 70 M80 62 Q92 72 102 78', 'rgba(10,20,48,0.45)', 1.6) +
+  path('M63 74 Q100 60 137 74 L137 82 Q100 68 63 82Z', '#d5dde6') + path('M100 65 Q120 67 137 74 L137 82 Q120 73 100 70Z', '#8794a6') + path('M63 74 Q100 60 137 74 L137 76 Q100 62 63 76Z', '#ffffff') +
+  path('M100 57 L109 68 L100 80 L91 68Z', '#e0443a') + path('M100 57 L109 68 L100 68Z', '#ff9a8a') + path('M100 80 L109 68 L100 68Z', '#8a1a16') + path('M100 57 L91 68 L100 68Z', '#ff6a5a') +
+  // braid over her shoulder: plaited links, red tie
+  [0, 1, 2, 3, 4, 5].map((k) => { const cx = 57 - k * 2.6, cy = 112 + k * 14; return path(`M${cx - 11} ${cy - 4} Q${cx} ${cy - 12} ${cx + 11} ${cy - 2} Q${cx + 4} ${cy + 12} ${cx - 3} ${cy + 10} Q${cx - 12} ${cy + 6} ${cx - 11} ${cy - 4}Z`, k % 2 ? '#1a3160' : '#254a92') + path(`M${cx - 9} ${cy - 3} Q${cx} ${cy - 10} ${cx + 8} ${cy - 3} Q${cx} ${cy - 6} ${cx - 9} ${cy - 3}Z`, 'rgba(130,180,250,0.5)'); }).join('') +
+  path('M33 190 L53 192 L52 201 L32 199Z', '#e0443a') + path('M43 191 L53 192 L52 201 L42 200Z', '#a82a22'),
 };
 
 const fizzwick: Portrait = { bg: ['#f2983a', '#4a1c0c'], art:
@@ -274,6 +286,19 @@ const fizzwick: Portrait = { bg: ['#f2983a', '#4a1c0c'], art:
   spark(188, 102, 14, '#ffe07a') + spark(188, 102, 7, '#fff') + spark(196, 92, 6, '#ff8a2a') + circ(176, 90, 1.8, '#ffe07a') + circ(198, 112, 1.6, '#ffe07a'),
 };
 
+/** Hektor's faceplate as first drawn (flat iron plate, big slanted red eye bars, triangle nose, slotted grille). ink = dark edge colour, w = edge thickness. */
+const maskOrig = (ink: string, w: number, shade = true) => {
+  const S = `stroke="${ink}" stroke-width="${w}" stroke-linejoin="round"`;
+  return path('M68 70 Q100 56 132 70 L130 118 Q122 140 100 146 Q78 140 70 118Z', '#a9b2bc', S) +
+    path('M70 70 Q84 64 98 62 L98 144 Q80 138 72 118Z', 'rgba(255,255,255,0.22)') + (shade ? path('M102 61 Q118 64 130 71 L128 118 Q121 138 102 144Z', 'rgba(20,24,36,0.16)') : '') +
+    line('M100 60 L100 146', 'rgba(0,0,0,0.22)', 3) +
+    both(ell(85, 92, 12.5, 5.5, 'rgba(255,59,48,0.2)') + path('M76 88 L94 90 L92 96 L78 94Z', '#14080a', `stroke="#14080a" stroke-width="${Math.max(w, 3)}" stroke-linejoin="round"`) + ell(85, 92, 9, 3, '#ff3b30') + ell(85, 92, 5, 1.4, '#ffb0a0')) +
+    both(line('M74 110 Q80 122 90 128', 'rgba(0,0,0,0.3)', 3)) +
+    path('M100 90 L110 118 L90 118Z', '#7d8792', `stroke="${ink}" stroke-width="${w * 0.6}" stroke-linejoin="round"`) + path('M100 94 L93 116 L100 116Z', 'rgba(255,255,255,0.22)') +
+    path('M86 124 L114 124 L114 136 L86 136Z', '#3a4048', `stroke="${ink}" stroke-width="${w * 0.6}" stroke-linejoin="round"`) + line('M93 125 L93 135 M100 125 L100 135 M107 125 L107 135', '#14080a', 2.5) +
+    [[76, 78], [124, 78], [74, 114], [126, 114], [100, 66]].map(([x, y]) => circ(x, y, 2.6, '#5b636d') + circ(x - 0.8, y - 0.8, 1, 'rgba(255,255,255,0.5)')).join('');
+};
+
 const hektor: Portrait = { bg: ['#34b3a2', '#081f24'], art:
   // orbit rings
   `<ellipse cx="100" cy="92" rx="96" ry="30" fill="none" stroke="rgba(160,255,240,0.18)" stroke-width="1.6" transform="rotate(-18 100 92)"/>` +
@@ -294,60 +319,48 @@ const hektor: Portrait = { bg: ['#34b3a2', '#081f24'], art:
   circ(100, 162, 10.5, '#e0b030') + path('M100 151.5 A10.5 10.5 0 0 1 100 172.5 A6 10.5 0 0 0 100 151.5Z', '#a87a18') + circ(100, 162, 4.4, '#7a1e32') + circ(98.6, 160.4, 1.4, '#ff9a9a') +
   // the hood's dark opening
   path('M62 128 Q56 86 72 64 Q100 42 128 64 Q144 86 138 128 Q120 120 100 120 Q80 120 62 128Z', '#16080e') +
-  // iron faceplate, lit from the left
-  path('M68 70 Q100 56 132 70 L130 118 Q122 140 100 146 Q78 140 70 118Z', '#b4bec9') +
-  path('M100 60 Q118 62 132 70 L130 118 Q122 140 100 146Z', '#77828f') + path('M70 72 Q82 66 96 63 L96 100 Q80 96 72 100Z', '#e3eaf1') +
-  // brow ridge
-  path('M68 80 Q100 70 132 80 L132 86 Q100 78 68 86Z', '#59636f') +
-  // glowing red eye slits
-  both(ell(85, 93, 13, 6, 'rgba(255,60,48,0.22)') + path('M74 88 L96 91 L93 98 L77 96Z', '#14080a') + path('M77 90.5 L94 92.6 L92 96.4 L79 95Z', '#ff3b30') + path('M81 92 L91 93.2 L90 95 L82 94.4Z', '#ffc0a8')) +
-  // cheek lines and triangle nose
-  line('M74 110 Q80 122 90 128', 'rgba(0,0,0,0.3)', 2.6) + line('M126 110 Q120 122 110 128', 'rgba(0,0,0,0.4)', 2.6) +
-  path('M100 92 L110 118 L90 118Z', '#8d98a5') + path('M100 92 L110 118 L100 118Z', '#59636f') +
-  // slotted mouth grille
-  path('M86 124 L114 124 L112 137 L88 137Z', '#2a3038') + line('M93 126 L93 135 M100 126 L100 135 M107 126 L107 135', '#8d98a5', 2.4) +
-  // rivets
-  [[76, 76], [124, 76], [75, 116], [125, 116], [100, 65]].map(([x, y]) => circ(x, y, 2.6, '#4a545f') + circ(x - 0.8, y - 0.8, 1, 'rgba(255,255,255,0.6)')).join('') +
+  // iron faceplate: the first design, with its dark ink line kept on the mask only (Roger, Dec 8)
+  maskOrig('#241a14', 4.5, false) +
   // the satellite: orb with a red eye, solar wings and a targeting beam
   
   path('M140 44 L152 44 L152 56 L140 56Z', '#3a58a8') + path('M178 44 L190 44 L190 56 L178 56Z', '#27407e') + line('M146 44 L146 56 M184 44 L184 56 M140 50 L152 50 M178 50 L190 50', 'rgba(160,200,255,0.5)', 1) +
   circ(165, 50, 13, '#a9b6c6') + path('M165 37 A13 13 0 0 1 165 63 A8 13 0 0 0 165 37Z', '#6f7b8c') + circ(165, 50, 9, 'rgba(255,60,48,0.3)') + circ(165, 50, 5.4, '#ff3b30') + circ(163.6, 48.4, 1.8, '#ffd0c0'),
 };
 
-const searra: Portrait = { bg: ['#ffa24a', '#4a0e06'], art:
-  rays(100, 96, 'rgba(255,230,150,0.08)', 12) +
-  // wings behind
-  path('M70 120 Q30 70 -6 40 Q4 80 -2 110 Q14 104 24 118 Q20 136 30 150 Q46 140 60 150Z', '#a32420') +
-  line('M70 120 Q34 76 -4 42 M62 128 Q30 112 0 108 M60 138 Q40 134 28 148', '#5a0f0f', 3.5) +
-  flip(path('M70 120 Q30 70 -6 40 Q4 80 -2 110 Q14 104 24 118 Q20 136 30 150 Q46 140 60 150Z', '#701414') +
-    line('M70 120 Q34 76 -4 42 M62 128 Q30 112 0 108 M60 138 Q40 134 28 148', '#3a0808', 3.5)) +
-  // swept-back horns
-  path('M70 62 Q48 40 32 10 Q56 28 82 52Z', '#4a3428') + path('M70 62 Q48 40 32 10 Q46 38 74 60Z', '#8a6a52') +
-  flip(path('M70 62 Q48 40 32 10 Q56 28 82 52Z', '#2e1f18') + path('M70 62 Q48 40 32 10 Q46 38 74 60Z', '#4a3428')) +
-  // hair behind the shoulders
-  path('M52 96 Q38 160 60 186 L140 186 Q162 160 148 96 Q146 50 100 44 Q54 50 52 96Z', '#c2261b') +
-  path('M100 44 Q146 50 148 96 Q162 160 140 186 L118 186 Q140 150 132 96 Q128 60 100 44Z', '#8a1410') +
-  line('M58 110 Q50 150 62 180', '#ff6a3a', 3) +
+const searra: Portrait = { bg: ['#ffa94f', '#40090a'], art:
+  rays(100, 96, 'rgba(255,230,150,0.09)', 12) + circ(100, 96, 70, 'rgba(255,200,100,0.14)') +
+  // wings: bone fingers and lit membrane
+  path('M72 124 Q30 76 -8 30 Q0 74 -6 104 Q12 100 22 116 Q18 136 28 154 Q46 142 62 154Z', '#b02a24') +
+  path('M72 124 Q30 76 -8 30 Q10 70 22 116 Q40 122 62 154Z', '#d04632') + line('M72 124 Q32 78 -6 32 M66 130 Q30 112 -4 104 M62 140 Q40 136 28 152', '#5a0f0f', 3.4) +
+  flip(path('M72 124 Q30 76 -8 30 Q0 74 -6 104 Q12 100 22 116 Q18 136 28 154 Q46 142 62 154Z', '#701414') + line('M72 124 Q32 78 -6 32 M66 130 Q30 112 -4 104 M62 140 Q40 136 28 152', '#3a0808', 3.4)) +
+  // ridged horns curving back
+  path('M72 62 Q40 46 30 6 Q56 26 86 50Z', '#4a3428') + path('M72 62 Q40 46 30 6 Q44 40 76 58Z', '#a08060') + line('M46 30 l8 -5 M54 42 l8 -6 M63 52 l7 -6', '#2e1f18', 2) +
+  flip(path('M72 62 Q40 46 30 6 Q56 26 86 50Z', '#2e1f18') + path('M72 62 Q40 46 30 6 Q44 40 76 58Z', '#5a4030') + line('M46 30 l8 -5 M54 42 l8 -6 M63 52 l7 -6', '#1a100c', 2)) +
+  // hair: long waves that end in ember tips
+  path('M52 96 Q34 150 52 190 Q60 176 66 190 Q72 178 80 190 L120 190 Q128 178 134 190 Q140 176 148 190 Q166 150 148 96 Q146 48 100 42 Q54 48 52 96Z', '#c2261b') +
+  path('M100 42 Q146 48 148 96 Q166 150 148 190 Q140 176 134 190 Q128 178 122 188 Q140 150 132 96 Q128 58 100 42Z', '#8a1410') +
+  path('M52 150 Q46 172 52 190 Q60 176 66 190 Q72 178 78 188 Q62 176 58 150Z', '#ff8a3a') + line('M58 106 Q48 140 56 168 M66 116 Q60 146 68 176', '#f0502e', 2.6) +
   // scaled shoulders and gold collar
-  path('M-4 204 Q6 152 66 146 L134 146 Q194 152 204 204Z', '#8a221c') + path('M100 146 L134 146 Q194 152 204 204 L116 204Z', '#5e120e') +
-  [0, 1, 2].map((r) => [0, 1, 2].map((c) => path(`M${14 + c * 18 + r * 9} ${176 + r * 10 - c * 6} q9 13 18 0Z`, '#d4503a')).join('')).join('') +
-  flip([0, 1, 2].map((r) => [0, 1, 2].map((c) => path(`M${14 + c * 18 + r * 9} ${176 + r * 10 - c * 6} q9 13 18 0Z`, '#8f2a20')).join('')).join('')) +
-  path('M72 146 Q100 164 128 146 L124 168 Q100 180 76 168Z', '#f0b840') + path('M100 156 Q116 154 128 146 L124 168 Q112 176 100 176Z', '#b8801e') +
-  head('#f6c09c', '#d99670', '#b06a4a') +
-  // scales on the cheeks
-  both(path('M70 104 q5 7 10 0Z M72 114 q5 7 10 0Z', '#e2714a')) +
-  line('M89 128 Q102 135 113 125', '#8a2a20', 3) + path('M100 100 L96 115 L104 115Z', 'rgba(180,100,70,0.55)') +
-  both(ell(83, 98, 12, 8, 'rgba(255,200,60,0.25)')) + eye(83, 98, '#ffc928', true) + eye(117, 98, '#f2b41e', true) +
-  line('M71 88 Q82 81 94 88 M106 88 Q118 81 129 88', '#6a100c', 4) +
-  // fringe
-  path('M64 94 Q58 48 100 44 Q142 48 136 94 Q128 70 112 66 Q104 80 88 74 Q76 82 64 94Z', '#e83a20') +
-  path('M100 44 Q142 48 136 94 Q128 70 112 66 Q112 54 100 44Z', '#a81c12') + path('M70 68 Q82 52 104 50 Q88 58 78 74Z', '#ff8a4a') +
-  // a flame cupped in her hand
-  circ(164, 152, 34, 'rgba(255,220,100,0.20)') +
-  path('M140 204 Q138 186 150 178 Q170 176 180 190 L180 204Z', '#f6c09c') + path('M160 178 Q172 178 180 190 L180 204 L162 204Z', '#d99670') +
-  path('M148 182 Q140 156 160 126 Q162 150 170 154 Q174 140 172 126 Q192 156 180 182Z', '#ff6a1a') +
-  path('M154 182 Q150 164 162 148 Q164 164 170 166 Q176 174 172 182Z', '#ffd84d') + path('M160 182 Q158 172 164 164 Q168 174 167 182Z', '#fff6c0') +
-  spark(186, 114, 7, '#fff1b0') + circ(146, 130, 2, '#ffd84d') + circ(182, 140, 1.6, '#ffd84d'),
+  path('M-4 204 Q6 154 66 148 L134 148 Q194 154 204 204Z', '#8a221c') + path('M100 148 L134 148 Q194 154 204 204 L116 204Z', '#5e120e') +
+  [0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => path(`M${8 + c * 17 + r * 8} ${178 + r * 10 - c * 6} q8.5 13 17 0Z`, '#d4503a') + path(`M${8 + c * 17 + r * 8} ${178 + r * 10 - c * 6} q8.5 5 17 0Z`, '#f07a5a')).join('')).join('') +
+  flip([0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => path(`M${8 + c * 17 + r * 8} ${178 + r * 10 - c * 6} q8.5 13 17 0Z`, '#8f2a20')).join('')).join('')) +
+  path('M70 148 Q100 168 130 148 L126 170 Q100 184 74 170Z', '#f6c850') + path('M100 160 Q118 156 130 148 L126 170 Q112 178 100 179Z', '#b8801e') + path('M100 162 L106 170 L100 178 L94 170Z', '#e0443a') + path('M100 162 L106 170 L100 170Z', '#ff9a8a') +
+  head2(['#fdd4b4', '#f6c09c', '#d99670', '#b06a4a']) +
+  // scale freckles on cheeks and brow
+  both(path('M69 105 q5 7 10 0Z M73 115 q5 7 10 0Z M79 108 q4 6 8 0Z', '#e2714a')) + path('M95 66 q5 6 10 0Z M90 60 q4 5 8 0Z M102 60 q4 5 8 0Z', '#e2714a') +
+  // smirk with a fang
+  path('M88 126 Q100 134 114 123 Q102 131 88 126Z', '#8a2a20') + line('M88 126 Q101 134 114 123', '#8a2a20', 2.6) + path('M108 127.5 L111 133 L112.5 125.5Z', '#fffdf8') +
+  both(ell(83, 99, 13, 8, 'rgba(255,200,60,0.28)')) + eye2(83, 99, '#ffcf30', '#c8780a', 1, true) + eye2(117, 99, '#f8bc22', '#c8780a', -1, true) +
+  brow(83, 88, '#6a100c', 1, 2.4) + brow(117, 88, '#6a100c', -1, 2.4) +
+  // fringe: flame-like locks
+  path('M64 96 Q56 46 100 42 Q144 46 136 96 Q132 78 122 70 Q120 82 110 70 Q104 84 94 72 Q86 86 78 76 Q70 84 64 96Z', '#e83a20') +
+  path('M122 70 Q132 78 136 96 Q144 46 100 42 Q122 50 122 70Z', '#a81c12') + path('M68 70 Q78 52 104 48 Q88 58 80 76Z', '#ff8a4a') +
+  // flame cupped in her hand
+  circ(164, 150, 36, 'rgba(255,220,100,0.20)') +
+  path('M138 204 Q136 186 148 178 Q170 174 182 190 L182 204Z', '#f6c09c') + path('M160 177 Q174 178 182 190 L182 204 L162 204Z', '#d99670') +
+  path('M146 184 Q136 156 158 120 Q160 146 168 152 Q172 136 170 120 Q194 154 182 184Z', '#ff6a1a') +
+  path('M152 184 Q148 164 160 146 Q162 162 170 166 Q178 174 174 184Z', '#ffd84d') + path('M158 184 Q156 172 163 162 Q168 174 167 184Z', '#fff6c0') +
+  spark(186, 110, 7, '#fff1b0') + circ(144, 128, 2, '#ffd84d') + circ(184, 138, 1.6, '#ffd84d') + circ(30, 170, 1.8, '#ffb02a') + circ(170, 60, 1.6, '#ffb02a'),
 };
 
 /** Searra's dragon form: side view, breathing fire. */
