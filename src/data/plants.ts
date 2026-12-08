@@ -24,8 +24,8 @@ interface PlantSpec {
  */
 export const PLANTS: PlantSpec[] = [
   { id: 'thornbush', name: 'Thornbush', rarity: 'Common', icon: '🌵',
-    passive: 'Shoots a thorn at a nearby enemy every 2.5s for 1 + 6% AD physical damage.', active: 'Fires 5 thorns for 1 + 7% AD each.',
-    plant: { thorn: { every: 2.5, range: 280, base: 1, ad: 0.06 }, active: { kind: 'thorns', count: 5, base: 1, ad: 0.07 } } },
+    passive: 'Shoots a thorn at a nearby enemy every 2.5s for 2 + 4% AD physical damage.', active: 'Fires 5 thorns for 2 + 5% AD each.',
+    plant: { thorn: { every: 2.5, range: 280, base: 2, ad: 0.04 }, active: { kind: 'thorns', count: 5, base: 2, ad: 0.05 } } },
   { id: 'barkroot', name: 'Barkroot', rarity: 'Common', icon: '🌳',
     passive: '+3 armor. +3 MR.', active: 'Shield of 3 + 15% AD.',
     stats: { armor: 3, mr: 3 }, plant: { active: { kind: 'shield', base: 3, ad: 0.15 } } },
@@ -42,8 +42,8 @@ export const PLANTS: PlantSpec[] = [
     passive: 'Leechvine lasts 0.5s longer.', active: 'Roots the enemy for 1s.',
     plant: { pullBonus: 0.5, active: { kind: 'root', duration: 1 } } },
   { id: 'bloodrose', name: 'Bloodrose', rarity: 'Epic', icon: '🌹',
-    passive: '+3 AD. +10% AD.', active: 'Petal beam for 8 + 50% AD physical damage. Heals half the damage dealt.',
-    stats: { ad: 3 }, plant: { adPct: 0.1, active: { kind: 'beam', base: 8, ad: 0.5, heal: 0.5 } } },
+    passive: '+3 AD. +10% AD.', active: 'Petal beam for 12 + 35% AD physical damage. Heals half the damage dealt.',
+    stats: { ad: 3 }, plant: { adPct: 0.1, active: { kind: 'beam', base: 12, ad: 0.35, heal: 0.5 } } },
   { id: 'elderoak', name: 'Elderoak', rarity: 'Epic', icon: '🌲',
     passive: '+32 HP.', active: 'Shield of 6% max HP. Ends any stun on you.',
     stats: { hp: 32 }, plant: { active: { kind: 'shield', base: 0, ad: 0, maxHp: 0.06, cleanse: true } } },
