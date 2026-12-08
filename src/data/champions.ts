@@ -52,7 +52,7 @@ export const LYRA: ChampionDef = {
   name: 'Lyra Vex',
   title: 'the Starcaller',
   role: 'Mage',
-  baseHp: 85,
+  baseHp: 92,
   hpPerRound: 10,
   baseAd: 4,
   attackSpeed: 0.5,
@@ -69,13 +69,13 @@ export const LYRA: ChampionDef = {
   skills: [
     {
       name: 'Arcane Lance',
-      desc: 'Arcane Lance (25 mana, 9s cooldown): fire a fast bolt that deals 20 + 22% AP magic damage.',
+      desc: 'Arcane Lance (25 mana, 9s cooldown): fire a fast bolt that deals 20 + 30% AP magic damage.',
       cost: 25,
       cooldown: 9,
       range: 380,
       fx: 'bolt',
       projectile: { speed: 900 },
-      damage: { base: 20, ap: 0.22, magic: true },
+      damage: { base: 20, ap: 0.3, magic: true },
     },
     {
       name: 'Repulse',
