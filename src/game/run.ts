@@ -2,7 +2,7 @@ import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, is
 import { Rng, hashSeed } from '../sim/rng';
 import { simulate, type BattleResult } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
-import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard } from './bot';
+import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, newRunId, type GhostRun } from './ghosts';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
@@ -93,7 +93,7 @@ export type Where = { where: 'board'; x: number; y: number; rot: Rot } | { where
 
 
 /** The Legendary item locked to a champion, if it has one. */
-export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity === 'Legendary' && i.champion === championId);
+export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity === 'Legendary' && i.champion === championId && !i.growsInto);
 
 export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean } = {}): RunState {
   const run: RunState = {
@@ -196,12 +196,23 @@ export function rollShop(run: RunState): void {
   for (const o of run.shop) if (o.locked && o.defId) taken.add(o.defId);
   const isBag = (o: Offer) => !!o.defId && !!BAG_BY_ID[o.defId];
   let bags = run.shop.filter((o) => o.locked && isBag(o)).length;
+  const seedChance = CHAMPIONS[run.championId]?.seeds?.chance ?? 0;
   for (const offer of run.shop) {
     if (offer.locked && offer.defId) continue;
     offer.locked = false;
     const pool = withoutOwnedLegendaries(fullPool, taken);
     const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
     const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
+    // Seeds (Burdock): a slot offers a random seed instead of an item this often (Roger: 1 in 5).
+    if (seedChance > 0 && rng.next() < seedChance) {
+      const have = new Set([...taken].map((id) => ITEM_BY_ID[id]?.family ?? ''));
+      const seed = rollSeed(rng, run.championId, run.round, have);
+      if (seed) {
+        offer.defId = seed;
+        taken.add(seed);
+        continue;
+      }
+    }
     // ~1 in 6 offers is a bag, a bit more often early when space is tight.
     // Capped at MAX_SHOP_BAGS per shop, so there is always room for items.
     if (rng.next() < (run.round <= 4 ? 0.22 : 0.14) && bags < MAX_SHOP_BAGS) {
@@ -512,6 +523,8 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
       setup.sold = { item: demo.item, gold: demo.gold };
     }
   }
+  // Seeds and sprouts in the backpack grow one stage per fight (Roger); storage doesn't count.
+  if (!run.tutorial) growPlants(run.board);
   // Consumables on the board were used in this fight (Roger): they're gone afterwards. Storage is untouched.
   run.board.items = run.board.items.filter((i) => !isConsumable(i.defId));
   if (isOver(run)) return;

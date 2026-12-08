@@ -22,17 +22,20 @@ const LEGENDARY: Record<string, string> = {
   hektor: 'doomsday_array',
   searra: 'emberheart_crest',
   rex: 'followup_cadence',
+  burdock: 'worldtree',
 };
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
     for (const id of Object.keys(CHAMPIONS)) {
-      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id);
+      // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
+      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);
       expect(own.map((i) => i.id), id).toEqual([LEGENDARY[id]]);
       const d = own[0];
       expect(priceOf(d.id)).toBe(15);
       expect(RECIPES.some((r) => r.result === d.id)).toBe(false);
-      expect([d.w, d.h, cellCount(d.id)]).toEqual([2, 3, 6]);
+      // A Legendary plant is a 1x1 like every plant; the rest are plain 2x3s.
+      expect([d.w, d.h, cellCount(d.id)]).toEqual(d.plant ? [1, 1, 1] : [2, 3, 6]);
       expect(d.desc).toMatch(/Unique/);
       // other champions never see it
       for (const other of Object.keys(CHAMPIONS)) if (other !== id) expect(itemPoolFor(other).some((i) => i.id === d.id)).toBe(false);

@@ -117,4 +117,13 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'lucky_coin',
     why: 'His core item: gold every round, and each coin raises the execute line on Demo and Close.',
   },
+  burdock: {
+    stats: [
+      { stat: 'ad', why: 'Leechvine, Flytrap, his basic attacks and most plants scale with AD.' },
+      { stat: 'hp', why: 'He fights up close, and his plants win long fights.' },
+      { stat: 'manaRegen', why: 'More casts fill Photosynthesis sooner, so plants fire more often.' },
+    ],
+    item: 'bloodrose',
+    why: 'His core plant: more AD for every vine and thorn, and a beam that heals him on every Photosynthesis.',
+  },
 };

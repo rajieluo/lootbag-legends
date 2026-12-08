@@ -14,7 +14,7 @@ import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
-import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
+import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
@@ -104,6 +104,10 @@ export class BattleScene extends Phaser.Scene {
   private champs: [ChampionDef, ChampionDef] = [CHAMPIONS.brakka, CHAMPIONS.brakka];
   /** Projectiles in flight (star bolts, Arcane Lance, Starfall). */
   private projG!: Phaser.GameObjects.Graphics;
+  /** Burdock: plant markers on the floor by side and item uid, the vine drawn while Leechvine holds, and until when. */
+  private plantMarks: [Map<number, Phaser.GameObjects.Container>, Map<number, Phaser.GameObjects.Container>] = [new Map(), new Map()];
+  private vineG!: Phaser.GameObjects.Graphics;
+  private vineUntil: [number, number] = [-1, -1];
   /** Stonewall boulders (Pebble), drawn from the snapshots under the balls. */
   private rockG!: Phaser.GameObjects.Graphics;
   private galaxyStarR?: number;
@@ -176,6 +180,9 @@ export class BattleScene extends Phaser.Scene {
     this.bars = [this.makeBars(this.names[0], 150, 0), this.makeBars(this.names[1], 64, 1)];
     this.drawArena();
     this.makeFireLayer();
+    this.makePlants();
+    this.vineG = this.add.graphics().setDepth(8);
+    this.vineUntil = [-1, -1];
     this.rockG = this.add.graphics().setDepth(3);
     this.rangeG = this.add.graphics().setDepth(4);
     this.rangeLabel = text(this, 0, 0, '', 18, '#ffffff', { fontStyle: 'bold', stroke: '#000', strokeThickness: 5, align: 'center' }).setOrigin(0.5).setDepth(16).setVisible(false);
@@ -457,6 +464,102 @@ export class BattleScene extends Phaser.Scene {
     return { x: AX + p[0] * AS, y: AY + p[1] * AS };
   }
 
+  /**
+   * Burdock's grown plants (Roger, Dec 8): small, see-through markers on the floor where each plant sits in the bag.
+   * They sit under the fighters and block nothing; a ring in the owner's colour tells the two gardens apart.
+   */
+  private makePlants() {
+    this.plantMarks = [new Map(), new Map()];
+    const battle = session.battle!;
+    for (const side of [0, 1] as Side[]) {
+      const board = side === 0 ? battle.playerBoard : battle.enemyBoard;
+      for (const it of board?.items ?? []) {
+        const def = ITEM_BY_ID[it.defId];
+        if (!def?.plant) continue;
+        const p = this.screen(plantSpot(it, side));
+        const c = this.add.container(p.x, p.y).setDepth(2).setAlpha(0.62);
+        const ring = this.add.graphics();
+        ring.fillStyle(0x14301c, 0.55).fillCircle(0, 0, 21);
+        ring.lineStyle(2, SIDE_COLOR[side], 0.7).strokeCircle(0, 0, 21);
+        c.add(ring);
+        c.add(this.textures.exists(artKey(def.id)) ? this.add.image(0, 0, artKey(def.id)).setDisplaySize(36, 36) : text(this, 0, 0, def.icon, 24).setOrigin(0.5));
+        this.plantMarks[side].set(it.uid, c);
+      }
+    }
+  }
+
+  /** A plant fires its active: its marker swells and a green ring spreads from it; a beam plant draws its beam to the enemy. */
+  private plantBloom(e: Extract<BattleEvent, { kind: 'bloom' }>) {
+    const c = this.plantMarks[e.side].get(e.uid);
+    const p = this.screen([e.x, e.y]);
+    if (c) {
+      this.tweens.killTweensOf(c);
+      c.setScale(1).setAlpha(1);
+      this.tweens.add({ targets: c, scale: 1.5, duration: 160, yoyo: true, ease: 'Sine.easeOut', onComplete: () => c.setScale(1) });
+      this.tweens.add({ targets: c, alpha: 0.62, duration: 700, delay: 250 });
+    }
+    const g = this.add.graphics().setDepth(9).setPosition(p.x, p.y);
+    const o = { r: 18, a: 0.9 };
+    this.tweens.add({
+      targets: o, r: 54, a: 0, duration: 420, ease: 'Cubic.easeOut',
+      onUpdate: () => g.clear().lineStyle(4, 0x86efac, o.a).strokeCircle(0, 0, o.r),
+      onComplete: () => g.destroy(),
+    });
+    if (ITEM_BY_ID[e.plant]?.plant?.active.kind === 'beam') {
+      const f = this.ballPos((1 - e.side) as Side);
+      const l = this.add.graphics().setDepth(14);
+      l.lineStyle(12, 0xfb7185, 0.45).lineBetween(p.x, p.y, f.x, f.y);
+      l.lineStyle(5, 0xffe4e6, 0.95).lineBetween(p.x, p.y, f.x, f.y);
+      this.tweens.add({ targets: l, alpha: 0, duration: 380, onComplete: () => l.destroy() });
+    }
+  }
+
+  /** Leechvine: a thorny vine sags between Burdock and the enemy while it is held. */
+  private drawVines() {
+    const g = this.vineG;
+    g.clear();
+    for (const side of [0, 1] as Side[]) {
+      if (this.elapsed > this.vineUntil[side]) continue;
+      const a = this.ballPos(side), b = this.ballPos((1 - side) as Side);
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      const nx = -dy / d, ny = dx / d;
+      const pts: Phaser.Math.Vector2[] = [];
+      const N = 14;
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, wob = Math.sin(u * Math.PI * 3 + this.elapsed * 14) * 7 * Math.sin(u * Math.PI);
+        pts.push(new Phaser.Math.Vector2(a.x + dx * u + nx * wob, a.y + dy * u + ny * wob));
+      }
+      g.lineStyle(9, 0x14532d, 0.9).strokePoints(pts);
+      g.lineStyle(5, 0x4ade80, 1).strokePoints(pts);
+      // Thorns along the vine.
+      g.fillStyle(0xbbf7d0, 1);
+      for (let i = 2; i < N; i += 3) g.fillTriangle(pts[i].x + nx * 9, pts[i].y + ny * 9, pts[i].x - dx / d * 4, pts[i].y - dy / d * 4, pts[i].x + dx / d * 4, pts[i].y + dy / d * 4);
+    }
+  }
+
+  /** Flytrap: two rows of teeth snap shut on the enemy. */
+  private chomp(side: Side) {
+    const foe = (1 - side) as Side;
+    const g = this.add.graphics().setDepth(14);
+    const o = { t: 0 };
+    const draw = () => {
+      const p = this.ballPos(foe), R = this.rad(foe) * AS + 22;
+      const open = Math.max(0, 1 - o.t / 0.45), fade = 1 - Math.max(0, o.t - 0.6) / 0.4;
+      g.clear();
+      for (const sgn of [-1, 1]) {
+        const y = p.y + sgn * (R * 0.15 + R * 0.95 * open);
+        // Jaw: a green half disc with white teeth pointing at the enemy.
+        g.fillStyle(0x15803d, 0.55 * fade).slice(p.x, y, R, sgn < 0 ? Math.PI : 0, sgn < 0 ? 2 * Math.PI : Math.PI, false).fillPath();
+        g.fillStyle(0xf8fafc, fade);
+        for (let k = -3; k <= 3; k++) {
+          const x = p.x + (k * R) / 3.6;
+          g.fillTriangle(x - R / 9, y, x + R / 9, y, x, y - sgn * R * 0.3);
+        }
+      }
+    };
+    this.tweens.add({ targets: o, t: 1, duration: 420, onUpdate: draw, onComplete: () => g.destroy() });
+  }
+
   private drawState() {
     const { s, pos, wpn } = this.stateAt();
     for (const side of [0, 1] as Side[]) {
@@ -551,6 +654,7 @@ export class BattleScene extends Phaser.Scene {
     this.drawWeapons(pos, wpn);
     this.clock.setText(`${s.t.toFixed(1)}s`);
     this.drawProjectiles();
+    this.drawVines();
     this.drawRocks();
     this.drawTraps();
     this.drawMines();
@@ -1625,6 +1729,14 @@ export class BattleScene extends Phaser.Scene {
         this.drawArrow(g, p.x, p.y, ang, q[3] as 0 | 1 | 2 | 3);
         return;
       }
+      // Burdock's plants shoot thorns: a small green dart pointed at the enemy.
+      if (q[3] === 7) {
+        const foe = this.ballPos((1 - q[2]) as Side);
+        const ang = Math.atan2(foe.y - p.y, foe.x - p.x), c = Math.cos(ang), sn = Math.sin(ang);
+        g.fillStyle(0x14532d, 1).fillTriangle(p.x + c * 13, p.y + sn * 13, p.x - c * 9 - sn * 6, p.y - sn * 9 + c * 6, p.x - c * 9 + sn * 6, p.y - sn * 9 - c * 6);
+        g.fillStyle(0x86efac, 1).fillTriangle(p.x + c * 10, p.y + sn * 10, p.x - c * 6 - sn * 3.5, p.y - sn * 6 + c * 3.5, p.x - c * 6 + sn * 3.5, p.y - sn * 6 - c * 3.5);
+        return;
+      }
       // Hektor's Field Shot (the charged basic attack after a Slow Field catches the enemy): a big cyan bolt with a pulsing halo (Roger).
       if (q[3] === 3 && this.champs[q[2] as Side].id === 'hektor') {
         g.fillStyle(0x22d3ee, 0.2 + 0.1 * Math.sin(this.elapsed * 25)).fillCircle(p.x, p.y, 24);
@@ -1754,6 +1866,14 @@ export class BattleScene extends Phaser.Scene {
         if (!e.skill && this.champs[e.side].auto?.look === 'dagger') this.daggerJab(e.side, e.crit);
         else if (!e.skill && this.champs[e.side].auto?.look === 'slash') this.swordSlash(e.side, e.crit);
         else if (!e.skill && this.champs[e.side].auto?.look === 'claw') this.clawSwipe(e.side, e.crit);
+        else if (!e.skill && this.champs[e.side].auto?.look === 'whip') {
+          // Burdock's vine whip: a quick green lash from him to the target.
+          const a = this.ballPos(e.side);
+          const l = this.add.graphics().setDepth(8);
+          l.lineStyle(8, 0x14532d, 0.9).lineBetween(a.x, a.y, p.x, p.y);
+          l.lineStyle(4, 0x4ade80, 1).lineBetween(a.x, a.y, p.x, p.y);
+          this.tweens.add({ targets: l, alpha: 0, duration: 220, onComplete: () => l.destroy() });
+        }
         else if (!e.skill && !this.champs[e.side].auto?.projectile && !this.champs[e.side].auto?.orbit) {
           // swing: a quick line from attacker to target
           const a = this.ballPos(e.side);
@@ -1781,6 +1901,8 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'bite') this.wave(e.side, this.rad(e.side) * AS + 30, 0xfbbf24, true); // Bite: jaws ready, the next swing bites
         else if (sk.fx === 'cleave') this.cleaveArc(e.side);
         else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
+        else if (sk.fx === 'vine') { /* Leechvine: the vine is drawn while it holds ('leech' event) */ }
+        else if (sk.fx === 'chomp') this.chomp(e.side); // Flytrap: jaws snap shut on the enemy
         else if (sk.fx === 'buff') this.wave(e.side, this.rad(e.side) * AS + 40, 0xfacc15, true); // Quickdraw: a yellow pulse on the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
@@ -1931,6 +2053,14 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
+      case 'leech': {
+        this.vineUntil[e.side] = e.t + e.duration;
+        break;
+      }
+      case 'bloom': {
+        this.plantBloom(e);
+        break;
+      }
       case 'snare': {
         sfx.play('stun');
         const p = this.ballPos((1 - e.side) as Side);
@@ -1995,6 +2125,11 @@ export class BattleScene extends Phaser.Scene {
           // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
+        } else if (ult.kind === 'bloom') {
+          // Photosynthesis: a wash of sunlight; the plants firing are the show.
+          this.wave(e.side, 150, 0xfde047, true);
+          this.cameras.main.flash(160, 110, 120, 30);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fde047', 30);
         } else if (ult.kind === 'dragon') {
           // Dragonborn: a burst of flame and a roar; the charge and the wings are the show.
           this.wave(e.side, 160, 0xff7a1a, true);
@@ -2135,6 +2270,12 @@ export class BattleScene extends Phaser.Scene {
       // Fire cells are the arena's state, not a flourish: never skipped, however many events land at once.
       if (ev.kind === 'fire') {
         this.addFire(ev.side, ev.cells);
+        this.nextEvent++;
+        continue;
+      }
+      // Plants firing with Photosynthesis are light and all land on one tick: never skipped either.
+      if (ev.kind === 'bloom') {
+        this.plantBloom(ev);
         this.nextEvent++;
         continue;
       }

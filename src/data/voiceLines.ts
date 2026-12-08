@@ -25,5 +25,6 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   hektor: { lines: ['Doom from above!', 'Hold still.'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
   searra: { lines: ['Everything burns!', 'Dinner is served.'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
   rex: { lines: ['Sold! No refunds.', 'Let me close this deal.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
+  burdock: { lines: ['Grow, my darlings!', 'Soak up the sun.'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!"], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };

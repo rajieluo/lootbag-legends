@@ -542,5 +542,54 @@ export const REX: ChampionDef = {
   starter: ['lucky_coin'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA];
+/**
+ * Burdock, the Seedkeeper (Roger, Dec 8): his shop sells seeds (src/data/plants.ts). A seed is a plant after two fights in the
+ * backpack; plants stand in the arena where they sit in the bag. Leechvine drags the enemy in and drains it, Flytrap chomps,
+ * and Photosynthesis fires every plant's active. Short range, magic damage.
+ */
+export const BURDOCK: ChampionDef = {
+  id: 'burdock',
+  name: 'Burdock',
+  title: 'the Seedkeeper',
+  role: 'Fighter',
+  baseHp: 104,
+  hpPerRound: 7,
+  baseAd: 9,
+  attackSpeed: 0.7,
+  body: { radius: 30, speed: 260, attackRange: 120, chase: 0 },
+  icon: '🌱',
+  auto: { look: 'whip' },
+  passive: 'Green Thumb: one in five shop slots offers a seed. A seed grows into a plant after 2 fights in your bag. Plants stand in the arena where they sit in the bag, each with its own passive.',
+  ultimate: 'Photosynthesis: charges as you spend mana on skills and land basic attacks. When it fills, Burdock heals and every grown plant fires its active.',
+  armorMult: 1,
+  baseArmor: 18,
+  baseMr: 16,
+  mana: { start: 20, regen: 7, max: 100 },
+  seeds: { chance: 0.2 },
+  skills: [
+    {
+      name: 'Leechvine',
+      desc: 'Leechvine (25 mana, 7s cooldown): a vine drags the enemy toward Burdock for 1s, dealing 8 + 50% AD physical damage over that time. He heals 60% of the damage dealt.',
+      cost: 25,
+      cooldown: 7,
+      range: 260,
+      fx: 'vine',
+      damage: { base: 8, ad: 0.5 },
+      leech: { duration: 1, pull: 200, slow: 0.6, ticks: 4, heal: 0.6 },
+    },
+    {
+      name: 'Flytrap',
+      desc: 'Flytrap (30 mana, 6s cooldown): a giant flytrap chomps the enemy for 10 + 95% AD physical damage.',
+      cost: 30,
+      cooldown: 6,
+      range: 150,
+      fx: 'chomp',
+      damage: { base: 10, ad: 0.95 },
+    },
+  ],
+  ult: { kind: 'bloom', name: 'Photosynthesis', icon: '🌞', charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
+  starter: ['thornbush', 'sunpetal'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
