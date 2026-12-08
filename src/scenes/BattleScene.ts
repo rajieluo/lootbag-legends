@@ -24,6 +24,7 @@ import { ULT_VOICE } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
+import { arenaFor, arenaKey } from '../ui/arenaView';
 
 // Arena on screen
 const AX = 40;
@@ -275,7 +276,10 @@ export class BattleScene extends Phaser.Scene {
       g.generateTexture(ARENA_TEX, w + pad * 2, h + pad * 2);
       g.destroy();
     }
-    this.add.image(AX - pad, AY - pad, ARENA_TEX).setOrigin(0);
+    // Each fight gets the plain floor or one of the painted ones (src/art/arenaArt.ts) at random; a painted
+    // one is used once its texture is ready. Either way the floor is one image.
+    const floor = arenaFor(session.battle!.seed);
+    this.add.image(AX - pad, AY - pad, floor && this.textures.exists(arenaKey(floor)) ? arenaKey(floor) : ARENA_TEX).setOrigin(0);
     this.frame = this.add.graphics();
   }
 
