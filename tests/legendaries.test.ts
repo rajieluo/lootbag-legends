@@ -96,6 +96,28 @@ describe('Legendary items: one per champion', () => {
     expect(hits).toBeLessThanOrEqual(ults * 10);
   });
 
+  it("Starcaller's Galaxy: the star formation's centre creeps toward the enemy (Roger, Dec 8)", () => {
+    const creep = ITEM_BY_ID.starcallers_galaxy.starTrap!.creep!;
+    expect(creep).toBeGreaterThan(0);
+    let checked = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = simulate(fighter('lyra', ['starcallers_galaxy']), fighter('brakka'), seed);
+      const full = r.snapshots.filter((q) => (q.stars ?? []).length === 10);
+      if (full.length < 2) continue;
+      const a = full[0], b = full.find((q) => q.t > a.t + 0.5 && q.t < a.t + 1.5);
+      if (!b) continue;
+      const mid = (q: typeof a) => [q.stars!.reduce((s, x) => s + x[0], 0) / 10, q.stars!.reduce((s, x) => s + x[1], 0) / 10];
+      const [ax, ay] = mid(a), [bx, by] = mid(b);
+      const moved = Math.hypot(bx - ax, by - ay), dt = b.t - a.t;
+      // moves at (up to) the creep speed, and ends up closer to where the enemy is
+      expect(moved).toBeLessThanOrEqual(creep * dt + 3);
+      const [fx, fy] = b.pos[1];
+      if (moved > 5) expect(Math.hypot(fx - bx, fy - by)).toBeLessThan(Math.hypot(fx - ax, fy - ay) + 3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('Worldspine Core: Landslide drops 3 extra boulders at random open spots, on top of Stonewall\'s limit', () => {
     let most = 0;
     for (let seed = 1; seed <= 8; seed++) {

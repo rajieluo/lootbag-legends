@@ -37,7 +37,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+15 armor. +10 MR. Ironclad Challenge: Berserk for 4s, trading half your armor and MR for attack speed. Unique.', stats: { armor: 15, mr: 10 }, berserk: { share: 0.5, asPer: 0.0075, duration: 4 } },
   // Legendaries (shop only, from round 9, one per champion): each bends its champion's kit. Plain 2x3 rectangles, balanced for 6 cells (Roger).
   { kind: 'item', id: 'starcallers_galaxy', name: "Starcaller's Galaxy", rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🪐', champion: 'lyra',
-    desc: '+40 AP. +10 haste. Starfall becomes 10 orbiting stars for 20s. Unique.', stats: { ap: 40, haste: 10 }, starTrap: { stars: 10, ring: 160, starR: 26, revs: 0.5, duration: 20, startCharge: 0 } },
+    desc: '+40 AP. +10 haste. Starfall becomes 10 orbiting stars for 20s. The stars creep toward the enemy. Unique.', stats: { ap: 40, haste: 10 }, starTrap: { stars: 10, ring: 160, starR: 26, revs: 0.5, duration: 20, startCharge: 0, creep: 30 } },
   { kind: 'item', id: 'worldspine_core', name: 'Worldspine Core', rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🌋', champion: 'pebble',
     desc: '+40 HP. +10 armor. +10 MR. Landslide drops 3 boulders. Boulders never break. Unique.', stats: { hp: 40, armor: 10, mr: 10 }, ultRocks: 3, rockBuff: { base: 1, maxHp: 0.03 } },
   { kind: 'item', id: 'trappers_snarebow', name: "Trapper's Snarebow", rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🦅', champion: 'wren',
