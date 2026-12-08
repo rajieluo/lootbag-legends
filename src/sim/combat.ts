@@ -393,6 +393,8 @@ interface FighterRt extends FighterStats {
   orbitalHoldUntil: number;
   /** Burdock: grown plants in the arena. */
   plants: PlantRt[];
+  /** Charge the ultimate needs this fight (the champion's, less any plant discount). */
+  ultCost: number;
   /** Leechvine: the vine holding the enemy (damage per tick, share healed). */
   leech: { until: number; next: number; every: number; per: number; heal: number; pull: number; name: string; magic: boolean } | null;
   /** Snarevine: extra Leechvine time. */
@@ -632,6 +634,8 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchReady: false,
     markThr: 0,
     plants: [],
+    // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
+    ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
     leech: null,
     pullBonus: items.reduce((a, i) => a + (i.def.plant?.pullBonus ?? 0) * i.power, 0),
     spores: [],
@@ -1524,7 +1528,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       mana: [Math.floor(F[0].mana), Math.floor(F[1].mana)],
       pos: [[Math.round(F[0].x), Math.round(F[0].y)], [Math.round(F[1].x), Math.round(F[1].y)]],
       cd: [[round1(F[0].skillCd[0]), round1(F[0].skillCd[1])], [round1(F[1].skillCd[0]), round1(F[1].skillCd[1])]],
-      ult: [Math.min(1, round1(F[0].ultCharge / F[0].champ.ult.charge)), Math.min(1, round1(F[1].ultCharge / F[1].champ.ult.charge))],
+      ult: [Math.min(1, round1(F[0].ultCharge / F[0].ultCost)), Math.min(1, round1(F[1].ultCharge / F[1].ultCost))],
       size: [round1(F[0].radius), round1(F[1].radius)],
       proj: projs.map((q) => [Math.round(q.x), Math.round(q.y), q.side, q.kind]),
       ...(F[0].markThr || F[1].markThr ? { mark: [F[0].markThr, F[1].markThr] as [number, number] } : {}),
@@ -1797,7 +1801,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (echo) return;
       events.push({ t, kind: 'bloom', side, uid, plant: pl.it.def.id, x: pl.x, y: pl.y });
       for (const o of f.plants)
-        if (o !== pl && o.plant.active.kind !== 'echo' && (a.scope === 'all' || areAdjacent(pl.it.p, o.it.p))) bloom(side, o, t, true);
+        {
+        if (o === pl || o.plant.active.kind === 'echo') continue;
+        // 'column': only the plants in the cells directly above and directly below this one.
+        const hit = a.scope === 'all' || (a.scope === 'column' ? o.it.p.x === pl.it.p.x && Math.abs(o.it.p.y - pl.it.p.y) === 1 : areAdjacent(pl.it.p, o.it.p));
+        if (hit) bloom(side, o, t, true);
+      }
       return;
     }
     events.push({ t, kind: 'bloom', side, uid, plant: pl.it.def.id, x: pl.x, y: pl.y });
@@ -2386,7 +2395,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Orbital Laser (Roger): with the enemy outside every Slow Field and the next Slow Field due soon, a full charge
       // waits for that field (never longer than waitForField) so the strike lands on a slowed enemy.
       let ultHold = false;
-      if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && !f.orbital) {
+      if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && !f.orbital) {
         const fs = f.champ.skills.findIndex((s) => !!s.field);
         let soon = false;
         if (fs >= 0 && f.nextSkill === fs && !inField(side)) {
@@ -2400,9 +2409,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= ult.charge - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
       if (ultReady) {
-        f.ultCharge -= ult.charge;
+        f.ultCharge -= f.ultCost;
         f.ultUsed = true;
       }
       if (ult.kind === 'bloom') {

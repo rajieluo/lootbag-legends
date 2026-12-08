@@ -50,9 +50,10 @@ export const PLANTS: PlantSpec[] = [
   { id: 'mirror_orchid', name: 'Mirror Orchid', rarity: 'Epic', icon: '🪷',
     passive: 'Plants next to it have 30% stronger passives.', active: 'Plants next to it fire again.',
     plant: { boostAdjacent: 0.3, active: { kind: 'echo', scope: 'adjacent' } } },
+  // Roger's design (Dec 8): cheaper Photosynthesis, and it copies the plants in the cells right above and right below it.
   { id: 'worldtree', name: 'Worldtree Sapling', rarity: 'Legendary', icon: '🌴',
-    passive: 'All other plants have 50% stronger passives. Unique.', active: 'All other plants fire again.',
-    plant: { boostAll: 0.5, active: { kind: 'echo', scope: 'all' } } },
+    passive: 'Photosynthesis needs 20% less charge. Unique.', active: 'The plants directly above and directly below it fire again.',
+    plant: { ultDiscount: 0.2, active: { kind: 'echo', scope: 'column' } } },
 ];
 
 export const seedId = (plantId: string) => `${plantId}_seed`;

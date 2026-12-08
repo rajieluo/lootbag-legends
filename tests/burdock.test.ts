@@ -149,15 +149,26 @@ describe('Burdock, the Seedkeeper', () => {
     expect(r2.events.find((e) => e.kind === 'leech' && e.side === 0)).toMatchObject({ duration: 1.5 });
   });
 
-  it('Mirror Orchid boosts neighbours only; Worldtree Sapling boosts every other plant and re-fires them', () => {
+  it('Mirror Orchid boosts and re-fires its neighbours only', () => {
     const base = computeStats('burdock', 5, board([]));
     const near = computeStats('burdock', 5, board([['elderoak', 2, 1], ['mirror_orchid', 3, 1]]));
     const far = computeStats('burdock', 5, board([['elderoak', 2, 1], ['mirror_orchid', 5, 3]]));
     expect(near.maxHp - base.maxHp).toBe(Math.round(32 * 1.3));
     expect(far.maxHp - base.maxHp).toBe(32);
-    const r = duel(board([['sunpetal', 2, 1], ['worldtree', 5, 3]]));
+  });
+
+  it('Worldtree Sapling (Roger): Photosynthesis needs 20% less charge, and the plants right above and right below it fire twice', () => {
+    const first = (b: Board) => duel(b, 3, 9).events.find((e) => e.kind === 'ult' && e.side === 0)!.t;
+    expect(first(board([['worldtree', 5, 3]]))).toBeLessThan(first(board([])));
+    // Column x=3: Sunpetal above, the Sapling, Barkroot below. A Thornbush beside it and a Sunpetal two cells up are not copied.
+    const r = duel(board([['sunpetal', 3, 1], ['worldtree', 3, 2], ['barkroot', 3, 3], ['thornbush', 4, 2], ['elderoak', 2, 2]]), 3, 9);
     const ult = r.events.find((e) => e.kind === 'ult' && e.side === 0)!;
-    expect(r.events.filter((e) => e.kind === 'bloom' && e.t === ult.t && e.plant === 'sunpetal')).toHaveLength(2);
+    const fired = (id: string) => r.events.filter((e) => e.kind === 'bloom' && e.t === ult.t && e.plant === id).length;
+    expect([fired('sunpetal'), fired('barkroot'), fired('thornbush'), fired('elderoak'), fired('worldtree')]).toEqual([2, 2, 1, 1, 1]);
+    // Nothing above or below: it copies nothing.
+    const lone = duel(board([['sunpetal', 2, 1], ['worldtree', 5, 2]]), 3, 9);
+    const u2 = lone.events.find((e) => e.kind === 'ult' && e.side === 0)!;
+    expect(lone.events.filter((e) => e.kind === 'bloom' && e.t === u2.t && e.plant === 'sunpetal')).toHaveLength(1);
   });
 
   it('bot gardens grow with the round and pass the ghost check', () => {

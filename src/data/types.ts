@@ -171,6 +171,8 @@ export interface PlantDef {
   boostAdjacent?: number;
   /** Passive: every other plant is this much stronger (passives). */
   boostAll?: number;
+  /** Passive: the ultimate needs this share less charge (0.2 = 20%). Unique: the biggest applies. */
+  ultDiscount?: number;
   /** What it does when Photosynthesis fires. */
   active:
     | { kind: 'thorns'; count: number; base: number; ad: number }
@@ -179,7 +181,7 @@ export interface PlantDef {
     | { kind: 'poison' }
     | { kind: 'root'; duration: number }
     | { kind: 'beam'; base: number; ad: number; heal: number }
-    | { kind: 'echo'; scope: 'adjacent' | 'all' };
+    | { kind: 'echo'; scope: 'adjacent' | 'all' | 'column' };
 }
 
 /** A bag adds backpack cells. Bags sit on the board, items sit on bags. */
