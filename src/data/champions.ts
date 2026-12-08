@@ -69,9 +69,9 @@ export const LYRA: ChampionDef = {
   skills: [
     {
       name: 'Arcane Lance',
-      desc: 'Arcane Lance (25 mana, 7s cooldown): fire a fast bolt that deals 20 + 30% AP magic damage.',
+      desc: 'Arcane Lance (25 mana, 8s cooldown): fire a fast bolt that deals 20 + 30% AP magic damage.',
       cost: 25,
-      cooldown: 7,
+      cooldown: 8,
       range: 380,
       fx: 'bolt',
       projectile: { speed: 900 },
@@ -79,9 +79,9 @@ export const LYRA: ChampionDef = {
     },
     {
       name: 'Repulse',
-      desc: 'Repulse (20 mana, 8s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
+      desc: 'Repulse (20 mana, 9s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
       cost: 20,
-      cooldown: 8,
+      cooldown: 9,
       range: 200,
       fx: 'push',
       damage: { base: 6, ap: 0.12, magic: true },
