@@ -29,8 +29,8 @@ export interface RecommendedBuild {
 export const RECOMMENDED: Record<string, RecommendedBuild> = {
   brakka: {
     stats: [
-      { stat: 'armor', why: 'His passive adds 20% to item armor, and Shield Bash and Ironclad Challenge\'s Thorns scale with it.' },
-      { stat: 'hp', why: 'More HP means the 4% max HP shield grows and he lasts long enough to taunt again.' },
+      { stat: 'armor', why: 'His passive boosts item armor, and Shield Bash and Ironclad Challenge\'s Thorns scale with it.' },
+      { stat: 'hp', why: 'More HP means a bigger max HP shield, and he lasts long enough to taunt again.' },
       { stat: 'ad', why: 'Shield Bash and his basic attacks hit harder, so taunted enemies take real damage.' },
     ],
     item: 'angels_bargain',
@@ -38,8 +38,8 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   },
   lyra: {
     stats: [
-      { stat: 'ap', why: 'Her passive adds 10% to item AP, and Arcane Lance, Repulse and Starfall all scale with it.' },
-      { stat: 'haste', why: 'Arcane Lance has a 9 s cooldown, so haste means more lances and more Starfall charge.' },
+      { stat: 'ap', why: 'Her passive boosts item AP, and Arcane Lance, Repulse and Starfall all scale with it.' },
+      { stat: 'haste', why: 'Arcane Lance has a long cooldown, so haste means more lances and more Starfall charge.' },
       { stat: 'hp', why: 'She is squishy. Extra HP buys time for Repulse to keep melee champions away.' },
     ],
     item: 'echoing_lantern',
@@ -48,24 +48,24 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   pebble: {
     stats: [
       { stat: 'hp', why: 'Growth stacks multiply max HP, and Rockfist, Stonewall and Landslide all deal max HP damage.' },
-      { stat: 'ad', why: 'Each Growth stack adds 4% AD, so attack damage pays off more as he grows.' },
+      { stat: 'ad', why: 'Each Growth stack adds AD, so attack damage pays off more as he grows.' },
       { stat: 'mr', why: 'Pebble starts small and slow. Resists keep mages from killing him before he grows.' },
     ],
-    item: 'mountainheart',
-    why: 'His own core item: starts every fight with 2 Growth stacks, and each stack gives 50% more max HP.',
+    item: 'mountainheart_v2',
+    why: 'His own core item: he starts every fight with Growth stacks, and each stack gives more max HP.',
   },
   wren: {
     stats: [
-      { stat: 'ad', why: 'Her arrows, Piercing Arrow and every Volley arrow scale with AD. It beats attack speed for her.' },
-      { stat: 'crit', why: 'Every 4th arrow already crits, and with a Boundless item her Piercing Arrow and Volley crit too.' },
-      { stat: 'manaRegen', why: 'More Piercing Arrow knockbacks and Quickdraw tumbles keep melee champions off her.' },
+      { stat: 'ad', why: 'Her arrows, Piercing Arrow and every Volley arrow scale with AD.' },
+      { stat: 'crit', why: 'Some arrows already crit, and with a Boundless item her Piercing Arrow and Volley crit too.' },
+      { stat: 'as', why: 'More arrows means more crits and more ultimate charge for Volley.' },
     ],
     item: 'boundless_edge',
-    why: '+18 AD and crit chance, and Piercing Arrow and all 6 Volley arrows can crit.',
+    why: 'Damage and crit chance, and Piercing Arrow and every Volley arrow can crit.',
   },
   kesh: {
     stats: [
-      { stat: 'ap', why: 'Shadowstep, Twin Fangs and Veil Flurry scale with AP, and his attacks add 12% AP.' },
+      { stat: 'ap', why: 'Shadowstep, Twin Fangs and Veil Flurry scale with AP, and his attacks add a share of AP.' },
       { stat: 'crit', why: 'Each crit adds ultimate charge, and with a Boundless item his skills crit too.' },
       { stat: 'haste', why: 'More Shadowsteps means more blinks and more time untargetable in the Veil.' },
     ],
@@ -79,7 +79,7 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
       { stat: 'hp', why: 'He is small and squishy. Extra HP keeps him alive while the enemy walks into his mines.' },
     ],
     item: 'hollowvoid_rod',
-    why: 'His core item: AP, mana regen for more mines, and 45% magic pen so every mine and Big Boom hits through magic resist.',
+    why: 'His core item: AP, mana regen for more mines, and magic pen so every mine and Big Boom hits through magic resist.',
   },
   varro: {
     stats: [
@@ -88,15 +88,33 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
       { stat: 'crit', why: 'My Best Weapon rolls the swung weapon\'s own crit chance, so a crit blade makes the swing spike.' },
     ],
     item: 'crimson_drinker',
-    why: 'Her core item: the most AD of any weapon, so it becomes the weapon she swings, and its lifesteal heals on every swing.',
+    why: 'Her core item: a high-AD weapon, so it becomes the weapon she swings, and its lifesteal heals on every swing.',
   },
   hektor: {
     stats: [
       { stat: 'ap', why: 'Doom Laser, its fire wall, Orbital Laser and his zaps all scale with AP.' },
-      { stat: 'haste', why: 'More Slow Fields means more instant Orbital Laser drops and more beams lined up on the enemy.' },
+      { stat: 'haste', why: 'More Slow Fields means more Orbital Laser hits and more beams lined up on the enemy.' },
       { stat: 'manaRegen', why: 'Mana spent charges Orbital Laser, and his skills need it to keep the zones coming.' },
     ],
     item: 'wizards_overhat',
-    why: 'His core item (Roger): the most AP of any staff, and +35% magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
+    why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
+  },
+  searra: {
+    stats: [
+      { stat: 'ap', why: 'Fireblast, Flame Wave, her burn, Gorge and Fury Wing all scale with AP.' },
+      { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
+      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Dragonborn sooner.' },
+    ],
+    item: 'gloomfire_staff',
+    why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
+  },
+  rex: {
+    stats: [
+      { stat: 'ad', why: 'Envelopes, Cold Call, Slide Deck and Demo and Close all scale with AD.' },
+      { stat: 'as', why: 'More envelopes from any range, and faster charge for Demo and Close.' },
+      { stat: 'crit', why: 'His envelopes can crit, and Lucky Coins bring crit along with gold.' },
+    ],
+    item: 'lucky_coin',
+    why: 'His core item: gold every round, and each coin raises the execute line on Demo and Close.',
   },
 };

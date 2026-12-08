@@ -17,11 +17,13 @@ export interface VoiceDef {
 
 export const ULT_VOICE: Record<string, VoiceDef> = {
   brakka: { lines: ['Break on me!', 'Not one step further.'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
-  lyra: { lines: ['The heavens answer!', 'Look up.'], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
+  lyra: { lines: ['Make a wish!', 'The stars are mine to call.'], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
   pebble: { lines: ["Mountains don't move. I do.", 'Bigger. Stronger. ROCK!'], pitch: 0.3, rate: 0.8, color: '#e7c98a', voice: 'male' },
   wren: { lines: ['Loose them all!', 'Never miss.'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
   kesh: { lines: ['You never saw me.', 'Into the veil.'], pitch: 0.8, rate: 0.9, color: '#a78bfa', voice: 'male' },
   varro: { lines: ['Come home, my blades!', 'Stay sharp.'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
   hektor: { lines: ['Doom from above!', 'Hold still.'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
+  searra: { lines: ['Everything burns!', 'Dinner is served.'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
+  rex: { lines: ['Sold! No refunds.', 'Let me close this deal.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!"], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };

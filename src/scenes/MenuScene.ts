@@ -1,15 +1,20 @@
 import Phaser from 'phaser';
-import { CHAMPION_LIST, ITEM_BY_ID, isReleased } from '../data';
+import { CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
-import { C, H, W, button, hex, text } from '../ui/theme';
+import { C, FONT_DISPLAY, H, INK, W, button, text, type Button } from '../ui/theme';
+import { glow, nightBackground, panel } from '../ui/paint';
+import { icon, type IconName } from '../ui/icons';
+import { SKILL_ICON } from '../ui/skillInfo';
+import { artKey } from '../ui/artTextures';
 import { volumeSlider } from '../ui/soundButton';
 import { sfx } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
+import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
 import { buildSummary, showBuildInfo } from '../ui/buildInfo';
 import { getPlayerName, shouldAskName } from '../game/playerName';
@@ -17,23 +22,46 @@ import { askPlayerName } from '../ui/nameDialog';
 import { avgWins, champStats, loadStats, type PlayerStats } from '../game/playerStats';
 import { streakColors } from '../game/runHistory';
 import { decodeShare, isShortCode, shareCodeFromUrl } from '../game/shareRun';
+import { replayCodeFromUrl } from '../game/replayLink';
+import { openReplayLink } from '../ui/replayOpen';
+import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
+import { loadSavedReplays } from '../game/savedReplays';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
+/** A fight sent as a replay link (`?f=`) plays once, before the menu, on the first visit. */
+let replayPending = replayCodeFromUrl();
 
 const PICK_KEY = 'backpack-battler:champion';
+/**
+ * Home layout, "Arcane Night" (Roger, Dec 8). Top to bottom: name + sound, logo, tagline, streak pill,
+ * the picked champion's card, the roster strip, run buttons, Item index / Past runs / Replays, footer.
+ */
+const EDGE = 24, GAP = 12, ROW1_Y = 56, SLIDER_W = 170, FULL = W - 2 * EDGE;
+const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
+const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT + 26;
+const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1008;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
+
+const shortName = (c: ChampionDef) => c.name.split(' ')[0];
+/** Shrinks a text to at most `maxW` wide. */
+const fitWidth = <T extends Phaser.GameObjects.Text>(t: T, maxW: number): T => t.setScale(t.width > maxW ? maxW / t.width : 1);
 
 export class MenuScene extends Phaser.Scene {
   private picked = CHAMPION_LIST[0].id;
   /** Champions in the picker: released ones plus this device's dev unlocks (Roger, Dec 4). */
   private champs = playableChampions();
-  private detail?: Phaser.GameObjects.Container;
-  private cards: Phaser.GameObjects.Graphics[] = [];
-  /** Run buttons sit just under the champion panel, whose height depends on the champion. */
-  private runButtons: Phaser.GameObjects.Container[] = [];
-  private panelBottom = 950;
+  /** The picked champion's card; rebuilt on every pick. */
+  private hero?: Phaser.GameObjects.Container;
+  /** Gold ring and glow around the picked champion in the roster strip. */
+  private rosterMark?: Phaser.GameObjects.Container;
+  private rosterAt: Record<string, { x: number; y: number; d: number }> = {};
+  /** How far a second roster row pushes the run buttons and the screens row down. */
+  private below = 0;
+  /** Second line of the New run button when it is the main action: "with Brakka". */
+  private newRunSub?: Phaser.GameObjects.Text;
+  private sheet?: Phaser.GameObjects.Container;
   private stats!: PlayerStats;
 
   constructor() {
@@ -41,6 +69,11 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    if (replayPending) {
+      const code = replayPending;
+      replayPending = null;
+      return openReplayLink(this, code);
+    }
     if (sharedPending) {
       const code = sharedPending;
       sharedPending = null;
@@ -52,6 +85,8 @@ export class MenuScene extends Phaser.Scene {
       }
     }
     this.cameras.main.setBackgroundColor(C.bg);
+    nightBackground(this);
+    this.sheet = undefined;
     this.champs = playableChampions();
     if (!this.champs.some((c) => c.id === this.picked)) this.picked = this.champs[0].id;
     try {
@@ -59,77 +94,164 @@ export class MenuScene extends Phaser.Scene {
       if (saved && this.champs.some((c) => c.id === saved)) this.picked = saved;
     } catch { /* storage blocked: keep the default */ }
     this.stats = loadStats();
-    this.streakChip();
-    volumeSlider(this, W - 250, 44, 180);
+    // Top row: you and your settings (name, sound).
+    volumeSlider(this, SOUND_X, ROW1_Y, SLIDER_W);
     this.nameChip();
-    // Past runs on this device (same screen as the end of a run, opened on the list).
-    button(this, W - 100, 120, 170, 54, '📜 Past runs', () => this.scene.start('end', { browse: true }), { size: 20 });
-    text(this, W / 2, 222, '🎒 Backpack Battler', 56, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 278, 'Win 10 battles before you lose 5 lives · pick your champion', 22, '#a59fc0').setOrigin(0.5);
-
-    // Champion cards side by side; locked ones (Hektor before Doom's arrival) close the row.
-    const locked = lockedChampions();
-    const n = this.champs.length + locked.length, gap = 16, cw = (W - 80 - gap * (n - 1)) / n, cy = 318, ch = 130;
-    locked.forEach((c, j) => this.lockedCard(c.id, 40 + (this.champs.length + j) * (cw + gap), cy, cw, ch));
-    this.cards = this.champs.map((c, i) => {
-      const x = 40 + i * (cw + gap);
-      const g = this.add.graphics();
-      // Icon on top, short name and role below, so four or more cards still fit across.
-      champIcon(this, x + cw / 2, cy + 32, c.id, 52);
-      text(this, x + cw / 2, cy + 69, c.name.split(' ')[0], 20, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-      const roleT = text(this, x + cw / 2, cy + 92, c.role, 15, hex(C.accent)).setOrigin(0.5);
-      if (roleT.width > cw - 4) roleT.setScale((cw - 4) / roleT.width); // long roles (Weaponmaster) shrink to fit the card
-      if (!isReleased(c.id)) text(this, x + cw - 6, cy + 4, 'DEV', 13, '#fbbf24', { fontStyle: 'bold' }).setOrigin(1, 0).setDepth(5); // dev-unlocked, not released yet
-      // Your fight record with this champion (wins–losses), or "No runs" yet.
-      const cs = champStats(this.stats, c.id);
-      text(this, x + cw / 2, cy + 115, cs.runs ? `${cs.fightWins}–${cs.fightLosses}` : 'No runs', 15, cs.runs ? '#c7f9d4' : '#7c7598', { fontStyle: cs.runs ? 'bold' : 'normal' }).setOrigin(0.5);
-      this.add.zone(x, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => { sfx.play('click'); this.pick(c.id); });
-      g.setData('rect', [x, cy, cw, ch]);
-      return g;
-    });
-    const saved = loadRun();
-    this.runButtons = [];
-    if (saved) {
-      const sc = CHAMPION_LIST.find((c) => c.id === saved.championId);
-      this.runButtons.push(button(this, W / 2, 0, 500, 76, `Continue run (${sc?.name ?? 'Brakka'}, round ${saved.round})`, () => {
-        session.run = saved;
-        this.scene.start('shop');
-      }, { size: 26, fill: 0x166534 }));
-    }
-    this.runButtons.push(button(this, W / 2, 0, 500, 76, 'New run', () => {
-      // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
-      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY });
-      saveRun(session.run);
-      this.scene.start('shop');
-    }, { size: 30, fill: saved ? C.button : 0x166534 }));
-    // Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here.
-    this.runButtons.push(button(this, W / 2, 0, 500, 60, '🎓 How to play (tutorial)', () => this.startTutorial(), { size: 22 }));
-    this.pick(this.picked);
-    // Dev unlocks (Roger, Dec 4): say which unreleased champions this device can play.
+    this.logo();
+    // Dev unlocks (Roger, Dec 4) say which unreleased champions this device can play, in place of the tagline.
     const dev = devUnlocked();
-    if (dev.length) text(this, W / 2, H - 122, `🧪 Dev unlock: ${dev.map((c) => c.name.split(' ')[0]).join(', ')} · their runs only meet unlocked devices`, 16, '#fbbf24').setOrigin(0.5);
-    if (TEST_LEGENDARY) text(this, W / 2, H - 96, '🧪 Test mode: start with your Legendary + a Satchel · not saved as a ghost', 17, '#fbbf24').setOrigin(0.5);
-    // Item index: every item's shape, price, effect and recipe (top left).
-    button(this, 110, 120, 190, 54, '📚 Item index', () => this.scene.start('index'), { size: 20 });
+    fitWidth(dev.length
+      ? text(this, W / 2, 274, `Dev unlock: ${dev.map(shortName).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
+      : text(this, W / 2, 274, 'Win 10 battles before you lose 5 lives', 23, INK.dim).setOrigin(0.5), W - 40);
+    this.streakChip();
+    this.roster();
+    this.runButtons();
+    this.navRow();
+
+    // Footer, from the bottom: Ko-fi link, ghost pool line, then the test-mode note if any.
+    if (TEST_LEGENDARY) text(this, W / 2, H - 102, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
-    const poolText = text(this, W / 2, H - 58, '', 16, '#a59fc0').setOrigin(0.5);
+    const poolText = text(this, W / 2, H - 70, '', 17, INK.dim).setOrigin(0.5);
     const showPool = () => {
+      if (!poolText.active) return;
+      const before = poolText.text;
       const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'local' ? 'on this device only' : '';
       poolText.setText(ghosts.loaded
         ? `👻 ${ghosts.size} recorded ${ghosts.size === 1 ? 'run' : 'runs'} to fight (${where}) · 🤖 bots fill the gaps`
         : '👻 Loading recorded player runs…');
+      if (poolText.text !== before) wakeRendering();
     };
     showPool();
     // Tip jar (Roger, Dec 5): Ko-fi link at the very bottom, under the pool line.
-    tipLink(this, W / 2, H - 24, undefined, 23);
-    this.time.addEvent({ delay: 1000, repeat: 9, callback: showPool });
+    tipLink(this, W / 2, H - 32, undefined, 23);
+    // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
+    // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
+    for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
+  }
+
+  /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */
+  private logo() {
+    const cy = 172, ex = 190;
+    glow(this, ex, cy, 120, 0xe8c170, 0.32);
+    // Item art is rasterised in the background at startup: the emblem appears once its texture exists.
+    const key = artKey('backpack');
+    const show = () => { if (this.sys.isActive()) { this.add.image(ex, cy, key).setDisplaySize(152, 114); wakeRendering(); } };
+    if (this.textures.exists(key)) show();
+    else {
+      const ev = Phaser.Textures.Events.ADD_KEY + key;
+      this.textures.once(ev, show);
+      this.events.once('shutdown', () => this.textures.off(ev, show));
+    }
+    const style = { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 };
+    text(this, 290, cy - 30, 'LOOTBAG', 60, INK.main, style).setOrigin(0, 0.5);
+    const legends = text(this, 290, cy + 32, 'LEGENDS', 60, INK.gold, style).setOrigin(0, 0.5);
+    const grad = legends.context.createLinearGradient(0, 0, 0, legends.height);
+    grad.addColorStop(0.15, '#fbe6a8');
+    grad.addColorStop(0.9, '#c9953a');
+    legends.setFill(grad as unknown as string);
   }
 
   /**
-   * Player name (Roger, Dec 1): top bar, tap to change. Saved with your ghost runs so opponents see it.
-   * Asked once on a device's first visit (Skip is fine: ghosts then show as "A player").
+   * Every playable champion as a round portrait, in two rows (Roger, Dec 8): the top row takes the extra
+   * one (4/3, 4/4, 5/4, 5/5). Tap to pick; the picked one gets a gold ring.
    */
+  private roster() {
+    // Champions this player hasn't unlocked yet (Hektor before Doom's arrival) close the strip as locked slots.
+    const locked = lockedChampions();
+    const n = this.champs.length + locked.length, rows = n >= 4 ? 2 : 1, perRow = Math.ceil(n / rows);
+    const d = Math.min(ROSTER_D, Math.floor(FULL / perRow) - 16), step = Math.min(d + 34, FULL / perRow);
+    this.rosterAt = {};
+    this.rosterMark = this.add.container(0, 0);
+    this.champs.forEach((c, i) => {
+      const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
+      const x = W / 2 + (col - (inRow - 1) / 2) * step, y = ROSTER_Y + row * ROSTER_PITCH;
+      this.rosterAt[c.id] = { x, y, d };
+      champIcon(this, x, y, c.id, d);
+      // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
+      if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+      this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
+        .on('pointerup', () => { if (c.id !== this.picked) { sfx.play('click'); this.pick(c.id); } });
+    });
+    locked.forEach((_c, j) => {
+      const i = this.champs.length + j;
+      const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
+      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step);
+    });
+    // A second row pushes the buttons below it down.
+    this.below = (rows - 1) * ROSTER_PITCH;
+  }
+
+  /** Main action in gold (Continue run, or New run when nothing is saved), the rest in a row below. */
+  private runButtons() {
+    const saved = loadRun();
+    const half = (FULL - GAP) / 2;
+    const startNew = () => {
+      // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
+      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY });
+      saveRun(session.run);
+      this.scene.start('shop');
+    };
+    const big = (label: string, sub: string, onClick: () => void) => {
+      const b = button(this, W / 2, PLAY_Y + this.below, FULL, 104, label, onClick, { primary: true, display: true, size: 32 });
+      b.label.setY(-14);
+      const ic = icon(this, -b.label.width / 2 - 30, -14, 'fight', 34, 0x2a1c05);
+      const subT = fitWidth(text(this, 0, 26, sub, 19, INK.onGold, { fontStyle: 'bold' }).setOrigin(0.5), FULL - 40);
+      b.add([ic, subT]);
+      return subT;
+    };
+    this.newRunSub = undefined;
+    if (saved) {
+      const sc = CHAMPION_LIST.find((c) => c.id === saved.championId);
+      const lives = `${saved.lives} ${saved.lives === 1 ? 'life' : 'lives'} left`, wins = `${saved.wins} ${saved.wins === 1 ? 'win' : 'wins'}`;
+      big('Continue run', `${sc ? shortName(sc) : 'Brakka'} · Round ${saved.round} · ${wins} · ${lives}`, () => {
+        session.run = saved;
+        this.scene.start('shop');
+      });
+      button(this, EDGE + half / 2, ROW_Y + this.below, half, 72, 'New run', startNew, { display: true });
+      this.tutorialButton(W - EDGE - half / 2, half);
+    } else {
+      this.newRunSub = big('New run', '', startNew);
+      this.tutorialButton(W / 2, FULL);
+    }
+  }
+
+  /** Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here. */
+  private tutorialButton(x: number, w: number): Button {
+    const b = button(this, x, ROW_Y + this.below, w, 72, 'How to play', () => this.startTutorial(), { display: true });
+    b.label.setX(16);
+    b.add(icon(this, 16 - b.label.width / 2 - 22, 0, 'cap', 26));
+    return b;
+  }
+
+  /** The other screens: Item index, and your history (Past runs + Replays) side by side (Roger, Dec 6). */
+  private navRow() {
+    const third = (FULL - 2 * GAP) / 3;
+    const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 20 });
+      b.label.setFontStyle('bold').setY(22);
+      b.add(icon(this, 0, -18, name, 30));
+      if (count) {
+        // Saved replays: a small gold count badge after the label.
+        const n = text(this, 0, 22, String(count), 16, INK.onGold, { fontStyle: 'bold' }).setOrigin(0.5);
+        const bw = Math.max(24, n.width + 14), bx = b.label.width / 2 + 8 + bw / 2;
+        b.label.setX(-(bw + 8) / 2);
+        const g = this.add.graphics();
+        g.fillStyle(0xe8c170, 1).fillRoundedRect(bx - (bw + 8) / 2 - bw / 2, 22 - 11, bw, 22, 11);
+        n.setX(bx - (bw + 8) / 2);
+        b.add([g, n]);
+      }
+    };
+    // Item index: every item's shape, price, effect and recipe.
+    nav(0, 'book', 'Item index', () => this.scene.start('index'));
+    // Past runs on this device (same screen as the end of a run, opened on the list).
+    nav(1, 'scroll', 'Past runs', () => this.scene.start('end', { browse: true }));
+    // Saved replays (Roger, Dec 5), next to Past runs (Roger, Dec 6). The list says how to save one when empty.
+    nav(2, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
+    if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
+  }
+
   private startTutorial() {
     markTutorialSeen();
     session.run = newTutorialRun();
@@ -143,23 +265,27 @@ export class MenuScene extends Phaser.Scene {
     const root = this.add.container(0, 0).setDepth(90);
     root.add(this.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive());
     const BW = W - 100, BH = 460, bx = 50, by = (H - BH) / 2;
-    const g = this.add.graphics();
-    g.fillStyle(0x221d36, 1).fillRoundedRect(bx, by, BW, BH, 22);
-    g.lineStyle(3, 0xfde68a, 1).strokeRoundedRect(bx, by, BW, BH, 22);
-    root.add(g);
+    root.add(panel(this, bx, by, BW, BH, { radius: 22 }));
     root.add(text(this, W / 2, by + 70, '🎒', 70).setOrigin(0.5));
-    root.add(text(this, W / 2, by + 150, 'New here?', 38, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5));
+    root.add(text(this, W / 2, by + 150, 'New here?', 40, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }).setOrigin(0.5));
     root.add(text(this, W / 2, by + 205, 'Learn by playing: 3 quick practice rounds.', 21, '#c9c2e6', { align: 'center', wordWrap: { width: BW - 60 } }).setOrigin(0.5));
-    root.add(button(this, W / 2, by + BH - 150, BW - 80, 80, '🎓 Play the tutorial', () => { root.destroy(); this.startTutorial(); }, { size: 28, fill: 0x166534 }));
+    root.add(button(this, W / 2, by + BH - 150, BW - 80, 80, 'Play the tutorial', () => { root.destroy(); this.startTutorial(); }, { primary: true, display: true, size: 26 }));
     root.add(button(this, W / 2, by + BH - 60, BW - 80, 56, 'Skip, I know how to play', () => { markTutorialSeen(); root.destroy(); }, { size: 20 }));
   }
 
+  /**
+   * Player name (Roger, Dec 1): top row, tap to change. Saved with your ghost runs so opponents see it.
+   * Asked once on a device's first visit (Skip is fine: ghosts then show as "A player").
+   */
   private nameChip() {
-    const label = () => `👤 ${getPlayerName() || 'Set your name'} ✏️`;
-    const chip = button(this, 280, 44, 290, 50, label(), () => edit(false), { size: 19 });
+    // Fills the first row from the left edge up to the sound button.
+    const w = SOUND_X - 28 - GAP - EDGE;
+    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => edit(false), { size: 22 });
+    chip.label.setOrigin(0, 0.5).setX(-w / 2 + 54).setFontStyle('bold');
+    chip.add([icon(this, -w / 2 + 30, 0, 'user', 24), icon(this, w / 2 - 28, 0, 'edit', 20, 0xa59fc0)]);
     const fit = () => {
-      chip.label.setText(label());
-      if (chip.label.width > 270) chip.label.setScale(270 / chip.label.width); else chip.label.setScale(1);
+      chip.label.setText(getPlayerName() || 'Set your name');
+      fitWidth(chip.label, w - 110);
     };
     const edit = async (first: boolean) => {
       const before = playableChampions().length;
@@ -175,118 +301,210 @@ export class MenuScene extends Phaser.Scene {
     else this.offerTutorial();
   }
 
-  /** One line of your lifetime stats with a champion, for the champion panel. */
-  private statsText(id: string, short: string): string {
+  /** Your lifetime stats with a champion, for the champion card (short) and the details sheet (full). */
+  private statsText(id: string, full: boolean): string {
     const cs = champStats(this.stats, id);
-    if (!cs.runs) return `📊 No finished runs with ${short} yet`;
+    if (!cs.runs) return 'No finished runs yet';
     const fights = cs.fightWins + cs.fightLosses;
     const pct = fights ? Math.round((cs.fightWins / fights) * 100) : 0;
     const runs = `${cs.runs} ${cs.runs === 1 ? 'run' : 'runs'}`;
     // 10-win runs if you have any, otherwise your best run so far (Roger, Dec 2).
-    const top = cs.perfectRuns ? `🏆 ${cs.perfectRuns}× 10-win ${cs.perfectRuns === 1 ? 'run' : 'runs'}` : `best run ${cs.bestRun} ${cs.bestRun === 1 ? 'win' : 'wins'}`;
-    return `📊 ${cs.fightWins}–${cs.fightLosses} fights (${pct}%) · ${runs} · avg ${avgWins(cs).toFixed(1)} wins/run · ${top}`;
+    const top = cs.perfectRuns ? `${cs.perfectRuns}× 10-win ${cs.perfectRuns === 1 ? 'run' : 'runs'}` : `best run ${cs.bestRun} ${cs.bestRun === 1 ? 'win' : 'wins'}`;
+    return full
+      ? `${cs.fightWins}–${cs.fightLosses} fights, ${pct}% · ${runs} · avg ${avgWins(cs).toFixed(1)} wins/run · ${top}`
+      : `${cs.fightWins} wins · ${cs.fightLosses} losses · ${top}`;
   }
 
   /**
-   * Overall streak (Roger, Dec 2): 10-win runs in a row with any champion, top centre of the home screen.
+   * Overall streak (Roger, Dec 2): 10-win runs in a row with any champion, a slim pill under the tagline.
    * Not the in-run 🔥 fight streak, which lives on the shop and battle screens.
    */
   private streakChip() {
     const { streak, bestStreak } = this.stats;
-    const w = 300, h = 58, x = W / 2 - w / 2, y = 120 - h / 2;
-    const [fill, line] = streak > 0 ? streakColors(streak) : [C.panel, C.panelLine];
+    const cy = 328, h = 44;
+    const [fill, line] = streak > 0 ? streakColors(streak) : [0x2a2350, 0x8f7a4a];
     const g = this.add.graphics();
-    g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, 16);
-    g.lineStyle(2, line, 1).strokeRoundedRect(x, y, w, h, 16);
-    text(this, W / 2, 120 - 11, `🏆 10-win streak: ${streak}`, 20, streak > 0 ? '#ffffff' : '#e7e2f7', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 120 + 14, bestStreak > 0 ? `best ${bestStreak} in a row` : 'win 10 fights in a run to start one', 14, streak > 0 ? '#fff7ed' : '#a59fc0').setOrigin(0.5);
-  }
-
-  /**
-   * Run buttons under the champion panel: 20px below it, 16px apart. A long champion panel plus
-   * Continue run would push the last button onto the ghost-pool line, so the gaps shrink (to 6px)
-   * and, if that is still not enough, the buttons shrink a little (to 75%) to fit.
-   */
-  private layoutRunButtons() {
-    const n = this.runButtons.length;
-    const full = this.runButtons.reduce((a, b) => a + b.height, 0);
-    const room = H - 76 - this.panelBottom; // leaves the pool line and the Ko-fi link below
-    const scale = Math.max(0.75, Math.min(1, (room - 6 * n) / full));
-    const hs = this.runButtons.map((b) => b.height * scale);
-    const k = Math.max(6 / 16, Math.min(1, (room - full * scale) / (20 + 16 * (n - 1))));
-    let y = this.panelBottom + 20 * k;
-    this.runButtons.forEach((b, i) => {
-      b.setScale(scale).setY(y + hs[i] / 2);
-      y += hs[i] + 16 * k;
-    });
+    const ic = icon(this, 0, cy, 'trophy', 24, streak > 0 ? 0xffffff : 0xe8c170);
+    const main = text(this, 0, cy, `10-win streak: ${streak}`, 21, streak > 0 ? '#ffffff' : INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const sub = text(this, 0, cy, bestStreak > 0 ? `best ${bestStreak} in a row` : 'win 10 fights in a run to start one', 17, streak > 0 ? '#fff7ed' : INK.dim).setOrigin(0, 0.5);
+    const w = 20 + 24 + 10 + main.width + 12 + sub.width + 20, x = W / 2 - w / 2;
+    ic.setX(x + 32);
+    main.setX(x + 54);
+    sub.setX(x + 54 + main.width + 12);
+    g.fillStyle(fill, 1).fillRoundedRect(x, cy - h / 2, w, h, h / 2);
+    g.lineStyle(1.5, line, 1).strokeRoundedRect(x, cy - h / 2, w, h, h / 2);
   }
 
   /**
    * A champion this player hasn't unlocked (Roger, Dec 5): Hektor waits behind a lock until Doom arrives at the end of
-   * any run. The card shows his silhouette and says how to get him.
+   * any finished run. No portrait, so who it is stays a surprise until the reveal; tapping it gives the hint.
    */
-  private lockedCard(_id: string, x: number, y: number, w: number, h: number) {
+  private lockedSlot(x: number, y: number, d: number, step: number) {
     const g = this.add.graphics();
-    g.fillStyle(0x120f1c, 1).fillRoundedRect(x, y, w, h, 18);
-    g.lineStyle(2, 0x7f1d1d, 1).strokeRoundedRect(x, y, w, h, 18);
-    // No portrait: who it is stays a surprise until the reveal.
-    g.fillStyle(0x2a0f14, 1).fillCircle(x + w / 2, y + 32, 26);
-    g.lineStyle(2, 0xef4444, 0.7).strokeCircle(x + w / 2, y + 32, 26);
-    text(this, x + w / 2, y + 33, '🔒', 26).setOrigin(0.5);
-    text(this, x + w / 2, y + 69, '???', 20, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5);
-    const hint = text(this, x + w / 2, y + 100, 'Finish\na run', 14, '#a59fc0', { align: 'center', lineSpacing: -2 }).setOrigin(0.5);
-    if (hint.width > w - 4) hint.setScale((w - 4) / hint.width);
-    this.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+    g.fillStyle(0x1a0c14, 1).fillCircle(x, y, d / 2);
+    g.lineStyle(2, 0xef4444, 0.75).strokeCircle(x, y, d / 2);
+    text(this, x, y - 2, '🔒', Math.round(d * 0.36)).setOrigin(0.5);
+    text(this, x, y + d / 2 - 6, '???', 13, '#fca5a5', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+    let tip: Phaser.GameObjects.Text | undefined;
+    this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true }).on('pointerup', () => {
       sfx.play('deny');
-      const t = text(this, W / 2, y + h + 24, '🔒 Someone is watching your runs… finish one to find out who.', 19, '#fca5a5', { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60);
+      tip?.destroy();
+      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, 'Someone is watching your runs… finish one to find out who.', 19, '#fca5a5',
+        { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
+      tip = t;
       this.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
+      wakeRendering();
     });
   }
 
   private pick(id: string) {
     this.picked = id;
     try { localStorage.setItem(PICK_KEY, id); } catch { /* ignore */ }
-    this.champs.forEach((c, i) => {
-      const g = this.cards[i];
-      const [x, y, w, h] = g.getData('rect') as number[];
-      const on = c.id === id;
-      g.clear();
-      g.fillStyle(on ? 0x2a2440 : C.panel, 1).fillRoundedRect(x, y, w, h, 18);
-      g.lineStyle(on ? 4 : 2, on ? C.accent : 0x3d3560, 1).strokeRoundedRect(x, y, w, h, 18);
-    });
-    this.detail?.destroy();
     const c = this.champs.find((ch) => ch.id === id)!;
+    // Roster: gold glow and ring on the picked portrait.
+    const at = this.rosterAt[id];
+    if (this.rosterMark && at) {
+      this.rosterMark.removeAll(true);
+      const ring = this.add.graphics();
+      ring.lineStyle(3, 0xe8c170, 1).strokeCircle(at.x, at.y, at.d / 2 + 5);
+      this.rosterMark.add([glow(this, at.x, at.y, at.d / 2 + 22, 0xe8c170, 0.6), ring]);
+    }
+    this.newRunSub?.setText(`with ${shortName(c)}`);
+
+    // The picked champion's card: big portrait, role, name, title, your record, and a way into the details.
+    this.hero?.destroy();
     const root = this.add.container(0, 0);
-    this.detail = root;
-    const g = this.add.graphics();
-    // Panel height is set once the text below is laid out.
-    root.add(g);
-    root.add(champIcon(this, 92, 501, c.id, 46).root);
-    root.add(text(this, 126, 484, `${c.name}, ${c.title}`, 28, '#f3efe0', { fontStyle: 'bold' }));
+    this.hero = root;
+    const px = EDGE + 26 + PORTRAIT / 2, py = HERO_Y + HERO_H / 2, maxW = W - EDGE - 24 - INFO_X;
+    const ring = this.add.graphics();
+    ring.fillStyle(0x120f26, 1).fillCircle(px, py, PORTRAIT / 2 + 5);
+    ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(px, py, PORTRAIT / 2 + 5);
+    root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, champIcon(this, px, py, c.id, PORTRAIT).root]);
+    let y = HERO_Y + 40;
+    root.add(text(this, INFO_X, y, c.role.toUpperCase(), 18, INK.gold, { fontStyle: 'bold', letterSpacing: 2 }).setOrigin(0, 0.5));
+    y += 44;
+    root.add(fitWidth(text(this, INFO_X, y, shortName(c).toUpperCase(), 52, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0, 0.5), maxW));
+    y += 44;
+    const full = c.name === shortName(c) ? c.title : `${c.name}, ${c.title}`;
+    root.add(fitWidth(text(this, INFO_X, y, full, 24, INK.dim).setOrigin(0, 0.5), maxW));
+    y += 26;
+    const rec = text(this, INFO_X + 28, y, this.statsText(c.id, false), 19, INK.good, { fontStyle: 'bold', wordWrap: { width: maxW - 28 } });
+    root.add([icon(this, INFO_X + 10, y + 12, 'chart', 20, 0x6fe0a0), rec]);
+    // Skills, starting items and the recommended build live in the details sheet.
+    const bw = 222, bh = 44, by = HERO_Y + HERO_H - 26 - bh / 2;
+    const more = button(this, INFO_X + bw / 2, by, bw, bh, 'Skills and build', () => this.showDetails(c), { size: 20 });
+    more.label.setFontStyle('bold').setX(-10);
+    more.add(icon(this, more.label.width / 2 + 4, 0, 'next', 18));
+    root.add(more);
+    // The portrait opens the same sheet.
+    root.add(this.add.zone(px, py, PORTRAIT, PORTRAIT).setInteractive({ useHandCursor: true }).on('pointerup', () => { sfx.play('click'); this.showDetails(c); }));
+    wakeRendering();
+  }
+
+  /** Details sheet for a champion: stats, passive, A1 / A2 / Ult and the recommended build. Tap outside or ✕ to close. */
+  private showDetails(c: ChampionDef) {
+    this.sheet?.destroy();
+    const root = this.add.container(0, 0).setDepth(60);
+    this.sheet = root;
+    const close = () => { root.destroy(); wakeRendering(); };
+    root.add(this.add.rectangle(0, 0, W, H, 0x05040f, 0.78).setOrigin(0).setInteractive().on('pointerup', close));
+    const body = this.add.container(0, 0);
+    const X = EDGE + 22, IW = FULL - 44;
+    let y = 24;
+    // Head: portrait, name and title, role and reach tags, base stats.
+    const pd = 124, pcx = X + pd / 2, pcy = y + pd / 2;
+    const ring = this.add.graphics();
+    ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(pcx, pcy, pd / 2 + 4);
+    body.add([ring, champIcon(this, pcx, pcy, c.id, pd).root]);
+    const hx = X + pd + 22, hw = IW - pd - 22 - 50;
+    body.add(fitWidth(text(this, hx, y + 2, c.name.toUpperCase(), 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }), hw));
+    body.add(text(this, hx, y + 46, c.title, 21, INK.dim));
+    const reach = c.auto?.orbit ? (c.auto.orbit.look === 'boulder' ? 'Swinging boulder' : 'Spinning sword') : c.body.attackRange >= 200 ? 'Long range' : 'Melee';
+    let tx = hx;
+    [c.role, reach].forEach((label, i) => {
+      const t = text(this, 0, y + 92, label, 16, i ? INK.main : INK.onGold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const tw = t.width + 24, g = this.add.graphics();
+      if (i) g.fillStyle(0xe8c170, 0.1).fillRoundedRect(tx, y + 78, tw, 28, 14).lineStyle(1.5, 0xe8c170, 0.4).strokeRoundedRect(tx, y + 78, tw, 28, 14);
+      else g.fillStyle(0xe8c170, 1).fillRoundedRect(tx, y + 78, tw, 28, 14);
+      t.setX(tx + 12);
+      body.add([g, t]);
+      tx += tw + 8;
+    });
+    const stat = (name: IconName, color: number, value: string | number) => {
+      const t = text(this, tx + 24, y + 124, String(value), 19, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      body.add([icon(this, tx + 10, y + 124, name, 20, color), t]);
+      tx += 24 + t.width + 16;
+    };
+    tx = hx;
+    stat('heart', 0xf0606a, c.baseHp);
+    stat('sword', 0xf0a060, c.baseAd);
+    stat('shield', 0xaab6cc, c.baseArmor);
+    stat('ward', 0x7aa8ff, c.baseMr);
+    y += pd + 18;
     const starter = c.starter.map((s) => ITEM_BY_ID[s]?.name ?? s).join(' and ');
-    const reach = c.auto?.orbit ? (c.auto.orbit.look === 'boulder' ? 'swinging boulder' : 'spinning sword') : c.body.attackRange >= 200 ? 'long range' : 'melee range';
-    const sub = text(this, 70, 526, `${c.role} · ${c.baseHp} HP · ${reach} · starts with ${starter}`, 18, hex(C.accent), { wordWrap: { width: W - 140 } });
-    root.add(sub);
-    const statsLine = text(this, 70, 526 + sub.height + 10, this.statsText(c.id, c.name.split(' ')[0]), 17, '#c7f9d4', { wordWrap: { width: W - 140 } });
-    root.add(statsLine);
-    const kit = text(this, 70, statsLine.y + statsLine.height + 14,
-      `Passive: ${c.passive}\n\nA1 · ${c.skills[0].desc}\n\nA2 · ${c.skills[1].desc}\n\nUlt · ${c.ultimate}`,
-      15, '#e7e2f7', { wordWrap: { width: W - 140 }, lineSpacing: 1 });
-    root.add(kit);
+    const line = (s: string, color: string, size = 18, style: Phaser.Types.GameObjects.Text.TextStyle = {}) => {
+      const t = text(this, X, y, s, size, color, { wordWrap: { width: IW }, lineSpacing: 2, ...style });
+      body.add(t);
+      y += t.height;
+      return t;
+    };
+    line(`Starts with ${starter}`, INK.gold, 18, { fontStyle: 'bold' });
+    y += 4;
+    line(this.statsText(c.id, true), INK.good, 17);
+    y += 14;
+    line('PASSIVE', INK.gold, 15, { fontStyle: 'bold', letterSpacing: 1.5 });
+    y += 2;
+    line(c.passive, INK.main, 17);
+    y += 14;
+    // A1 / A2 / Ult: icon tile, name with its cost, then what it does.
+    const ability = (tag: string, emoji: string, desc: string, ult = false) => {
+      const cut = desc.indexOf(': ');
+      const name = cut > 0 ? desc.slice(0, cut) : desc, rest = cut > 0 ? desc.slice(cut + 2) : '';
+      const ax = X + 14 + 64 + 16, aw = IW - 14 - 64 - 16 - 14;
+      const nameT = text(this, ax, 0, name, 19, INK.main, { fontStyle: 'bold', wordWrap: { width: aw } });
+      const restT = text(this, ax, 0, rest.charAt(0).toUpperCase() + rest.slice(1), 16, '#cfc9e6', { wordWrap: { width: aw }, lineSpacing: 2 });
+      const rh = Math.max(84, 12 + nameT.height + 4 + restT.height + 12);
+      nameT.setY(y + 12);
+      restT.setY(y + 12 + nameT.height + 4);
+      const tile = this.add.graphics();
+      const ty = y + rh / 2 - 32;
+      tile.fillStyle(0x1a1536, 1).fillRoundedRect(X + 14, ty, 64, 64, 10);
+      tile.lineStyle(1.5, ult ? 0xe8c170 : 0xa092dc, ult ? 1 : 0.5).strokeRoundedRect(X + 14, ty, 64, 64, 10);
+      const tagT = text(this, 0, ty - 2, tag, 13, ult ? INK.onGold : '#120f26', { fontStyle: 'bold' }).setOrigin(0.5);
+      const tagW = tagT.width + 14;
+      tile.fillStyle(ult ? 0xe8c170 : 0xf1ecdf, 1).fillRoundedRect(X + 6, ty - 12, tagW, 20, 10);
+      tagT.setX(X + 6 + tagW / 2);
+      body.add([panel(this, X, y, IW, rh, { slot: true, radius: 12 }), tile, text(this, X + 46, ty + 32, emoji, 34).setOrigin(0.5), tagT, nameT, restT]);
+      y += rh + 10;
+    };
+    ability('A1', SKILL_ICON[c.skills[0].fx], c.skills[0].desc);
+    ability('A2', SKILL_ICON[c.skills[1].fx], c.skills[1].desc);
+    ability('Ult', c.ult.icon, c.ultimate, true);
+    y += 4;
     // Recommended stats and signature item: tap for the full tooltip.
-    const ry = kit.y + kit.height + 14, rh = 50;
-    const rg = this.add.graphics();
-    rg.fillStyle(0x3b2f14, 1).fillRoundedRect(60, ry, W - 120, rh, 12);
-    rg.lineStyle(2, C.gold, 1).strokeRoundedRect(60, ry, W - 120, rh, 12);
-    root.add(rg);
-    root.add(text(this, 76, ry + rh / 2, `⭐ ${buildSummary(c.id)}`, 16, '#fde68a', { fontStyle: 'bold', wordWrap: { width: W - 260 } }).setOrigin(0, 0.5));
-    root.add(text(this, W - 76, ry + rh / 2, 'Build ›', 16, '#f3efe0').setOrigin(1, 0.5));
-    root.add(this.add.zone(60, ry, W - 120, rh).setOrigin(0).setInteractive({ useHandCursor: true })
-      .on('pointerup', () => { sfx.play('click'); showBuildInfo(this, c); }));
-    this.panelBottom = Math.max(900, ry + rh + 18);
-    g.fillStyle(C.panel, 1).fillRoundedRect(40, 460, W - 80, this.panelBottom - 460, 20);
-    // Run buttons (76 tall), then the shorter tutorial button.
-    this.layoutRunButtons();
+    const rh = 60;
+    body.add(panel(this, X, y, IW, rh, { gold: true, radius: 12 }));
+    body.add(icon(this, X + 28, y + rh / 2, 'star', 24, 0xe8c170));
+    body.add(text(this, X + 52, y + 9, 'RECOMMENDED', 13, '#f3e2b4', { fontStyle: 'bold', letterSpacing: 1.5 }));
+    body.add(fitWidth(text(this, X + 52, y + 28, buildSummary(c.id), 18, '#f3e2b4', { fontStyle: 'bold' }), IW - 52 - 46));
+    body.add(icon(this, X + IW - 24, y + rh / 2, 'next', 20, 0xf3e2b4));
+    body.add(this.add.zone(X, y, IW, rh).setOrigin(0).setInteractive({ useHandCursor: true })
+      .on('pointerup', (_p: unknown, _x: number, _y: number, e?: Phaser.Types.Input.EventData) => { e?.stopPropagation(); sfx.play('click'); showBuildInfo(this, c, 80); }));
+    y += rh + 24;
+    // Close button, top right of the sheet.
+    const x = button(this, EDGE + FULL - 22 - 24, 24 + 24, 48, 48, '', close, {});
+    x.add(icon(this, 0, 0, 'close', 20));
+    body.add(x);
+    // The sheet is as tall as its text; a very long kit shrinks a little to stay on screen.
+    const k = Math.min(1, (H - 48) / y);
+    const sheetBg = panel(this, EDGE, 0, FULL, y, { radius: 20 });
+    // Taps on the sheet itself don't close it.
+    const guard = this.add.zone(EDGE, 0, FULL, y).setOrigin(0).setInteractive();
+    guard.on('pointerup', (_p: unknown, _x: number, _y: number, e?: Phaser.Types.Input.EventData) => e?.stopPropagation());
+    body.addAt(guard, 0);
+    body.addAt(sheetBg, 0);
+    body.setScale(k).setPosition((W - W * k) / 2, (H - y * k) / 2);
+    root.add(body);
+    wakeRendering();
   }
 }
-

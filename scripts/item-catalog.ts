@@ -37,7 +37,7 @@ console.log(`wrote docs/item-catalog.html (${items.length} items, ${bags.length}
 void name;
 
 // ---------------------------------------------------------------------------------------------
-const TEMPLATE = String.raw`<title>Backpack Battler Item Atlas</title>
+const TEMPLATE = String.raw`<title>Lootbag Legends Item Atlas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
