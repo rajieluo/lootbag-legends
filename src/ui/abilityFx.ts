@@ -366,3 +366,254 @@ export function blast(scene: Phaser.Scene, x: number, y: number, radius: number,
     if (k < 0.4) g.fillStyle(0xfffbeb, 1 - k / 0.4).fillPoints(poly(starPts(x, y, r * 1.2, 10, 0.5, turn)), true);
   });
 }
+
+// ---------- item procs and form changes ----------
+
+/** A spell shield eating a hit: a hexagon of pale glass flashes around the fighter, then breaks into shards. */
+export function spellBlock(scene: Phaser.Scene, pos: () => P, R: number) {
+  const turn = Math.random() * TAU;
+  play(scene, 14, 460, (k, g) => {
+    const { x, y } = pos();
+    const hold = Math.min(1, k / 0.35), brk = Math.max(0, (k - 0.35) / 0.65), a = 1 - brk;
+    const r = R + 6 + 8 * hold;
+    const hex = starPts(x, y, r, 3, 1, turn);
+    if (brk <= 0) {
+      g.fillStyle(0x93c5fd, 0.3 * (1 - hold * 0.5)).fillPoints(poly(hex), true);
+      g.lineStyle(5, 0xdbeafe, 1).strokePoints(poly(hex), true, true);
+      g.lineStyle(2, 0x93c5fd, 0.8);
+      for (let i = 0; i < 3; i++) line(g, hex[i], hex[i + 3]);
+    }
+    // each side of the hexagon flies off as a shard
+    for (let i = 0; i < 6; i++) {
+      const p0 = hex[i], p1 = hex[(i + 1) % 6];
+      const ai = Math.atan2((p0.y + p1.y) / 2 - y, (p0.x + p1.x) / 2 - x), d = brk * 46;
+      const dx = Math.cos(ai) * d, dy = Math.sin(ai) * d;
+      const inner = { x: x + (p0.x + p1.x - 2 * x) * 0.36 + dx, y: y + (p0.y + p1.y - 2 * y) * 0.36 + dy };
+      if (brk > 0) g.fillStyle(0xbfdbfe, 0.55 * a).fillTriangle(p0.x + dx, p0.y + dy, p1.x + dx, p1.y + dy, inner.x, inner.y);
+      if (brk > 0) g.lineStyle(3, 0xeff6ff, a).lineBetween(p0.x + dx, p0.y + dy, p1.x + dx, p1.y + dy);
+    }
+    // a glint sweeping across the glass
+    if (brk <= 0) {
+      const s = -r + 2 * r * hold;
+      g.lineStyle(4, 0xffffff, 0.8).lineBetween(x + s - 8, y + r * 0.5, x + s + 8, y - r * 0.5);
+    }
+  }, 'Linear');
+}
+
+/** A snare trap closing: a ring of steel teeth clamps in on the target and holds. */
+export function snareClamp(scene: Phaser.Scene, pos: () => P, R: number) {
+  play(scene, 14, 560, (k, g) => {
+    const { x, y } = pos();
+    const shut = Math.min(1, k / 0.3), a = 1 - Math.max(0, k - 0.6) / 0.4;
+    const r = R + 8 + 34 * (1 - shut * shut);
+    g.lineStyle(7, 0x6b7280, a).strokeCircle(x, y, r + 6);
+    g.lineStyle(2, 0xe5e7eb, a).strokeCircle(x, y, r + 9);
+    for (let i = 0; i < 12; i++) {
+      const ai = (i * TAU) / 12;
+      const at = frame(x + Math.cos(ai) * (r + 4), y + Math.sin(ai) * (r + 4), ai + Math.PI);
+      g.fillStyle(i % 2 ? 0xd1d5db : 0xf3f4f6, a);
+      tri(g, at(0, 7), at(0, -7), at(15));
+      g.lineStyle(1.5, 0x374151, a);
+      line(g, at(0, 7), at(15));
+    }
+    if (shut >= 1 && k < 0.55) {
+      const s = (k - 0.3) / 0.25;
+      g.lineStyle(3, 0xffffff, 1 - s);
+      for (let i = 0; i < 6; i++) {
+        const ai = (i * TAU) / 6 + 0.26;
+        g.lineBetween(x + Math.cos(ai) * (r + 12), y + Math.sin(ai) * (r + 12), x + Math.cos(ai) * (r + 24 + 14 * s), y + Math.sin(ai) * (r + 24 + 14 * s));
+      }
+    }
+  }, 'Linear');
+}
+
+/** A crown of flame tongues around a fighter: `n` of them, flickering as `k` runs; `hot` is 0 (red rage) to 1 (dragon fire). */
+function flameCrown(g: G, x: number, y: number, r: number, len: number, n: number, k: number, a: number, hot: boolean) {
+  for (let i = 0; i < n; i++) {
+    const ai = (i * TAU) / n + k * (hot ? 0.9 : 0.3);
+    const L = len * (0.7 + 0.3 * Math.sin(k * 22 + i * 2.1));
+    const at = frame(x + Math.cos(ai) * r, y + Math.sin(ai) * r, ai);
+    const w = (TAU * r) / n * 0.55;
+    g.fillStyle(hot ? 0xea580c : 0xb91c1c, 0.85 * a);
+    tri(g, at(0, w), at(0, -w), at(L, (i % 2 ? 1 : -1) * w * 0.5));
+    g.fillStyle(hot ? 0xfde047 : 0xf87171, 0.9 * a);
+    tri(g, at(0, w * 0.5), at(0, -w * 0.5), at(L * 0.55));
+  }
+}
+
+/** Going berserk: a red crown of rage flares twice around the fighter (it follows them), with sharp brow marks above. */
+export function rage(scene: Phaser.Scene, pos: () => P, R: number) {
+  play(scene, 9, 680, (k, g) => {
+    const { x, y } = pos();
+    const a = 1 - k * k, pulse = Math.abs(Math.sin(k * Math.PI * 2));
+    g.fillStyle(0xdc2626, 0.3 * a).fillCircle(x, y, R + 12 + 10 * pulse);
+    flameCrown(g, x, y, R + 2, 22 + 22 * pulse, 12, k, a, false);
+    g.lineStyle(5, 0xfecaca, a);
+    for (const sd of [1, -1]) {
+      const cx = x + sd * R * 0.45, cy = y - R - 22 - 10 * pulse;
+      g.lineBetween(cx - sd * 12, cy + 9, cx + sd * 12, cy - 5);
+    }
+  }, 'Linear');
+}
+
+/** Dragonborn: fire bursts out of Searra in a wheeling crown, and two wings of flame snap open. */
+export function dragonRoar(scene: Phaser.Scene, pos: () => P, R: number, reach: number) {
+  play(scene, 9, 620, (k, g) => {
+    const { x, y } = pos();
+    const a = 1 - k, r = R + (reach - R) * k;
+    g.fillStyle(0xff7a1a, 0.3 * a).fillCircle(x, y, r);
+    g.lineStyle(6, 0xffd84d, a).strokePoints(poly(starPts(x, y, r, 16, 0.9, k * 1.4)), true, true);
+    flameCrown(g, x, y, R + (r - R) * 0.45, 46 * (1 - 0.4 * k), 14, k, a, true);
+    // wings: three long feathers a side, fanning up and out
+    const open = Math.min(1, k / 0.35);
+    for (const sd of [1, -1]) {
+      for (let i = 0; i < 3; i++) {
+        const ang = -Math.PI / 2 + sd * (0.5 + i * 0.45) * open;
+        const at = frame(x + sd * R * 0.5, y - R * 0.2, ang);
+        const L = (R * 2.4 - i * R * 0.35) * (0.5 + 0.5 * open);
+        g.fillStyle(i % 2 ? 0xff7a1a : 0xdc2626, 0.9 * a);
+        tri(g, at(0, 9), at(0, -9), at(L, sd * 10));
+        g.fillStyle(0xfde047, 0.8 * a);
+        tri(g, at(0, 4), at(0, -4), at(L * 0.6, sd * 5));
+      }
+    }
+  });
+}
+
+/** Coming back from death: a shaft of light from above, wings unfolding, a halo and rising motes (it follows the fighter). */
+export function reviveLight(scene: Phaser.Scene, pos: () => P, R: number, top: number) {
+  play(scene, 14, 950, (k, g) => {
+    const { x, y } = pos();
+    const a = k < 0.15 ? k / 0.15 : 1 - Math.max(0, k - 0.55) / 0.45;
+    const w = R * (1.5 - 0.5 * k);
+    g.fillStyle(0xfde68a, 0.2 * a).fillRect(x - w, top, w * 2, y - top);
+    g.fillStyle(0xfffbeb, 0.3 * a).fillRect(x - w * 0.45, top, w * 0.9, y - top);
+    g.fillStyle(0xfde68a, 0.3 * a).fillEllipse(x, y + R * 0.6, R * 3.2, R * 1.1);
+    const open = Math.min(1, k / 0.4);
+    for (const sd of [1, -1]) {
+      for (let i = 0; i < 4; i++) {
+        const ang = sd > 0 ? -0.15 - i * 0.36 * open : Math.PI + 0.15 + i * 0.36 * open;
+        const at = frame(x + sd * R * 0.7, y, ang);
+        const L = (R * 1.9 - i * R * 0.28) * (0.4 + 0.6 * open);
+        g.fillStyle(0xfffbeb, 0.95 * a);
+        tri(g, at(0, 8), at(0, -8), at(L, -sd * 6));
+        g.lineStyle(1.5, 0xd97706, 0.8 * a);
+        line(g, at(0, sd * 8), at(L, -sd * 6));
+      }
+    }
+    g.lineStyle(5, 0xfde047, a).strokeEllipse(x, y - R - 16 - 8 * k, R * 1.3, R * 0.36);
+    for (let i = 0; i < 6; i++) {
+      const f = (k * 1.4 + i / 6) % 1;
+      const px = x + ((i * 53) % 37 - 18) * (R / 18), py = y + R - f * (R * 2 + 70);
+      g.fillStyle(0xffffff, (1 - f) * a).fillPoints(poly(starPts(px, py, 6, 4, 0.35, 0)), true);
+    }
+  }, 'Linear');
+}
+
+/** Veil: arms of shadow wind in around Kesh under a thin crescent moon (it follows them). */
+export function veilShroud(scene: Phaser.Scene, pos: () => P, R: number) {
+  play(scene, 9, 560, (k, g) => {
+    const { x, y } = pos();
+    const a = 1 - k * k, r = R + 30 - 20 * k;
+    g.fillStyle(0x2e1065, 0.4 * a).fillCircle(x, y, r);
+    for (let i = 0; i < 4; i++) {
+      const a0 = k * 5 + (i * TAU) / 4;
+      const pts: P[] = [];
+      for (let j = 0; j <= 8; j++) {
+        const f = j / 8, ai = a0 + f * 2.1, d = r * (1.25 - 0.5 * f);
+        pts.push({ x: x + Math.cos(ai) * d, y: y + Math.sin(ai) * d });
+      }
+      g.lineStyle(8, 0x4c1d95, 0.8 * a).strokePoints(poly(pts), false, false);
+      g.lineStyle(2.5, 0xa78bfa, 0.9 * a).strokePoints(poly(pts), false, false);
+    }
+    // crescent: a pale disc with a bite taken out by a dark one
+    const mx = x + R * 0.9, my = y - R - 14 - 8 * k;
+    g.fillStyle(0xddd6fe, a).fillCircle(mx, my, 11);
+    g.fillStyle(0x1e1b4b, a).fillCircle(mx + 5, my - 3, 9);
+  }, 'Linear');
+}
+
+/** Stasis: the fighter is sealed in a golden crystal for as long as it lasts (it follows them), with a glint running across it. */
+export function stasisCrystal(scene: Phaser.Scene, pos: () => P, R: number, ms: number) {
+  play(scene, 14, ms, (k, g) => {
+    const { x, y } = pos();
+    const grow = Math.min(1, (k * ms) / 160), a = Math.min(1, ((1 - k) * ms) / 220);
+    const r = (R + 16) * (0.6 + 0.4 * grow);
+    // a tall six-sided gem: points at top and bottom
+    const gem = [{ x, y: y - r * 1.25 }, { x: x + r * 0.95, y: y - r * 0.5 }, { x: x + r * 0.95, y: y + r * 0.5 }, { x, y: y + r * 1.25 }, { x: x - r * 0.95, y: y + r * 0.5 }, { x: x - r * 0.95, y: y - r * 0.5 }];
+    g.fillStyle(0xfde68a, 0.26 * a).fillPoints(poly(gem), true);
+    g.fillStyle(0xfffbeb, 0.2 * a).fillPoints(poly([gem[0], gem[1], { x, y: y - r * 0.2 }, gem[5]]), true);
+    g.lineStyle(4, 0xfbbf24, a).strokePoints(poly(gem), true, true);
+    g.lineStyle(2, 0xfef3c7, 0.85 * a);
+    line(g, gem[5], { x, y: y - r * 0.2 });
+    line(g, gem[1], { x, y: y - r * 0.2 });
+    line(g, { x, y: y - r * 0.2 }, gem[3]);
+    const s = ((k * ms) / 700) % 1, gx = x - r + 2 * r * s;
+    g.lineStyle(4, 0xffffff, 0.75 * a * Math.sin(Math.PI * s)).lineBetween(gx - 9, y + r * 0.45, gx + 9, y - r * 0.45);
+  }, 'Linear');
+}
+
+/** A Growth stack: stone chips push out around Pebble's new edge inside a ring of dust. */
+export function growthChips(scene: Phaser.Scene, pos: () => P, R: number) {
+  const turn = Math.random() * TAU;
+  play(scene, 9, 460, (k, g) => {
+    const { x, y } = pos();
+    const a = 1 - k;
+    g.lineStyle(6, 0xd6b370, a).strokeCircle(x, y, R + 6 + 16 * k);
+    for (let i = 0; i < 9; i++) {
+      const ai = turn + (i * TAU) / 9;
+      const at = frame(x + Math.cos(ai) * (R + 2 + 10 * k), y + Math.sin(ai) * (R + 2 + 10 * k), ai);
+      const h = (i % 2 ? 26 : 18) * Math.sin(Math.PI * Math.min(1, k * 1.3) * 0.8 + 0.3);
+      g.fillStyle(0x5b4e42, a);
+      tri(g, at(0, 9), at(0, -9), at(h));
+      g.fillStyle(0xb3a58f, a);
+      tri(g, at(0, 9), at(0, 0), at(h));
+    }
+  });
+}
+
+/** A coin seen flat on: gold disc, darker rim, a pale glint. */
+function coin(g: G, x: number, y: number, r: number, squash: number, a: number) {
+  g.fillStyle(0xb45309, a).fillEllipse(x, y + 2, r * 2 * squash, r * 2);
+  g.fillStyle(0xfacc15, a).fillEllipse(x, y, r * 2 * squash, r * 2);
+  g.fillStyle(0xfef9c3, a).fillEllipse(x - r * 0.25 * squash, y - r * 0.3, r * 0.7 * squash, r * 0.5);
+}
+
+/** Demo and Close: a green price-sticker burst pops off Rex and coins scatter. */
+export function salePitch(scene: Phaser.Scene, x: number, y: number, R: number) {
+  const turn = Math.random() * TAU;
+  play(scene, 9, 600, (k, g) => {
+    const a = 1 - k, r = R * (0.3 + 0.7 * k);
+    const badge = poly(starPts(x, y, r, 14, 0.82, turn + k * 0.6));
+    g.fillStyle(0x22c55e, 0.4 * a).fillPoints(badge, true);
+    g.lineStyle(5, 0x86efac, a).strokePoints(badge, true, true);
+    g.lineStyle(2, 0xf0fdf4, 0.8 * a).strokePoints(poly(starPts(x, y, r * 0.78, 14, 0.86, turn + k * 0.6)), true, true);
+    for (let i = 0; i < 8; i++) {
+      const ai = turn + (i * TAU) / 8, d = R * (0.25 + 0.95 * k);
+      coin(g, x + Math.cos(ai) * d, y + Math.sin(ai) * d - 26 * Math.sin(Math.PI * k), 9, Math.abs(Math.cos(k * 9 + i)) * 0.8 + 0.2, a);
+    }
+  });
+}
+
+/** The mark pays out: turning gold rays, a big gold seal slamming down on the target, and a shower of coins. */
+export function dealClosed(scene: Phaser.Scene, pos: () => P, R: number) {
+  const turn = Math.random() * TAU;
+  play(scene, 14, 760, (k, g) => {
+    const { x, y } = pos();
+    const a = 1 - Math.max(0, k - 0.5) / 0.5, slam = Math.min(1, k / 0.18);
+    g.fillStyle(0xfde047, 0.3 * a);
+    for (let i = 0; i < 12; i++) {
+      const ai = turn + k * 1.2 + (i * TAU) / 12, L = R * (1.2 + 1.6 * k);
+      g.fillTriangle(x, y, x + Math.cos(ai - 0.11) * L, y + Math.sin(ai - 0.11) * L, x + Math.cos(ai + 0.11) * L, y + Math.sin(ai + 0.11) * L);
+    }
+    const r = R * (2.2 - 1.0 * slam);
+    const seal = poly(starPts(x, y, r, 16, 0.86, turn));
+    g.fillStyle(0xfacc15, 0.55 * a).fillPoints(seal, true);
+    g.lineStyle(5, 0xb45309, a).strokePoints(seal, true, true);
+    g.lineStyle(3, 0xfef9c3, a).strokeCircle(x, y, r * 0.7);
+    for (let i = 0; i < 10; i++) {
+      const ai = turn + (i * TAU) / 10 + 0.3, d = R * (0.6 + 2.2 * k);
+      coin(g, x + Math.cos(ai) * d, y + Math.sin(ai) * d - 40 * Math.sin(Math.PI * k), 10, Math.abs(Math.cos(k * 10 + i)) * 0.8 + 0.2, a);
+    }
+  }, 'Linear');
+}
