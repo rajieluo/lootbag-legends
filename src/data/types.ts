@@ -102,7 +102,7 @@ export interface ItemDef {
    * its bolts lays a trap where the caster stands: `stars` balls (radius starR) spin around it at distance `ring`, `revs` turns per s,
    * for `duration` s. Each hits the enemy once on touch, for the ultimate's bolt damage.
    */
-  starTrap?: { stars: number; ring: number; starR: number; revs: number; duration: number; startCharge: number };
+  starTrap?: { stars: number; ring: number; starR: number; revs: number; duration: number; startCharge: number; creep?: number };
   /** Legendary (Brakka): each taunt ultimate, lose `share` of your armor and MR for `duration` s; meanwhile +asPer attack speed per point of armor and MR lost (Roger, Dec 4: was a damage amp + max attack speed). */
   berserk?: { share: number; asPer: number; duration: number };
   /** Legendary (Pebble): the Growth ultimate also drops this many boulders (the Stonewall skill's) around the caster, on top of its usual limit. */

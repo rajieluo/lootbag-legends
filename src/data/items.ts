@@ -38,7 +38,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+15 armor. +10 MR. Ironclad Challenge: Berserk for 4s, trading half your armor and MR for attack speed. Unique.', stats: { armor: 15, mr: 10 }, berserk: { share: 0.5, asPer: 0.0075, duration: 4 } },
   // Legendaries (shop only, from round 9, one per champion): each bends its champion's kit. Plain 2x3 rectangles, balanced for 6 cells (Roger).
   { kind: 'item', id: 'starcallers_galaxy', name: "Starcaller's Galaxy", rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🪐', champion: 'lyra',
-    desc: '+40 AP. +10 haste. Starfall becomes 10 orbiting stars for 20s. Unique.', stats: { ap: 40, haste: 10 }, starTrap: { stars: 10, ring: 160, starR: 26, revs: 0.5, duration: 20, startCharge: 0 } },
+    desc: '+40 AP. +10 haste. Starfall becomes 10 orbiting stars for 20s. The stars creep toward the enemy. Unique.', stats: { ap: 40, haste: 10 }, starTrap: { stars: 10, ring: 160, starR: 26, revs: 0.5, duration: 20, startCharge: 0, creep: 30 } },
   { kind: 'item', id: 'worldspine_core', name: 'Worldspine Core', rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🌋', champion: 'pebble',
     desc: '+40 HP. +10 armor. +10 MR. Landslide drops 3 boulders. Boulders never break. Unique.', stats: { hp: 40, armor: 10, mr: 10 }, ultRocks: 3, rockBuff: { base: 1, maxHp: 0.03 } },
   { kind: 'item', id: 'trappers_snarebow', name: "Trapper's Snarebow", rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🦅', champion: 'wren',
@@ -138,7 +138,8 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'mountainheart', name: 'Mountainheart', rarity: 'Epic', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️', price: 15, retired: true,
     desc: '+50 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 50, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Mountainheart v2 (Roger, Dec 7): Sash + Troll Hide builds this now, a 3x3 heart minus a corner. The original stays (retired) so old saves and ghosts keep it.
-  { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart v2', rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
+  { kind: 'item', id: 'mountainheart_v2', name: 'Mountainheart', // shown as plain Mountainheart (Roger); id keeps v2
+    rarity: 'Epic', w: 3, h: 3, tags: ['Gem', 'Armor'], icon: '🏔️',
     desc: '+70 HP. +2.5 HP regen. Pebble: +2 Growth at the start, +50% HP per Growth. Others: +50 HP. Unique.', stats: { hp: 70, regen: 2.5 }, startGrowth: 2, growthHp: 0.5, noGrowthHp: 50 },
   // Wren's items: attack speed / crit / on-hit tree (Quill Dagger → Zephyr Blade and Twinblades → finished bows and blades)
   { kind: 'item', id: 'quill_dagger', name: 'Quill Dagger', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🪶',

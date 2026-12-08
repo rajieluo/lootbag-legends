@@ -339,7 +339,7 @@ interface FighterRt extends FighterStats {
   hpOnHitAt: number;
   giantSlayer: number;
   /** Legendaries (Unique, strongest copy applies). Starcaller's Galaxy: the ultimate lays a ring of spinning stars. */
-  starTrap: { stars: number; ring: number; starR: number; revs: number; duration: number; startCharge: number } | null;
+  starTrap: { stars: number; ring: number; starR: number; revs: number; duration: number; startCharge: number; creep?: number } | null;
   /** Berserker's Heart: the Berserk effect, how much armor/MR it took away, its damage bonus and when it ends. */
   berserk: { share: number; asPer: number; duration: number } | null;
   berserkLost: [number, number];
@@ -947,9 +947,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     reflectThorns(side, t);
   };
 
-  /** Starcaller's Galaxy: stars spinning around a fixed point; each hits the enemy once on touch. */
+  /** Starcaller's Galaxy: stars spinning around a centre that creeps toward the enemy (Roger, Dec 8); each hits the enemy once on touch. */
   interface Galaxy {
-    id: number; side: Side; x: number; y: number; ring: number; starR: number; spin: number; start: number; until: number;
+    id: number; side: Side; x: number; y: number; ring: number; starR: number; spin: number; start: number; until: number; creep: number; movedAt: number;
     alive: boolean[]; dmg: { base: number; ap: number }; name: string;
   }
   let galaxies: Galaxy[] = [];
@@ -968,6 +968,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       const f = F[o.side], foe = F[1 - o.side];
       if (foe.hp <= 0 || f.hp <= 0) continue;
+      // The centre drifts toward the enemy at `creep` units/s, carrying the spinning stars with it.
+      const dx = foe.x - o.x, dy = foe.y - o.y, d = Math.hypot(dx, dy), step = Math.min(d, o.creep * (t - o.movedAt));
+      o.movedAt = t;
+      if (d > 1e-6 && step > 0) { o.x += (dx / d) * step; o.y += (dy / d) * step; }
       o.alive.forEach((alive, i) => {
         if (!alive) return;
         const [x, y] = starPos(o, i, t);
@@ -2619,12 +2623,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         }
       } else {
         if (ultReady && f.starTrap) {
-          // Starcaller's Galaxy: a ring of spinning stars around where Lyra stands, instead of the homing bolts.
+          // Starcaller's Galaxy: a ring of spinning stars around where Lyra stands, instead of the homing bolts; it creeps toward the enemy.
           const st = f.starTrap;
           galaxies.push({
             // Centred where Lyra stands, snapped into the middle 4 of the arena's 4x4 squares (Roger).
             id: galaxyIds++, side, x: Math.min(ARENA.w * 0.75, Math.max(ARENA.w * 0.25, f.x)), y: Math.min(ARENA.h * 0.75, Math.max(ARENA.h * 0.25, f.y)), ring: st.ring, starR: st.starR, spin: 2 * Math.PI * st.revs,
-            start: t, until: t + st.duration, alive: Array.from({ length: st.stars }, () => true),
+            start: t, until: t + st.duration, creep: st.creep ?? 0, movedAt: t, alive: Array.from({ length: st.stars }, () => true),
             dmg: { base: ult.damage.base, ap: ult.damage.ap }, name: ult.name,
           });
           events.push({ t, kind: 'ult', side, amount: st.stars });

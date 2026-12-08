@@ -12,7 +12,7 @@ import type { RunState } from './run';
 
 export const TUTORIAL_CHAMPION = 'brakka';
 /** Fixed seed: same shop rolls and the same fights on every device (tests check that every fight is won). */
-export const TUTORIAL_SEED = 20261202;
+export const TUTORIAL_SEED = 20261208;
 export const TUTORIAL_ROUNDS = 3;
 /** Build target the tutorial works toward: Brakka's recommended item (src/data/recommended.ts). */
 export const TUTORIAL_TARGET = 'angels_bargain';

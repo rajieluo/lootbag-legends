@@ -52,7 +52,7 @@ export const LYRA: ChampionDef = {
   name: 'Lyra Vex',
   title: 'the Starcaller',
   role: 'Mage',
-  baseHp: 85,
+  baseHp: 92,
   hpPerRound: 10,
   baseAd: 4,
   attackSpeed: 0.5,
@@ -69,19 +69,19 @@ export const LYRA: ChampionDef = {
   skills: [
     {
       name: 'Arcane Lance',
-      desc: 'Arcane Lance (25 mana, 9s cooldown): fire a fast bolt that deals 20 + 22% AP magic damage.',
+      desc: 'Arcane Lance (25 mana, 8s cooldown): fire a fast bolt that deals 20 + 30% AP magic damage.',
       cost: 25,
-      cooldown: 9,
+      cooldown: 8,
       range: 380,
       fx: 'bolt',
       projectile: { speed: 900 },
-      damage: { base: 20, ap: 0.22, magic: true },
+      damage: { base: 20, ap: 0.3, magic: true },
     },
     {
       name: 'Repulse',
-      desc: 'Repulse (20 mana, 10s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
+      desc: 'Repulse (20 mana, 9s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
       cost: 20,
-      cooldown: 10,
+      cooldown: 9,
       range: 200,
       fx: 'push',
       damage: { base: 6, ap: 0.12, magic: true },
@@ -279,7 +279,7 @@ export const FIZZWICK: ChampionDef = {
     },
   ],
   skillGap: 1,
-  ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 300, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
+  ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 250, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
   starter: ['sparkcaster_wand', 'glimmer_mote'],
 };
 
