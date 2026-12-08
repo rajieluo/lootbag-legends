@@ -14,6 +14,7 @@ import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
+import * as fx from '../ui/abilityFx';
 import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
@@ -23,6 +24,7 @@ import { ULT_VOICE } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
+import { arenaFor, arenaKey } from '../ui/arenaView';
 
 // Arena on screen
 const AX = 40;
@@ -274,7 +276,10 @@ export class BattleScene extends Phaser.Scene {
       g.generateTexture(ARENA_TEX, w + pad * 2, h + pad * 2);
       g.destroy();
     }
-    this.add.image(AX - pad, AY - pad, ARENA_TEX).setOrigin(0);
+    // Each fight gets the plain floor or one of the painted ones (src/art/arenaArt.ts) at random; a painted
+    // one is used once its texture is ready. Either way the floor is one image.
+    const floor = arenaFor(session.battle!.seed);
+    this.add.image(AX - pad, AY - pad, floor && this.textures.exists(arenaKey(floor)) ? arenaKey(floor) : ARENA_TEX).setOrigin(0);
     this.frame = this.add.graphics();
   }
 
@@ -991,20 +996,9 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** A mine blowing up: an orange fireball that swells and fades, with sparks and a small shake. */
+  /** A mine blowing up: flash, fireball, debris and smoke (ui/abilityFx.ts), with sparks and a small shake. */
   private explosion(x: number, y: number, radius: number, big: boolean) {
-    const g = this.add.graphics().setDepth(17).setPosition(x, y);
-    const o = { r: 10, a: 1 };
-    this.tweens.add({
-      targets: o, r: radius, a: 0, duration: big ? 520 : 380, ease: 'Cubic.easeOut',
-      onUpdate: () => {
-        g.clear();
-        g.fillStyle(0xff7a1a, o.a * 0.55).fillCircle(0, 0, o.r);
-        g.fillStyle(0xffd84d, o.a * 0.8).fillCircle(0, 0, o.r * 0.55);
-        g.lineStyle(5, 0xfff1c2, o.a).strokeCircle(0, 0, o.r);
-      },
-      onComplete: () => g.destroy(),
-    });
+    fx.blast(this, x, y, radius, big);
     this.burst(x, y, 0xff9a3d, big ? 12 : 8);
     this.cameras.main.shake(big ? 160 : 90, big ? 0.006 : 0.003);
   }
@@ -1625,13 +1619,20 @@ export class BattleScene extends Phaser.Scene {
         this.drawArrow(g, p.x, p.y, ang, q[3] as 0 | 1 | 2 | 3);
         return;
       }
+      // Every other bolt homes on the enemy, so it points at them (else along its own motion); see ui/abilityFx.ts for the looks.
+      const id = this.champs[q[2] as Side].id;
+      const foe = this.ballPos((1 - q[2]) as Side);
+      let ang = Math.atan2(foe.y - p.y, foe.x - p.x);
+      if (Math.hypot(foe.x - p.x, foe.y - p.y) < 4 && same) ang = Math.atan2(nb[1] - q[1], nb[0] - q[0]);
+      const tt = this.elapsed;
       // Hektor's Field Shot (the charged basic attack after a Slow Field catches the enemy): a big cyan bolt with a pulsing halo (Roger).
-      if (q[3] === 3 && this.champs[q[2] as Side].id === 'hektor') {
-        g.fillStyle(0x22d3ee, 0.2 + 0.1 * Math.sin(this.elapsed * 25)).fillCircle(p.x, p.y, 24);
-        g.fillStyle(0x22d3ee, 1).fillCircle(p.x, p.y, 11);
-        g.fillStyle(0xecfeff, 0.95).fillCircle(p.x, p.y, 5);
-        return;
-      }
+      if (q[3] === 3 && id === 'hektor') return fx.fieldShot(g, p.x, p.y, ang, tt);
+      if (q[3] === 0 && id === 'lyra') return fx.starBolt(g, p.x, p.y, ang, tt, n);
+      if (q[3] === 0 && id === 'hektor') return fx.plasmaBolt(g, p.x, p.y, ang, tt, n);
+      if (q[3] === 0 && id === 'fizzwick') return fx.dart(g, p.x, p.y, ang, tt, n);
+      if (q[3] === 1 && id === 'lyra') return fx.arcaneLance(g, p.x, p.y, ang, tt, n);
+      if (q[3] === 1 && id === 'kesh') return fx.twinFangs(g, p.x, p.y, ang, tt, n);
+      if (q[3] === 1 && this.champs[q[2] as Side].scorch) return fx.fireball(g, p.x, p.y, ang, tt, n);
       // Searra's Fireblast flies orange.
       const [r, color] = q[3] === 0 ? [7, 0xc4b5fd] : q[3] === 1 ? [13, this.champs[q[2] as Side].scorch ? 0xff7a1a : 0xe879f9] : [11, 0xfde047];
       // Starfall (Lyra's bolt ultimate) flies as spinning gold stars, like the Galaxy's (Roger).
@@ -1640,9 +1641,7 @@ export class BattleScene extends Phaser.Scene {
         this.drawStar(g, p.x, p.y, r * 1.6, this.elapsed * 4 + n);
         return;
       }
-      g.fillStyle(color, 0.25).fillCircle(p.x, p.y, r * 2);
-      g.fillStyle(color, 1).fillCircle(p.x, p.y, r);
-      g.fillStyle(0xffffff, 0.9).fillCircle(p.x, p.y, r * 0.45);
+      fx.comet(g, p.x, p.y, ang, r, color);
     });
     for (const sd of [0, 1] as Side[]) if (!flying[sd] && this.thrown[sd]) { this.thrown[sd]!.destroy(); this.thrown[sd] = null; }
   }
@@ -1770,18 +1769,22 @@ export class BattleScene extends Phaser.Scene {
         const reach = (this.rad(e.side) + sk.range) * AS;
         if (sk.fx === 'bash') this.shieldBash(e.side, reach); // Shield Bash: a shield thrusts into the enemy
         else if (sk.fx === 'ring') this.seismicSlam(e.side, reach); // Seismic Slam: the ground quakes out to the range
-        else if (sk.fx === 'push') this.wave(e.side, reach, 0x67e8f9, true);
-        else if (sk.fx === 'blink') this.wave(e.side, this.rad(e.side) * AS + 50, 0x6d28d9, true); // Shadowstep: a dark burst where Kesh lands
+        else if (sk.fx === 'push') {
+          // Repulse: a gust out to its reach, brightest toward the enemy
+          const c = this.ballPos(e.side), f = this.ballPos((1 - e.side) as Side);
+          fx.gustBurst(this, c.x, c.y, this.rad(e.side) * AS, reach, Math.atan2(f.y - c.y, f.x - c.x));
+        }
+        else if (sk.fx === 'blink') fx.shadowBurst(this, this.ballPos(e.side).x, this.ballPos(e.side).y, this.rad(e.side) * AS + 50); // Shadowstep: smoke and shards where Kesh lands
         else if (sk.fx === 'fist') this.rockfist(e.side); // Rockfist: a punch lands on the enemy
         else if (sk.fx === 'rock') { /* Stonewall: the boulder's landing ('rock' event) is the effect */ }
         else if (sk.fx === 'mine' || sk.fx === 'tar') this.wave(e.side, this.rad(e.side) * AS + 22, sk.fx === 'mine' ? 0xff9a3d : 0x6b4423, false); // traps: a small ring where it is set
         else if (sk.fx === 'beam' || sk.fx === 'field') { /* Hektor: the warning line and the field are drawn from the snapshot */ }
         else if (sk.fx === 'flamewave') { /* Searra: the wave is drawn from the snapshot */ }
         else if (sk.fx === 'fireball') this.wave(e.side, this.rad(e.side) * AS + 24, 0xff7a1a, false);
-        else if (sk.fx === 'bite') this.wave(e.side, this.rad(e.side) * AS + 30, 0xfbbf24, true); // Bite: jaws ready, the next swing bites
+        else if (sk.fx === 'bite') fx.biteJaws(this, () => this.ballPos(e.side), () => this.ballPos((1 - e.side) as Side), this.rad(e.side) * AS); // Bite: jaws snap, the next swing bites
         else if (sk.fx === 'cleave') this.cleaveArc(e.side);
         else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
-        else if (sk.fx === 'buff') this.wave(e.side, this.rad(e.side) * AS + 40, 0xfacc15, true); // Quickdraw: a yellow pulse on the caster
+        else if (sk.fx === 'buff') fx.quickdraw(this, () => this.ballPos(e.side), this.rad(e.side) * AS); // Quickdraw: speed lines whirl around the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
         floatText(this, p.x, p.y - 64, e.skill, sk.fx === 'bash' || sk.fx === 'fist' ? '#fdba74' : this.champs[e.side].scorch ? '#fdba74' : '#c4b5fd', 22);
@@ -1980,11 +1983,12 @@ export class BattleScene extends Phaser.Scene {
         sfx.ult(this.champs[e.side].id);
         this.ultLine(e.side, p);
         if (ult.kind === 'grow') {
-          this.wave(e.side, (this.rad(e.side) + ult.range) * AS, 0xa16207, true);
+          fx.landslide(this, p.x, p.y, this.rad(e.side) * AS, (this.rad(e.side) + ult.range) * AS);
+          this.rubble(p.x, p.y, 10, ult.range * AS * 0.8);
           this.cameras.main.shake(220, 0.008);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon} +${e.amount} HP`, '#fbbf24', 30);
         } else if (ult.kind === 'taunt') {
-          this.wave(e.side, 170, 0xef4444, true);
+          fx.challengeRoar(this, p.x, p.y, this.rad(e.side) * AS, 170);
           this.cameras.main.shake(160, 0.006);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon} +${e.amount} 🔷 🌵`, hex(C.accent), 30);
         } else if (ult.kind === 'recall') {
@@ -2008,7 +2012,8 @@ export class BattleScene extends Phaser.Scene {
           this.cameras.main.flash(200, 120, 60, 10);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon} ×${e.amount}`, '#fb923c', 30);
         } else {
-          this.wave(e.side, 200, 0xfde047, false);
+          if (ult.kind === 'barrage') fx.starBurst(this, p.x, p.y, 200);
+          else this.wave(e.side, 200, 0xfde047, false);
           this.cameras.main.flash(180, 60, 40, 120);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fde047', 30);
         }
