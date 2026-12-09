@@ -37,8 +37,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `kesh-2` | Don't blink. |
 | `kesh-3` | From the shadows. |
 | `kesh-4` | Time's up. |
-| `varro-1` (Varrie) | Come home, my blades! |
-| `varro-2` (Varrie) | Stay sharp. |
+| `varro-1` (Varrie) | Return, my blades! |
+| `varro-2` (Varrie) | Pick a favorite! |
+| `varro-3` (Varrie) | A thousand cuts! |
+| `varro-4` (Varrie) | No blade left behind! |
 | `hektor-1` | Doom from above! |
 | `hektor-2` | Hold still. |
 | `searra-1` | Everything burns! |
