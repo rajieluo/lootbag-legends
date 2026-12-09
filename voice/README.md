@@ -29,8 +29,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `pebble-2` | Down you go! |
 | `pebble-3` | Bigger. Stronger. ROCK! |
 | `pebble-4` | Mountains don't move. I do. |
-| `wren-1` | Loose them all! |
-| `wren-2` | Never miss. |
+| `wren-1` | Bullseye! |
+| `wren-2` | Arrows fly! |
+| `wren-3` | All bark AND bite! |
+| `wren-4` | Catch! |
 | `kesh-1` | You never saw me. |
 | `kesh-2` | Into the veil. |
 | `varro-1` (Varrie) | Come home, my blades! |

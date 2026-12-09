@@ -30,7 +30,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   brakka: { lines: ['You not going anywhere', 'Steel bite back', 'You chase ME now!', 'BRAKKA STAND!'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
   lyra: { lines: ['Make a wish!', 'Count them as they fall!', 'Your stars have burned out!', "You can't outrun the sky!"], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
   pebble: { lines: ['Feel the earth quake!', 'Down you go!', 'Bigger. Stronger. ROCK!', "Mountains don't move. I do."], pitch: 0.3, rate: 0.8, color: '#e7c98a', voice: 'male' },
-  wren: { lines: ['Loose them all!', 'Never miss.'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
+  wren: { lines: ['Bullseye!', 'Arrows fly!', 'All bark AND bite!', 'Catch!'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
   kesh: { lines: ['You never saw me.', 'Into the veil.'], pitch: 0.8, rate: 0.9, color: '#a78bfa', voice: 'male' },
   varro: { lines: ['Come home, my blades!', 'Stay sharp.'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
   hektor: { lines: ['Doom from above!', 'Hold still.'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
