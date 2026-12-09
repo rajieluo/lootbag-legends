@@ -25,8 +25,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `lyra-2` | Count them as they fall! |
 | `lyra-3` | Your stars have burned out! |
 | `lyra-4` | You can't outrun the sky! |
-| `pebble-1` | Mountains don't move. I do. |
-| `pebble-2` | Bigger. Stronger. ROCK! |
+| `pebble-1` | Feel the earth quake! |
+| `pebble-2` | Down you go! |
+| `pebble-3` | Bigger. Stronger. ROCK! |
+| `pebble-4` | Mountains don't move. I do. |
 | `wren-1` | Loose them all! |
 | `wren-2` | Never miss. |
 | `kesh-1` | You never saw me. |
