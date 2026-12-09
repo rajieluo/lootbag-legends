@@ -31,10 +31,16 @@ export const devUnlocked = (): ChampionDef[] => CHAMPION_LIST.filter((c) => !isR
 
 /**
  * May this player pick the champion? Released ones, except Hektor until this player has met Doom (game/doomEvent.ts),
- * plus this device's dev unlocks. Ghost pools still use isUnlocked: a locked Hektor can still be fought.
+ * plus this device's dev unlocks.
  */
 export const isPlayable = (championId: string) =>
   (isReleased(championId) && !(championId === DOOM_ID && doomLocked())) || load().includes(championId);
+
+/**
+ * May this player meet the champion as an opponent (ghost or bot)? Same as picking it (Roger, Dec 9): no Hektor
+ * opponents until this player has met Doom, and unreleased champions only on devices that dev-unlocked them.
+ */
+export const canFace = (championId: string) => isPlayable(championId);
 
 /** Champions in the picker: released ones plus this device's dev unlocks. */
 export const playableChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isPlayable(c.id));
