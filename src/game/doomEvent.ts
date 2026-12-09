@@ -16,7 +16,7 @@ import { hashSeed } from '../sim/rng';
 import type { BattleSetup, RunState } from './run';
 
 export const DOOM_ID = 'hektor';
-export const DOOM_LINE = 'I. Am. Doom.';
+export { DOOM_LINE } from '../data/voiceLines';
 const KEY = 'backpack-battler:doom-unlocked';
 
 /** Testing (Roger): `?doom` runs the event after every finished run, even before release or once unlocked. */

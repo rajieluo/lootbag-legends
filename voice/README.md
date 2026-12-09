@@ -1,0 +1,42 @@
+# Recorded voice lines
+
+Put one audio file per line in this folder. The next deploy embeds them in the game, and any line
+without a file keeps the robot (browser speech) voice.
+
+- **Name**: `<name>.mp3` from the table below, e.g. `lyra-1.mp3`. `.m4a` (phone voice memos) and
+  `.wav` work too; MP3 or M4A keep the page small. Upper or lower case both work.
+- **Upload**: on GitHub open this `voice/` folder, choose **Add file → Upload files**, drop the files
+  in, and commit to a branch (or to main to go live after the deploy).
+- **Keep clips short and trimmed**, about 1–2 seconds, with no silence at the start.
+- **Changing a line's words**: edit `src/data/voiceLines.ts`. The file name follows the line's
+  position, so `lyra-1` is always Lyra's first line, whatever it says.
+- **Back to the robot voice**: set `VOICE_MODE` to `'robot'` in `src/data/voiceLines.ts`. To compare
+  without a code change, open the game with `?voice=robot` or `?voice=recorded` in the URL.
+
+A test fails if a file here doesn't match a name below, so a typo shows up in CI.
+
+| File name | Line |
+| --- | --- |
+| `brakka-1` | Break on me! |
+| `brakka-2` | Not one step further. |
+| `lyra-1` | Make a wish! |
+| `lyra-2` | The stars are mine to call. |
+| `pebble-1` | Mountains don't move. I do. |
+| `pebble-2` | Bigger. Stronger. ROCK! |
+| `wren-1` | Loose them all! |
+| `wren-2` | Never miss. |
+| `kesh-1` | You never saw me. |
+| `kesh-2` | Into the veil. |
+| `varro-1` (Varrie) | Come home, my blades! |
+| `varro-2` (Varrie) | Stay sharp. |
+| `hektor-1` | Doom from above! |
+| `hektor-2` | Hold still. |
+| `searra-1` | Everything burns! |
+| `searra-2` | Dinner is served. |
+| `rex-1` | Sold! No refunds. |
+| `rex-2` | Let me close this deal. |
+| `burdock-1` | Grow, my darlings! |
+| `burdock-2` | Soak up the sun. |
+| `fizzwick-1` | Light it up! |
+| `fizzwick-2` | I'm gonna blow! |
+| `doom-1` | I. Am. Doom. (Hektor, Doom event) |

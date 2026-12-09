@@ -1,7 +1,18 @@
 /**
+ * Which voice the game uses:
+ * - 'recorded': a recorded clip from the voice/ folder when the line has one, else the robot voice.
+ * - 'robot': always the browser's speech voice (the original readings), ignoring recorded clips.
+ * Switch back to the robot voice by setting this to 'robot'. A page URL with ?voice=robot or
+ * ?voice=recorded overrides it for that visit.
+ */
+export type VoiceMode = 'recorded' | 'robot';
+export const VOICE_MODE: VoiceMode = 'recorded';
+
+/**
  * Ultimate voice lines. When a champion's ultimate fires, one of its lines is shown as a callout
  * over the ball and spoken with the browser's speech voice (pitch, rate and a female/male voice set the champion's voice).
- * Edit freely: lines rotate in order, and champions with no entry just stay silent.
+ * Edit freely: lines rotate in order, and champions with no entry just stay silent. pitch, rate and
+ * voice only shape the robot voice; recorded clips play as they are (see voiceClips.ts).
  */
 export interface VoiceDef {
   lines: string[];
@@ -28,3 +39,6 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   burdock: { lines: ['Grow, my darlings!', 'Soak up the sun.'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!"], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
+
+/** Hektor's line in the Doom release event (spoken with pitch 0.4, rate 0.6, male). Recorded clip: voice/doom-1. */
+export const DOOM_LINE = 'I. Am. Doom.';
