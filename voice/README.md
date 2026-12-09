@@ -49,4 +49,6 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `burdock-2` | Soak up the sun. |
 | `fizzwick-1` | Light it up! |
 | `fizzwick-2` | I'm gonna blow! |
+| `fizzwick-3` | Again. Again! |
+| `fizzwick-4` | Tick tick boom! |
 | `doom-1` | I. Am. Doom. (Hektor, Doom event) |
