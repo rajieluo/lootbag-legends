@@ -405,13 +405,14 @@ export const HEKTOR: ChampionDef = {
  * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~54% overall (r1 55, r3 56, r5 58, r7 53, r9 56, r11 48, r13 50).
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
+ * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
   name: 'Searra',
   title: 'the Hearthwyrm',
   role: 'Fighter',
-  baseHp: 105,
+  baseHp: 110, // was 105 (Roger, Dec 9: a little tankier)
   hpPerRound: 8,
   baseAd: 6,
   attackSpeed: 0.75,
