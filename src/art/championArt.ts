@@ -145,7 +145,7 @@ const eye2 = (x: number, y: number, iris: string, ring: string, dir: number, sli
   line(`M${x - dir * 10} ${y + 1} l${-dir * 3.4} -2.6`, '#1e1418', 1.8);
 const brow = (x: number, y: number, col: string, dir: number, tilt = 0) => path(`M${x - dir * 12} ${y + 2 - tilt} Q${x - dir * 2} ${y - 5} ${x + dir * 11} ${y + tilt} Q${x - dir * 2} ${y - 1.4} ${x - dir * 12} ${y + 2 - tilt}Z`, col) ;
 
-const wren: Portrait = { bg: ['#fbe59a', '#a3641c'], art:
+const wren: Portrait = { bg: ['#ffb0c8', '#6a1a44'], art:
   rays(100, 100, 'rgba(255,255,255,0.10)', 10) +
   [[22, 150, 30], [180, 150, -40], [28, 34, 60], [176, 96, 10]].map(([x, y, r]) => `<g transform="translate(${x} ${y}) rotate(${r})">${path('M0 0 Q8 -8 18 0 Q8 8 0 0Z', '#6fae3c')}${path('M0 0 Q8 4 18 0 Q8 8 0 0Z', '#3f7d2a')}</g>`).join('') +
   // quiver arrows over her shoulder
@@ -162,6 +162,9 @@ const wren: Portrait = { bg: ['#fbe59a', '#a3641c'], art:
   // cloak over the shoulders
   path('M-4 204 Q8 164 66 154 Q100 176 134 154 Q192 164 204 204Z', '#2a7038') + path('M100 168 Q120 164 134 154 Q192 164 204 204 L116 204Z', '#1a4e26') +
   path('M66 154 Q100 176 134 154 L132 162 Q100 184 68 162Z', '#58a85c') + path('M100 172 Q120 166 134 154 L132 162 Q116 176 100 180Z', '#2f8040') +
+  // hair behind the head, filling the hood opening
+  path('M60 98 Q56 50 100 44 Q144 50 140 98 Q146 134 136 166 Q128 174 120 158 Q100 148 80 158 Q72 174 64 166 Q54 134 60 98Z', '#b8481f') +
+  path('M100 44 Q144 50 140 98 Q146 134 136 166 Q128 174 120 158 L116 156 Q128 130 124 96 Q122 64 100 44Z', '#8a3218') +
   head2(['#fdd9b8', '#f6cda6', '#dfae88', '#b98672']) +
   both(ell(79, 117, 7, 3.6, 'rgba(230,110,90,0.26)')) +
   [[84, 110], [90, 113], [96, 110], [104, 110], [110, 113], [116, 110], [87, 116], [113, 116]].map(([x, y]) => circ(x, y, 1.2, '#c9825a')).join('') +
@@ -169,11 +172,11 @@ const wren: Portrait = { bg: ['#fbe59a', '#a3641c'], art:
   eye2(83, 100, '#35b05a', '#14562a', 1) + path('M107 100 Q117 106 127 99 Q117 102 107 100Z', '#1e1418') + line('M107 100 Q117 106 127 99', '#1e1418', 2.4) + line('M127 99 l3 -2 M124 102 l2.6 1.2', '#1e1418', 1.6) +
       path('M88 124 Q100 138 114 121 Q101 128 88 124Z', '#7a2a22') + path('M90.5 125.2 Q101 130 111.5 123.4 Q106 131 100 131.6 Q94 131 90.5 125.2Z', '#ffffff') +
   brow(83, 89, '#8a3018', 1, 0.6) + brow(117, 91, '#8a3018', -1, -1) +
-  // side-swept fringe and two locks falling out of the hood
+  // two locks growing from the parting under the fringe, then the side-swept fringe
+  path('M80 60 Q60 72 58 104 Q54 136 62 156 Q66 166 74 172 Q70 154 73 140 Q70 112 84 74Z', '#d0582a') + path('M66 100 Q60 126 65 150 Q64 128 70 106Z', '#f08a4a') +
+  path('M112 52 Q140 66 142 104 Q146 136 138 156 Q134 166 126 172 Q130 154 127 140 Q130 96 108 70Z', '#9c3a1c') +
   path('M64 96 Q56 48 100 46 Q144 48 136 96 Q130 78 116 72 Q100 90 78 84 Q70 88 64 96Z', '#d0582a') +
   path('M116 72 Q130 78 136 96 Q144 48 100 46 Q120 54 116 72Z', '#9c3a1c') + path('M68 72 Q78 54 104 52 Q88 60 80 78Z', '#f08a4a') + line('M90 58 Q102 66 114 72 M82 64 Q94 74 104 80', 'rgba(110,30,10,0.4)', 1.6) +
-  path('M67 90 Q52 118 60 144 Q62 158 72 168 Q69 152 73 140 Q68 118 77 96Z', '#d0582a') + path('M65 108 Q59 128 64 148 Q63 128 69 110Z', '#f08a4a') +
-  path('M133 90 Q148 118 140 144 Q138 158 128 168 Q131 152 127 140 Q132 118 123 96Z', '#9c3a1c') +
   // gold leaf clasp
   path('M100 164 Q112 172 100 190 Q88 172 100 164Z', '#f6c544') + path('M100 164 Q112 172 100 190Z', '#c9902a') + line('M100 168 L100 186', '#fff3c0', 1.2) +
   // feather tucked into the hood
@@ -247,7 +250,7 @@ const varro: Portrait = { bg: ['#7ba3cf', '#101828'], art:
   path('M33 190 L53 192 L52 201 L32 199Z', '#e0443a') + path('M43 191 L53 192 L52 201 L42 200Z', '#a82a22'),
 };
 
-const fizzwick: Portrait = { bg: ['#f2983a', '#4a1c0c'], art:
+const fizzwick: Portrait = { bg: ['#6f9bff', '#0e1a4c'], art:
   rays(100, 100, 'rgba(255,230,150,0.08)', 12) +
   // body and apron
   path('M32 204 Q40 150 100 144 Q160 150 168 204Z', '#5d7f3a') + path('M100 144 Q160 150 168 204 L128 204Z', '#3d5a26') +
