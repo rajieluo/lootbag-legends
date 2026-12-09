@@ -57,8 +57,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `rex-close-2` | But wait, there was more! |
 | `rex-close-3` | You're overdraft! |
 | `rex-close-4` | Pleasure doing business. |
-| `burdock-1` | Grow, my darlings! |
-| `burdock-2` | Soak up the sun. |
+| `burdock-1` | The garden wakes! |
+| `burdock-2` | Rise and shine, little ones! |
+| `burdock-3` | Let it grow, let it grow! |
+| `burdock-4` | We bloom together! |
 | `fizzwick-1` | Light it up! |
 | `fizzwick-2` | I'm gonna blow! |
 | `fizzwick-3` | Again. Again! |

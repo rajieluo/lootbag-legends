@@ -40,7 +40,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
   rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
     close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
-  burdock: { lines: ['Grow, my darlings!', 'Soak up the sun.'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
+  burdock: { lines: ['The garden wakes!', 'Rise and shine, little ones!', 'Let it grow, let it grow!', 'We bloom together!'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
 
