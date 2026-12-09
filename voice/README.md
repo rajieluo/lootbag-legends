@@ -17,8 +17,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 
 | File name | Line |
 | --- | --- |
-| `brakka-1` | Break on me! |
-| `brakka-2` | Not one step further. |
+| `brakka-1` | You're not going anywhere |
+| `brakka-2` | Steel bites back |
+| `brakka-3` | You chase ME now! |
+| `brakka-4` | BRAKKA STAND! |
 | `lyra-1` | Make a wish! |
 | `lyra-2` | The stars are mine to call. |
 | `pebble-1` | Mountains don't move. I do. |
