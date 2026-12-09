@@ -17,9 +17,9 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 
 | File name | Line |
 | --- | --- |
-| `brakka-1` | You not going anywhere |
-| `brakka-2` | Steel bite back |
-| `brakka-3` | You chase ME now! |
+| `brakka-1` | YOU NOT GOING ANYWHERE |
+| `brakka-2` | STEEL BITE BACK! |
+| `brakka-3` | YOU CHASE ME NOW! |
 | `brakka-4` | BRAKKA STAND! |
 | `lyra-1` | Make a wish! |
 | `lyra-2` | Count them as they fall! |
