@@ -30,7 +30,7 @@ export interface VoiceDef {
 }
 
 export const ULT_VOICE: Record<string, VoiceDef> = {
-  brakka: { lines: ['You not going anywhere', 'Steel bite back', 'You chase ME now!', 'BRAKKA STAND!'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
+  brakka: { lines: ['YOU NOT GOING ANYWHERE', 'STEEL BITE BACK!', 'YOU CHASE ME NOW!', 'BRAKKA STAND!'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
   lyra: { lines: ['Make a wish!', 'Count them as they fall!', 'Your stars have burned out!', "You can't outrun the sky!"], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
   pebble: { lines: ['Feel the earth quake!', 'Down you go!', 'Bigger. Stronger. ROCK!', "Mountains don't move. I do."], pitch: 0.3, rate: 0.8, color: '#e7c98a', voice: 'male' },
   wren: { lines: ['Bullseye!', 'Arrows fly!', 'All bark AND bite!', 'Catch!'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
