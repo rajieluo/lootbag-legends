@@ -33,8 +33,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `wren-2` | Arrows fly! |
 | `wren-3` | All bark AND bite! |
 | `wren-4` | Catch! |
-| `kesh-1` | You never saw me. |
-| `kesh-2` | Into the veil. |
+| `kesh-1` | Into the veil. |
+| `kesh-2` | Don't blink. |
+| `kesh-3` | From the shadows. |
+| `kesh-4` | Time's up. |
 | `varro-1` (Varrie) | Come home, my blades! |
 | `varro-2` (Varrie) | Stay sharp. |
 | `hektor-1` | Doom from above! |
