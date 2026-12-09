@@ -1,7 +1,7 @@
 // Rex matchups vs bots of every champion: `N=40 npx vite-node scripts/rex.ts` (ROUNDS=1,3,..., FOES=a,b).
 // Prints his win rate per round and foe, fight length, how often Demo and Close executes, and his damage split.
 // What-if overrides (no code edits): HP, HPR, AD, AS, AR (auto AD ratio), FAR (attack speed share past range), CHG (ult charge),
-// SPD (move speed), RNG (attack range), ARM, MR.
+// SPD (move speed), RNG (attack range), ARM, MR, UB (ult base damage), UC/URR/UE (thrown Common/Rare/Epic bonus).
 import { simulate } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
 import { CHAMPIONS } from '../src/data';
@@ -12,9 +12,11 @@ set('HP', (v) => (R.baseHp = v)); set('HPR', (v) => (R.hpPerRound = v)); set('AD
 set('AS', (v) => (R.attackSpeed = v)); set('AR', (v) => (R.auto.adRatio = v)); set('FAR', (v) => (R.auto.far = v));
 set('CHG', (v) => (R.ult.charge = v)); set('SPD', (v) => (R.body.speed = v)); set('RNG', (v) => (R.body.attackRange = v));
 set('ARM', (v) => (R.baseArmor = v)); set('MR', (v) => (R.baseMr = v));
+set('UB', (v) => (R.ult.damage.base = v)); set('UC', (v) => (R.ult.rarityBonus.Common = v));
+set('URR', (v) => (R.ult.rarityBonus.Rare = v)); set('UE', (v) => (R.ult.rarityBonus.Epic = v));
 const N = +(e.N ?? 40);
 const ROUNDS = (e.ROUNDS ?? '1,3,5,7,9,11,13').split(',').map(Number);
-const foes = (e.FOES ?? 'brakka,lyra,pebble,wren,kesh,fizzwick,varro,hektor').split(',');
+const foes = (e.FOES ?? 'brakka,lyra,pebble,wren,kesh,fizzwick,varro,hektor,searra,burdock').split(',');
 let grand = 0, gn = 0;
 for (const round of ROUNDS) {
   const row: string[] = [];
