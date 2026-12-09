@@ -15,9 +15,9 @@ export const VOICE_MODE: VoiceMode = 'recorded';
  * voice only shape the robot voice; recorded clips play as they are (see voiceClips.ts).
  */
 export interface VoiceDef {
-  /** Spoken when the ultimate fires, in order 1, 2, 3, 4 by ults used (counted across fights, per champion), then from 1 again. */
+  /** Spoken when the ultimate fires: a random one of these each time. */
   lines: string[];
-  /** Rex only: spoken when Demo and Close's mark executes the enemy. Goes in order like `lines`, with its own count. */
+  /** Rex only: spoken when Demo and Close's mark executes the enemy, a random one each time. */
   close?: string[];
   /** Speech pitch, 0 to 2 (1 = normal). */
   pitch: number;
@@ -47,16 +47,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
 /** Hektor's line in the Doom release event (spoken with pitch 0.4, rate 0.6, male). Recorded clip: voice/doom-1. */
 export const DOOM_LINE = 'I. Am. Doom.';
 
-const LINE_KEY = 'backpack-battler:voice-line';
-let lineCounts: Record<string, number> | null = null;
-
-/** Index of the next line for this champion's line set (e.g. 'rex:close'): 0, 1, 2, 3, 0... Kept on the device across fights. */
-export function nextVoiceLine(key: string, count: number): number {
-  if (!lineCounts) {
-    try { lineCounts = JSON.parse(localStorage.getItem(LINE_KEY) ?? '{}') ?? {}; } catch { lineCounts = {}; }
-  }
-  const n = lineCounts![key] ?? 0;
-  lineCounts![key] = (n + 1) % count;
-  try { localStorage.setItem(LINE_KEY, JSON.stringify(lineCounts)); } catch { /* storage blocked: still rotates this session */ }
-  return n % count;
+/** Index of a random line (each ult picks any of the lines, for the player and the ghost alike). Presentation only, not the fight rng. */
+export function randomVoiceLine(count: number): number {
+  return Math.floor(Math.random() * count);
 }

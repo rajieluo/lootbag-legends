@@ -21,7 +21,7 @@ import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
 import { soundButton } from '../ui/soundButton';
-import { ULT_VOICE, nextVoiceLine } from '../data/voiceLines';
+import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
@@ -2230,15 +2230,15 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts). Lines go 1, 2, 3, 4 by ults used,
-   * counting across fights per champion (nextVoiceLine), so a once-per-fight ult (Rex) still works through all its lines.
+   * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts), a random line each time,
+   * for both sides.
    */
   private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines') {
     const id = this.champs[side].id;
     const v = ULT_VOICE[id];
     const lines = v?.[set];
     if (!v || !lines?.length) return;
-    const line = lines[nextVoiceLine(`${id}:${set}`, lines.length)];
+    const line = lines[randomVoiceLine(lines.length)];
     const y = Math.max(AY + 30, p.y - 130);
     const t = text(this, Phaser.Math.Clamp(p.x, 200, W - 200), y, `“${line}”`, 26, v.color, { fontStyle: 'italic bold', stroke: '#000000', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(55).setScale(0.6);
