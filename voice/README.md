@@ -22,7 +22,9 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `brakka-3` | You chase ME now! |
 | `brakka-4` | BRAKKA STAND! |
 | `lyra-1` | Make a wish! |
-| `lyra-2` | The stars are mine to call. |
+| `lyra-2` | Count them as they fall! |
+| `lyra-3` | Your stars have burned out! |
+| `lyra-4` | You can't outrun the sky! |
 | `pebble-1` | Mountains don't move. I do. |
 | `pebble-2` | Bigger. Stronger. ROCK! |
 | `wren-1` | Loose them all! |
