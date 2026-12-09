@@ -3,7 +3,7 @@
 Put one audio file per line in this folder. The next deploy embeds them in the game, and any line
 without a file keeps the robot (browser speech) voice.
 
-- **Name**: `<name>.mp3` from the table below, e.g. `lyra-1.mp3`. `.m4a` (phone voice memos) and
+- **Name**: `<name>.mp3` from the table below (Rex also has `rex-close-<n>` lines for his execute), e.g. `lyra-1.mp3`. `.m4a` (phone voice memos) and
   `.wav` work too; MP3 or M4A keep the page small. Upper or lower case both work.
 - **Upload**: on GitHub open this `voice/` folder, choose **Add file → Upload files**, drop the files
   in, and commit to a branch (or to main to go live after the deploy).
@@ -49,8 +49,14 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `searra-2` | Only ashes will remain. |
 | `searra-3` | Face the flames! |
 | `searra-4` | Welcome to my world! |
-| `rex-1` | Sold! No refunds. |
-| `rex-2` | Let me close this deal. |
+| `rex-1` | Would that help, by chance? |
+| `rex-2` | All strings attached! |
+| `rex-3` | Try before you die! |
+| `rex-4` | Limited time only! |
+| `rex-close-1` | I'm just circling back. (when the mark executes) |
+| `rex-close-2` | But wait, there was more! |
+| `rex-close-3` | You're overdraft! |
+| `rex-close-4` | Pleasure doing business. |
 | `burdock-1` | Grow, my darlings! |
 | `burdock-2` | Soak up the sun. |
 | `fizzwick-1` | Light it up! |

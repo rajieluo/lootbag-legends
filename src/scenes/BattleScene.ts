@@ -2195,6 +2195,7 @@ export class BattleScene extends Phaser.Scene {
         this.wave(foe, 140, 0xfacc15, true);
         this.cameras.main.flash(200, 120, 110, 20);
         floatText(this, p.x, p.y - 90, `💲 DEAL CLOSED 💲`, '#facc15', 36, CRIT_GLOW);
+        this.ultLine(e.side, this.ballPos(e.side), 'close', 1);
         break;
       }
       case 'fatigue': {
@@ -2228,17 +2229,22 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  /** Ultimate voice line: a callout over the ball and a spoken cue (lines rotate; see data/voiceLines.ts). */
-  private ultLine(side: Side, p: { x: number; y: number }) {
+  /**
+   * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts). Each fight starts at a line picked
+   * from its seed, then they rotate, so once-per-fight ults (Rex) still use all their lines and replays say the same thing.
+   */
+  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines', nth = this.ultCount[side]) {
     const v = ULT_VOICE[this.champs[side].id];
-    if (!v?.lines.length) return;
-    const line = v.lines[(this.ultCount[side] - 1) % v.lines.length];
+    const lines = v?.[set];
+    if (!v || !lines?.length) return;
+    const start = ((session.battle?.seed ?? 0) >>> 0) + side;
+    const line = lines[(start + nth - 1) % lines.length];
     const y = Math.max(AY + 30, p.y - 130);
     const t = text(this, Phaser.Math.Clamp(p.x, 200, W - 200), y, `“${line}”`, 26, v.color, { fontStyle: 'italic bold', stroke: '#000000', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(55).setScale(0.6);
     this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 1300, duration: 600, onComplete: () => t.destroy() });
-    voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice });
+    voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
   }
 
   /** Wall bounces and the two balls knocking together, read from the snapshots (positions are clamped to the walls). */

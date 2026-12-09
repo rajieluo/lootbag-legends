@@ -15,7 +15,10 @@ export const VOICE_MODE: VoiceMode = 'recorded';
  * voice only shape the robot voice; recorded clips play as they are (see voiceClips.ts).
  */
 export interface VoiceDef {
+  /** Spoken when the ultimate fires. Each fight starts at a different line (picked from the fight's seed), then they rotate. */
   lines: string[];
+  /** Rex only: spoken when Demo and Close's mark executes the enemy. Rotates like `lines`. */
+  close?: string[];
   /** Speech pitch, 0 to 2 (1 = normal). */
   pitch: number;
   /** Speech rate, 0.5 to 2 (1 = normal). */
@@ -35,7 +38,8 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   varro: { lines: ['Return, my blades!', 'Pick a favorite!', 'A thousand cuts!', 'No blade left behind!'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
   hektor: { lines: ['Doom from above!', 'Bow before Doom!', 'Defy no longer!', 'Bask in my brilliance!'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
   searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
-  rex: { lines: ['Sold! No refunds.', 'Let me close this deal.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
+  rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
+    close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
   burdock: { lines: ['Grow, my darlings!', 'Soak up the sun.'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };

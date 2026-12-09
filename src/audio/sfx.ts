@@ -825,10 +825,11 @@ class Voice {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   }
 
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male' } = {}) {
+  /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
     if (sfx.level <= 0) return;
     const now = performance.now();
-    if (now < this.busyUntil) return; // don't talk over a line that is still playing
+    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
