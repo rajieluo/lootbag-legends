@@ -34,7 +34,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   kesh: { lines: ['Into the veil.', "Don't blink.", 'From the shadows.', "Time's up."], pitch: 0.8, rate: 0.9, color: '#a78bfa', voice: 'male' },
   varro: { lines: ['Return, my blades!', 'Pick a favorite!', 'A thousand cuts!', 'No blade left behind!'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
   hektor: { lines: ['Doom from above!', 'Bow before Doom!', 'Defy no longer!', 'Bask in my brilliance!'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
-  searra: { lines: ['Everything burns!', 'Dinner is served.'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
+  searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
   rex: { lines: ['Sold! No refunds.', 'Let me close this deal.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
   burdock: { lines: ['Grow, my darlings!', 'Soak up the sun.'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },

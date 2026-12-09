@@ -45,8 +45,10 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `hektor-2` | Bow before Doom! |
 | `hektor-3` | Defy no longer! |
 | `hektor-4` | Bask in my brilliance! |
-| `searra-1` | Everything burns! |
-| `searra-2` | Dinner is served. |
+| `searra-1` | Join the inferno! |
+| `searra-2` | Only ashes will remain. |
+| `searra-3` | Face the flames! |
+| `searra-4` | Welcome to my world! |
 | `rex-1` | Sold! No refunds. |
 | `rex-2` | Let me close this deal. |
 | `burdock-1` | Grow, my darlings! |
