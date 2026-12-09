@@ -21,7 +21,7 @@ import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
 import { soundButton } from '../ui/soundButton';
-import { ULT_VOICE } from '../data/voiceLines';
+import { ULT_VOICE, nextVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
@@ -2195,7 +2195,7 @@ export class BattleScene extends Phaser.Scene {
         this.wave(foe, 140, 0xfacc15, true);
         this.cameras.main.flash(200, 120, 110, 20);
         floatText(this, p.x, p.y - 90, `💲 DEAL CLOSED 💲`, '#facc15', 36, CRIT_GLOW);
-        this.ultLine(e.side, this.ballPos(e.side), 'close', 1);
+        this.ultLine(e.side, this.ballPos(e.side), 'close');
         break;
       }
       case 'fatigue': {
@@ -2230,15 +2230,15 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts). Each fight starts at a line picked
-   * from its seed, then they rotate, so once-per-fight ults (Rex) still use all their lines and replays say the same thing.
+   * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts). Lines go 1, 2, 3, 4 by ults used,
+   * counting across fights per champion (nextVoiceLine), so a once-per-fight ult (Rex) still works through all its lines.
    */
-  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines', nth = this.ultCount[side]) {
-    const v = ULT_VOICE[this.champs[side].id];
+  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines') {
+    const id = this.champs[side].id;
+    const v = ULT_VOICE[id];
     const lines = v?.[set];
     if (!v || !lines?.length) return;
-    const start = ((session.battle?.seed ?? 0) >>> 0) + side;
-    const line = lines[(start + nth - 1) % lines.length];
+    const line = lines[nextVoiceLine(`${id}:${set}`, lines.length)];
     const y = Math.max(AY + 30, p.y - 130);
     const t = text(this, Phaser.Math.Clamp(p.x, 200, W - 200), y, `“${line}”`, 26, v.color, { fontStyle: 'italic bold', stroke: '#000000', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(55).setScale(0.6);
