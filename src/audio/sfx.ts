@@ -6,7 +6,7 @@
  * Settings (volume 0..1, muted) persist in localStorage.
  */
 
-import { VOICE_CLIPS } from '../data/voiceClips';
+import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
 
 const KEY = 'backpack-battler:audio';
 
@@ -791,8 +791,8 @@ export const sfx = new SfxEngine();
 // ---------- voice lines (browser speech synthesis) ----------
 
 /**
- * Speaks lines. Uses a pre-rendered clip from data/voiceClips.ts when one exists for the exact line
- * (rendered offline with Kokoro / Pocket TTS), otherwise the browser's built-in speech voice.
+ * Speaks lines. Uses a recorded clip from the voice/ folder (data/voiceClips.ts) when one exists for
+ * the line and the voice mode is 'recorded', otherwise the browser's built-in speech voice.
  * Silent when muted.
  */
 // Browsers don't say which voices are female or male, so go by the well-known voice names on each platform.
@@ -817,6 +817,7 @@ class Voice {
   /** Start decoding the clips for these lines (call when a fight starts). */
   preload(lines: string[]) {
     sfx.unlock();
+    if (voiceMode() === 'robot') return;
     for (const l of lines) if (VOICE_CLIPS[l]) sfx.loadClip(VOICE_CLIPS[l]);
   }
 
@@ -824,11 +825,12 @@ class Voice {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   }
 
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male' } = {}) {
+  /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
     if (sfx.level <= 0) return;
     const now = performance.now();
-    if (now < this.busyUntil) return; // don't talk over a line that is still playing
-    const clip = VOICE_CLIPS[line];
+    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
       if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }
