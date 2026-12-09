@@ -145,7 +145,7 @@ const eye2 = (x: number, y: number, iris: string, ring: string, dir: number, sli
   line(`M${x - dir * 10} ${y + 1} l${-dir * 3.4} -2.6`, '#1e1418', 1.8);
 const brow = (x: number, y: number, col: string, dir: number, tilt = 0) => path(`M${x - dir * 12} ${y + 2 - tilt} Q${x - dir * 2} ${y - 5} ${x + dir * 11} ${y + tilt} Q${x - dir * 2} ${y - 1.4} ${x - dir * 12} ${y + 2 - tilt}Z`, col) ;
 
-const wren: Portrait = { bg: ['#fbe59a', '#a3641c'], art:
+const wren: Portrait = { bg: ['#ffb0c8', '#6a1a44'], art:
   rays(100, 100, 'rgba(255,255,255,0.10)', 10) +
   [[22, 150, 30], [180, 150, -40], [28, 34, 60], [176, 96, 10]].map(([x, y, r]) => `<g transform="translate(${x} ${y}) rotate(${r})">${path('M0 0 Q8 -8 18 0 Q8 8 0 0Z', '#6fae3c')}${path('M0 0 Q8 4 18 0 Q8 8 0 0Z', '#3f7d2a')}</g>`).join('') +
   // quiver arrows over her shoulder
@@ -247,7 +247,7 @@ const varro: Portrait = { bg: ['#7ba3cf', '#101828'], art:
   path('M33 190 L53 192 L52 201 L32 199Z', '#e0443a') + path('M43 191 L53 192 L52 201 L42 200Z', '#a82a22'),
 };
 
-const fizzwick: Portrait = { bg: ['#f2983a', '#4a1c0c'], art:
+const fizzwick: Portrait = { bg: ['#6f9bff', '#0e1a4c'], art:
   rays(100, 100, 'rgba(255,230,150,0.08)', 12) +
   // body and apron
   path('M32 204 Q40 150 100 144 Q160 150 168 204Z', '#5d7f3a') + path('M100 144 Q160 150 168 204 L128 204Z', '#3d5a26') +
