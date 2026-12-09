@@ -11,6 +11,7 @@ import { sendReplay } from '../ui/replayShare';
 import { isSaved, replayId, saveReplay } from '../game/savedReplays';
 import { getPlayerName } from '../game/playerName';
 import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
+import { bigItemCount, markDoomEarned } from '../game/doomEvent';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
@@ -170,13 +171,16 @@ export class BattleScene extends Phaser.Scene {
       // Replay: clearly marked, so it never reads as a live fight.
       text(this, W / 2, 26, `🔁 Replay · Round ${this.round}`, 24, '#fde68a', { fontStyle: 'bold', backgroundColor: '#3a2d0a', padding: { x: 12, y: 4 } }).setOrigin(0.5);
       text(this, AX + 12, AY + 10, 'REPLAY', 22, '#fde68a', { fontStyle: 'bold' }).setAlpha(0.55).setDepth(20);
+    } else if (battle.doom) {
+      // Doom's arrival (game/doomEvent.ts): outside the run, so no round or streak.
+      text(this, W / 2, 26, `☄️ DOOM · ${battle.doom.tier} Epic/Legendary items`, 24, '#f87171', { fontStyle: 'bold' }).setOrigin(0.5);
     } else {
       const roundT = text(this, W / 2, 26, `Round ${this.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
       // Win streak going into this fight (Roger: fights won in a row this run).
       streakBadge(this, W / 2 + roundT.width / 2 + 12, 26, winStreak(run!), { size: 18 });
     }
     // Who the opponent is: another player's recorded board (async PvP) or a generated bot.
-    text(this, 30, 26, replay ? (battle.enemySource === 'ghost' ? '👻 Player ghost' : '🤖 Bot opponent') : opponentTag(battle), 18, battle.enemySource === 'ghost' ? '#c4b5fd' : '#6b6585', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    text(this, 30, 26, replay ? (battle.enemySource === 'ghost' ? '👻 Player ghost' : '🤖 Bot opponent') : opponentTag(battle), 18, battle.doom ? '#fca5a5' : battle.enemySource === 'ghost' ? '#c4b5fd' : '#6b6585', { fontStyle: 'bold' }).setOrigin(0, 0.5);
     this.clock = text(this, W - 30, 26, '0.0s', 22, '#a59fc0').setOrigin(1, 0.5);
     // Enemy on top, you below (same order as the skill rows under the arena).
     this.bars = [this.makeBars(this.names[0], 150, 0), this.makeBars(this.names[1], 64, 1)];
@@ -2533,8 +2537,11 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed = battle.result.duration;
     this.drawState();
     const won = battle.result.winner === 0;
+    // Doom's fight (game/doomEvent.ts) is outside the run: nothing is recorded, and Hektor unlocks win or lose.
+    const doom = replay ? undefined : battle.doom;
+    if (doom) markDoomEarned();
     // A replay is only watched: no gold, trophies, lives, ghost recording, match log or stats.
-    if (!replay) {
+    else if (!replay) {
       applyResult(run, battle);
       saveRun(run);
     }
@@ -2555,7 +2562,13 @@ export class BattleScene extends Phaser.Scene {
     box.add(g);
     box.add(text(this, 0, top + 56, `${replay ? '🔁 ' : ''}${replay && this.names[0] !== 'You' ? `${this.names[0]} ${won ? 'won' : 'lost'}` : won ? 'Victory' : 'Defeat'}`, 52, won ? hex(C.good) : hex(C.bad), { fontStyle: 'bold' }).setOrigin(0.5));
     let y = top + 150;
-    if (replay) {
+    if (doom) {
+      box.add(text(this, 0, top + 112, won ? 'You beat Doom!' : 'Doom wins… this time.', 24, '#e7e2f7').setOrigin(0.5));
+      box.add(text(this, 0, y, '🔓 Hektor Van Doom unlocked!', 26, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5, 0));
+      y += 40;
+      box.add(text(this, 0, y, `☄️ Doom brought ${doom.tier} Epic/Legendary items (your final board had ${bigItemCount(battle.playerBoard)})`, 16, '#a59fc0', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
+      y += 28;
+    } else if (replay) {
       box.add(text(this, 0, top + 112, `Replay of round ${this.round}`, 24, '#fde68a').setOrigin(0.5));
       if (replay.outdated) {
         box.add(text(this, 0, y, 'Items changed since this fight, so the replay can differ from the real result.', 16, '#fbbf24', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
@@ -2577,7 +2590,7 @@ export class BattleScene extends Phaser.Scene {
       y += g0?.dropped.length ? 50 : 28;
     }
     const used = battle.playerBoard.items.filter((i) => isConsumable(i.defId)).map((i) => ITEM_BY_ID[i.defId].name);
-    if (used.length) {
+    if (used.length && !doom) {
       box.add(text(this, 0, y, `🍽️ Used up: ${used.join(', ')}`, 16, '#fca5a5', { align: 'center', wordWrap: { width: 600 } }).setOrigin(0.5, 0));
       y += 28;
     }
@@ -2657,7 +2670,7 @@ export class BattleScene extends Phaser.Scene {
     box.add(fitText(text(this, cx[2], y, this.names[1], 20, hex(SIDE_COLOR[1]), { fontStyle: 'bold' }).setOrigin(0.5, 0), 116));
     y += 30;
     // Rows squeeze a little when the replay buttons and a long table would otherwise overlap.
-    const hasReplayRow = !!replay || (!!run && !run.tutorial && run.history.length > 0);
+    const hasReplayRow = !!replay || (!doom && (!!run && !run.tutorial && run.history.length > 0));
     const tableEnd = BH / 2 - 52 - (hasReplayRow ? 86 + 32 : 36) - 40;
     const step = Math.max(22, Math.min(28, Math.floor((tableEnd - y) / rows.length)));
     rows.forEach(([label, a, b], i) => {
@@ -2673,6 +2686,15 @@ export class BattleScene extends Phaser.Scene {
     });
     box.add(text(this, -316, y + 6, 'Damage is counted after the target\'s armor and MR. "Stopped by armor / MR" is what your own defenses blocked.', 13, '#6b6585', { wordWrap: { width: 632 } }));
 
+    if (doom) {
+      box.add(button(this, 0, BH / 2 - 52, 440, 72, 'Back to results', () => {
+        session.battle = null;
+        this.scene.start('end', { afterDoom: true });
+      }, { size: 30, fill: 0x166534 }));
+      box.setScale(0.8).setAlpha(0);
+      this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 220, ease: 'Back.easeOut' });
+      return;
+    }
     const by = BH / 2 - 52;
     // Replays (Roger, Dec 5): a row to watch again, send the fight as a link, or save it on this device,
     // above the button that moves on. The tutorial keeps its single button.
@@ -2718,6 +2740,7 @@ export class BattleScene extends Phaser.Scene {
 
 /** Short label for the opponent's source, shown at the top of the fight. */
 function opponentTag(battle: BattleSetup): string {
+  if (battle.doom) return '';
   if (session.run?.tutorial) return '🎓 Practice fight';
   if (battle.enemySource !== 'ghost' || !battle.ghost) return '🤖 Bot opponent';
   return `👻 Player ghost · 🏆${battle.ghost.wins} ❤️${battle.ghost.lives}`;

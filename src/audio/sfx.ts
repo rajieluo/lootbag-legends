@@ -46,7 +46,9 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost';
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  // Doom's arrival (results screen)
+  | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
@@ -524,6 +526,17 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.tone({ type: 'sawtooth', freq: 600 * p, to: 1800 * p, dur: 0.12, gain: 0.1, lp: 4000 });
     a.tone({ type: 'square', freq: 220 * p, to: 200 * p, dur: 0.22, gain: 0.05, at: 0.05, lp: 1500 });
     a.noise({ filter: 'highpass', freq: 4000, dur: 0.1, gain: 0.06 });
+  },
+  // Doom's arrival: the satellite locking on, faster and faster
+  doomLock: (a, p) => {
+    [0, 0.3, 0.55, 0.75, 0.9, 1.02, 1.12, 1.2, 1.27, 1.33].forEach((at, i) => a.tone({ type: 'square', freq: (1200 + i * 60) * p, dur: 0.05, gain: 0.07, at, lp: 3200 }));
+    a.tone({ type: 'sine', freq: 90 * p, to: 260 * p, dur: 1.4, gain: 0.1, attack: 0.6 });
+  },
+  // Doom's reveal: a low, dark brass chord that sinks, with a rumble under it
+  doomReveal: (a, p) => {
+    for (const f of [N.C3 / 2, N.C3, N.Eb4 / 2, N.G3]) a.tone({ type: 'sawtooth', freq: f * p, to: f * 0.94 * p, dur: 2.2, gain: 0.07, attack: 0.25, lp: 900 });
+    a.noise({ filter: 'lowpass', freq: 300, to: 60, dur: 2, gain: 0.18 });
+    a.tone({ type: 'sine', freq: 55 * p, to: 40 * p, dur: 2.2, gain: 0.3, attack: 0.1 });
   },
   // Orbital Laser strike: a falling whine, then a heavy blast
   orbital: (a, p) => {

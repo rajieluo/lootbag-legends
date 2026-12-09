@@ -4,7 +4,8 @@
  * Unlocked champions show in the picker with a 🧪 tag; their runs are recorded as usual, but only
  * devices that have unlocked the champion are ever matched against them (see GhostPool.matchup).
  */
-import { CHAMPION_LIST, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
+import { CHAMPION_LIST, UNLOCK_CODES, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
+import { DOOM_ID, doomLocked } from './doomEvent';
 
 const KEY = 'backpack-battler:dev-unlocks';
 
@@ -28,19 +29,30 @@ export const isUnlocked = (championId: string) => isReleased(championId) || load
 /** Unreleased champions unlocked on this device (that exist in this build). */
 export const devUnlocked = (): ChampionDef[] => CHAMPION_LIST.filter((c) => !isReleased(c.id) && load().includes(c.id));
 
+/**
+ * May this player pick the champion? Released ones, except Hektor until this player has met Doom (game/doomEvent.ts),
+ * plus this device's dev unlocks. Ghost pools still use isUnlocked: a locked Hektor can still be fought.
+ */
+export const isPlayable = (championId: string) =>
+  (isReleased(championId) && !(championId === DOOM_ID && doomLocked())) || load().includes(championId);
+
 /** Champions in the picker: released ones plus this device's dev unlocks. */
-export const playableChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isUnlocked(c.id));
+export const playableChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isPlayable(c.id));
+
+/** Released champions this player hasn't unlocked yet (Hektor before Doom's arrival): shown locked in the picker. */
+export const lockedChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isReleased(c.id) && !isPlayable(c.id));
 
 /** Champions bots may play: released only, so no one meets an unreleased champion through a bot. */
 export const releasedChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isReleased(c.id));
 
 /**
- * If the text is an unreleased champion's code, toggles that champion's unlock and says what
+ * If the text is an unreleased (or in-game-unlocked) champion's code, toggles that champion's unlock and says what
  * happened; otherwise null (it's an ordinary name).
  */
 export function tryDevCode(raw: string): { championId: string; name: string; unlocked: boolean } | null {
   const h = devCodeHash(raw);
-  const id = Object.keys(UNRELEASED).find((k) => UNRELEASED[k] === h);
+  const codes = { ...UNLOCK_CODES, ...UNRELEASED };
+  const id = Object.keys(codes).find((k) => codes[k] === h);
   if (!id) return null;
   const ids = load();
   const unlocked = !ids.includes(id);

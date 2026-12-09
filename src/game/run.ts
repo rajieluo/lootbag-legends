@@ -433,6 +433,8 @@ export interface BattleSetup {
   interest?: number;
   /** Demo and Close: the item thrown away in this fight and the gold it paid (filled in by applyResult). */
   sold?: { item: string; gold: number };
+  /** Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run. */
+  doom?: { tier: 4 | 5 | 6; round: number };
 }
 
 /**

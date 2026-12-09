@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
-import { devUnlocked, playableChampions } from '../game/devUnlock';
+import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
@@ -158,7 +158,9 @@ export class MenuScene extends Phaser.Scene {
    * one (4/3, 4/4, 5/4, 5/5). Tap to pick; the picked one gets a gold ring.
    */
   private roster() {
-    const n = this.champs.length, rows = n >= 4 ? 2 : 1, perRow = Math.ceil(n / rows);
+    // Champions this player hasn't unlocked yet (Hektor before Doom's arrival) close the strip as locked slots.
+    const locked = lockedChampions();
+    const n = this.champs.length + locked.length, rows = n >= 4 ? 2 : 1, perRow = Math.ceil(n / rows);
     const d = Math.min(ROSTER_D, Math.floor(FULL / perRow) - 16), step = Math.min(d + 34, FULL / perRow);
     this.rosterAt = {};
     this.rosterMark = this.add.container(0, 0);
@@ -171,6 +173,11 @@ export class MenuScene extends Phaser.Scene {
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
       this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
         .on('pointerup', () => { if (c.id !== this.picked) { sfx.play('click'); this.pick(c.id); } });
+    });
+    locked.forEach((_c, j) => {
+      const i = this.champs.length + j;
+      const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
+      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step);
     });
     // A second row pushes the buttons below it down.
     this.below = (rows - 1) * ROSTER_PITCH;
@@ -326,6 +333,28 @@ export class MenuScene extends Phaser.Scene {
     sub.setX(x + 54 + main.width + 12);
     g.fillStyle(fill, 1).fillRoundedRect(x, cy - h / 2, w, h, h / 2);
     g.lineStyle(1.5, line, 1).strokeRoundedRect(x, cy - h / 2, w, h, h / 2);
+  }
+
+  /**
+   * A champion this player hasn't unlocked (Roger, Dec 5): Hektor waits behind a lock until Doom arrives at the end of
+   * any finished run. No portrait, so who it is stays a surprise until the reveal; tapping it gives the hint.
+   */
+  private lockedSlot(x: number, y: number, d: number, step: number) {
+    const g = this.add.graphics();
+    g.fillStyle(0x1a0c14, 1).fillCircle(x, y, d / 2);
+    g.lineStyle(2, 0xef4444, 0.75).strokeCircle(x, y, d / 2);
+    text(this, x, y - 2, '🔒', Math.round(d * 0.36)).setOrigin(0.5);
+    text(this, x, y + d / 2 - 6, '???', 13, '#fca5a5', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+    let tip: Phaser.GameObjects.Text | undefined;
+    this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      sfx.play('deny');
+      tip?.destroy();
+      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, 'Someone is watching your runs… finish one to find out who.', 19, '#fca5a5',
+        { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
+      tip = t;
+      this.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
+      wakeRendering();
+    });
   }
 
   private pick(id: string) {

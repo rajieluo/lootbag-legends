@@ -6,7 +6,7 @@ import { newRun } from '../src/game/run';
 import { botChampion } from '../src/game/bot';
 
 const store: Record<string, string> = {};
-// Pretend Varrie is unreleased with the code "testcode" (Hektor isn't in every build yet).
+// Pretend Varrie is unreleased with the code "testcode" (a champion every build has).
 const ID = 'varro';
 
 beforeEach(() => {
@@ -26,8 +26,8 @@ const ghost = (championId: string, round: number): GhostRun => {
 };
 
 describe('dev unlock for unreleased champions', () => {
-  it('Hektor is unreleased; codes ignore case and outer spaces', () => {
-    expect(isReleased('hektor')).toBe(false);
+  it('Searra is unreleased; codes ignore case and outer spaces', () => {
+    expect(isReleased('searra')).toBe(false);
     expect(devCodeHash(' TestCode ')).toBe(devCodeHash('testcode'));
     expect(devCodeHash('testcode2')).not.toBe(devCodeHash('testcode'));
   });
@@ -54,7 +54,7 @@ describe('dev unlock for unreleased champions', () => {
 
   it('released champions are unaffected and bots only play released champions', () => {
     for (const c of CHAMPION_LIST) if (c.id !== ID && !(c.id in UNRELEASED)) expect(isUnlocked(c.id)).toBe(true);
-    // Hektor (once he's in the build) is never a bot.
-    for (let s = 0; s < 300; s++) expect(botChampion(s)).not.toBe('hektor');
+    // Unreleased champions (Searra) are never bots.
+    for (let s = 0; s < 300; s++) expect(botChampion(s)).not.toBe('searra');
   });
 });

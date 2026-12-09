@@ -11,10 +11,17 @@
  * To release a champion, delete its line. Its recorded dev runs then join everyone's pool.
  */
 export const UNRELEASED: Record<string, string> = {
-  hektor: '2f31396b',
   searra: '82413835',
   rex: '60c189b5',
   burdock: 'd62efbb6',
+};
+
+/**
+ * Released champions that each player still unlocks in game (Hektor: Doom's arrival, game/doomEvent.ts). Their dev
+ * code keeps working, so a dev can skip the unlock on a fresh device (Roger).
+ */
+export const UNLOCK_CODES: Record<string, string> = {
+  hektor: '2f31396b',
 };
 
 /** FNV-1a (32-bit) of the lowercased code, as 8 hex digits. */
