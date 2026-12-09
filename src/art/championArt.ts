@@ -182,7 +182,7 @@ const wren: Portrait = { bg: ['#ffb0c8', '#6a1a44'], art:
   // feather tucked into the hood
   path('M116 34 Q144 0 180 8 Q166 38 130 54Z', '#ea4444') + path('M122 46 Q150 24 180 8 Q166 38 130 54Z', '#a82228') + line('M122 46 Q148 24 176 10', '#ffd0c0', 1.6) +
   // an arrow held up beside her
-  line('M36 204 L60 120', '#6b4426', 4.5) + path('M60 122 L54 96 L66 100Z', '#dfe7ef') + path('M60 122 L60 98 L66 100Z', '#8794a6') + spark(58, 92, 6, '#ffffff'),
+  line('M36 204 L60 120', '#6b4426', 4.5) + path('M67 94 L54 118 L66 122Z', '#dfe7ef') + path('M67 94 L60 120 L66 122Z', '#8794a6') + spark(67, 92, 6, '#ffffff'),
 };
 
 const kesh: Portrait = { bg: ['#bb6ae6', '#240d48'], art:
