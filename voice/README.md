@@ -42,7 +42,9 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `varro-3` (Varrie) | A thousand cuts! |
 | `varro-4` (Varrie) | No blade left behind! |
 | `hektor-1` | Doom from above! |
-| `hektor-2` | Hold still. |
+| `hektor-2` | Bow before Doom! |
+| `hektor-3` | Defy no longer! |
+| `hektor-4` | Bask in my brilliance! |
 | `searra-1` | Everything burns! |
 | `searra-2` | Dinner is served. |
 | `rex-1` | Sold! No refunds. |
