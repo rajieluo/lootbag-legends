@@ -4,6 +4,7 @@ import { simulate, type BattleResult } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, newRunId, type GhostRun } from './ghosts';
+import { canFace } from './devUnlock';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
@@ -381,7 +382,7 @@ export interface PoolSlot {
 }
 
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
-const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot));
+const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), canFace);
 
 /**
  * This round's opponent pool (Roger, Dec 1): the closest-record ghosts, then bots in the slots left,
@@ -410,7 +411,7 @@ let poolCache: { key: string; slots: PoolSlot[] } | null = null;
 function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
   const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
-  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed);
+  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, canFace);
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }

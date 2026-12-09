@@ -46,7 +46,11 @@ export function rollSeed(rng: Rng, championId: string, round: number, ownedFamil
 /** Picks the champion a bot plays this fight. */
 /** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
 const BOT_CHAMPIONS = CHAMPION_LIST.filter((c) => isReleased(c.id));
-export const botChampion = (seed: number) => new Rng(seed ^ 0x5bd1e995).pick(BOT_CHAMPIONS).id;
+/** `allowed` narrows the pick for this player (game/run.ts: no Hektor before they meet Doom). */
+export const botChampion = (seed: number, allowed: (id: string) => boolean = () => true) => {
+  const pool = BOT_CHAMPIONS.filter((c) => allowed(c.id));
+  return new Rng(seed ^ 0x5bd1e995).pick(pool.length ? pool : BOT_CHAMPIONS).id;
+};
 
 /** Share of a player's total earnings a bot gets to spend (weaker early so new players can win). */
 export const botStrength = (round: number) => Math.min(1, 0.55 + 0.035 * round);
