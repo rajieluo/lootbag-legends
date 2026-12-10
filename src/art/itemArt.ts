@@ -1,9 +1,13 @@
 import { PLANT_ART } from './plantArt';
+import { PAINTED_ART } from './paintedItems';
+import { makeCtx } from './svgKit';
+import { styleSvg } from './itemStyle';
 /**
  * Placeholder item art (Roger, Nov 30): one hand-authored flat SVG per item and bag, until real artists take over.
  * Each drawing uses 100 units per backpack cell in the item's unrotated bounding box (w*100 x h*100),
  * and is clipped to the item's real cells, so shaped items never paint into their holes.
  * Style: flat 2D high fantasy, dark ink outline, one highlight. No art or likenesses from other games.
+ * Dec 10 overhaul: items redrawn in paintedItems.ts win over these; these stay as the fallback (shown restyled).
  */
 
 // ---- palette ----
@@ -718,15 +722,26 @@ type Cell = [number, number];
  * `cells` and `w`/`h` come from shapeCells()/size() in game/grid.ts; px sets the pixel size of one cell.
  * Returns null when there is no art for this id (callers fall back to the emoji icon).
  */
-export function artSvg(id: string, cells: Cell[], w: number, h: number, px?: number, opts: { uid?: string; background?: string } = {}): string | null {
+export function artSvg(id: string, cells: Cell[], w: number, h: number, px?: number, opts: { uid?: string; background?: string; flat?: boolean } = {}): string | null {
+  const painted = opts.flat ? undefined : PAINTED_ART[id];
   const body = ITEM_ART[id] ?? BAG_ART[id];
-  if (!body) return null;
-  const cid = `clip-${opts.uid ?? id}`;
+  if (!body && !painted) return null;
+  const uid = (opts.uid ?? id).replace(/[^a-zA-Z0-9_-]/g, '');
+  const cid = `clip-${uid}`;
   const rects = cells.map(([x, y]) => `<rect x="${x * 100}" y="${y * 100}" width="100" height="100"/>`).join('');
   const size = px ? ` width="${w * px}" height="${h * px}"` : '';
   const bg = opts.background ? `<g fill="${opts.background}">${rects}</g>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 100} ${h * 100}"${size}><defs><clipPath id="${cid}">${rects}</clipPath></defs>${bg}` +
-    `<g clip-path="url(#${cid})" stroke="${O}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
+  if (!painted) {
+    const flat = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 100} ${h * 100}"${size}><defs><clipPath id="${cid}">${rects}</clipPath></defs>${bg}` +
+      `<g clip-path="url(#${cid})" stroke="${O}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
+    // not redrawn yet: give the flat drawing the painted treatment (gradients, no outline, shadow)
+    return opts.flat ? flat : styleSvg(flat, 'painted', uid);
+  }
+  const { c, defs } = makeCtx(`${uid}-`);
+  const art = painted(c);
+  const shadow = `<filter id="${uid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#0b0618" flood-opacity=".75"/></filter>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 100} ${h * 100}"${size}><defs><clipPath id="${cid}">${rects}</clipPath>${defs()}${shadow}</defs>${bg}` +
+    `<g clip-path="url(#${cid})"><g filter="url(#${uid}-sh)" stroke="none">${art}</g></g></svg>`;
 }
 
-export const hasArt = (id: string) => id in ITEM_ART || id in BAG_ART;
+export const hasArt = (id: string) => id in PAINTED_ART || id in ITEM_ART || id in BAG_ART;
