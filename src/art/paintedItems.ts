@@ -1,0 +1,251 @@
+/**
+ * Painted item art (Roger, Dec 10 2026: item visual overhaul to match the painted champion portraits).
+ * Same layout as itemArt.ts: 100 units per backpack cell in the item's unrotated box, clipped to its cells by artSvg().
+ * Style A "Painted": no ink outline, light from the top-left, soft glows on magic parts, a drop shadow added by artSvg().
+ * Items without an entry here fall back to their flat drawing in itemArt.ts, restyled by styleSvg().
+ */
+import { type Draw, NS, poly, path, circ, rect, ell, line, g, spark, star, heartD, glow, spikes2, lit, ball, shade } from './svgKit';
+
+const f = (n: number) => +n.toFixed(1);
+
+export const PAINTED_ART: Record<string, Draw> = {
+  wooden_sword: (c) =>
+    // blade: lit left plane, shaded right plane, centre ridge
+    poly([50, 8, 33, 36, 35, 126, 50, 126], c.lin([[0, '#f6d9a2'], [1, '#d9a564']], 0, 0, 0, 1)) +
+    poly([50, 8, 67, 36, 65, 126, 50, 126], c.lin([[0, '#c48d52'], [1, '#93602f']], 0, 0, 0, 1)) +
+    line('M50 14 V122', '#fff0cf', 2, 'opacity=".55"') +
+    line('M41 46 Q44 80 41 118', '#b78047', 2, 'opacity=".55"') + line('M58 56 Q55 86 59 116', '#6f4420', 2, 'opacity=".5"') +
+    line('M49 9 L34 36 L36 120', '#fff4dc', 2, 'opacity=".6"') +
+    // guard
+    rect(14, 124, 72, 17, c.lin([[0, '#b67c43'], [1, '#5c381c']], 0, 0, 0, 1), 8) + rect(19, 126, 60, 4, '#e0a96a', 2, `${NS} opacity=".7"`) +
+    circ(16, 132, 6, c.rad([[0, '#d9a066'], [1, '#6e4322']], 0.35, 0.3)) + circ(84, 132, 6, c.rad([[0, '#d9a066'], [1, '#6e4322']], 0.35, 0.3)) +
+    // grip with leather wrap
+    rect(41, 141, 18, 36, c.lin([[0, '#6f4a30'], [0.5, '#4a2e1c'], [1, '#26170e']], 0, 0, 1, 0), 3) +
+    [146, 155, 164].map((y) => path(`M41 ${y} L59 ${y + 5} L59 ${y + 9} L41 ${y + 4}Z`, '#8f6142', `${NS} opacity=".85"`)).join('') +
+    // pommel
+    circ(50, 185, 11, c.rad([[0, '#e0a96a'], [0.6, '#9c6633'], [1, '#4e2f17']], 0.35, 0.3)) + circ(46, 181, 3.5, '#fbe2bb', NS),
+
+  health_potion: (c) =>
+    glow(c, 50, 64, 48, 44, '#ff3b4a', 0.4) +
+    // neck and cork
+    rect(40, 17, 20, 20, c.lin([[0, 'rgba(235,245,255,.85)'], [1, 'rgba(160,185,215,.75)']], 0, 0, 1, 0), 3) +
+    rect(36, 6, 28, 14, c.lin([[0, '#d9a774'], [1, '#7a4c28']], 0, 0, 0, 1), 4) + rect(39, 8, 14, 3, '#f3d0a4', 1.5, `${NS} opacity=".8"`) +
+    // glass bulb
+    circ(50, 63, 31, c.rad([[0, 'rgba(240,248,255,.6)'], [1, 'rgba(150,175,210,.55)']], 0.35, 0.3)) +
+    // liquid
+    path('M21.5 60 Q50 49 78.5 60 A29 29 0 1 1 21.5 60Z', c.rad([[0, '#ff7a7a'], [0.55, '#d81e34'], [1, '#6e0716']], 0.38, 0.3, 0.75), NS) +
+    path('M21.5 60 Q50 49 78.5 60 Q50 67 21.5 60Z', '#ff9b9b', `${NS} opacity=".75"`) +
+    path(heartD(50, 75, 8), '#ffe3e3', `${NS} opacity=".9"`) +
+    circ(36, 80, 2.6, '#ffc9c9', NS) + circ(64, 70, 2, '#ffc9c9', NS) + circ(58, 86, 1.6, '#ffc9c9', NS) +
+    // glass shine
+    ell(36, 50, 5.5, 12, 'rgba(255,255,255,.75)', `${NS} transform="rotate(32 36 50)"`) + circ(67, 82, 3, 'rgba(255,255,255,.35)', NS) +
+    circ(50, 63, 30, 'none', 'stroke="rgba(255,255,255,.35)" stroke-width="2"'),
+
+  garnet_shard: (c) =>
+    glow(c, 50, 104, 48, 96, '#ff2d55', 0.38) +
+    // side crystal behind
+    poly([70, 158, 86, 128, 94, 176, 76, 190], c.lin([[0, '#ff8094'], [1, '#8e0f28']], 0, 0, 1, 1)) + poly([86, 128, 94, 176, 84, 170], '#6a0a1e', NS) +
+    // main crystal facets
+    poly([50, 10, 22, 54, 40, 62], c.lin([[0, '#ffc1cb'], [1, '#ff6f86']], 0, 0, 1, 1)) +
+    poly([50, 10, 40, 62, 60, 62], c.lin([[0, '#ff8ea0'], [1, '#ff3f5f']], 0, 0, 0, 1)) +
+    poly([50, 10, 60, 62, 78, 54], c.lin([[0, '#f04060'], [1, '#a5102e']], 0, 0, 1, 1)) +
+    poly([22, 54, 40, 62, 42, 166, 30, 170], c.lin([[0, '#ff5c78'], [1, '#c4163a']], 0, 0, 0, 1)) +
+    poly([40, 62, 60, 62, 58, 166, 42, 166], c.lin([[0, '#f02d50'], [0.5, '#d01b3f'], [1, '#9e0f2c']], 0, 0, 0, 1)) +
+    poly([60, 62, 78, 54, 70, 170, 58, 166], c.lin([[0, '#a8122f'], [1, '#5e0718']], 0, 0, 0, 1)) +
+    poly([30, 170, 42, 166, 50, 192], '#b31432') + poly([42, 166, 58, 166, 50, 192], '#8c0e28') + poly([58, 166, 70, 170, 50, 192], '#560615') +
+    // inner light
+    ell(50, 112, 7, 40, c.rad([[0, '#ffd0d8', 0.7], [1, '#ffd0d8', 0]]), NS) +
+    line('M48 14 L25 54 L32 166', '#ffe1e6', 2, 'opacity=".7"') +
+    spark(34, 42, 9, '#fff') + spark(66, 140, 5, '#ffd0d8'),
+
+  spiked_shield: (c) =>
+    spikes2(100, 100, 64, 97, 10, 0.17, '#eef2f7', '#7d899a') +
+    // steel rim
+    circ(100, 100, 72, c.lin([[0, '#dfe6ee'], [0.5, '#9aa6b5'], [1, '#4f5a6a']], 0, 0, 1, 1)) +
+    // wooden face
+    circ(100, 100, 60, c.rad([[0, '#c08050'], [0.7, '#8a5230'], [1, '#55301a']], 0.35, 0.3, 0.8)) +
+    line('M70 50 Q66 100 72 152 M100 40 V160 M130 50 Q134 100 128 152', '#5a3219', 2.5, 'opacity=".55"') +
+    // rivets
+    Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 10; const x = 100 + Math.cos(a) * 66, y = 100 + Math.sin(a) * 66; return circ(f(x), f(y), 3.6, c.rad([[0, '#ffffff'], [1, '#6b7787']], 0.35, 0.3)); }).join('') +
+    // boss and centre spike
+    circ(100, 100, 26, c.rad([[0, '#ffffff'], [0.45, '#b9c4d0'], [1, '#55606f']], 0.35, 0.3)) +
+    spikes2(100, 100, 12, 40, 4, 0.55, '#f7f9fb', '#8995a5', -Math.PI / 4) +
+    circ(100, 100, 9, c.rad([[0, '#ffffff'], [1, '#7d899a']], 0.35, 0.3)) +
+    path('M44 64 Q58 38 88 32', 'none', `stroke="rgba(255,255,255,.7)" stroke-width="6" stroke-linecap="round"`),
+
+  wizards_overhat: (c) =>
+    glow(c, 200, 160, 200, 150, '#8b5cf6', 0.35) +
+    // brim, back half
+    ell(200, 244, 190, 44, c.lin([[0, '#7c5ed6'], [0.55, '#4a2f9a'], [1, '#22134f']], 0, 0, 0, 1)) +
+    ell(200, 234, 92, 16, '#1d1048', `${NS} opacity=".75"`) +
+    // cone with a bent tip
+    path('M268 16 C240 24 222 50 224 80 C228 116 250 160 262 214 H138 C154 158 176 104 194 66 C212 32 240 18 268 16Z', c.lin([[0, '#9a7cf0'], [0.45, '#6243c0'], [1, '#2a1866']], 0, 0, 1, 0)) +
+    path('M224 80 C228 116 250 160 262 214 H226 C220 160 214 118 224 80Z', '#1a0d45', `${NS} opacity=".35"`) +
+    path('M196 70 C182 104 166 150 154 200', 'none', 'stroke="rgba(255,255,255,.35)" stroke-width="9" stroke-linecap="round"') +
+    path('M206 124 Q214 132 226 126 M178 166 Q190 176 206 170', 'none', 'stroke="#2a1866" stroke-width="3" stroke-linecap="round" opacity=".6"') +
+    // gold band with gem
+    path('M146 180 H256 L264 214 H136Z', c.lin([[0, '#fff0a8'], [0.5, '#f2b631'], [1, '#a8650c']], 0, 0, 0, 1)) +
+    path('M148 184 H254', 'none', 'stroke="#fff6cf" stroke-width="3" opacity=".8"') +
+    poly([200, 182, 214, 197, 200, 212, 186, 197], c.lin([[0, '#a7f3ff'], [1, '#1d8fb0']], 0, 0, 1, 1)) + poly([200, 182, 214, 197, 200, 197], '#e8fdff', `${NS} opacity=".7"`) +
+    // brim front lip
+    path('M10 244 Q200 300 390 244 Q200 284 10 244Z', '#a58cf0', `${NS} opacity=".55"`) +
+    // stars with glow
+    glow(c, 214, 108, 30, 30, '#ffe58a', 0.55) + star(214, 108, 17, c.lin([[0, '#fff6c0'], [1, '#f2b631']], 0, 0, 1, 1)) +
+    glow(c, 176, 160, 20, 20, '#ffe58a', 0.45) + star(176, 160, 10, '#fff1a8') + star(236, 162, 8, '#fff1a8') +
+    spark(284, 34, 12) + spark(120, 216, 7, '#e8dcff') + spark(330, 230, 8, '#e8dcff'),
+
+  emberheart_crest: (c) =>
+    glow(c, 100, 150, 105, 150, '#ff7a1a', 0.4) +
+    // flame wings
+    g('', path('M98 160 C58 150 18 120 8 36 C30 66 46 72 56 70 C40 50 36 28 44 6 C60 42 76 60 96 84Z', c.lin([[0, '#ffe36a'], [0.5, '#ff8a1e'], [1, '#c0281a']], 1, 0, 0, 1)) +
+      path('M96 140 C66 130 40 108 30 70 C48 90 64 94 74 92 C62 76 62 60 66 44 C76 70 86 84 96 98Z', '#ffd84d', `${NS} opacity=".7"`)) +
+    g('translate(200 0) scale(-1 1)', path('M98 160 C58 150 18 120 8 36 C30 66 46 72 56 70 C40 50 36 28 44 6 C60 42 76 60 96 84Z', c.lin([[0, '#ffd04d'], [0.5, '#f06a14'], [1, '#8e1c12']], 1, 0, 0, 1)) +
+      path('M96 140 C66 130 40 108 30 70 C48 90 64 94 74 92 C62 76 62 60 66 44 C76 70 86 84 96 98Z', '#ffb02e', `${NS} opacity=".55"`)) +
+    // centre flame
+    path('M100 126 C80 104 84 74 100 46 C116 74 120 104 100 126Z', c.lin([[0, '#fff3b0'], [1, '#ff7a1a']], 0, 0, 0, 1)) +
+    // shield: gold rim, red scale field
+    path('M38 122 L162 122 L158 212 Q132 266 100 290 Q68 266 42 212Z', c.lin([[0, '#fff0a8'], [0.45, '#e9a823'], [1, '#8a4f08']], 0, 0, 1, 1)) +
+    path('M50 134 L150 134 L146 208 Q124 254 100 274 Q76 254 54 208Z', c.rad([[0, '#ff5a40'], [0.6, '#b51f1f'], [1, '#5e0d0d']], 0.38, 0.3, 0.8)) +
+    [0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((k) => (r === 3 && (k === 0 || k === 4) ? '' : line(`M${58 + k * 19 + (r % 2) * 9 - (r % 2 && k === 4 ? 19 : 0)} ${146 + r * 26} q9 16 18 0`, '#ff8a66', 2.5, 'opacity=".55"'))).join('')).join('') +
+    path('M100 134 H150 L146 208 Q124 254 100 274Z', '#3a0606', `${NS} opacity=".25"`) +
+    // ember heart
+    glow(c, 100, 206, 40, 36, '#ffcf4d', 0.7) +
+    path(heartD(100, 214, 24), c.rad([[0, '#fff6c0'], [0.5, '#ffb02e'], [1, '#e04a12']], 0.45, 0.4)) +
+    path('M52 136 L98 136', 'none', 'stroke="#fff6cf" stroke-width="3" opacity=".7"') +
+    spark(160, 30, 10, '#fff1b0') + spark(40, 22, 7, '#ffd84d') + spark(150, 100, 5, '#fff1b0'),
+
+  // ================= Common / basic components =================
+  iron_plate: (c) => {
+    const body = 'M28 30 Q58 16 76 30 Q100 48 124 30 Q142 16 172 30 L178 62 Q160 76 160 102 L162 160 Q130 188 100 194 Q70 188 38 160 L40 102 Q40 76 22 62Z';
+    return path(body, c.lin([[0, '#f6f9fc'], [0.47, '#c4cdd9'], [0.53, '#8996a8'], [1, '#56616f']], 0, 0, 1, 0)) +
+      line('M100 46 V188', '#ffffff', 3, 'opacity=".6"') +
+      line('M52 92 Q76 108 96 98 M148 92 Q124 108 104 98', '#4a5462', 3, 'opacity=".45"') +
+      line('M30 34 Q58 22 74 34 M126 34 Q142 22 170 34', '#ffffff', 4, 'opacity=".7"') +
+      line('M42 160 Q70 182 100 188', '#ffffff', 3, 'opacity=".35"') +
+      [[48, 66], [152, 66], [56, 150], [144, 150]].map(([x, y]) => circ(x, y, 5, ball(c, '#b8c2ce'), NS)).join('') +
+      path('M46 46 Q50 80 46 120', 'none', 'stroke="rgba(255,255,255,.55)" stroke-width="7" stroke-linecap="round"');
+  },
+
+  apple: (c) =>
+    glow(c, 50, 60, 46, 42, '#7dff9a', 0.18) +
+    path('M50 34 C30 16 8 32 13 58 C18 84 36 93 50 86 C64 93 82 84 87 58 C92 32 70 16 50 34Z', c.rad([[0, '#ff7d73'], [0.5, '#e0262f'], [1, '#7a0c18']], 0.35, 0.35, 0.75)) +
+    path('M50 36 C64 26 80 34 84 52 C78 40 64 36 52 42Z', '#ff9a8f', `${NS} opacity=".4"`) +
+    ell(30, 52, 6, 13, 'rgba(255,255,255,.7)', `${NS} transform="rotate(20 30 52)"`) +
+    line('M50 36 Q51 22 58 12', '#6b4223', 5) +
+    path('M56 22 Q70 6 84 16 Q70 32 56 22Z', c.lin([[0, '#9be27a'], [1, '#2f7d3a']], 0, 0, 1, 1)) + line('M58 21 Q70 17 80 16', '#cdf5b0', 1.5, 'opacity=".8"'),
+
+  whetstone: (c) =>
+    g('rotate(-22 50 54)',
+      poly([12, 44, 22, 34, 90, 34, 80, 44], '#d3d9e0') +
+      rect(12, 44, 68, 26, c.lin([[0, '#a9b1bb'], [1, '#626a76']], 0, 0, 0, 1), 3) +
+      poly([80, 44, 90, 34, 90, 60, 80, 70], '#4d545f') +
+      line('M22 56 h18 M48 60 h22', '#545b66', 2.5, 'opacity=".6"') + line('M26 38 h56', '#ffffff', 2, 'opacity=".6"')) +
+    glow(c, 80, 22, 18, 18, '#ffd34d', 0.6) + spark(80, 22, 13, '#ffe27a') + spark(64, 12, 7, '#fff3c4'),
+
+  stamina_tonic: (c) =>
+    glow(c, 50, 62, 44, 44, '#3fa7f5', 0.4) +
+    rect(41, 10, 18, 20, c.lin([[0, 'rgba(235,245,255,.85)'], [1, 'rgba(150,180,215,.75)']], 0, 0, 1, 0), 3) +
+    rect(38, 4, 24, 11, c.lin([[0, '#d9a774'], [1, '#7a4c28']]), 3) +
+    rect(26, 27, 48, 66, c.lin([[0, 'rgba(235,245,255,.6)'], [1, 'rgba(140,170,210,.55)']], 0, 0, 1, 0), 13) +
+    rect(30, 42, 40, 47, c.lin([[0, '#7cd0ff'], [0.5, '#2b8ae6'], [1, '#123c8a']], 0, 0, 1, 1), 9, NS) +
+    rect(30, 42, 40, 6, '#a8e2ff', 3, `${NS} opacity=".7"`) +
+    glow(c, 51, 64, 14, 18, '#fff5a0', 0.7) +
+    poly([55, 47, 42, 68, 51, 68, 45, 84, 61, 61, 52, 61, 58, 47], c.lin([[0, '#fffbd0'], [1, '#ffcf2e']]), NS) +
+    rect(31, 30, 6, 30, 'rgba(255,255,255,.6)', 3, NS),
+
+  lucky_coin: (c) =>
+    glow(c, 50, 50, 50, 50, '#ffd34d', 0.35) +
+    circ(50, 50, 39, c.lin([[0, '#fff0a8'], [0.45, '#f2b631'], [1, '#8a5208']], 0, 0, 1, 1)) +
+    circ(50, 50, 30, c.lin([[0, '#c88a14'], [1, '#ffe08a']], 0, 0, 1, 1), NS) +
+    circ(50, 50, 27, c.rad([[0, '#ffe78f'], [1, '#e3a21f']], 0.35, 0.3, 0.8), NS) +
+    [[50, 39], [61, 50], [50, 61], [39, 50]].map(([x, y]) => circ(x, y, 9, c.rad([[0, '#a6f0a0'], [0.6, '#3fa34d'], [1, '#1d5e2a']], 0.35, 0.3), NS)).join('') +
+    line('M50 50 Q56 62 54 70', '#1d5e2a', 3.5) +
+    path('M20 38 A31 31 0 0 1 40 17', 'none', 'stroke="rgba(255,255,255,.8)" stroke-width="5" stroke-linecap="round"') +
+    spark(80, 20, 9),
+
+  agility_cloak: (c) =>
+    path('M50 12 C30 18 22 40 20 90 C18 140 14 170 10 194 L90 194 C86 170 82 140 80 90 C78 40 70 18 50 12Z', c.lin([[0, '#6fe0a0'], [0.45, '#239a5c'], [1, '#0d4a2c']], 0, 0, 1, 0)) +
+    path('M38 40 C34 90 30 150 26 194 L40 194 C42 150 42 90 44 40Z', '#0d4a2c', `${NS} opacity=".35"`) +
+    path('M58 40 C62 90 66 150 72 194 L60 194 C58 150 56 90 54 40Z', '#0d4a2c', `${NS} opacity=".3"`) +
+    path('M30 40 C26 90 24 140 20 190', 'none', 'stroke="rgba(220,255,230,.45)" stroke-width="5" stroke-linecap="round"') +
+    path('M12 194 Q30 184 50 194 Q70 184 88 194Z', '#0a3a22', `${NS} opacity=".5"`) +
+    circ(50, 22, 10, c.rad([[0, '#fff0a8'], [0.6, '#f2b631'], [1, '#8a5208']], 0.35, 0.3)) + circ(50, 22, 4.5, '#38e07b', NS) +
+    line('M84 70 h12 M86 120 h12 M2 96 h10', '#c9ffe0', 3, 'opacity=".7"'),
+
+  leech_fang: (c) =>
+    glow(c, 56, 70, 26, 26, '#ff2d55', 0.35) +
+    path('M24 14 Q50 22 82 12 Q78 50 60 86 Q58 92 54 86 Q48 50 24 14Z', c.lin([[0, '#fffaf0'], [0.5, '#e8dcc0'], [1, '#9c8a68']], 0, 0, 1, 0)) +
+    path('M48 50 Q56 70 58 88 Q58 92 54 86 Q50 70 46 52Z', '#c0283c', `${NS} opacity=".85"`) +
+    path('M58 84 Q54 96 58 98 Q62 96 58 84Z', '#e0283c', NS) +
+    rect(20, 8, 66, 10, c.lin([[0, '#c9415a'], [1, '#6e1424']]), 4) +
+    line('M34 20 Q46 40 52 70', '#ffffff', 3, 'opacity=".6"'),
+
+  recurve_bow: (c) =>
+    line('M68 10 L70 190', '#efe6cf', 2) +
+    path('M70 10 Q40 12 36 40 Q34 70 52 94 L58 94 Q42 70 44 42 Q48 22 72 18Z', c.lin([[0, '#f4e2bc'], [1, '#a88452']], 0, 0, 1, 0)) +
+    path('M70 190 Q40 188 36 160 Q34 130 52 106 L58 106 Q42 130 44 158 Q48 178 72 182Z', c.lin([[0, '#e6cfa0'], [1, '#8c6a3c']], 0, 0, 1, 0)) +
+    rect(46, 86, 16, 28, c.lin([[0, '#8a5634'], [1, '#3e2414']], 0, 0, 1, 0), 4) +
+    line('M48 92 L60 96 M48 102 L60 106', '#b07a4c', 2) +
+    circ(70, 12, 4, '#6b4223', NS) + circ(70, 188, 4, '#6b4223', NS) +
+    line('M42 40 Q42 24 60 16', '#ffffff', 2.5, 'opacity=".55"'),
+
+  sparkcaster_wand: (c) =>
+    glow(c, 50, 38, 40, 40, '#ffd34d', 0.5) +
+    rect(44, 56, 12, 136, c.lin([[0, '#9a6ff0'], [0.5, '#5b3fa8'], [1, '#26175c']], 0, 0, 1, 0), 5) +
+    rect(42, 60, 16, 8, c.lin([[0, '#fff0a8'], [1, '#a8650c']], 0, 0, 1, 0), 3) + rect(42, 150, 16, 8, c.lin([[0, '#fff0a8'], [1, '#a8650c']], 0, 0, 1, 0), 3) +
+    rect(42, 182, 16, 10, c.lin([[0, '#fff0a8'], [1, '#a8650c']], 0, 0, 1, 0), 4) +
+    line('M47 72 V146', '#c9b4ff', 2, 'opacity=".6"') +
+    star(50, 38, 22, c.lin([[0, '#fffbd0'], [0.5, '#ffd34d'], [1, '#e08a0c']], 0, 0, 1, 1)) +
+    star(50, 38, 9, '#fffbe0', 0.45, NS) +
+    spark(80, 16, 8) + spark(20, 22, 6) + spark(82, 64, 5, '#e8dcff'),
+
+  warded_bracer: (c) =>
+    path('M24 14 Q50 6 76 14 L80 186 Q50 196 20 186Z', c.lin([[0, '#c98a58'], [0.5, '#8a5430'], [1, '#4a2a14']], 0, 0, 1, 0)) +
+    rect(18, 26, 64, 12, c.lin([[0, '#6e4024'], [1, '#3a2010']]), 4) + rect(18, 162, 64, 12, c.lin([[0, '#6e4024'], [1, '#3a2010']]), 4) +
+    circ(70, 32, 3.5, '#e8c170', NS) + circ(70, 168, 3.5, '#e8c170', NS) +
+    path('M30 48 L70 48 L72 152 L28 152Z', c.lin([[0, '#f4f7fb'], [0.47, '#bcc6d2'], [0.53, '#8996a8'], [1, '#56616f']], 0, 0, 1, 0)) +
+    glow(c, 50, 100, 22, 34, '#5ab0ff', 0.55) +
+    poly([50, 70, 62, 100, 50, 130, 38, 100], c.lin([[0, '#bfe6ff'], [0.5, '#3d8bfd'], [1, '#1a3f9e']], 0, 0, 1, 1)) + poly([50, 70, 62, 100, 50, 100], '#e8f6ff', `${NS} opacity=".6"`) +
+    line('M33 52 V148', '#ffffff', 3, 'opacity=".55"'),
+
+  dark_shard: (c) =>
+    glow(c, 50, 58, 46, 42, '#a24dff', 0.4) +
+    poly([22, 88, 16, 60, 30, 46, 36, 88], c.lin([[0, '#b98cff'], [1, '#4a1f8a']], 0, 0, 1, 1)) +
+    poly([64, 88, 70, 50, 86, 62, 80, 90], c.lin([[0, '#7b46d6'], [1, '#2a0f5c']], 0, 0, 1, 1)) +
+    poly([50, 8, 34, 40, 50, 46], '#d7b8ff') + poly([50, 8, 66, 40, 50, 46], '#7a3fe0') +
+    poly([34, 40, 50, 46, 50, 92, 36, 88], c.lin([[0, '#a96dff'], [1, '#5a22b0']])) + poly([66, 40, 50, 46, 50, 92, 64, 88], c.lin([[0, '#5a22b0'], [1, '#2a0f5c']])) +
+    ell(46, 60, 3, 16, '#efe0ff', `${NS} opacity=".6"`) + spark(76, 22, 7, '#e8d4ff'),
+
+  primer_tome: (c) =>
+    path('M20 16 L74 10 L78 186 L22 192Z', c.lin([[0, '#6aa8ff'], [0.5, '#2a62d6'], [1, '#102a74']], 0, 0, 1, 1)) +
+    path('M74 10 L86 20 L88 182 L78 186Z', c.lin([[0, '#fbf3dc'], [1, '#c9b88e']], 0, 0, 1, 0)) +
+    line('M78 30 L86 34 M78 60 L87 62 M78 100 L87 101 M78 140 L87 140', '#a8966c', 1.5, 'opacity=".7"') +
+    rect(20, 16, 10, 176, c.lin([[0, '#173a8f'], [1, '#0a1b4a']], 0, 0, 1, 0), 3) +
+    path('M30 30 L68 26 M30 172 L70 170', 'none', 'stroke="#f2b631" stroke-width="3"') +
+    glow(c, 50, 96, 24, 24, '#ffd34d', 0.5) + star(50, 96, 16, c.lin([[0, '#fff6c0'], [1, '#e8a21f']], 0, 0, 1, 1)) +
+    path('M62 186 L62 200 L68 194 L74 200 L74 186Z', '#e0393e', NS) +
+    line('M34 24 L36 180', '#a8d0ff', 3, 'opacity=".45"'),
+
+  glimmer_mote: (c) =>
+    glow(c, 50, 96, 50, 80, '#5ad1e6', 0.5) +
+    poly([50, 24, 60, 86, 92, 96, 60, 106, 50, 172, 40, 106, 8, 96, 40, 86], c.rad([[0, '#ffffff'], [0.35, '#a8f2ff'], [1, '#1fa3c4']], 0.5, 0.55, 0.6)) +
+    poly([50, 24, 60, 86, 50, 96, 40, 86], '#e8fdff', `${NS} opacity=".7"`) +
+    poly([50, 96, 60, 106, 50, 172], '#0f6f88', `${NS} opacity=".45"`) +
+    circ(50, 96, 8, '#ffffff', NS) + spark(80, 40, 9, '#e8fdff') + spark(22, 150, 7, '#c9f6ff') + spark(78, 168, 5, '#ffffff'),
+
+  null_mantle: (c) =>
+    path('M18 14 Q50 30 82 14 L80 46 Q50 60 20 46Z', c.lin([[0, '#7fe6e8'], [1, '#1f7d86']], 0, 0, 1, 1)) +
+    path('M36 50 Q50 56 64 50 L68 176 L60 166 L54 182 L48 168 L42 182 L36 168 L30 176Z', c.lin([[0, '#6fd8da'], [0.5, '#2a9aa4'], [1, '#0f4f58']], 0, 0, 1, 0)) +
+    path('M20 18 Q50 32 80 18', 'none', 'stroke="#d8ffff" stroke-width="3" opacity=".6"') +
+    [80, 112, 144].map((y) => poly([50, y - 10, 58, y - 5, 58, y + 5, 50, y + 10, 42, y + 5, 42, y - 5], 'none', 'stroke="#c9ffff" stroke-width="3" opacity=".8"')).join('') +
+    glow(c, 50, 112, 16, 50, '#7af7ff', 0.3) +
+    line('M40 58 V164', '#d8ffff', 3, 'opacity=".4"'),
+
+  quill_dagger: (c) =>
+    poly([50, 6, 40, 30, 42, 104, 50, 110], c.lin([[0, '#ffffff'], [1, '#c4cdd9']], 0, 0, 0, 1)) +
+    poly([50, 6, 60, 30, 58, 104, 50, 110], c.lin([[0, '#a6b2c2'], [1, '#5c6878']], 0, 0, 0, 1)) +
+    line('M50 14 V100', '#ffffff', 1.5, 'opacity=".7"') +
+    rect(26, 104, 48, 11, c.lin([[0, '#fff0a8'], [0.5, '#f2b631'], [1, '#8a5208']]), 5) +
+    path('M50 116 Q66 140 60 170 Q56 186 50 196 Q44 186 40 170 Q34 140 50 116Z', c.lin([[0, '#ffffff'], [0.6, '#dcd6e8'], [1, '#8f86a8']], 0, 0, 1, 0)) +
+    line('M50 118 V194', '#8f86a8', 2) + line('M50 130 L40 140 M50 146 L38 158 M50 162 L40 172 M50 134 L60 144 M50 150 L62 160 M50 166 L60 176', '#b2aac8', 1.5, 'opacity=".8"'),
+};
