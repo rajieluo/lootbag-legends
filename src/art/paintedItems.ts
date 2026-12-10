@@ -4,7 +4,7 @@
  * Style A "Painted": no ink outline, light from the top-left, soft glows on magic parts, a drop shadow added by artSvg().
  * Items without an entry here fall back to their flat drawing in itemArt.ts, restyled by styleSvg().
  */
-import { type Ctx, type Draw, NS, poly, path, circ, rect, ell, line, g, spark, star, heartD, glow, spikes2, lit, ball, shade } from './svgKit';
+import { type Ctx, type Draw, NS, poly, path, circ, rect, ell, line, g, spark, star, heartD, glow, spikes2, ball, shade } from './svgKit';
 
 const f = (n: number) => +n.toFixed(1);
 /** Shared materials (light from the top-left). */
@@ -555,4 +555,103 @@ export const PAINTED_ART: Record<string, Draw> = {
     line('M70 250 C140 226 220 270 300 236 C340 222 370 238 396 228', '#1f4a17', 9) + line('M70 250 C140 226 220 270 300 236 C340 222 370 238 396 228', '#4caf50', 5) +
     [[130, 238], [210, 252], [290, 236], [360, 230]].map(([x, y]) => path(`M${x} ${y} q12 -18 26 -10 q-10 16 -26 10z`, c.lin([[0, '#b4f09a'], [1, '#2f7d3a']]))).join('') +
     glow(c, 160, 262, 22, 22, '#7cf0c8', 0.7) + circ(160, 262, 10, c.rad([[0, '#ffffff'], [1, '#3fd4a0']], 0.35, 0.3)),
+
+  // ================= Legendary (2x3, drawn to fill the box) =================
+  berserkers_heart: (c) =>
+    glow(c, 100, 160, 110, 150, '#ff5a28', 0.45) +
+    path('M100 40 C80 70 70 90 78 118 C66 104 60 84 64 66 C44 90 46 120 60 140 L140 140 C154 120 156 90 136 66 C140 84 134 104 122 118 C130 90 120 70 100 40Z', c.lin([[0, '#fff3b0'], [0.5, '#ff9a1e'], [1, '#e0481a']], 0, 0, 0, 1)) +
+    path(heartD(100, 196, 80), c.rad([[0, '#ff6a5a'], [0.55, '#c0262d'], [1, '#5e0d10']], 0.36, 0.3, 0.8)) +
+    path('M100 150 C126 160 150 190 100 276 C150 200 160 150 100 150Z', '#3a0606', `${NS} opacity=".2"`) +
+    line('M36 160 C40 140 54 128 70 126', '#ff9a8f', 8, 'opacity=".6"') +
+    glow(c, 100, 200, 40, 60, '#ffcf4d', 0.8) +
+    path('M100 148 L88 176 L108 194 L90 222 L104 248 L114 224 L96 204 L116 182Z', c.lin([[0, '#fff6c0'], [1, '#ff8a1e']])) +
+    poly([22, 136, 4, 108, 34, 124], STEEL(c)) + poly([178, 136, 196, 108, 166, 124], STEEL(c)) +
+    poly([40, 108, 32, 76, 54, 100], STEEL(c)) + poly([160, 108, 168, 76, 146, 100], STEEL(c)) +
+    spark(160, 40, 9, '#fff1b0') + spark(34, 54, 6, '#ffd84d'),
+
+  starcallers_galaxy: (c) =>
+    glow(c, 100, 120, 100, 110, '#8b5cf6', 0.5) +
+    path('M54 292 Q100 266 146 292Z', GOLD(c, 1, 0)) + rect(60, 280, 80, 14, GOLD(c), 6) +
+    rect(92, 176, 16, 108, GOLD(c, 1, 0), 5) + circ(100, 230, 11, ball(c, '#f2b631')) +
+    path('M54 176 Q100 196 146 176 L140 170 Q100 186 60 170Z', GOLD(c)) +
+    ell(100, 118, 92, 26, 'none', 'stroke="#f2b631" stroke-width="7" opacity=".9" transform="rotate(-14 100 118)"') +
+    circ(100, 118, 54, c.rad([[0, '#f0e8ff'], [0.25, '#b48cff'], [0.6, '#4a2fb0'], [1, '#140a48']], 0.4, 0.35, 0.7)) +
+    path('M70 112 C80 90 116 88 124 108 C130 124 112 138 98 130 C88 124 94 112 104 116', 'none', 'stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".75"') +
+    [[76, 96], [128, 136], [118, 92], [84, 140]].map(([x, y]) => circ(x, y, 2.2, '#ffffff', NS)).join('') +
+    path('M8 128 A92 26 -14 0 0 192 108', 'none', 'stroke="#ffe58a" stroke-width="7" stroke-linecap="round" transform="rotate(0)" opacity=".95"') +
+    circ(22, 140, 12, ball(c, '#5ab8ff')) + circ(178, 92, 9, ball(c, '#ff8a5a')) +
+    glow(c, 160, 34, 22, 22, '#ffe58a', 0.7) + star(160, 34, 15, c.lin([[0, '#fffbd0'], [1, '#f2b631']], 0, 0, 1, 1)) +
+    spark(36, 40, 10) + spark(170, 220, 8, '#e8dcff') + spark(30, 220, 6, '#e8dcff'),
+
+  worldspine_core: (c) =>
+    glow(c, 100, 170, 110, 140, '#ff7a1a', 0.4) +
+    poly([10, 296, 22, 200, 50, 150, 64, 86, 110, 40, 132, 6, 170, 30, 188, 100, 194, 200, 192, 296], c.lin([[0, '#b8b0a4'], [0.45, '#6f6a64'], [1, '#2e2a26']], 0, 0, 1, 0)) +
+    poly([110, 40, 132, 6, 170, 30, 150, 60], '#d8d0c4') + poly([22, 200, 50, 150, 74, 170, 46, 230], '#a49c90') +
+    poly([132, 6, 170, 30, 188, 100, 194, 200, 192, 296, 120, 296, 150, 60], '#16120e', `${NS} opacity=".25"`) +
+    line('M100 176 L72 120 L84 70 M100 176 L150 140 L162 80 M100 176 L60 236 L40 290 M100 176 L146 240 L160 292', '#ff8a1e', 5) +
+    line('M100 176 L72 120 L84 70 M100 176 L150 140 L162 80 M100 176 L60 236 L40 290 M100 176 L146 240 L160 292', '#fff1b0', 1.8) +
+    glow(c, 100, 176, 56, 56, '#ffb02e', 0.85) +
+    circ(100, 176, 30, c.rad([[0, '#fffbe0'], [0.45, '#ffb02e'], [1, '#c0281a']], 0.42, 0.38)) +
+    path('M86 52 Q100 28 118 22', 'none', 'stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".6"') +
+    path('M104 34 q8 -16 20 -12 q-6 12 -20 12z M104 34 q-12 -10 -22 -4 q8 10 22 4z', c.lin([[0, '#9be27a'], [1, '#2f7d3a']])) +
+    spark(170, 150, 7, '#fff1b0'),
+
+  trappers_snarebow: (c) => {
+    const limb = 'M100 120 C70 120 30 112 20 40';
+    const feathers = (k: number) => [0.2, 0.45, 0.7].map((t) => g(`translate(${100 - 80 * t} ${120 - 70 * t * t - 10 * t}) rotate(${-40 - 30 * t})`, path('M0 0 Q14 -8 30 0 Q14 8 0 0Z', k ? '#f3ede0' : '#d9d0bc'))).join('');
+    return glow(c, 100, 130, 100, 130, '#5ad1e6', 0.3) +
+      line('M20 40 L100 160 L180 40', '#efe6cf', 2.5) +
+      line(limb, '#1f2a40', 20) + line(limb, c.lin([[0, '#b8c8e6'], [1, '#3a4a68']]), 12) + feathers(1) +
+      g('translate(200 0) scale(-1 1)', line(limb, '#1f2a40', 20) + line(limb, c.lin([[0, '#8fa0bd'], [1, '#2b3850']]), 12) + feathers(0)) +
+      rect(86, 100, 28, 196, WOOD(c), 8) + line('M92 108 V288', '#ecbf88', 3, 'opacity=".5"') +
+      rect(80, 200, 40, 20, STEEL(c), 5) + line('M88 236 L112 246 M88 254 L112 264 M88 272 L112 282', '#4a2a14', 3) +
+      line('M100 160 V30', '#6b4223', 6) + poly([100, 4, 112, 32, 100, 28, 88, 32], STEEL(c)) +
+      poly([100, 150, 90, 170, 100, 164, 110, 170], '#e0393e') +
+      path('M120 230 C160 220 176 250 160 270 C146 288 120 280 126 260', 'none', 'stroke="#c9a46a" stroke-width="5" stroke-linecap="round"') +
+      spark(170, 160, 8, '#e8fbff');
+  },
+
+  nightfall_kris: (c) =>
+    glow(c, 100, 150, 100, 150, '#8b5cf6', 0.45) +
+    path('M100 6 C112 30 88 50 104 76 C120 102 88 122 104 148 C116 168 108 188 112 210 L88 210 C92 188 84 168 92 148 C80 122 106 100 92 76 C78 50 100 30 100 6Z', c.lin([[0, '#9d7bff'], [0.45, '#4a2f9a'], [1, '#160a40']], 0, 0, 1, 0)) +
+    path('M100 14 C108 34 90 52 102 76 C114 100 92 122 102 148 C110 168 104 188 106 206', 'none', 'stroke="#d8c4ff" stroke-width="3" stroke-linecap="round" opacity=".85"') +
+    poly([56, 206, 144, 206, 132, 222, 68, 222], GOLD(c)) + circ(100, 214, 9, GEM(c, '#b48cff')) +
+    rect(90, 222, 20, 46, c.lin([[0, '#4a3a6a'], [1, '#160a28']], 0, 0, 1, 0), 5) + line('M90 232 L110 240 M90 248 L110 256', '#8a6ad0', 2.5) +
+    glow(c, 100, 278, 34, 22, '#e8dcff', 0.6) +
+    path('M72 268 A30 30 0 1 0 128 268 A24 24 0 1 1 72 268Z', c.lin([[0, '#ffffff'], [1, '#c9b4ff']])) +
+    spark(40, 60, 9, '#e8dcff') + spark(160, 120, 7, '#e8dcff') + spark(44, 180, 5, '#ffffff') + circ(160, 40, 2.5, '#ffffff', NS) + circ(34, 120, 2, '#ffffff', NS),
+
+  hundredfold_scabbard: (c) =>
+    glow(c, 100, 150, 100, 150, '#c8d7eb', 0.3) +
+    [[-56, -26], [-28, -13], [0, 0], [28, 13], [56, 26]].map(([dx, a]) => g(`rotate(${a} 100 130)`,
+      rect(96 + dx * 0.4, 24, 8, 92, c.lin([[0, '#6e4024'], [1, '#2e1a0c']], 0, 0, 1, 0), 3) + circ(100 + dx * 0.4, 22, 8, ball(c, '#f2b631')) + rect(84 + dx * 0.4, 104, 32, 9, GOLD(c), 4))).join('') +
+    path('M44 116 L156 116 L144 286 L100 298 L56 286Z', c.lin([[0, '#c98a58'], [0.47, '#8a5430'], [0.53, '#6a3c20'], [1, '#2e1a0c']], 0, 0, 1, 0)) +
+    [140, 200, 256].map((y) => rect(44 + (y - 116) * 0.08, y, 112 - (y - 116) * 0.16, 12, GOLD(c), 4)).join('') +
+    line('M54 124 L62 282', '#f0c898', 3, 'opacity=".45"') +
+    circ(100, 175, 10, GEM(c, '#5ab8ff')) + spark(160, 40, 9) + spark(40, 70, 6),
+
+  blast_powder_barrel: (c) =>
+    glow(c, 100, 190, 100, 110, '#ff8a28', 0.3) +
+    path('M40 120 Q28 200 40 284 Q100 302 160 284 Q172 200 160 120 Q100 102 40 120Z', c.lin([[0, '#d9a066'], [0.45, '#8a5a32'], [1, '#3a2210']], 0, 0, 1, 0)) +
+    line('M60 116 Q56 200 60 290 M100 110 V296 M140 116 Q144 200 140 290', '#3a2210', 2.5, 'opacity=".45"') +
+    [150, 204, 258].map((y) => path(`M${36 - (y === 204 ? 4 : 0)} ${y} Q100 ${y + 18} ${164 + (y === 204 ? 4 : 0)} ${y} L${164 + (y === 204 ? 4 : 0)} ${y + 12} Q100 ${y + 30} ${36 - (y === 204 ? 4 : 0)} ${y + 12}Z`, c.lin([[0, '#c4cdd9'], [1, '#3c4552']], 0, 0, 1, 0))).join('') +
+    ell(100, 118, 60, 14, c.lin([[0, '#5a3a1f'], [1, '#2a180a']])) +
+    rect(70, 172, 60, 40, c.lin([[0, '#fff6dc'], [1, '#c9b88e']], 0, 0, 1, 1), 5) +
+    circ(100, 186, 10, '#1a1030', NS) + rect(94, 192, 12, 8, '#1a1030', 2, NS) + circ(96, 185, 3, '#fff6dc', NS) + circ(104, 185, 3, '#fff6dc', NS) +
+    [[56, 92, 22], [104, 80, 26], [150, 94, 20]].map(([x, y, r]) => circ(x, y, r, c.rad([[0, '#6a6680'], [0.5, '#2a2836'], [1, '#0a0a10']], 0.35, 0.3)) + rect(x - 6, y - r - 8, 12, 10, '#5a5670', 2) + circ(x - r * 0.35, y - r * 0.35, r * 0.22, '#ffffff', `${NS} opacity=".45"`)).join('') +
+    line('M104 46 Q118 28 132 30', '#c9a46a', 4) +
+    glow(c, 134, 28, 24, 24, '#ffcf4d', 0.9) + spark(134, 28, 14, '#fff6c0') + spark(160, 50, 6, '#ffb02e'),
+
+  doomsday_array: (c) =>
+    glow(c, 100, 200, 80, 120, '#ff3b3b', 0.4) +
+    path('M86 120 L114 120 L140 298 L60 298Z', c.lin([[0, '#ff5a4a', 0.85], [0.5, '#ff3b3b', 0.55], [1, '#ff3b3b', 0.2]], 0, 0, 0, 1), NS) +
+    path('M96 120 L104 120 L114 298 L86 298Z', '#ffe0d8', `${NS} opacity=".75"`) +
+    line('M100 40 V18', '#8996a8', 4) + circ(100, 14, 6, ball(c, '#ff4d4d')) +
+    [1, -1].map((k) => g(k > 0 ? '' : 'translate(200 0) scale(-1 1)',
+      rect(6, 56, 62, 40, c.lin([[0, '#5a8ae0'], [0.5, '#1f3f8a'], [1, '#0a1a44']], 0, 0, 1, 1), 3) +
+      line('M27 56 V96 M47 56 V96 M6 76 H68', '#9ac0ff', 1.5, 'opacity=".7"') + rect(68, 72, 14, 8, '#56616f', 2))).join('') +
+    path('M80 40 L120 40 L132 76 L120 116 L80 116 L68 76Z', c.lin([[0, '#a6b2c2'], [0.5, '#4f5a6a'], [1, '#1a1f28']], 0, 0, 1, 0)) +
+    line('M82 46 L72 76 L82 110', '#e6ebf0', 3, 'opacity=".55"') +
+    glow(c, 100, 104, 24, 24, '#ff3b3b', 0.9) + circ(100, 102, 13, c.rad([[0, '#ffd0c8'], [0.5, '#ff3b3b'], [1, '#7a0a0a']], 0.4, 0.35)) +
+    spark(170, 150, 7, '#ffd0c8') + spark(30, 200, 6, '#ffd0c8'),
 };
