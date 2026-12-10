@@ -4,9 +4,16 @@
  * Style A "Painted": no ink outline, light from the top-left, soft glows on magic parts, a drop shadow added by artSvg().
  * Items without an entry here fall back to their flat drawing in itemArt.ts, restyled by styleSvg().
  */
-import { type Draw, NS, poly, path, circ, rect, ell, line, g, spark, star, heartD, glow, spikes2, lit, ball, shade } from './svgKit';
+import { type Ctx, type Draw, NS, poly, path, circ, rect, ell, line, g, spark, star, heartD, glow, spikes2, lit, ball, shade } from './svgKit';
 
 const f = (n: number) => +n.toFixed(1);
+/** Shared materials (light from the top-left). */
+const GOLD = (c: Ctx, x2 = 0, y2 = 1) => c.lin([[0, '#fff0a8'], [0.5, '#f2b631'], [1, '#8a5208']], 0, 0, x2, y2);
+/** Steel with a lit left plane and a shaded right plane, split at the middle (blades, plates). */
+const STEEL = (c: Ctx) => c.lin([[0, '#f6f9fc'], [0.47, '#c4cdd9'], [0.53, '#8996a8'], [1, '#56616f']], 0, 0, 1, 0);
+const WOOD = (c: Ctx) => c.lin([[0, '#d9a066'], [0.5, '#a86e3c'], [1, '#5e3a1e']], 0, 0, 1, 0);
+const LEATHER = (c: Ctx) => c.lin([[0, '#8a5a3a'], [0.5, '#5e3a22'], [1, '#2e1c10']], 0, 0, 1, 0);
+const GEM = (c: Ctx, base: string) => c.lin([[0, shade(base, 0.6)], [0.5, base], [1, shade(base, -0.5)]], 0, 0, 1, 1);
 
 export const PAINTED_ART: Record<string, Draw> = {
   wooden_sword: (c) =>
@@ -248,4 +255,142 @@ export const PAINTED_ART: Record<string, Draw> = {
     rect(26, 104, 48, 11, c.lin([[0, '#fff0a8'], [0.5, '#f2b631'], [1, '#8a5208']]), 5) +
     path('M50 116 Q66 140 60 170 Q56 186 50 196 Q44 186 40 170 Q34 140 50 116Z', c.lin([[0, '#ffffff'], [0.6, '#dcd6e8'], [1, '#8f86a8']], 0, 0, 1, 0)) +
     line('M50 118 V194', '#8f86a8', 2) + line('M50 130 L40 140 M50 146 L38 158 M50 162 L40 172 M50 134 L60 144 M50 150 L62 160 M50 166 L60 176', '#b2aac8', 1.5, 'opacity=".8"'),
+
+  // ================= Rare =================
+  ogre_sash: (c) =>
+    path('M22 4 L78 4 L80 296 L20 296Z', c.lin([[0, '#8fd06a'], [0.5, '#4c8f34'], [1, '#22501a']], 0, 0, 1, 0)) +
+    line('M34 8 V292 M66 8 V292', '#2a5c1e', 2.5, 'opacity=".55"') + line('M28 8 V290', '#d6ffb8', 3, 'opacity=".4"') +
+    path('M20 280 L26 296 L32 284 L38 298 L44 284 L50 298 L56 284 L62 298 L68 284 L74 298 L80 280Z', '#22501a', `${NS} opacity=".6"`) +
+    rect(18, 120, 64, 62, LEATHER(c), 10) + rect(26, 128, 48, 46, GOLD(c, 1, 1), 6) + rect(34, 136, 32, 30, LEATHER(c), 3, NS) +
+    path('M40 142 L50 160 L60 142', 'none', 'stroke="#ffe08a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"'),
+
+  troll_hide: (c) =>
+    path('M30 30 L48 20 L64 30 L82 14 L100 28 L118 14 L136 30 L152 20 L170 30 L176 60 L188 80 L172 104 L184 130 L168 150 L176 176 L150 172 L130 188 L110 174 L90 188 L70 174 L48 186 L28 170 L34 146 L16 124 L30 104 L14 80 L28 60Z',
+      c.rad([[0, '#a8cf7a'], [0.55, '#6a9448'], [1, '#33521f']], 0.38, 0.32, 0.75)) +
+    [[70, 70, 14], [126, 66, 10], [100, 116, 18], [60, 140, 9], [142, 132, 13], [150, 92, 7]].map(([x, y, r]) => circ(x, y, r, c.rad([[0, '#3e6326'], [1, '#5f8a40']], 0.4, 0.35), NS) + circ(x - r * 0.3, y - r * 0.3, r * 0.3, '#c9e8a0', `${NS} opacity=".5"`)).join('') +
+    line('M40 50 Q60 40 80 46', '#e0ffc0', 4, 'opacity=".45"') +
+    glow(c, 100, 160, 26, 22, '#7dff9a', 0.45) + path('M100 146 V174 M86 160 H114', 'none', 'stroke="#e6ffe9" stroke-width="7" stroke-linecap="round"'),
+
+  war_hammer: (c) =>
+    rect(136, 96, 28, 192, WOOD(c), 8) + line('M136 216 L164 228 M136 238 L164 250 M136 260 L164 272', '#5e3a1e', 4) +
+    rect(130, 278, 40, 18, STEEL(c), 6) +
+    rect(14, 16, 272, 70, c.lin([[0, '#b8c3cf'], [1, '#4f5a6a']]), 12) +
+    rect(12, 12, 58, 78, c.lin([[0, '#ffffff'], [0.5, '#c4cdd9'], [1, '#6b7787']], 0, 0, 1, 1), 10) +
+    rect(230, 12, 58, 78, c.lin([[0, '#d0d8e2'], [0.5, '#8996a8'], [1, '#424c5a']], 0, 0, 1, 1), 10) +
+    rect(120, 6, 60, 88, GOLD(c, 1, 0), 6) +
+    glow(c, 150, 50, 26, 30, '#ff8a3d', 0.6) + poly([150, 24, 164, 50, 150, 76, 136, 50], GEM(c, '#ff7a2e')) + poly([150, 24, 164, 50, 150, 50], '#ffe0b0', `${NS} opacity=".6"`) +
+    line('M22 22 H60', '#ffffff', 4, 'opacity=".7"'),
+
+  ga_sword: (c) =>
+    poly([100, 6, 48, 60, 52, 284, 100, 284], c.lin([[0, '#ffffff'], [1, '#c4cdd9']], 0, 0, 0, 1)) +
+    poly([100, 6, 152, 60, 148, 284, 100, 284], c.lin([[0, '#a6b2c2'], [1, '#56616f']], 0, 0, 0, 1)) +
+    line('M100 30 V276', '#ffffff', 3, 'opacity=".8"') + line('M54 64 L56 278', '#ffffff', 2.5, 'opacity=".7"') +
+    `<text x="80" y="252" font-family="Georgia,serif" font-size="28" font-weight="900" text-anchor="middle" fill="#8996a8" opacity=".8" transform="rotate(-90 80 252)">H.A.</text>` +
+    rect(10, 280, 180, 26, GOLD(c), 12) + line('M20 286 H180', '#fff6cf', 3, 'opacity=".8"') +
+    rect(86, 306, 28, 64, LEATHER(c), 4) + line('M86 318 L114 328 M86 338 L114 348 M86 358 L114 368', '#8a5a3a', 3) +
+    circ(100, 382, 15, c.rad([[0, '#fff6c0'], [0.6, '#f2b631'], [1, '#8a5208']], 0.35, 0.3)),
+
+  big_staff: (c) =>
+    rect(84, 104, 32, 290, WOOD(c), 10) + line('M92 110 V384', '#ecbf88', 3, 'opacity=".55"') +
+    [140, 250, 330].map((y) => rect(80, y, 40, 12, GOLD(c), 4)).join('') +
+    line('M116 200 Q150 220 156 250', '#efe6cf', 2) + g('rotate(18 162 262)', rect(140, 248, 44, 26, c.lin([[0, '#fff8e6'], [1, '#d9c9a0']]), 4) + `<text x="162" y="266" font-family="Arial" font-size="13" font-weight="900" text-anchor="middle" fill="#6b5a3a">XL</text>`) +
+    glow(c, 100, 60, 100, 70, '#8b5cf6', 0.55) +
+    path('M58 100 Q40 60 58 22 M142 100 Q160 60 142 22', 'none', 'stroke="#f2b631" stroke-width="10" stroke-linecap="round"') +
+    circ(100, 60, 44, c.rad([[0, '#e8dcff'], [0.35, '#9d7bff'], [0.8, '#5b2fd0'], [1, '#2a1070']], 0.38, 0.32, 0.7)) +
+    ell(84, 42, 12, 8, '#ffffff', `${NS} opacity=".7" transform="rotate(-30 84 42)"`) + circ(118, 78, 6, '#c9b4ff', `${NS} opacity=".6"`) +
+    rect(78, 98, 44, 14, GOLD(c), 5) + spark(160, 20, 10, '#e8dcff') + spark(40, 120, 7, '#e8dcff'),
+
+  wailing_mask: (c) =>
+    glow(c, 100, 100, 70, 96, '#a24dff', 0.35) +
+    path('M100 8 C148 8 160 50 156 96 C152 150 130 192 100 196 C70 192 48 150 44 96 C40 50 52 8 100 8Z', c.lin([[0, '#ffffff'], [0.5, '#e6e0f0'], [1, '#8f86a8']], 0, 0, 1, 0)) +
+    path('M100 8 C148 8 160 50 156 96 C152 150 130 192 100 196Z', '#3a2a66', `${NS} opacity=".18"`) +
+    path('M62 70 Q78 58 92 74 Q78 92 62 70Z M138 70 Q122 58 108 74 Q122 92 138 70Z', '#1a1030') +
+    path('M84 132 Q100 118 116 132 Q118 168 100 176 Q82 168 84 132Z', '#1a1030') +
+    path('M70 88 Q66 120 74 150 M130 88 Q134 120 126 150', 'none', 'stroke="#9d5cff" stroke-width="5" stroke-linecap="round" opacity=".85"') +
+    glow(c, 76, 76, 10, 8, '#c08bff', 0.8) + glow(c, 124, 76, 10, 8, '#c08bff', 0.8) +
+    line('M64 30 Q70 20 86 16', '#ffffff', 5, 'opacity=".8"'),
+
+  runic_codex: (c) =>
+    rect(8, 18, 384, 66, c.lin([[0, '#8f6ae0'], [0.5, '#4f33a6'], [1, '#22134f']]), 10) +
+    rect(8, 74, 384, 10, c.lin([[0, '#fbf3dc'], [1, '#c9b88e']]), 3) +
+    line('M14 22 H386', '#c9b4ff', 3, 'opacity=".5"') +
+    rect(186, 12, 28, 78, GOLD(c, 1, 0), 6) + circ(200, 50, 11, GEM(c, '#ff9a2e')) +
+    [60, 120, 280, 340].map((x) => glow(c, x, 48, 22, 22, '#7ad7ff', 0.5) + star(x, 48, 13, c.lin([[0, '#e8fbff'], [1, '#5ab8ff']], 0, 0, 1, 1))).join('') +
+    path('M30 30 H170 M230 30 H370 M30 66 H170 M230 66 H370', 'none', 'stroke="#f2b631" stroke-width="2.5" opacity=".7"'),
+
+  leech_blade: (c) =>
+    rect(43, 12, 16, 250, WOOD(c), 6) + line('M44 60 L58 70 M44 84 L58 94 M44 108 L58 118 M44 132 L58 142', '#4a2a14', 3.5) +
+    circ(51, 14, 10, c.rad([[0, '#fff6c0'], [0.6, '#f2b631'], [1, '#8a5208']], 0.35, 0.3)) +
+    rect(34, 242, 34, 32, c.lin([[0, '#c4cdd9'], [1, '#4f5a6a']], 0, 0, 1, 1), 6) +
+    path('M62 250 Q140 220 196 262 Q160 252 120 262 Q90 270 64 282Z', c.lin([[0, '#ffffff'], [0.5, '#c4cdd9'], [1, '#6b7787']], 0, 0, 0, 1)) +
+    path('M70 254 Q140 230 186 256', 'none', 'stroke="#ffffff" stroke-width="3" opacity=".8"') +
+    path('M78 274 Q130 256 182 262', 'none', 'stroke="#c0283c" stroke-width="5" stroke-linecap="round"') +
+    glow(c, 140, 272, 40, 14, '#ff2d55', 0.4) +
+    path('M120 266 Q127 284 120 296 Q113 284 120 266Z', '#e0283c', NS) + path('M160 264 Q165 278 160 288 Q155 278 160 264Z', '#e0283c', NS),
+
+  hunters_recurve: (c) =>
+    line('M180 30 L180 270', '#efe6cf', 2.5) +
+    path('M180 30 Q40 20 30 150 Q40 280 180 270', 'none', `stroke="#5e3a1e" stroke-width="22" stroke-linecap="round"`) +
+    path('M180 30 Q40 20 30 150 Q40 280 180 270', 'none', `stroke="${c.lin([[0, '#e8b47a'], [1, '#8a5630']], 0, 0, 1, 0)}" stroke-width="14" stroke-linecap="round"`) +
+    path('M70 46 Q42 80 40 150', 'none', 'stroke="#ffe0b8" stroke-width="4" stroke-linecap="round" opacity=".7"') +
+    rect(16, 132, 32, 36, LEATHER(c), 7) + line('M18 142 H46 M18 156 H46', '#8a5a3a', 2.5) +
+    poly([118, 50, 190, 50, 176, 38], c.lin([[0, '#c9a8ff'], [1, '#6a3fc0']])) + poly([118, 250, 190, 250, 176, 262], c.lin([[0, '#c9a8ff'], [1, '#6a3fc0']])) +
+    line('M120 50 H186 M120 250 H186', '#e8dcff', 1.5, 'opacity=".7"'),
+
+  chain_hauberk: (c) => {
+    const body = 'M60 14 L140 14 L190 46 L172 90 L150 78 L150 186 L50 186 L50 78 L28 90 L10 46Z';
+    let rings = '';
+    for (let y = 36; y < 180; y += 14) for (let x = 56 + ((y / 14) % 2) * 7; x < 148; x += 14) rings += circ(x, y, 6, 'none', `stroke="${x < 100 ? '#e6ebf0' : '#8996a8'}" stroke-width="2.6"`);
+    return path(body, c.lin([[0, '#c4cdd9'], [0.5, '#8996a8'], [1, '#3c4552']], 0, 0, 1, 0)) + rings +
+      path('M60 14 Q100 34 140 14', '#2a303a', `${NS} opacity=".8"`) +
+      rect(48, 150, 104, 14, LEATHER(c), 4) + rect(92, 148, 16, 18, GOLD(c), 3) +
+      line('M14 48 L58 18', '#ffffff', 4, 'opacity=".6"');
+  },
+
+  rimeguard_buckler: (c) =>
+    glow(c, 100, 150, 100, 150, '#7ad7ff', 0.3) +
+    path('M100 8 L188 40 Q190 200 100 292 Q10 200 12 40Z', c.lin([[0, '#f4f7fb'], [0.5, '#a6b2c2'], [1, '#4f5a6a']], 0, 0, 1, 1)) +
+    path('M100 26 L172 52 Q170 190 100 268 Q30 190 28 52Z', c.lin([[0, '#e8fbff'], [0.47, '#9ee4f7'], [0.53, '#5ab8d8'], [1, '#1f6f8c']], 0, 0, 1, 0)) +
+    path('M100 26 L100 268', 'none', 'stroke="#ffffff" stroke-width="2" opacity=".6"') +
+    glow(c, 100, 136, 46, 46, '#ffffff', 0.6) +
+    poly([100, 92, 110, 126, 144, 136, 110, 146, 100, 180, 90, 146, 56, 136, 90, 126], c.rad([[0, '#ffffff'], [1, '#7ad7ff']])) +
+    path('M40 60 Q42 140 80 220', 'none', 'stroke="rgba(255,255,255,.7)" stroke-width="6" stroke-linecap="round"') +
+    spark(150, 70, 8, '#ffffff') + spark(60, 220, 6, '#e8fbff'),
+
+  warding_cloak: (c) =>
+    path('M60 22 Q100 36 140 22 L186 186 Q100 200 14 186Z', c.lin([[0, '#8f6ae0'], [0.5, '#4f33a6'], [1, '#1c1048']], 0, 0, 1, 0)) +
+    path('M100 40 L140 22 L186 186 Q150 194 120 196Z', '#120a30', `${NS} opacity=".3"`) +
+    path('M58 32 Q40 110 26 182', 'none', 'stroke="#c9b4ff" stroke-width="5" stroke-linecap="round" opacity=".55"') +
+    path('M60 22 Q100 40 140 22 L136 12 Q100 26 64 12Z', c.lin([[0, '#c9b4ff'], [1, '#5b3fa8']])) +
+    circ(100, 26, 9, GOLD(c, 1, 1)) +
+    glow(c, 100, 112, 44, 44, '#5ad1ff', 0.6) +
+    circ(100, 112, 28, c.rad([[0, '#ffffff'], [0.5, '#bfe6ff'], [1, '#3d8bfd']], 0.4, 0.35)) + circ(100, 112, 14, '#16207a', NS) + circ(100, 112, 7, '#7ad7ff', NS) + circ(94, 106, 4, '#ffffff', NS),
+
+  wraith_cowl: (c) =>
+    path('M100 8 C160 8 186 60 186 120 L186 190 L170 176 L154 192 L138 176 L122 192 L106 176 L90 192 L74 176 L58 192 L42 176 L26 192 L14 176 L14 120 C14 60 40 8 100 8Z', c.lin([[0, '#9aa3c0'], [0.5, '#5a627e'], [1, '#262b40']], 0, 0, 1, 0)) +
+    path('M100 44 C140 44 152 80 150 120 C140 150 60 150 50 120 C48 80 60 44 100 44Z', c.rad([[0, '#000000'], [1, '#141026']], 0.5, 0.6, 0.6)) +
+    glow(c, 78, 104, 18, 12, '#5ad1ff', 0.9) + glow(c, 122, 104, 18, 12, '#5ad1ff', 0.9) +
+    ell(78, 104, 9, 5, '#bff4ff', NS) + ell(122, 104, 9, 5, '#bff4ff', NS) +
+    path('M40 40 Q60 16 100 12', 'none', 'stroke="#d8def0" stroke-width="5" stroke-linecap="round" opacity=".6"'),
+
+  zephyr_charm: (c) =>
+    path('M10 60 Q28 44 44 56 M66 120 Q82 106 96 118 M8 150 Q24 138 40 148', 'none', 'stroke="#e5fff0" stroke-width="4" stroke-linecap="round" opacity=".8"') +
+    path('M58 8 C76 60 70 140 58 200 H40 C50 140 52 64 58 8Z', c.lin([[0, '#f0fff6'], [0.5, '#b4e8c8'], [1, '#5aa87c']], 0, 0, 1, 0)) +
+    path('M54 40 C60 90 58 140 50 192', 'none', 'stroke="#3fb874" stroke-width="3" opacity=".8"') +
+    path('M18 204 Q50 192 90 206 Q130 222 150 252 Q120 228 88 220 Q50 214 18 204Z', GOLD(c)) + circ(50, 208, 8, GEM(c, '#3fd47a')) +
+    rect(42, 216, 16, 50, c.lin([[0, '#4fb07a'], [1, '#1a4f30']], 0, 0, 1, 0), 5) + line('M42 228 L58 236 M42 244 L58 252', '#8fe8b4', 2.5) +
+    circ(50, 276, 11, c.rad([[0, '#fff6c0'], [0.6, '#f2b631'], [1, '#8a5208']], 0.35, 0.3)) +
+    glow(c, 140, 268, 50, 30, '#9ef7c8', 0.35) +
+    path('M96 262 Q130 236 162 256 Q186 272 170 288 Q154 300 146 282', 'none', 'stroke="#e5fff0" stroke-width="6" stroke-linecap="round"') +
+    path('M110 286 Q140 272 168 278', 'none', 'stroke="#9ee8bd" stroke-width="5" stroke-linecap="round"') +
+    spark(84, 36, 8) + spark(184, 226, 6, '#e5fff0'),
+
+  twinquiver: (c) => {
+    const blade = (x: number, hilt: string) =>
+      poly([x, 8, x - 11, 34, x - 10, 266, x, 270], c.lin([[0, '#ffffff'], [1, '#c4cdd9']])) + poly([x, 8, x + 11, 34, x + 10, 266, x, 270], c.lin([[0, '#a6b2c2'], [1, '#56616f']])) +
+      line(`M${x} 20 V260`, '#ffffff', 1.5, 'opacity=".8"') +
+      rect(x - 18, 264, 36, 12, GOLD(c), 5) + rect(x - 7, 276, 14, 70, c.lin([[0, shade(hilt, 0.3)], [1, shade(hilt, -0.45)]], 0, 0, 1, 0), 4) +
+      circ(x, 356, 10, c.rad([[0, '#fff6c0'], [0.6, '#f2b631'], [1, '#8a5208']], 0.35, 0.3)) + circ(x, 356, 4, hilt, NS);
+    return blade(30, '#e0393e') + blade(70, '#2f78e6');
+  },
 };
