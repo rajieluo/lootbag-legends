@@ -53,7 +53,7 @@ export function styleSvg(svg: string, style: ItemStyle, uid = 'i'): string {
   }
   const shadow = style === 'ink'
     ? `<filter id="${p}-f" x="-20%" y="-20%" width="140%" height="140%"><feMorphology in="SourceAlpha" operator="dilate" radius="3" result="d"/><feFlood flood-color="#ffcf6a" flood-opacity=".55"/><feComposite in2="d" operator="in"/><feGaussianBlur stdDeviation="4" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`
-    : `<filter id="${p}-f" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#0b0618" flood-opacity=".55"/></filter>`;
+    : `<filter id="${p}-f" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#0b0618" flood-opacity=".75"/></filter>`;
   out = out.replace('<defs>', `<defs>${[...defs.values()].join('')}${shadow}`);
   // wrap the drawing (inside the cell clip) in the shadow/glow filter
   out = out.replace(/(<g clip-path="url\(#[^"]+\)"[^>]*>)/, `$1<g filter="url(#${p}-f)">`).replace(/<\/g><\/svg>$/, '</g></g></svg>');

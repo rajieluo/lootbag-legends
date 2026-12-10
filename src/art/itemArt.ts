@@ -739,7 +739,7 @@ export function artSvg(id: string, cells: Cell[], w: number, h: number, px?: num
   }
   const { c, defs } = makeCtx(`${uid}-`);
   const art = painted(c);
-  const shadow = `<filter id="${uid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#0b0618" flood-opacity=".6"/></filter>`;
+  const shadow = `<filter id="${uid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#0b0618" flood-opacity=".75"/></filter>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * 100} ${h * 100}"${size}><defs><clipPath id="${cid}">${rects}</clipPath>${defs()}${shadow}</defs>${bg}` +
     `<g clip-path="url(#${cid})"><g filter="url(#${uid}-sh)" stroke="none">${art}</g></g></svg>`;
 }
