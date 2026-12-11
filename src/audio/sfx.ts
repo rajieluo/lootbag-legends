@@ -6,7 +6,7 @@
  * Settings (volume 0..1, muted) persist in localStorage.
  */
 
-import { VOICE_CLIPS } from '../data/voiceClips';
+import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
 
 const KEY = 'backpack-battler:audio';
 
@@ -46,13 +46,18 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'swing' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost';
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  // Doom's arrival (results screen)
+  | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1,
+  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
+
+/** Suspend the audio context after this long with nothing playing (see napLater). */
+const NAP_MS = 5000;
 
 class SfxEngine {
   private ctx: AudioContext | null = null;
@@ -60,6 +65,10 @@ class SfxEngine {
   private noiseBuf: AudioBuffer | null = null;
   private last = new Map<string, number>();
   private live = 0;
+  /** We suspended the context ourselves because nothing had played for a while (not the tab being hidden). */
+  private napping = false;
+  private napTimer: ReturnType<typeof setTimeout> | undefined;
+  private lastSound = 0;
   volume = 0.7;
   muted = false;
 
@@ -76,7 +85,7 @@ class SfxEngine {
       document.addEventListener('visibilitychange', () => {
         if (!this.ctx) return;
         if (document.hidden) void this.ctx.suspend();
-        else void this.ctx.resume();
+        else { void this.ctx.resume(); this.napLater(); }
       });
     }
   }
@@ -123,10 +132,49 @@ class SfxEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.napping = false;
+    this.napLater();
+  }
+
+  /**
+   * Battery: a running AudioContext keeps the phone's audio hardware and audio thread busy mixing silence
+   * (through the compressor) on every screen, forever. Suspend it once nothing has played for NAP_MS;
+   * the next sound or tap resumes it.
+   */
+  private napLater() {
+    this.lastSound = performance.now();
+    if (this.napTimer !== undefined) return;
+    const check = () => {
+      const ctx = this.ctx;
+      const quiet = performance.now() - this.lastSound;
+      if (ctx?.state === 'running' && (this.live > 0 || quiet < NAP_MS)) {
+        this.napTimer = setTimeout(check, Math.max(250, NAP_MS - quiet));
+        return;
+      }
+      this.napTimer = undefined;
+      if (ctx?.state !== 'running') return;
+      this.napping = true;
+      void ctx.suspend();
+    };
+    this.napTimer = setTimeout(check, NAP_MS);
+  }
+
+  private waking = false;
+
+  /** Resume after a nap. Sounds scheduled meanwhile start as soon as the context runs again (a few ms). */
+  private wake() {
+    const ctx = this.ctx;
+    if (!ctx || !this.napping || document.hidden) return;
+    this.napping = false;
+    this.waking = true;
+    ctx.resume().catch(() => {}).finally(() => { this.waking = false; });
+    this.napLater();
   }
 
   private ready(): AudioContext | null {
-    if (!this.ctx || this.level <= 0 || this.ctx.state !== 'running') return null;
+    if (!this.ctx || this.level <= 0) return null;
+    this.wake();
+    if (this.ctx.state !== 'running' && !this.waking) return null;
     // Cap simultaneous voices; drop new sounds rather than clip.
     if (this.live > 48) return null;
     return this.ctx;
@@ -151,6 +199,7 @@ class SfxEngine {
   private track(node: AudioScheduledSourceNode) {
     this.live++;
     node.onended = () => { this.live--; };
+    this.napLater();
   }
 
   tone(o: ToneOpts) {
@@ -237,6 +286,7 @@ class SfxEngine {
   playClip(uri: string, gain = 1): number | null {
     const ctx = this.ctx;
     if (!ctx || !this.master || this.level <= 0) return null;
+    this.wake();
     const start = (buf: AudioBuffer) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -268,7 +318,7 @@ class SfxEngine {
     SOUNDS[name](this, pitch);
   }
 
-  /** A champion's skill (slot 0 = Q, 1 = W). Unknown champions fall back to a generic cast. */
+  /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
     (SKILLS[champ]?.[slot] ?? genericCast)(this, 1);
@@ -292,6 +342,17 @@ const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, Bb4: 4
 const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
+  cash: (a, p) => {
+    // cash register: keys clack, the drawer slams out, and the bell rings a loud "ka-CHING" (Roger: make it louder)
+    [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.035, gain: 0.3, at }));
+    a.noise({ filter: 'lowpass', freq: 1200, to: 300, dur: 0.14, gain: 0.5, at: 0.15 });
+    a.tone({ type: 'triangle', freq: 220 * p, to: 110 * p, dur: 0.1, gain: 0.3, at: 0.15 });
+    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.7, gain: 0.45, at: 0.22 });
+    a.tone({ type: 'sine', freq: 2637 * p, dur: 0.8, gain: 0.4, at: 0.3 });
+    a.tone({ type: 'triangle', freq: 1318.5 * p, dur: 0.6, gain: 0.2, at: 0.3 });
+    a.tone({ type: 'sine', freq: 4186 * p, dur: 0.5, gain: 0.12, at: 0.3 });
+    a.noise({ filter: 'highpass', freq: 7000, dur: 0.25, gain: 0.08, at: 0.3 });
+  },
   buy: (a, p) => {
     // coin: two bright pings and a little shimmer
     a.tone({ type: 'square', freq: 1320 * p, dur: 0.07, gain: 0.08, lp: 5000 });
@@ -460,6 +521,29 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.noise({ filter: 'bandpass', freq: 800, q: 2, dur: 0.03, gain: 0.08 });
   },
   // Fizzwick's traps: a soft metallic click as one is set down
+  // Doom Laser firing: a sharp rising zap with a buzzing tail
+  beam: (a, p) => {
+    a.tone({ type: 'sawtooth', freq: 600 * p, to: 1800 * p, dur: 0.12, gain: 0.1, lp: 4000 });
+    a.tone({ type: 'square', freq: 220 * p, to: 200 * p, dur: 0.22, gain: 0.05, at: 0.05, lp: 1500 });
+    a.noise({ filter: 'highpass', freq: 4000, dur: 0.1, gain: 0.06 });
+  },
+  // Doom's arrival: the satellite locking on, faster and faster
+  doomLock: (a, p) => {
+    [0, 0.3, 0.55, 0.75, 0.9, 1.02, 1.12, 1.2, 1.27, 1.33].forEach((at, i) => a.tone({ type: 'square', freq: (1200 + i * 60) * p, dur: 0.05, gain: 0.07, at, lp: 3200 }));
+    a.tone({ type: 'sine', freq: 90 * p, to: 260 * p, dur: 1.4, gain: 0.1, attack: 0.6 });
+  },
+  // Doom's reveal: a low, dark brass chord that sinks, with a rumble under it
+  doomReveal: (a, p) => {
+    for (const f of [N.C3 / 2, N.C3, N.Eb4 / 2, N.G3]) a.tone({ type: 'sawtooth', freq: f * p, to: f * 0.94 * p, dur: 2.2, gain: 0.07, attack: 0.25, lp: 900 });
+    a.noise({ filter: 'lowpass', freq: 300, to: 60, dur: 2, gain: 0.18 });
+    a.tone({ type: 'sine', freq: 55 * p, to: 40 * p, dur: 2.2, gain: 0.3, attack: 0.1 });
+  },
+  // Orbital Laser strike: a falling whine, then a heavy blast
+  orbital: (a, p) => {
+    a.tone({ type: 'sawtooth', freq: 2400 * p, to: 300 * p, dur: 0.25, gain: 0.08, lp: 5000 });
+    a.noise({ filter: 'lowpass', freq: 2600, to: 120, dur: 0.5, gain: 0.35, at: 0.18 });
+    a.tone({ type: 'sine', freq: 80 * p, to: 30 * p, dur: 0.5, gain: 0.4, at: 0.18 });
+  },
   mineSet: (a, p) => {
     a.tone({ type: 'square', freq: 1800 * p, dur: 0.03, gain: 0.05, lp: 4000 });
     a.tone({ type: 'square', freq: 1300 * p, dur: 0.03, gain: 0.05, lp: 4000, at: 0.05 });
@@ -589,6 +673,42 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.noise({ filter: 'bandpass', freq: 3000 * p, to: 5500 * p, q: 4, dur: 0.18, gain: 0.12 });
     },
   ],
+  rex: [
+    // Cold Call: a phone rings twice as it flies
+    (a, p) => {
+      [0, 0.14].forEach((at) => a.tone({ type: 'square', freq: 1200 * p, dur: 0.1, gain: 0.06, at, lp: 3000, vib: [25, 60] }));
+    },
+    // Slide Deck: skateboard wheels rumbling, then the clack of the board flying
+    (a, p) => {
+      a.noise({ filter: 'lowpass', freq: 700, to: 400, dur: 0.45, gain: 0.2, attack: 0.03 });
+      a.noise({ filter: 'bandpass', freq: 1800, q: 6, dur: 0.05, gain: 0.25, at: 0.3 });
+      a.tone({ type: 'triangle', freq: 220 * p, to: 160 * p, dur: 0.2, gain: 0.06, at: 0.3 });
+    },
+  ],
+  hektor: [
+    // Doom Laser: a charging hum while the warning line glows
+    (a, p) => {
+      a.tone({ type: 'sine', freq: 300 * p, to: 900 * p, dur: 0.3, gain: 0.1, attack: 0.05 });
+      a.tone({ type: 'square', freq: 150 * p, to: 450 * p, dur: 0.3, gain: 0.03, lp: 1200 });
+    },
+    // Slow Field: a deep warping wobble
+    (a, p) => {
+      a.tone({ type: 'sine', freq: 200 * p, to: 90 * p, dur: 0.5, gain: 0.2, vib: [6, 25] });
+      a.noise({ filter: 'bandpass', freq: 500, to: 200, q: 3, dur: 0.4, gain: 0.08 });
+    },
+  ],
+  searra: [
+    // Fireblast: a whooshing roar
+    (a, p) => {
+      a.noise({ filter: 'bandpass', freq: 600, to: 1800, q: 1.5, dur: 0.3, gain: 0.22, attack: 0.04 });
+      a.tone({ type: 'sawtooth', freq: 160 * p, to: 90 * p, dur: 0.25, gain: 0.05, lp: 900 });
+    },
+    // Flame Wave: a long rolling rush of fire
+    (a, p) => {
+      a.noise({ filter: 'lowpass', freq: 1400, to: 500, dur: 0.8, gain: 0.25, attack: 0.15 });
+      a.tone({ type: 'sine', freq: 90 * p, to: 70 * p, dur: 0.7, gain: 0.12, attack: 0.1 });
+    },
+  ],
   fizzwick: [
     // Blast Mine: a fuse hiss and a clunk as the mine drops
     (a, p) => {
@@ -604,6 +724,11 @@ const SKILLS: Record<string, [Synth, Synth]> = {
 };
 
 const ULTS: Record<string, Synth> = {
+  // Demo and Close: a salesman's whistle, then the throw
+  rex: (a, p) => {
+    notes(a, [N.G4 * p, N.C5 * p, N.E5 * p, N.G5 * p], 0.07, { type: 'triangle', dur: 0.1, gain: 0.1 });
+    a.noise({ filter: 'bandpass', freq: 800, to: 2400, q: 1.5, dur: 0.3, gain: 0.15, at: 0.3 });
+  },
   // Ironclad Challenge: chain rattle and a war-horn challenge over the gate slam
   brakka: (a, p) => {
     SKILLS.brakka[0](a, p * 0.8);
@@ -640,6 +765,17 @@ const ULTS: Record<string, Synth> = {
     for (let i = 0; i < 6; i++) a.tone({ type: 'triangle', freq: jit(2600 * p, 0.2), dur: 0.12, gain: 0.07, at: 0.35 + i * 0.05 });
     a.noise({ filter: 'highpass', freq: 2500, dur: 0.15, gain: 0.25, at: 0.7 });
   },
+  // Orbital Laser: a satellite lock-on beeping (the strike has its own sound)
+  hektor: (a, p) => {
+    [0, 0.18, 0.32, 0.42].forEach((at) => a.tone({ type: 'square', freq: 1400 * p, dur: 0.06, gain: 0.06, at, lp: 3000 }));
+    a.tone({ type: 'sine', freq: 120 * p, to: 240 * p, dur: 0.6, gain: 0.12, attack: 0.2 });
+  },
+  // Dragonborn: a dragon roar over a burst of flame
+  searra: (a, p) => {
+    a.tone({ type: 'sawtooth', freq: 140 * p, to: 70 * p, dur: 0.9, gain: 0.14, attack: 0.08, lp: 900, vib: [7, 20] });
+    a.tone({ type: 'square', freq: 95 * p, to: 55 * p, dur: 0.9, gain: 0.05, attack: 0.1, lp: 600 });
+    a.noise({ filter: 'bandpass', freq: 900, to: 400, q: 1.2, dur: 1.0, gain: 0.3, attack: 0.1 });
+  },
   // Big Boom: a rising fuse hiss, then a rolling chain of blasts
   fizzwick: (a, p) => {
     a.noise({ filter: 'highpass', freq: 3000, to: 7000, dur: 0.3, gain: 0.08, attack: 0.25 });
@@ -655,8 +791,8 @@ export const sfx = new SfxEngine();
 // ---------- voice lines (browser speech synthesis) ----------
 
 /**
- * Speaks lines. Uses a pre-rendered clip from data/voiceClips.ts when one exists for the exact line
- * (rendered offline with Kokoro / Pocket TTS), otherwise the browser's built-in speech voice.
+ * Speaks lines. Uses a recorded clip from the voice/ folder (data/voiceClips.ts) when one exists for
+ * the line and the voice mode is 'recorded', otherwise the browser's built-in speech voice.
  * Silent when muted.
  */
 // Browsers don't say which voices are female or male, so go by the well-known voice names on each platform.
@@ -681,6 +817,7 @@ class Voice {
   /** Start decoding the clips for these lines (call when a fight starts). */
   preload(lines: string[]) {
     sfx.unlock();
+    if (voiceMode() === 'robot') return;
     for (const l of lines) if (VOICE_CLIPS[l]) sfx.loadClip(VOICE_CLIPS[l]);
   }
 
@@ -688,11 +825,12 @@ class Voice {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   }
 
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male' } = {}) {
+  /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
     if (sfx.level <= 0) return;
     const now = performance.now();
-    if (now < this.busyUntil) return; // don't talk over a line that is still playing
-    const clip = VOICE_CLIPS[line];
+    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
       if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }

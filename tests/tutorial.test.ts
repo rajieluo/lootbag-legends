@@ -23,7 +23,13 @@ function playThrough(onFight?: (won: boolean, round: number) => void): RunState 
   expect(combineOnto(run, uidOf(run, 'warded_bracer'), uidOf(run, 'iron_plate')).ok).toBe(true);
   expect(run.board.items.find((i) => i.defId === 'chain_hauberk')).toMatchObject({ x: 2, y: 1 });
   expect(stepId(run)).toBe('target');
+  // Tap the 🎯 bar (opens the recipe), then tap outside to close it.
+  expect(tutorialAllows(run, { kind: 'openTarget' })).toBe(true);
+  expect(tutorialAllows(run, { kind: 'fight' })).toBe(false);
   ackStep(run, 'target');
+  expect(stepId(run)).toBe('target-close');
+  expect(tutorialAllows(run, { kind: 'fight' })).toBe(false);
+  ackStep(run, 'target-close');
   expect(stepId(run)).toBe('fight1');
   doFight();
   // Round 2
@@ -46,9 +52,14 @@ function playThrough(onFight?: (won: boolean, round: number) => void): RunState 
   expect(stepId(run)).toBe('fight2');
   doFight();
   // Round 3
-  expect(stepId(run)).toBe('move');
+  expect(stepId(run)).toBe('turn-sword');
   expect(run.shop.find((o) => o.defId === 'ga_sword')?.locked).toBe(true);
-  expect(move(run, uidOf(run, 'wooden_sword'), { where: 'board', x: 6, y: 1, rot: 0 })).toBe(true);
+  expect(tutorialAllows(run, { kind: 'rotate', defId: 'wooden_sword', where: 'board' })).toBe(true);
+  expect(rotate(run, uidOf(run, 'wooden_sword'))).toBe(true);
+  expect(stepId(run)).toBe('move');
+  // Upright doesn't fit the step: it has to go in sideways.
+  expect(tutorialAllows(run, { kind: 'move', defId: 'wooden_sword', to: 'board', x: 6, y: 3, rot: 0 })).toBe(false);
+  expect(move(run, uidOf(run, 'wooden_sword'), { where: 'board', x: 6, y: 3, rot: 1 })).toBe(true);
   expect(stepId(run)).toBe('build');
   const r = buyTo(run, offer(run, 'ga_sword'), { combine: uidOf(run, 'chain_hauberk') });
   expect(r).toMatchObject({ ok: true, result: 'angels_bargain' });

@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { ITEM_BY_ID, type ChampionDef } from '../data';
+import type { Upgrade } from '../game/grid';
 import { hasteMult, type FighterStats } from '../sim/combat';
 import { C, H, W, hex, text } from './theme';
 
-export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨' };
+export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴' };
 /** Ultimate icon for a champion. */
 export const ultIcon = (champ: ChampionDef) => champ.ult.icon;
-/** Short trigger label for the ultimate tile, e.g. "R · 50% HP" or "R · 8s". */
-export const ultTrigger = (champ: ChampionDef) => `R · ${champ.ult.charge} charge`;
+/** Short trigger label for the ultimate tile, e.g. "Ult · 90 charge". */
+export const ultTrigger = (champ: ChampionDef) => `Ult · ${champ.ult.charge} charge`;
 
 const STAT_LABEL = {
   ad: { icon: '⚔️', name: 'AD', color: '#fdba74' },
@@ -21,12 +22,18 @@ type ScaleKey = keyof typeof STAT_LABEL;
 /** Whether this build's skills and ultimate can crit (only Boundless Orb / Boundless Edge / Frostwaltz Fan allow it). */
 const critNote = (st: FighterStats) =>
   st.skillCrit
-    ? `Crits: yes, with this build (${Math.round(st.crit * 100)}% chance, ${st.skillCritMult}x damage).`
-    : `Crits: skills and ultimates only crit with Boundless Orb (Big Staff + Zephyr Blade), Boundless Edge (H.A. Sword + Zephyr Blade) or Frostwaltz Fan (Zephyr Blade + Rimeguard Buckler).`;
+    ? `Crits: ${Math.round(st.crit * 100)}% chance, ${st.skillCritMult}x damage.`
+    : `Crits: only with Boundless Orb, Boundless Edge or Frostwaltz Fan.`;
+
+/** Is ability `slot` (0, 1, or 2 = ultimate) upgraded on this board (Hektor)? */
+export const isUpgraded = (upgrades: Upgrade[] | undefined, slot: number) => !!upgrades?.includes((['a1', 'a2', 'ult'] as const)[slot]);
+/** Tile label with a gold star for an upgraded ability, e.g. "A1✦". */
+export const upgradedLabel = (label: string, upgrades: Upgrade[] | undefined, slot: number) => (isUpgraded(upgrades, slot) ? `${label}✦` : label);
 
 /** Short "what does it scale with" label for a skill button, e.g. "AD · Armor". Slot 2 is the ultimate. */
 export function scalingTag(champ: ChampionDef, slot: number): string {
-  if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' ? 'AD' : 'AP';
+  if (slot === 2 && champ.ult.kind === 'bloom') return 'AD · Plants';
+  if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' || champ.ult.kind === 'demo' ? 'AD' : 'AP';
   if (champ.skills[slot].weaponSwing) return 'AD · Weapon';
   const d = champ.skills[slot].damage;
   if (!d) return '';
@@ -43,7 +50,7 @@ export function showSkillInfo(
   champ: ChampionDef,
   st: FighterStats,
   slot: number,
-  opts: { color: number; buildLabel: string; onClose: () => void; depth?: number },
+  opts: { color: number; buildLabel: string; onClose: () => void; depth?: number; upgrades?: Upgrade[] },
 ): Phaser.GameObjects.Container {
   const root = scene.add.container(0, 0).setDepth(opts.depth ?? 70);
   const close = () => {
@@ -65,11 +72,20 @@ export function showSkillInfo(
   if (slot < 2) {
     const sk = champ.skills[slot];
     icon = SKILL_ICON[sk.fx];
-    title = sk.name;
+    title = sk.name + (isUpgraded(opts.upgrades, slot) ? ' ✦' : '');
     const cd = Math.round(sk.cooldown * hasteMult(st.haste) * 10) / 10;
     const range = sk.weaponSwing ? st.swingReach ?? sk.range : sk.range;
-    meta = `${['Q', 'W'][slot]} · ${sk.cost} mana · ${cd}s cooldown${st.haste > 0 ? ` (${sk.cooldown}s base, ${st.haste} haste)` : ''} · range ${range}`;
-    body = clean(sk.desc) + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate Q, W, Q, W. A skill fires when you have the mana, it is off cooldown, and the enemy is inside its range.`;
+    meta = `${['A1', 'A2'][slot]} · ${sk.cost} mana · ${cd}s cooldown${st.haste > 0 ? ` (${sk.cooldown}s base, ${st.haste} haste)` : ''} · range ${range}`;
+    const up = champ.upgrades;
+    const upNote = sk.upgradeDesc && up
+      ? isUpgraded(opts.upgrades, slot)
+        ? `\n\n✦ Upgraded: ${clean(sk.upgradeDesc)}`
+        : `\n\nUpgrade: ${clean(sk.upgradeDesc)}`
+      : '';
+    // Searra: what this slot becomes in Dragonborn.
+    const ds = champ.dragonSkills?.[slot];
+    const dragonNote = ds ? `\n\n🐲 In Dragonborn: ${ds.desc}` : '';
+    body = clean(sk.desc) + upNote + dragonNote + (sk.damage ? `\n\n${critNote(st)}` : '') + `\n\nSkills alternate A1, A2.`;
     const d = sk.damage;
     const sw = champ.skills.find((k) => k.weaponSwing)?.weaponSwing;
     if (sw && sk.weaponSwing) {
@@ -84,8 +100,9 @@ export function showSkillInfo(
       if (vTot) scales.push({ key: 'ap', label: `${Math.round((sw.ap ?? 0) * 100)}% of AP (${Math.round(st.ap)}) as magic`, value: vTot });
       const vAp = sw.wpnAp * (w?.ap ?? 0) + vTot;
       if (w?.ap && sw.wpnAp) scales.push({ key: 'ap', label: `${Math.round(sw.wpnAp * 100)}% of ${name}'s AP (${w.ap}) as magic`, value: sw.wpnAp * w.ap });
-      const extras = [w?.crit ? `${Math.round(w.crit * 100)}% crit chance` : '', w?.lifesteal ? `${Math.round(w.lifesteal * 100)}% lifesteal` : ''].filter(Boolean).join(' and ');
-      total = `Weapon: ${name}${w ? ` (reach ${st.swingReach})` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras ? `. Uses the weapon's ${extras}` : ''}`;
+      const extras = w?.crit ? `. Uses the weapon's ${Math.round(w.crit * 100)}% crit chance` : '';
+      const steal = w?.lifesteal ? `. Lifesteal ${Math.round(w.lifesteal * sw.lifesteal * 100)}%, half the weapon's` : '';
+      total = `Weapon: ${name}${w ? `, reach ${st.swingReach}` : ''}. ${Math.round(sw.base)} base + scaling = ${Math.round(sw.base + vAd + vW)} physical${vAp ? ` + ${Math.round(vAp)} magic` : ''} damage, before the target's armor${extras}${steal}`;
     } else if (d) {
       let sum = d.base;
       for (const k of Object.keys(STAT_LABEL) as ScaleKey[]) {
@@ -102,9 +119,14 @@ export function showSkillInfo(
   } else {
     const ult = champ.ult;
     icon = ult.icon;
-    title = `${ult.name} (ultimate)`;
-    meta = `R · ${ult.charge} charge · fires every time it fills${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' ? ` · range ${ult.range}` : ''}`;
-    body = clean(champ.ultimate) + `\n\nCharge: +1 for each mana spent on Q and W, and +${ult.chargePerAuto} for each basic attack that lands. More mana and more attack speed both mean more ultimates.`;
+    title = `${ult.name} (ultimate)` + (isUpgraded(opts.upgrades, 2) ? ' ✦' : '');
+    meta = `Ult · ${ult.charge} charge · ${ult.kind === 'demo' ? 'once per fight' : 'fires every time it fills'}${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' ? ` · range ${ult.range}` : ''}`;
+    body = clean(champ.ultimate) + `\n\nCharges +1 per mana spent on A1 and A2, +${ult.chargePerAuto} per autoattack.`;
+    if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
+      const p = ult.upgrade.pool;
+      const what = `the strike leaves burning ground for ${p.duration}s: ${p.base} + ${Math.round(p.ap * 1000) / 10}% AP magic damage per second.`;
+      body += isUpgraded(opts.upgrades, 2) ? `\n\n✦ Upgraded: ${what}` : `\n\nUpgrade: ${what.charAt(0).toUpperCase() + what.slice(1)}`;
+    }
     body += `\n\n${critNote(st)}`;
     body += `\n\nPassive: ${champ.passive}`;
     if (ult.kind === 'taunt') {
@@ -132,7 +154,24 @@ export function showSkillInfo(
       scales.push({ key: 'ad', label: `${Math.round(ult.perBlade.ad * 100)}% of AD (${Math.round(st.ad)}) per blade`, value: vB });
       scales.push({ key: 'ad', label: `${Math.round(ult.slash.ad * 100)}% of AD (${Math.round(st.ad)}) on the slash`, value: vS });
       const max = champ.blades?.max ?? 8;
-      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade that passes through the enemy (up to ${max} blades: ${Math.round((ult.perBlade.base + vB) * max)}), then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
+      total = `${Math.round(ult.perBlade.base + vB)} physical damage per blade that passes through the enemy, up to ${max} blades for ${Math.round((ult.perBlade.base + vB) * max)}, then a ${Math.round(ult.slash.base + vS)} damage slash, before crits and armor`;
+    } else if (ult.kind === 'orbital') {
+      const v = ult.damage.ap * st.ap;
+      scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
+    } else if (ult.kind === 'dragon') {
+      const v = ult.damage.ap * st.ap;
+      scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap}) on the charge`, value: v });
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage if the charge reaches the enemy, which is pinned for ${ult.pin}s. Then ${ult.duration}s as a dragon, healing ${Math.round(ult.healOnBurn * 100)}% of her burn damage. No charge while in dragon form`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR, +${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field`;
+    } else if (ult.kind === 'demo') {
+      const v = ult.damage.ad * st.ad;
+      scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)})`, value: v });
+      const b = ult.rarityBonus;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} physical damage, +${b.Common} for a Common item, +${b.Rare} Rare, +${b.Epic} Epic. Never throws a Lucky Coin, a Legendary or a consumable. The thrown item pays its sell value after the fight. Execute: ${Math.round(ult.execute.per * 100)}% max HP per Lucky Coin in your bag, up to ${ult.execute.maxCoins} coins`;
+    } else if (ult.kind === 'bloom') {
+      const v = ult.heal.ad * st.ad;
+      scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });
+      total = `${ult.heal.base} base + scaling = ${Math.round(ult.heal.base + v)} healed, then every grown plant in the bag fires its active. Seeds and sprouts do nothing yet`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;

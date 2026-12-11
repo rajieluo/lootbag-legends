@@ -1,8 +1,9 @@
-import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, type Rarity, type Stats } from '../data';
+import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
 import { RECOMMENDED } from '../data/recommended';
+import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
-import { incomeFor, rarityOdds, tierWeights, START_GOLD, SHOP_SIZE } from './run';
+import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD, SHOP_SIZE } from './run';
 
 const NAMES = ['Grimwald', 'Sera', 'Old Tomas', 'Ivy', 'Barrow', 'Kestrel', 'Mira', 'Dunmore', 'Pip', 'Halvard'];
 
@@ -16,10 +17,40 @@ export function starterBoard(nextUid: () => number, championId = 'brakka'): Boar
 }
 
 /** Items a champion can be offered: neutral ones plus its own. */
-export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.champion || i.champion === championId);
+/** Seeds, sprouts and plants (Burdock) are never in this pool: seeds come from their own shop roll (seedPoolFor) and the rest are grown. */
+export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && !i.family && (!i.champion || i.champion === championId));
+/** Seeds a champion's shop can offer (none unless the champion has `seeds`). */
+export const seedPoolFor = (championId: string) => (CHAMPIONS[championId]?.seeds ? ITEMS.filter((i) => i.seed && i.champion === championId) : []);
+/** Seeds and sprouts on the board grow one stage (after a fight spent in the backpack). */
+export function growPlants(board: Board): void {
+  for (const it of board.items) {
+    const next = ITEM_BY_ID[it.defId]?.growsInto;
+    if (next && ITEM_BY_ID[next]) it.defId = next;
+  }
+}
+/** Picks a seed of a rarity rolled with the round's odds (Legendary seeds follow the one-per-run rule by plant family). */
+export function rollSeed(rng: Rng, championId: string, round: number, ownedFamilies: Set<string>): string | null {
+  const pool = seedPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round && !(i.rarity === 'Legendary' && ownedFamilies.has(i.family!)));
+  if (!pool.length) return null;
+  const odds = rarityOdds(round);
+  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+  let t = rng.next() * tiers.reduce((s, r) => s + odds[r], 0);
+  let tier = tiers[tiers.length - 1];
+  for (const r of tiers) if ((t -= odds[r]) <= 0) {
+    tier = r;
+    break;
+  }
+  return rng.pick(pool.filter((i) => i.rarity === tier)).id;
+}
 
 /** Picks the champion a bot plays this fight. */
-export const botChampion = (seed: number) => new Rng(seed ^ 0x5bd1e995).pick(CHAMPION_LIST).id;
+/** Released champions only (Roger, Dec 4): unreleased ones never show up as bots. */
+const BOT_CHAMPIONS = CHAMPION_LIST.filter((c) => isReleased(c.id));
+/** `allowed` narrows the pick for this player (game/run.ts: no Hektor before they meet Doom). */
+export const botChampion = (seed: number, allowed: (id: string) => boolean = () => true) => {
+  const pool = BOT_CHAMPIONS.filter((c) => allowed(c.id));
+  return new Rng(seed ^ 0x5bd1e995).pick(pool.length ? pool : BOT_CHAMPIONS).id;
+};
 
 /** Share of a player's total earnings a bot gets to spend (weaker early so new players can win). */
 export const botStrength = (round: number) => Math.min(1, 0.55 + 0.035 * round);
@@ -42,6 +73,10 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   kesh: { manaRegen: 0.3, as: 0.2 },
   fizzwick: { manaRegen: 0.5, mana: 0.3 },
   varro: { as: 0.4, lifesteal: 0.3 },
+  hektor: { manaRegen: 0.4, mana: 0.2, haste: 0.2 },
+  searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
+  rex: { ad: 0.3, as: 0.2, crit: 0.2 },
+  burdock: { as: 0.4, armor: 0.3, mr: 0.3 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */
@@ -82,6 +117,8 @@ export function itemFit(championId: string, id: string): number {
   let fit = statFit(championId, id);
   if (RECOMMENDED[championId]?.item === id) fit += 1.5;
   if (d?.champion === championId) fit += 1.5;
+  // Plants are the gardener's kit: never sold off as filler.
+  if (d?.family) fit += 3;
   if (d?.skillCrit && (w.crit ?? 0) >= 0.5) fit += 1;
   // Frostwaltz Fan turns off basic-attack crits: only AP champions want it.
   if (d?.critToSkills && (w.ap ?? 0) < 0.5) fit -= 3;
@@ -94,11 +131,15 @@ const STAT_SOFTCAP = 3;
 const bend = (units: number) => STAT_SOFTCAP * Math.log(1 + units / STAT_SOFTCAP);
 
 /** Value of a whole set of items to a champion: each weighted stat with diminishing returns, plus kit-item bonuses. */
+/** True when `id` is a Unique item already among `ids`: a second copy would do nothing. */
+export const dupUnique = (id: string, ids: string[]) => !!ITEM_BY_ID[id]?.unique && ids.includes(id);
+
 export function buildValue(championId: string, ids: string[]): number {
   const w = botStatWeights(championId);
   const units: Partial<Record<keyof Stats, number>> = {};
   let bonus = 0;
-  for (const id of ids) {
+  for (const [k, id] of ids.entries()) {
+    if (dupUnique(id, ids.slice(0, k))) continue; // extra copies of a Unique item count for nothing
     const d = ITEM_BY_ID[id];
     for (const [s, v] of Object.entries(d?.stats ?? {}) as [keyof Stats, number][]) units[s] = (units[s] ?? 0) + v / STAT_UNIT[s];
     bonus += itemFit(championId, id) - statFit(championId, id);
@@ -159,7 +200,7 @@ function goalOptions(championId: string): string[] {
 function pickGoal(rng: Rng, championId: string, exclude: Set<string>, owned: string[]): string | null {
   // Judged on top of what the bot already owns or plans, so a second goal covers a different stat.
   const top = goalOptions(championId)
-    .filter((g) => !exclude.has(g))
+    .filter((g) => !exclude.has(g) && !dupUnique(g, owned))
     .map((g) => ({ g, v: marginalValue(championId, g, owned) }))
     .sort((a, b) => b.v - a.v)
     .slice(0, 5)
@@ -172,13 +213,15 @@ function pickGoal(rng: Rng, championId: string, exclude: Set<string>, owned: str
 }
 
 /** One shop of offers, rolled with the player's rarity odds and item weights (bags are bought as needed instead). */
-function rollBotShop(rng: Rng, championId: string, round: number): string[] {
-  const pool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
+function rollBotShop(rng: Rng, championId: string, round: number, owned: string[] = []): string[] {
+  const fullPool = itemPoolFor(championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= round);
   const odds = rarityOdds(round);
-  const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
-  const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
   const out: string[] = [];
   for (let n = 0; n < SHOP_SIZE; n++) {
+    // Same rule as the player's shop: no Legendary the bot already owns, none twice in one shop.
+    const pool = withoutOwnedLegendaries(fullPool, [...owned, ...out]);
+    const tiers = (Object.keys(odds) as Rarity[]).filter((r) => odds[r] > 0 && pool.some((i) => i.rarity === r));
+    const tierTotal = tiers.reduce((s, r) => s + odds[r], 0);
     let t = rng.next() * tierTotal;
     let tier = tiers[tiers.length - 1];
     for (const r of tiers) if ((t -= odds[r]) <= 0) {
@@ -294,7 +337,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       for (const r of RECIPES) {
         const a = board.items.find((i) => i.defId === r.a);
         const b = a && board.items.find((i) => i.defId === r.b && i !== a);
-        if (!a || !b || !ITEM_BY_ID[r.result]) continue;
+        if (!a || !b || !ITEM_BY_ID[r.result] || dupUnique(r.result, board.items.map((i) => i.defId))) continue;
         if (!keep.has(r.result) && !opportunist) {
           const ids = board.items.map((i) => i.defId);
           const rest = board.items.filter((i) => i !== a && i !== b).map((i) => i.defId);
@@ -333,10 +376,25 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
     return true;
   };
 
+  const debt = !!CHAMPIONS[championId]?.debt;
+  const seedChance = CHAMPIONS[championId]?.seeds?.chance ?? 0;
   for (let r = 1; r <= round; r++) {
     gold += (r === 1 ? START_GOLD : incomeFor(r)) * budgetMult;
+    // Rex keeps his Lucky Coin income.
+    if (debt && r > 1) gold += board.items.reduce((n, i) => n + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+    // Burdock: last round's seeds grew during the fight, and each shop slot may offer a new seed. Bots buy the first one they can afford.
+    if (seedChance > 0) {
+      if (r > 1) growPlants(board);
+      for (let n = 0; n < SHOP_SIZE; n++) {
+        if (rng.next() >= seedChance) continue;
+        const seed = rollSeed(rng, championId, r, new Set(board.items.map((i) => ITEM_BY_ID[i.defId]?.family ?? '')));
+        if (seed && buy(seed)) break;
+      }
+    }
+    let left: string[] = [];
     for (let roll = 0; roll <= MAX_REROLLS; roll++) {
-      const offers = rollBotShop(rng, championId, r);
+      const offers = rollBotShop(rng, championId, r, onBoard());
+      left = offers;
       const reserve = r < round && goals.length ? GOAL_RESERVE : 0;
       // Goal parts first (the ones that cut the most off the plan), then (opportunists) anything that
       // combines with an owned item, best result for the champion first, then the best filler per gold.
@@ -353,7 +411,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
             const score = saves > 0 ? 100 + saves : own ? 50 : makes ? 20 + fit(makes) : filler;
             return { id, k, score, ok: saves > 0 || own || !!makes || (filler >= FILLER_MIN && gold - priceOf(id) >= reserve) };
           })
-          .filter((o) => o.ok && priceOf(o.id) <= gold)
+          .filter((o) => o.ok && priceOf(o.id) <= gold && !dupUnique(o.id, onBoard()))
           .sort((a, b) => b.score - a.score);
         for (const o of ranked) {
           if (buy(o.id)) {
@@ -366,8 +424,26 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       if (gold < 4 || !goals.length || roll === MAX_REROLLS) break;
       gold -= 1;
     }
+    // Buy Now, Pay Later (Roger, Dec 7): a Rex bot always ends its shopping by buying one more item into debt,
+    // a Lucky Coin if the shop has one, else the most expensive item left, then pays the interest at the fight.
+    if (debt && gold >= 1) {
+      const pick = left.includes('lucky_coin') ? 'lucky_coin'
+        : [...left].filter((id) => !dupUnique(id, onBoard())).sort((a, b) => priceOf(b) - priceOf(a))[0];
+      const s = pick ? place(pick, priceOf(pick)) : null;
+      if (pick && s) {
+        board.items.push({ ...s, uid: nextUid() });
+        gold -= priceOf(pick);
+        combine();
+      }
+    }
+    if (gold < 0) gold -= Math.ceil(-gold / 2);
   }
   // sanity: drop anything unknown
   board.items = board.items.filter((i) => getDef(i.defId));
+  // Hektor: upgrades by round, picked in an order suited to the build.
+  if (CHAMPIONS[championId].upgrades) {
+    const ups = upgradesFor(championId, round, botPickOrder(board));
+    if (ups.length) board.upgrades = ups;
+  }
   return { name: rng.pick(NAMES), board };
 }

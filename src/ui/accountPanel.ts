@@ -19,6 +19,8 @@ import { wakeRendering } from './frameRate';
 export interface AccountPanelOpts {
   /** Start a "Beat my profile" challenge against this player. */
   onPlay: (ownerId: string) => void;
+  /** Opens the plain player-name dialog (also where dev codes go). Defaults to the name dialog. */
+  onSetName?: () => void;
   /** Called when the panel closes (name chip refresh etc.). */
   onClose?: () => void;
 }
@@ -113,7 +115,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
       el('div', `color:${COLORS.dim};line-height:1.4;`, 'Accounts and challenges need the online game. You can still set the name opponents see.'),
       status);
     const nameBtn = btn('Set your player name');
-    nameBtn.onclick = async () => { close(); await askPlayerName(); };
+    nameBtn.onclick = async () => { close(); opts.onSetName ? opts.onSetName() : await askPlayerName(); };
     box.append(nameBtn);
     return done;
   }
@@ -163,7 +165,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
       }
     });
     const nameOnly = btn('Just set a name (no account)', 'small');
-    nameOnly.onclick = async () => { close(); await askPlayerName(); };
+    nameOnly.onclick = async () => { close(); opts.onSetName ? opts.onSetName() : await askPlayerName(); };
     box.replaceChildren(header('Account'), tabs, hint, form, status, nameOnly);
     setTimeout(() => user.focus(), 30);
   };

@@ -1,10 +1,24 @@
 /**
+ * Which voice the game uses:
+ * - 'recorded': a recorded clip from the voice/ folder when the line has one, else the robot voice.
+ * - 'robot': always the browser's speech voice (the original readings), ignoring recorded clips.
+ * Switch back to the robot voice by setting this to 'robot'. A page URL with ?voice=robot or
+ * ?voice=recorded overrides it for that visit.
+ */
+export type VoiceMode = 'recorded' | 'robot';
+export const VOICE_MODE: VoiceMode = 'recorded';
+
+/**
  * Ultimate voice lines. When a champion's ultimate fires, one of its lines is shown as a callout
  * over the ball and spoken with the browser's speech voice (pitch, rate and a female/male voice set the champion's voice).
- * Edit freely: lines rotate in order, and champions with no entry just stay silent.
+ * Edit freely: lines rotate in order, and champions with no entry just stay silent. pitch, rate and
+ * voice only shape the robot voice; recorded clips play as they are (see voiceClips.ts).
  */
 export interface VoiceDef {
+  /** Spoken when the ultimate fires: a random one of these each time. */
   lines: string[];
+  /** Rex only: spoken when Demo and Close's mark executes the enemy, a random one each time. */
+  close?: string[];
   /** Speech pitch, 0 to 2 (1 = normal). */
   pitch: number;
   /** Speech rate, 0.5 to 2 (1 = normal). */
@@ -16,11 +30,24 @@ export interface VoiceDef {
 }
 
 export const ULT_VOICE: Record<string, VoiceDef> = {
-  brakka: { lines: ['Break on me!', 'Not one step further.'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
-  lyra: { lines: ['The heavens answer!', 'Look up.'], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
-  pebble: { lines: ["Mountains don't move. I do.", 'Bigger. Stronger. ROCK!'], pitch: 0.3, rate: 0.8, color: '#e7c98a', voice: 'male' },
-  wren: { lines: ['Loose them all!', 'Never miss.'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
-  kesh: { lines: ['You never saw me.', 'Into the veil.'], pitch: 0.8, rate: 0.9, color: '#a78bfa', voice: 'male' },
-  varro: { lines: ['Come home, my blades!', 'Stay sharp.'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
-  fizzwick: { lines: ['Light it up!', "I'm gonna blow!"], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
+  brakka: { lines: ['YOU NOT GOING ANYWHERE', 'STEEL BITE BACK!', 'YOU CHASE ME NOW!', 'BRAKKA STAND!'], pitch: 0.5, rate: 0.85, color: '#fbbf24', voice: 'male' },
+  lyra: { lines: ['Make a wish!', 'Count them as they fall!', 'Your stars have burned out!', "You can't outrun the sky!"], pitch: 1.2, rate: 1.0, color: '#c4b5fd', voice: 'female' },
+  pebble: { lines: ['Feel the earth quake!', 'Down you go!', 'Bigger. Stronger. ROCK!', "Mountains don't move. I do."], pitch: 0.3, rate: 0.8, color: '#e7c98a', voice: 'male' },
+  wren: { lines: ['Bullseye!', 'Arrows fly!', 'All bark AND bite!', 'Catch!'], pitch: 1.15, rate: 1.15, color: '#86efac', voice: 'female' },
+  kesh: { lines: ['Into the veil.', "Don't blink.", 'From the shadows.', "Time's up."], pitch: 0.8, rate: 0.9, color: '#a78bfa', voice: 'male' },
+  varro: { lines: ['Return, my blades!', 'Pick a favorite!', 'A thousand cuts!', 'No blade left behind!'], pitch: 1.0, rate: 0.95, color: '#e2e8f0', voice: 'female' },
+  hektor: { lines: ['Doom from above!', 'Bow before Doom!', 'Defy no longer!', 'Bask in my brilliance!'], pitch: 0.6, rate: 0.9, color: '#f87171', voice: 'male' },
+  searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
+  rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
+    close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
+  burdock: { lines: ['The garden wakes!', 'Rise and shine, little ones!', 'Let it grow, let it grow!', 'We bloom together!'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
+  fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
+
+/** Hektor's line in the Doom release event (spoken with pitch 0.4, rate 0.6, male). Recorded clip: voice/doom-1. */
+export const DOOM_LINE = 'I. Am. Doom.';
+
+/** Index of a random line (each ult picks any of the lines, for the player and the ghost alike). Presentation only, not the fight rng. */
+export function randomVoiceLine(count: number): number {
+  return Math.floor(Math.random() * count);
+}

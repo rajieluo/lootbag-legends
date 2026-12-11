@@ -24,7 +24,7 @@ describe('Varrie, the Hundred Blades', () => {
     const base = computeStats('varro', 1, board([])).ad;
     expect(computeStats('varro', 1, board(['wooden_sword'])).ad).toBe(base + 8 + 1);
     expect(computeStats('varro', 1, board(['wooden_sword', 'wooden_sword'])).ad).toBe(base + 16 + 1);
-    const five = ['wooden_sword', 'quill_dagger', 'ga_sword', 'leech_blade', 'blasting_wand'];
+    const five = ['wooden_sword', 'quill_dagger', 'ga_sword', 'leech_blade', 'sparkcaster_wand'];
     const st5 = computeStats('varro', 1, board(five));
     expect(st5.ad - base - 8 - 20 - 13).toBe(5);
     const fists = computeStats('varro', 1, board([])).swingReach!;
@@ -49,6 +49,21 @@ describe('Varrie, the Hundred Blades', () => {
     expect(r.snapshots.some((s) => (s.blades ?? []).some((b) => b[2] === 0))).toBe(true);
     // never more than 8 on the ground
     for (const s of r.snapshots) expect((s.blades ?? []).filter((b) => b[2] === 0 && b[3] === 0).length).toBeLessThanOrEqual(8);
+  });
+
+  it('My Best Weapon heals by half the weapon\'s lifesteal (Roger, Dec 6)', () => {
+    const ratios: number[] = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = simulate(fighter('varro', ['crimson_drinker']), fighter('lyra', []), seed);
+      r.events.forEach((e, i) => {
+        const h = r.events[i + 1];
+        if (e.kind === 'hit' && e.side === 0 && e.skill === 'My Best Weapon' && !e.magic && h?.kind === 'heal' && h.side === 0 && h.t === e.t) ratios.push(h.amount / (e.amount - e.blocked));
+      });
+    }
+    expect(ratios.length).toBeGreaterThan(0);
+    // Crimson Drinker has 16% lifesteal: the swing heals 8% of the damage dealt (less near full HP).
+    for (const x of ratios) expect(x).toBeLessThanOrEqual(0.08 + 0.002);
+    expect(Math.max(...ratios)).toBeGreaterThan(0.078);
   });
 
   it('Blade Step charges through the enemy (not a blink), hits once, and leaves a trail of blades', () => {
@@ -112,7 +127,7 @@ describe('Varrie, the Hundred Blades', () => {
     };
     // Big Staff (60 AP, no AD) and Sparkcaster Wand (15 AP, no AD) are both weapons with no AD: same Blade Step damage,
     // though My Best Weapon would hit very differently with them.
-    expect(dmg(['big_staff'])).toBe(dmg(['blasting_wand']));
+    expect(dmg(['big_staff'])).toBe(dmg(['sparkcaster_wand']));
     expect(dmg(['big_staff'])).toBeGreaterThan(0);
   });
 

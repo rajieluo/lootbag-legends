@@ -1,8 +1,9 @@
+import { PLANT_ART } from './plantArt';
 /**
  * Placeholder item art (Roger, Nov 30): one hand-authored flat SVG per item and bag, until real artists take over.
  * Each drawing uses 100 units per backpack cell in the item's unrotated bounding box (w*100 x h*100),
  * and is clipped to the item's real cells, so shaped items never paint into their holes.
- * Style: flat 2D high fantasy, dark ink outline, one highlight. No League art or likenesses.
+ * Style: flat 2D high fantasy, dark ink outline, one highlight. No art or likenesses from other games.
  */
 
 // ---- palette ----
@@ -162,7 +163,7 @@ export const ITEM_ART: Record<string, string> = {
     path('M36 12 q-8 -2 -10 6', 'none', `stroke="${O}" stroke-width="6" stroke-linecap="round"`) +
     path('M36 188 q-8 2 -10 -6', 'none', `stroke="${O}" stroke-width="6" stroke-linecap="round"`),
 
-  blasting_wand: // Sparkcaster Wand, 1x2, AP + mana
+  sparkcaster_wand: // Sparkcaster Wand, 1x2, AP + mana
     rect(43, 66, 14, 124, '#5a3d8a', 6) + rect(41, 80, 18, 8, gold, 3) + rect(41, 160, 18, 8, gold, 3) +
     star(50, 40, 30, '#ffb52e', 0.42) + star(50, 40, 14, '#fff1a8', 0.45) +
     spark(18, 16, 8) + spark(84, 70, 7, '#ffd34d') + spark(82, 14, 5),
@@ -248,7 +249,7 @@ export const ITEM_ART: Record<string, string> = {
     line('M22 206 L38 214 M22 224 L38 232 M62 206 L78 214 M62 224 L78 232', O, 2.5) +
     circ(30, 266, 11, gold) + circ(70, 266, 11, gold) + circ(30, 266, 4, red, NS) + circ(70, 266, 4, '#3a86ff', NS),
 
-  giants_belt: // Titan's Girdle, Epic, Brakka
+  titans_girdle: // Titan's Girdle, Epic, Brakka
     rect(24, 4, 52, 292, leather, 10) + line('M30 4 V296 M70 4 V296', leatherD, 3, 'stroke-dasharray="8 7"') +
     [40, 70, 230, 260].map((y) => circ(50, y, 6, O, NS)).join('') +
     rect(10, 104, 80, 92, gold, 12) + rect(24, 118, 52, 64, leather, 6) + rect(46, 112, 8, 76, steel, 3) +
@@ -331,6 +332,16 @@ export const ITEM_ART: Record<string, string> = {
     poly([74, 40, 112, 120, 94, 286, 8, 286], 'rgba(0,0,0,0.12)', NS) +
     circ(102, 212, 40, 'rgba(255,93,115,0.3)', NS) + heart(102, 210, 26, '#ff5d73') +
     path('M88 196 Q92 188 100 190', 'none', `stroke="${HI}" stroke-width="5" stroke-linecap="round"`),
+
+  mountainheart_v2: // ['##.','###','###']: a stone heart tilted 45° (notch at the missing corner, tip bottom-left), snowy lobes, ruby core; no backdrop, so the purple Epic tile shows (Roger)
+    g('rotate(45 150 150)',
+      heart(150, 170, 120, '#7b8794') +
+      heart(150, 170, 120, 'rgba(0,0,0,0.14)', 'stroke="none" clip-path="inset(0 0 0 50%)"') +
+      path('M50 96 Q58 76 74 74 Q92 74 100 90 L88 86 L78 98 L68 86 L58 94Z', '#ffffff', 'stroke-width="3"') +
+      path('M200 90 Q208 74 226 74 Q242 76 250 96 L242 94 L232 86 L222 98 L212 86Z', '#ffffff', 'stroke-width="3"') +
+      line('M96 120 L122 132 M198 214 L182 236', '#5d6773', 4) +
+      circ(150, 168, 58, 'rgba(255,93,115,0.3)', NS) + heart(150, 166, 42, '#ff5d73') +
+      path('M126 148 Q132 136 146 140', 'none', `stroke="${HI}" stroke-width="6" stroke-linecap="round"`)),
 
   // ---- 2x4 bases (Roger's named items) ----
   ga_sword: // H.A. Sword: comically huge
@@ -614,6 +625,48 @@ export const ITEM_ART: Record<string, string> = {
     circ(100, 50, 18, '#2a2a36') + circ(95, 45, 5, HI, NS) +
     line('M48 30 Q60 8 84 14 Q96 18 102 6', '#c9b48a', 4) +
     spark(104, 6, 14, '#ffd84d') + spark(116, 14, 7, '#ff7a1a'),
+  doomsday_array: // Legendary, Hektor. 2x3: a dark iron satellite with two solar wings and a red eye, firing a beam straight down
+    circ(100, 150, 110, 'rgba(255,60,60,0.14)', NS) +
+    // the beam
+    path('M88 130 L112 130 L132 292 L68 292Z', 'rgba(255,70,60,0.55)', NS) +
+    path('M96 130 L104 130 L110 292 L90 292Z', 'rgba(255,230,210,0.85)', NS) +
+    ell(100, 284, 46, 12, 'rgba(255,90,60,0.7)', NS) +
+    // solar wings
+    rect(8, 64, 58, 40, '#2c3e70', 4) + line('M27 64 L27 104 M46 64 L46 104 M8 84 L66 84', '#6f8fd8', 3) +
+    rect(134, 64, 58, 40, '#2c3e70', 4) + line('M153 64 L153 104 M172 64 L172 104 M134 84 L192 84', '#6f8fd8', 3) +
+    rod('M66 84 L76 84 M124 84 L134 84', steelD, 6) +
+    // body and dish
+    path('M70 52 L130 52 L138 116 L62 116Z', '#3a3448') + path('M76 58 L96 58 L92 110 L70 110Z', HI, NS) +
+    line('M70 72 L130 72 M66 96 L134 96', '#5d5470', 4) +
+    ell(100, 30, 30, 12, steelD) + line('M100 30 L100 52', steel, 5) + circ(100, 14, 6, gold) +
+    // red eye
+    circ(100, 124, 16, '#1a1420') + circ(100, 124, 10, red, NS) + circ(96, 120, 4, '#ffd0c8', NS),
+  emberheart_crest: // Legendary, Searra. 2x3: a gold-rimmed dragon-scale shield crest with a glowing ember heart and flames licking up behind it
+    circ(100, 160, 110, 'rgba(255,120,40,0.16)', NS) +
+    // flames behind
+    path('M40 150 Q30 90 60 50 Q62 90 80 100 Q76 50 100 14 Q120 56 118 98 Q136 84 140 50 Q172 92 160 150Z', '#ff7a1a') +
+    path('M64 150 Q58 108 76 84 Q80 110 92 116 Q92 80 104 58 Q116 88 112 118 Q126 108 130 88 Q146 118 136 150Z', '#ffd84d', NS) +
+    // the crest: a pointed shield of red scales
+    path('M36 130 L164 130 L160 220 Q130 276 100 296 Q70 276 40 220Z', goldD) +
+    path('M48 140 L152 140 L148 216 Q124 262 100 280 Q76 262 52 216Z', '#9c1f1f') +
+    [0, 1, 2, 3].map((r) => [0, 1, 2, 3, 4].map((c) => (r === 3 && (c === 0 || c === 4) ? '' : path(`M${58 + c * 19 + (r % 2) * 9} ${150 + r * 26} q9 18 18 0`, '#c0392b', 'stroke-width="2.5"'))).join('')).join('') +
+    // ember heart
+    path('M100 236 Q70 212 76 192 Q82 176 100 188 Q118 176 124 192 Q130 212 100 236Z', '#ffb02e') +
+    path('M100 222 Q84 208 88 198 Q92 190 100 198 Q108 190 112 198 Q116 208 100 222Z', '#fff1b0', NS) +
+    spark(150, 40, 10, '#fff1b0') + spark(46, 70, 7, '#ffd84d'),
+  followup_cadence: // Legendary, Rex. 2x3: a platinum skateboard deck standing on end, gold trucks and wheels, a big dollar sign on it
+    circ(100, 150, 110, 'rgba(250,204,21,0.14)', NS) +
+    // the deck: a long rounded board with kicked-up nose and tail
+    path('M60 40 Q100 4 140 40 L144 260 Q100 296 56 260Z', '#e5e7eb') +
+    path('M66 46 Q100 16 134 46 L136 100 L64 100Z', HI, NS) +
+    line('M60 70 L140 70 M58 230 L142 230', '#9ca3af', 3) +
+    // gold trucks and wheels
+    rect(70, 76, 60, 10, goldD, 3) + rect(70, 214, 60, 10, goldD, 3) +
+    circ(62, 81, 12, gold) + circ(138, 81, 12, gold) + circ(62, 219, 12, gold) + circ(138, 219, 12, gold) +
+    // dollar sign
+    path('M122 122 Q120 108 100 108 Q78 108 78 126 Q78 144 100 150 Q124 156 124 174 Q124 194 100 194 Q78 194 76 178', 'none', `stroke="#15803d" stroke-width="11" stroke-linecap="round"`) +
+    line('M100 96 L100 206', '#15803d', 7) +
+    spark(158, 40, 12, '#fff6c9') + spark(40, 250, 8, '#fde68a'),
 };
 
 /**
@@ -633,6 +686,9 @@ for (const [id, w, h] of [['berserkers_heart', 300, 300], ['starcallers_galaxy',
   const k = Math.min(200 / w, 300 / h);
   ITEM_ART[id] = g(`translate(${(200 - w * k) / 2} ${(300 - h * k) / 2}) scale(${k})`, ITEM_ART[id]);
 }
+
+// Burdock's seeds, sprouts and plants live in their own file.
+Object.assign(ITEM_ART, PLANT_ART);
 
 /** Bag art (atlas only; in game bags are drawn as leather slots). Same 100-units-per-cell layout. */
 export const BAG_ART: Record<string, string> = {

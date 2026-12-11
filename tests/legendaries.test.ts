@@ -19,18 +19,24 @@ const LEGENDARY: Record<string, string> = {
   kesh: 'nightfall_kris',
   fizzwick: 'blast_powder_barrel',
   varro: 'hundredfold_scabbard',
+  hektor: 'doomsday_array',
+  searra: 'emberheart_crest',
+  rex: 'followup_cadence',
+  burdock: 'worldtree',
 };
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
     for (const id of Object.keys(CHAMPIONS)) {
-      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id);
+      // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
+      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);
       expect(own.map((i) => i.id), id).toEqual([LEGENDARY[id]]);
       const d = own[0];
       expect(priceOf(d.id)).toBe(15);
       expect(RECIPES.some((r) => r.result === d.id)).toBe(false);
-      expect([d.w, d.h, cellCount(d.id)]).toEqual([2, 3, 6]);
-      expect(d.desc).toMatch(/Unique:/);
+      // A Legendary plant is a 1x1 like every plant; the rest are plain 2x3s.
+      expect([d.w, d.h, cellCount(d.id)]).toEqual(d.plant ? [1, 1, 1] : [2, 3, 6]);
+      expect(d.desc).toMatch(/Unique/);
       // other champions never see it
       for (const other of Object.keys(CHAMPIONS)) if (other !== id) expect(itemPoolFor(other).some((i) => i.id === d.id)).toBe(false);
     }
@@ -41,11 +47,11 @@ describe('Legendary items: one per champion', () => {
     expect(migrateId('heart_of_stone')).toBe('berserkers_heart');
   });
 
-  it("Berserker's Heart: Ironclad Challenge halves armor and MR for 4s, raises damage and attack speed, then gives them back", () => {
+  it("Berserker's Heart: Ironclad Challenge halves armor and MR for 4s, raises attack speed by the armor and MR lost, then gives them back", () => {
     let seen = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const r = simulate(fighter('brakka', ['berserkers_heart', 'bramble_mail']), fighter('lyra'), seed);
-      const on = r.events.find((e) => e.kind === 'berserk' && e.amp > 0);
+      const on = r.events.find((e) => e.kind === 'berserk' && e.as > 0);
       if (!on || on.kind !== 'berserk') continue;
       const before = r.snapshots.find((s) => s.t >= on.t - 0.1 - 1e-9)!;
       const during = r.snapshots.find((s) => s.t >= on.t + 0.5);
@@ -53,10 +59,11 @@ describe('Legendary items: one per champion', () => {
       seen++;
       expect(during.armor[0]).toBeLessThan(before.armor[0] * 0.6);
       expect(during.mr[0]).toBeLessThan(before.mr[0] * 0.6);
-      // 1% damage per point of armor and MR lost
+      // 0.75% attack speed per point of armor and MR lost
       const lost = before.armor[0] - during.armor[0] + before.mr[0] - during.mr[0];
-      expect(on.amp).toBeGreaterThan(lost * 0.01 * 0.8);
-      const off = r.events.find((e) => e.kind === 'berserk' && e.amp === 0 && e.t > on.t);
+      expect(on.as).toBeGreaterThan(lost * 0.0075 * 0.8);
+      expect(on.as).toBeLessThan(lost * 0.0075 * 1.2);
+      const off = r.events.find((e) => e.kind === 'berserk' && e.as === 0 && e.t > on.t);
       if (off) {
         expect(off.t - on.t).toBeLessThanOrEqual(4.05);
         const after = r.snapshots.find((s) => s.t >= off.t)!;
@@ -92,6 +99,28 @@ describe('Legendary items: one per champion', () => {
     expect(hits).toBeLessThanOrEqual(ults * 10);
   });
 
+  it("Starcaller's Galaxy: the star formation's centre creeps toward the enemy (Roger, Dec 8)", () => {
+    const creep = ITEM_BY_ID.starcallers_galaxy.starTrap!.creep!;
+    expect(creep).toBeGreaterThan(0);
+    let checked = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = simulate(fighter('lyra', ['starcallers_galaxy']), fighter('brakka'), seed);
+      const full = r.snapshots.filter((q) => (q.stars ?? []).length === 10);
+      if (full.length < 2) continue;
+      const a = full[0], b = full.find((q) => q.t > a.t + 0.5 && q.t < a.t + 1.5);
+      if (!b) continue;
+      const mid = (q: typeof a) => [q.stars!.reduce((s, x) => s + x[0], 0) / 10, q.stars!.reduce((s, x) => s + x[1], 0) / 10];
+      const [ax, ay] = mid(a), [bx, by] = mid(b);
+      const moved = Math.hypot(bx - ax, by - ay), dt = b.t - a.t;
+      // moves at (up to) the creep speed, and ends up closer to where the enemy is
+      expect(moved).toBeLessThanOrEqual(creep * dt + 3);
+      const [fx, fy] = b.pos[1];
+      if (moved > 5) expect(Math.hypot(fx - bx, fy - by)).toBeLessThan(Math.hypot(fx - ax, fy - ay) + 3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('Worldspine Core: Landslide drops 3 extra boulders at random open spots, on top of Stonewall\'s limit', () => {
     let most = 0;
     for (let seed = 1; seed <= 8; seed++) {
@@ -118,7 +147,7 @@ describe('Legendary items: one per champion', () => {
     expect(plain.events.some((e) => e.kind === 'rock' && e.t === u.t)).toBe(false);
   });
 
-  it('Worldspine Core: all of Pebble\'s boulders never break from projectiles and hit harder on a bounce', () => {
+  it('Worldspine Core: all of Pebble\'s boulders never break from projectiles and still deal Rock Bounce damage', () => {
     let blocks = 0, bounces = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const r = simulate(fighter('pebble', ['worldspine_core']), fighter('wren'), seed);
@@ -134,7 +163,7 @@ describe('Legendary items: one per champion', () => {
           if (hit && hit.kind === 'hit') {
             bounces++;
             const snap = r.snapshots.find((q) => q.t >= e.t - 1e-9)!;
-            expect(hit.amount).toBeGreaterThanOrEqual(Math.round(4 + 0.08 * snap.maxHp[0]) - 2);
+            expect(hit.amount).toBeGreaterThanOrEqual(Math.round(1 + 0.03 * snap.maxHp[0]) - 2);
           }
         }
       }

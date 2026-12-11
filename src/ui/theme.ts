@@ -1,3 +1,4 @@
+import { PAD, buttonTexture } from './paint';
 import Phaser from 'phaser';
 import type { Rarity } from '../data';
 import { sfx } from '../audio/sfx';
@@ -6,11 +7,11 @@ export const W = 720;
 export const H = 1280;
 
 export const C = {
-  bg: 0x1c1829,
-  panel: 0x2a2440,
-  panelLine: 0x3d3560,
-  slot: 0x241f37,
-  slotLine: 0x332c4d,
+  bg: 0x120f26,
+  panel: 0x241e4a,
+  panelLine: 0x453c7a,
+  slot: 0x1b1638,
+  slotLine: 0x2f2857,
   leather: 0x7a5232,
   leatherDark: 0x5a3b22,
   leatherLine: 0x9a6a42,
@@ -20,9 +21,9 @@ export const C = {
   hp: 0xe5484d,
   armor: 0x94a3b8,
   shield: 0x60a5fa,
-  button: 0x3b3260,
-  buttonHi: 0x4c4180,
-  accent: 0xf59e0b,
+  button: 0x2c2556,
+  buttonHi: 0x3d3478,
+  accent: 0xe8c170,
   /** Build target highlight (🎯): parts you still need in the shop, parts you own in the bag. */
   target: 0x22d3ee,
 };
@@ -42,6 +43,11 @@ export const RARITY_FILL: Record<Rarity, number> = {
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/** Display face for titles and main buttons (bundled, see main.ts); body text stays on the system font. */
+export const FONT_DISPLAY = 'Cinzel, Georgia, "Times New Roman", serif';
+/** "Arcane Night" ink colours (Roger, Dec 8): warm white, muted lavender, gold, and the dark ink used on gold. */
+export const INK = { main: '#f1ecdf', dim: '#a59fc0', gold: '#e8c170', good: '#6fe0a0', onGold: '#2a1c05' };
 
 export const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
@@ -65,20 +71,27 @@ export interface Button extends Phaser.GameObjects.Container {
   label: Phaser.GameObjects.Text;
 }
 
-export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, onClick: () => void, opts: { fill?: number; size?: number } = {}): Button {
+export interface ButtonOpts {
+  fill?: number;
+  size?: number;
+  /** The screen's main action: gold with dark lettering and a soft glow. */
+  primary?: boolean;
+  /** Label in the display face, upper case and letter-spaced. */
+  display?: boolean;
+}
+
+export function button(scene: Phaser.Scene, x: number, y: number, w: number, h: number, label: string, onClick: () => void, opts: ButtonOpts = {}): Button {
   const fill = opts.fill ?? C.button;
+  const primary = !!opts.primary;
   const c = scene.add.container(x, y) as Button;
-  const bg = scene.add.graphics();
-  const draw = (hi: boolean, enabled: boolean) => {
-    bg.clear();
-    bg.fillStyle(enabled ? (hi ? Phaser.Display.Color.IntegerToColor(fill).lighten(12).color : fill) : 0x2a2735, 1);
-    bg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-    bg.lineStyle(2, enabled ? 0xffffff : 0x444055, enabled ? 0.15 : 0.4);
-    bg.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
-  };
+  // Background painted once per look into a shared texture (gradient, hairline, glow).
+  const look = (hi: boolean, enabled: boolean) => buttonTexture(scene, w, h, fill, enabled ? (hi ? 'hi' : 'on') : 'off', primary);
+  const bg = scene.add.image(-w / 2 - PAD, -h / 2 - PAD, look(false, true)).setOrigin(0);
+  const draw = (hi: boolean, enabled: boolean) => bg.setTexture(look(hi, enabled));
   let enabled = true;
-  draw(false, true);
-  const t = text(scene, 0, 0, label, opts.size ?? 26).setOrigin(0.5);
+  const t = opts.display
+    ? text(scene, 0, 0, label.toUpperCase(), opts.size ?? 24, primary ? INK.onGold : INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0.5)
+    : text(scene, 0, 0, label, opts.size ?? 26, primary ? INK.onGold : '#f3efe0', primary ? { fontStyle: 'bold' } : {}).setOrigin(0.5);
   c.add([bg, t]);
   c.label = t;
   c.setSize(w, h);
