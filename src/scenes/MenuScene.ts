@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
+import { loadChallengeRun } from '../game/run';
+import { accounts } from '../game/accounts';
+import { handlePasswordResetLink, openAccountPanel } from '../ui/accountPanel';
+import { startChallenge } from '../ui/challengeFlow';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
@@ -33,6 +37,8 @@ let sharedPending = shareCodeFromUrl();
 let replayPending = replayCodeFromUrl();
 
 const PICK_KEY = 'backpack-battler:champion';
+/** A challenge link opens once per page load, not every time the menu shows. */
+let challengeLinkHandled = false;
 /**
  * Home layout, "Arcane Night" (Roger, Dec 8). Top to bottom: name + sound, logo, tagline, streak pill,
  * the picked champion's card, the roster strip, run buttons, Item index / Past runs / Replays, footer.
@@ -93,6 +99,7 @@ export class MenuScene extends Phaser.Scene {
       const saved = localStorage.getItem(PICK_KEY);
       if (saved && this.champs.some((c) => c.id === saved)) this.picked = saved;
     } catch { /* storage blocked: keep the default */ }
+    this.openChallengeLink();
     this.stats = loadStats();
     // Top row: you and your settings (name, sound).
     volumeSlider(this, SOUND_X, ROW1_Y, SLIDER_W);
@@ -100,7 +107,8 @@ export class MenuScene extends Phaser.Scene {
     this.logo();
     // Dev unlocks (Roger, Dec 4) say which unreleased champions this device can play, in place of the tagline.
     const dev = devUnlocked();
-    fitWidth(dev.length
+    // A challenge run in progress takes the tagline's place.
+    if (!this.challengeResume()) fitWidth(dev.length
       ? text(this, W / 2, 274, `Dev unlock: ${dev.map(shortName).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
       : text(this, W / 2, 274, 'Win 10 battles before you lose 5 lives', 23, INK.dim).setOrigin(0.5), W - 40);
     this.streakChip();
@@ -117,7 +125,7 @@ export class MenuScene extends Phaser.Scene {
     const showPool = () => {
       if (!poolText.active) return;
       const before = poolText.text;
-      const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'local' ? 'on this device only' : '';
+      const where = ghosts.kind === 'shared' ? 'shared with everyone on this page' : ghosts.kind === 'supabase' ? 'from players online' : ghosts.kind === 'local' ? 'on this device only' : '';
       poolText.setText(ghosts.loaded
         ? `👻 ${ghosts.size} recorded ${ghosts.size === 1 ? 'run' : 'runs'} to fight (${where}) · 🤖 bots fill the gaps`
         : '👻 Loading recorded player runs…');
@@ -273,19 +281,65 @@ export class MenuScene extends Phaser.Scene {
     root.add(button(this, W / 2, by + BH - 60, BW - 80, 56, 'Skip, I know how to play', () => { markTutorialSeen(); root.destroy(); }, { size: 20 }));
   }
 
+  /** A challenge run in progress (its own save slot): a resume button over the logo's corner. */
+  private challengeResume(): boolean {
+    const run = loadChallengeRun();
+    if (!run?.challenge) return false;
+    button(this, W / 2, 274, 460, 52, `🎯 Continue vs ${run.challenge.ownerName} · round ${run.round}`, () => {
+      session.run = run;
+      session.battle = null;
+      this.scene.start('shop');
+    }, { size: 19, fill: 0x854d0e });
+    return true;
+  }
+
+  /** `?challenge=<player id>` (a shared challenge link): open that challenge once, then drop it from the URL. */
+  private openChallengeLink() {
+    if (challengeLinkHandled || typeof location === 'undefined') return;
+    challengeLinkHandled = true;
+    // A password reset email links back here (Roger, Dec 11): set the new password first.
+    if (/type=recovery/.test(location.hash)) {
+      markTutorialSeen();
+      void handlePasswordResetLink().then(() => { if (this.scene.isActive()) this.scene.restart(); });
+      return;
+    }
+    const params = new URLSearchParams(location.search);
+    const id = params.get('challenge');
+    if (!id) return;
+    params.delete('challenge');
+    try { history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash); } catch { /* sandboxed */ }
+    markTutorialSeen(); // came to play a friend: don't interrupt with the tutorial offer
+    void startChallenge(this, id);
+  }
+
+  /**
+   * Name chip (Roger, Dec 1) and account (Roger, Dec 3): shows your account name (and challenges
+   * waiting for you) or your device name; tap for the account screen.
+   */
   /**
    * Player name (Roger, Dec 1): top row, tap to change. Saved with your ghost runs so opponents see it.
    * Asked once on a device's first visit (Skip is fine: ghosts then show as "A player").
    */
   private nameChip() {
     // Fills the first row from the left edge up to the sound button.
+    let account: string | null = null, waiting = 0;
     const w = SOUND_X - 28 - GAP - EDGE;
-    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => edit(false), { size: 22 });
+    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => void openAccountPanel({ onPlay: (id) => startChallenge(this, id), onSetName: () => edit(false), onClose: () => void refresh() }), { size: 22 });
     chip.label.setOrigin(0, 0.5).setX(-w / 2 + 54).setFontStyle('bold');
     chip.add([icon(this, -w / 2 + 30, 0, 'user', 24), icon(this, w / 2 - 28, 0, 'edit', 20, 0xa59fc0)]);
     const fit = () => {
-      chip.label.setText(getPlayerName() || 'Set your name');
+      if (!chip.scene) return;
+      chip.label.setText(account ? `${account}${waiting ? ` · 📬 ${waiting}` : ''}` : getPlayerName() || 'Set your name');
       fitWidth(chip.label, w - 110);
+    };
+    const refresh = async () => {
+      try {
+        const svc = await accounts();
+        const me = svc ? await svc.me() : null;
+        account = me && svc?.passwords ? me.username : null;
+        waiting = me && svc?.sendByName ? (await svc.inbox()).length : 0;
+      } catch { /* offline: keep the device name */ }
+      fit();
     };
     const edit = async (first: boolean) => {
       const before = playableChampions().length;
@@ -296,6 +350,7 @@ export class MenuScene extends Phaser.Scene {
       else fit();
     };
     fit();
+    void refresh();
     // First visit: the name first, then the tutorial offer.
     if (shouldAskName()) void edit(true).then(() => { if (chip.scene) this.offerTutorial(); });
     else this.offerTutorial();
