@@ -102,7 +102,7 @@ describe('Beat my profile', () => {
 });
 
 describe('supabase accounts', () => {
-  it('registers by claiming the name, then upgrading the same anonymous user', async () => {
+  it('registers by claiming the name, then upgrading the same anonymous user with the email and password', async () => {
     memStorage();
     const calls: { url: string; init: any }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
@@ -113,16 +113,16 @@ describe('supabase accounts', () => {
     });
     const cfg = { url: 'https://x.supabase.co', key: 'pk' };
     const svc = supabaseAccounts(cfg, new AnonAuth(cfg));
-    const p = await svc.register('Roger', 'secret1');
+    const p = await svc.register('Roger', 'secret1', 'roger@example.com');
     expect(p).toEqual({ id: 'u1', username: 'Roger' });
     const claim = calls.find((c) => c.url.endsWith('/rest/v1/profiles') && c.init.method === 'POST')!;
     expect(JSON.parse(claim.init.body)).toEqual({ id: 'u1', username: 'Roger' });
     const puts = calls.filter((c) => c.url.endsWith('/auth/v1/user'));
     expect(puts.map((c) => Object.keys(JSON.parse(c.init.body)))).toEqual([['email'], ['password']]);
-    expect(JSON.parse(puts[0].init.body).email).toBe(usernameEmail('Roger'));
+    expect(JSON.parse(puts[0].init.body).email).toBe('roger@example.com');
   });
 
-  it('gives the name back and says so when the upgrade fails', async () => {
+  it('requires an email, and gives the name back when the upgrade fails', async () => {
     memStorage();
     const calls: { url: string; init: any }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
@@ -134,7 +134,50 @@ describe('supabase accounts', () => {
     });
     const cfg = { url: 'https://x.supabase.co', key: 'pk' };
     const svc = supabaseAccounts(cfg, new AnonAuth(cfg));
-    await expect(svc.register('Roger', 'secret1')).rejects.toThrow('That name is taken.');
+    await expect(svc.register('Roger', 'secret1', '')).rejects.toThrow('Enter your email');
+    await expect(svc.register('Roger', 'secret1', 'r@x.io')).rejects.toThrow('That email is already used by another account.');
     expect(calls.some((c) => c.init.method === 'DELETE' && c.url.includes('profiles?id=eq.u2'))).toBe(true);
+  });
+});
+
+describe('password recovery', () => {
+  const cfg = { url: 'https://x.supabase.co', key: 'pk' };
+  it('signs up with a real email, and emails reset links back to the game', async () => {
+    memStorage();
+    vi.stubGlobal('location', { origin: 'https://game.example', pathname: '/lootbag-legends/', hash: '', search: '' });
+    const calls: { url: string; init: any }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      calls.push({ url, init });
+      if (url.includes('/auth/v1/signup') || url.includes('grant_type=refresh_token')) return new Response(JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_in: 3600, user: { id: 'u1' } }));
+      if (url.includes('/rest/v1/profiles?select')) return new Response('[]');
+      return new Response('{}', { status: 200 });
+    });
+    const svc = supabaseAccounts(cfg, new AnonAuth(cfg));
+    await expect(svc.register('Roger', 'secret1', 'nope')).rejects.toThrow("doesn't look right");
+    await svc.register('Roger', 'secret1', ' Roger@Example.com ');
+    const emailPut = calls.find((c) => c.url.endsWith('/auth/v1/user') && JSON.parse(c.init.body).email)!;
+    expect(JSON.parse(emailPut.init.body).email).toBe('roger@example.com');
+    await svc.forgotPassword('roger@example.com');
+    const rec = calls.find((c) => c.url.includes('/auth/v1/recover'))!;
+    expect(rec.url).toContain(encodeURIComponent('https://game.example/lootbag-legends/'));
+    expect(JSON.parse(rec.init.body)).toEqual({ email: 'roger@example.com' });
+  });
+
+  it('signs in with the recovery email, and takes over the account from a reset link', async () => {
+    memStorage();
+    const calls: { url: string; init: any }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      calls.push({ url, init });
+      if (url.includes('grant_type=password')) return new Response(JSON.stringify({ access_token: 'jwt2', refresh_token: 'rt', expires_in: 3600, user: { id: 'u9' } }));
+      if (url.endsWith('/auth/v1/user') && !init.method) return new Response(JSON.stringify({ id: 'u7', email: 'a@b.co' }));
+      if (url.includes('/rest/v1/profiles?select')) return new Response(JSON.stringify([{ id: url.includes('u9') ? 'u9' : 'u7', username: 'Roger' }]));
+      return new Response('{}');
+    });
+    const svc = supabaseAccounts(cfg, new AnonAuth(cfg));
+    expect(await svc.signIn('a@b.co', 'pw')).toEqual({ id: 'u9', username: 'Roger' });
+    expect(JSON.parse(calls.find((c) => c.url.includes('grant_type=password'))!.init.body).email).toBe('a@b.co');
+    expect(await svc.adoptRecovery!('#access_token=tok&refresh_token=r2&expires_in=3600&type=recovery')).toBe(true);
+    expect(await svc.me()).toEqual({ id: 'u7', username: 'Roger' });
+    expect(await svc.adoptRecovery!('#access_token=tok&type=signup')).toBe(false);
   });
 });

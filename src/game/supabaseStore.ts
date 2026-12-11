@@ -63,6 +63,33 @@ export class AnonAuth {
     if (!res.ok) throw new AuthError(res.status, await res.text());
   }
 
+  /** The signed-in user's email (a placeholder one for accounts without a recovery email). */
+  async email(): Promise<string | null> {
+    const res = await fetch(`${this.cfg.url}/auth/v1/user`, { headers: { apikey: this.cfg.key, Authorization: `Bearer ${await this.token()}` } });
+    if (!res.ok) throw new AuthError(res.status, await res.text());
+    return (await res.json()).email ?? null;
+  }
+
+  /** Emails a password reset link that comes back to `redirectTo`. */
+  async recover(email: string, redirectTo: string): Promise<void> {
+    await this.auth(`recover?redirect_to=${encodeURIComponent(redirectTo)}`, { email });
+  }
+
+  /**
+   * Takes over the session from a password reset link (`#access_token=...&type=recovery` in the URL).
+   * Returns true if this page was opened from one.
+   */
+  async adoptRecovery(hash: string): Promise<boolean> {
+    const h = new URLSearchParams(hash.replace(/^#/, ''));
+    if (h.get('type') !== 'recovery' || !h.get('access_token')) return false;
+    const access_token = h.get('access_token')!;
+    const res = await fetch(`${this.cfg.url}/auth/v1/user`, { headers: { apikey: this.cfg.key, Authorization: `Bearer ${access_token}` } });
+    if (!res.ok) throw new AuthError(res.status, await res.text());
+    const user = await res.json();
+    this.store({ access_token, refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || undefined, expires_in: Number(h.get('expires_in')) || 3600, user });
+    return true;
+  }
+
   /** Fetches a fresh token now (after an update, so claims like is_anonymous are current). */
   async refreshNow(): Promise<void> {
     if (this.session) this.session = { ...this.session, expires_at: 0 };

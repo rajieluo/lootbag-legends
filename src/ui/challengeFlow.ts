@@ -31,6 +31,7 @@ export async function startChallenge(scene: Phaser.Scene, ownerId: string): Prom
     + `box-sizing:border-box;font-family:${FONT};color:#f3efe0;display:flex;flex-direction:column;gap:14px;`);
   back.append(box);
   document.body.append(back);
+    swallowPointer(back);
   const close = () => { back.remove(); wakeRendering(); };
   back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
   back.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(); });
@@ -107,4 +108,9 @@ export function postChallengeResult(run: RunState): void {
     ownerId: c.ownerId, playerName: getPlayerName(), championId: run.championId,
     wins: run.wins, lives: run.lives, target: c.target, beat: run.wins > c.target,
   })).catch((e) => console.warn('[challenge] result not sent', e));
+}
+
+/** Keeps taps on this HTML overlay from reaching the game underneath (Phaser listens for pointer-up on the window). */
+function swallowPointer(node: HTMLElement) {
+  for (const t of ['pointerup', 'mouseup', 'touchend', 'pointerdown', 'mousedown', 'touchstart'] as const) node.addEventListener(t, (e) => e.stopPropagation());
 }

@@ -1,7 +1,9 @@
 -- Backpack Battler: player accounts, saved ghosts and "Beat my profile" challenges (Dec 3, 2026).
 -- Run once in Supabase after 0001 and 0002: SQL Editor > New query > paste > Run. Safe to re-run.
--- Also turn OFF Authentication > Sign In / Providers > Email > "Confirm email" (accounts are a
--- username + password; the game makes up a placeholder email from the username, so no mail is sent).
+-- Also, in Authentication: turn OFF Sign In / Providers > Email > "Confirm email" (accounts are
+-- made by upgrading the anonymous player in place), set URL Configuration > Site URL to the game
+-- (https://rajieluo.github.io/lootbag-legends/), and set up custom SMTP under Emails so password
+-- reset emails reach players (Supabase's built-in sender only mails your own team).
 --
 -- Accounts upgrade the player's existing anonymous user in place, so the user id (and every
 -- ghost_runs row it owns) stays the same. ghost_runs is not touched by this migration.

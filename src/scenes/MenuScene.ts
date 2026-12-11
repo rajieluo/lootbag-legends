@@ -4,7 +4,7 @@ import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlo
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
-import { openAccountPanel } from '../ui/accountPanel';
+import { handlePasswordResetLink, openAccountPanel } from '../ui/accountPanel';
 import { startChallenge } from '../ui/challengeFlow';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
@@ -99,7 +99,6 @@ export class MenuScene extends Phaser.Scene {
       const saved = localStorage.getItem(PICK_KEY);
       if (saved && this.champs.some((c) => c.id === saved)) this.picked = saved;
     } catch { /* storage blocked: keep the default */ }
-    this.challengeResume();
     this.openChallengeLink();
     this.stats = loadStats();
     // Top row: you and your settings (name, sound).
@@ -108,7 +107,8 @@ export class MenuScene extends Phaser.Scene {
     this.logo();
     // Dev unlocks (Roger, Dec 4) say which unreleased champions this device can play, in place of the tagline.
     const dev = devUnlocked();
-    fitWidth(dev.length
+    // A challenge run in progress takes the tagline's place.
+    if (!this.challengeResume()) fitWidth(dev.length
       ? text(this, W / 2, 274, `Dev unlock: ${dev.map(shortName).join(', ')} · their runs only meet unlocked devices`, 18, '#fbbf24').setOrigin(0.5)
       : text(this, W / 2, 274, 'Win 10 battles before you lose 5 lives', 23, INK.dim).setOrigin(0.5), W - 40);
     this.streakChip();
@@ -282,20 +282,27 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /** A challenge run in progress (its own save slot): a resume button over the logo's corner. */
-  private challengeResume() {
+  private challengeResume(): boolean {
     const run = loadChallengeRun();
-    if (!run?.challenge) return;
-    button(this, W / 2, 330, 420, 52, `🎯 Continue vs ${run.challenge.ownerName} · round ${run.round}`, () => {
+    if (!run?.challenge) return false;
+    button(this, W / 2, 274, 460, 52, `🎯 Continue vs ${run.challenge.ownerName} · round ${run.round}`, () => {
       session.run = run;
       session.battle = null;
       this.scene.start('shop');
-    }, { size: 19, fill: 0x854d0e }).setDepth(5);
+    }, { size: 19, fill: 0x854d0e });
+    return true;
   }
 
   /** `?challenge=<player id>` (a shared challenge link): open that challenge once, then drop it from the URL. */
   private openChallengeLink() {
     if (challengeLinkHandled || typeof location === 'undefined') return;
     challengeLinkHandled = true;
+    // A password reset email links back here (Roger, Dec 11): set the new password first.
+    if (/type=recovery/.test(location.hash)) {
+      markTutorialSeen();
+      void handlePasswordResetLink().then(() => { if (this.scene.isActive()) this.scene.restart(); });
+      return;
+    }
     const params = new URLSearchParams(location.search);
     const id = params.get('challenge');
     if (!id) return;

@@ -124,16 +124,18 @@ Fights recorded before match logging (Dec 2026) still get rows, with the match c
 
 ### Accounts and challenges
 
-Players can create an account (a username and password), keep up to 5 finished runs on their
+Players can create an account (a player name, email and password), keep up to 5 finished runs on their
 profile, and send that profile to another player as a "Beat my profile" challenge (by name or
 link). The challenger plays a normal run where every round's opponent is one of those saved runs
 at that round, and beats the profile with more wins than the runs' average.
 
 - **SQL**: run `supabase/migrations/0003_accounts.sql` once in the SQL Editor (tables `profiles`,
   `saved_ghosts`, `challenges`, `challenge_results`, all with row-level security). `ghost_runs` is unchanged.
-- **Auth setting**: Authentication > Sign In / Providers > Email: turn **Confirm email** off. The
-  game turns each username into a placeholder address (`u<hex>@players.backpackbattler.app`) that
-  never gets mail. Override the domain with `VITE_ACCOUNT_EMAIL_DOMAIN` if needed.
+- **Auth settings** (Authentication in Supabase): Sign In / Providers > Email: turn **Confirm email**
+  off. URL Configuration: Site URL = the game's address. Emails > SMTP Settings: a custom SMTP
+  sender, so "Forgot password" emails reach players (the built-in sender only mails the project team).
+- Accounts need an email (Roger, Dec 11): players sign in with it and reset a forgotten password
+  through it. The reset link comes back to the game, which asks for a new password.
 - Creating an account upgrades the player's anonymous user in place, so their runs keep the same owner.
 - Code: `src/game/accounts.ts`, `src/game/challenge.ts`, `src/ui/accountPanel.ts`, `src/ui/challengeFlow.ts`.
 

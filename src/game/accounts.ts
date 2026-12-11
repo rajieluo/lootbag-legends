@@ -73,8 +73,19 @@ export interface AccountService {
   sendByName: boolean;
   links: boolean;
   me(): Promise<Profile | null>;
-  register(username: string, password: string): Promise<Profile>;
-  signIn(username: string, password: string): Promise<Profile>;
+  /** `email` is required (Roger, Dec 11): it's the sign-in and "Forgot password" address. */
+  register(username: string, password: string, email: string): Promise<Profile>;
+  /** Signs in with the account's email (or, for an account without one, its name). */
+  signIn(nameOrEmail: string, password: string): Promise<Profile>;
+  /** The account's recovery email, or null if it has none. */
+  recoveryEmail(): Promise<string | null>;
+  setRecoveryEmail(email: string): Promise<void>;
+  /** Emails a reset link for the account with this recovery email. */
+  forgotPassword(email: string): Promise<void>;
+  /** Sets a new password (after opening a reset link). */
+  setPassword(password: string): Promise<void>;
+  /** Takes over the account from a reset link's URL hash; true if it was one. */
+  adoptRecovery?(hash: string): Promise<boolean>;
   signOut(): Promise<void>;
   myGhosts(): Promise<SavedGhost[]>;
   /** Everyone's saved runs, newest first (artifact only: there are no links or names to send to there). */
@@ -136,6 +147,17 @@ export function ghostFromPastRun(past: PastRun, ownerId: string | null = null, p
   };
 }
 
+/** A plausible email address (the server checks it properly), trimmed and lower-cased, or null. */
+export function cleanEmail(raw: string): string | null {
+  const e = raw.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && !e.endsWith(`@${EMAIL_DOMAIN}`) ? e : null;
+}
+
+/** Where a reset link sends the player back to: this page, without query or hash. */
+export function resetRedirect(): string {
+  return location.origin + location.pathname;
+}
+
 export function cleanGhostName(raw: string): string {
   return raw.replace(/[^A-Za-z0-9 '!?.,&-]+/g, '').replace(/ +/g, ' ').trim().slice(0, GHOST_NAME_MAX).trim();
 }
@@ -194,10 +216,12 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       return setProfile(await loadProfile(id));
     },
 
-    async register(username, password) {
+    async register(username, password, email) {
       const name = cleanName(username);
       const problem = usernameProblem(name);
       if (problem) throw new AccountError(problem);
+      const recovery = cleanEmail(email ?? '');
+      if (!recovery) throw new AccountError(email?.trim() ? "That email doesn't look right." : 'Enter your email. You sign in with it, and it lets you reset a forgotten password.');
       if (password.length < PASSWORD_MIN) throw new AccountError(`Password: at least ${PASSWORD_MIN} characters.`);
       if (await svc.me()) throw new AccountError('You already have an account. Sign out first.');
       // Claim the name first (unique, case-insensitive), as the current anonymous user.
@@ -209,26 +233,76 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       }
       // Then make the anonymous user permanent: placeholder email, then the password.
       try {
-        await auth.updateUser({ email: usernameEmail(name) });
+        await auth.updateUser({ email: recovery });
         await auth.updateUser({ password });
         await auth.refreshNow();
       } catch (e) {
         await rest(`profiles?id=eq.${auth.userId}`, { method: 'DELETE' }).catch(() => {});
-        throw authMessage(e);
+        throw authMessage(e, recovery ? 'That email is already used by another account.' : 'That name is taken.');
       }
       return setProfile({ id: auth.userId!, username: name })!;
     },
 
-    async signIn(username, password) {
-      const name = cleanName(username);
-      if (!name || !password) throw new AccountError('Enter your name and password.');
+    async signIn(nameOrEmail, password) {
+      const byEmail = nameOrEmail.includes('@');
+      const email = byEmail ? cleanEmail(nameOrEmail) : null;
+      const name = byEmail ? '' : cleanName(nameOrEmail);
+      if ((!email && !name) || !password) throw new AccountError('Enter your email and password.');
       try {
-        await auth.signIn(usernameEmail(name), password);
+        await auth.signIn(email ?? usernameEmail(name), password);
+      } catch (e) {
+        const err = authMessage(e);
+        // Accounts with a recovery email sign in with it (the email replaces the name-based login).
+        if (err.message === 'Wrong name or password.') throw new AccountError(byEmail ? 'Wrong email or password.' : 'Sign in with your email, not your player name.');
+        throw err;
+      }
+      const p = await loadProfile(auth.userId!);
+      if (!p) { auth.signOut(); throw new AccountError('Wrong name or password.'); }
+      return setProfile(p)!;
+    },
+
+    async recoveryEmail() {
+      if (!(await svc.me())) return null;
+      const e = await auth.email();
+      return e && !e.endsWith(`@${EMAIL_DOMAIN}`) ? e : null;
+    },
+
+    async setRecoveryEmail(raw) {
+      await needProfile();
+      const email = cleanEmail(raw);
+      if (!email) throw new AccountError("That email doesn't look right.");
+      try {
+        await auth.updateUser({ email });
+        await auth.refreshNow();
+      } catch (e) {
+        throw authMessage(e, 'That email is already used by another account.');
+      }
+    },
+
+    async forgotPassword(raw) {
+      const email = cleanEmail(raw);
+      if (!email) throw new AccountError('Enter the recovery email you added to your account.');
+      try {
+        await auth.recover(email, resetRedirect());
       } catch (e) {
         throw authMessage(e);
       }
-      const p = await loadProfile(auth.userId!);
-      return setProfile(p ?? { id: auth.userId!, username: name })!;
+    },
+
+    async adoptRecovery(hash) {
+      if (!(await auth.adoptRecovery(hash))) return false;
+      setProfile(await loadProfile(auth.userId!));
+      return true;
+    },
+
+    async setPassword(password) {
+      if (password.length < PASSWORD_MIN) throw new AccountError(`Password: at least ${PASSWORD_MIN} characters.`);
+      try {
+        await auth.updateUser({ password });
+        await auth.refreshNow();
+      } catch (e) {
+        throw authMessage(e);
+      }
     },
 
     async signOut() {
@@ -331,12 +405,15 @@ export function lastLives(run: GhostRun): number {
   return last ? last.lives - (last.won ? 0 : 1) : 0;
 }
 
-function authMessage(e: unknown): Error {
+function authMessage(e: unknown, taken = 'That name is taken.'): Error {
   if (!(e instanceof AuthError)) return e as Error;
   const code = e.code;
   if (code === 'invalid_credentials' || /invalid login/i.test(e.body)) return new AccountError('Wrong name or password.');
   if (code === 'weak_password') return new AccountError('Pick a longer password.');
-  if (code === 'email_exists' || code === 'user_already_exists') return new AccountError('That name is taken.');
+  if (code === 'email_exists' || code === 'user_already_exists') return new AccountError(taken);
+  if (code === 'email_address_invalid') return new AccountError("That email can't be used. Try another.");
+  if (code === 'same_password') return new AccountError('That is already your password.');
+  if (code === 'over_email_send_rate_limit') return new AccountError('Too many emails sent. Wait a while and try again.');
   if (code === 'over_request_rate_limit' || e.status === 429) return new AccountError('Too many tries. Wait a minute and try again.');
   console.warn('[accounts]', e);
   return new AccountError("Couldn't reach the account server. Try again.");
@@ -380,6 +457,10 @@ async function sharedAccounts(): Promise<AccountService | null> {
     me: async () => ({ id, username: await myName() }),
     register: no,
     signIn: no,
+    recoveryEmail: async () => null,
+    setRecoveryEmail: no,
+    forgotPassword: no,
+    setPassword: no,
     signOut: async () => {},
     async myGhosts() {
       return withNames(read(await ghostsCol.where('ownerId', '==', id).get()).sort((a, b) => b.createdAt - a.createdAt));

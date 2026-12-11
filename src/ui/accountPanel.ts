@@ -81,6 +81,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     + `padding:20px;box-sizing:border-box;font-family:${FONT};color:${COLORS.text};display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch;`);
   back.append(box);
   document.body.append(back);
+    swallowPointer(back);
   let closed: () => void = () => {};
   const done = new Promise<void>((r) => { closed = r; });
   const close = () => {
@@ -129,7 +130,8 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
   };
 
   // --- Signed out: create an account or sign in --------------------------------------------
-  const renderSignIn = (svc: AccountService, tab: 'create' | 'signin' = 'create') => {
+  const renderSignIn = (svc: AccountService, tab: 'create' | 'signin' | 'forgot' = 'create') => {
+    if (tab === 'forgot') return renderForgot(svc);
     const form = el('form', 'display:flex;flex-direction:column;gap:12px;');
     const tabs = el('div', 'display:flex;gap:8px;');
     const tCreate = btn('Create account', tab === 'create' ? 'primary' : 'plain');
@@ -138,24 +140,25 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     tSign.onclick = () => renderSignIn(svc, 'signin');
     tabs.append(tCreate, tSign);
     const hint = el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, tab === 'create'
-      ? `Keep your runs on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. No email needed, but there's no password reset, so keep your password safe.`
-      : 'Sign in to your account on this device. Runs you play here from now on go to your account.');
-    const user = input('text', 'Player name', NAME_MAX, 'username');
-    user.addEventListener('input', () => {
+      ? `Keep your runs on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
+      : 'Sign in with your email. Runs you play here from now on go to your account.');
+    const user = tab === 'create' ? input('text', 'Player name', NAME_MAX, 'nickname') : input('email', 'Email', 120, 'username');
+    if (tab === 'create') user.addEventListener('input', () => {
       const ok = user.value.replace(/[^A-Za-z0-9 ]+/g, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, NAME_MAX);
       if (ok !== user.value) user.value = ok;
     });
     const pass = input('password', 'Password', 72, tab === 'create' ? 'new-password' : 'current-password');
+    const email = input('email', 'Email', 120, 'email');
     const submit = btn(tab === 'create' ? 'Create account' : 'Sign in', 'primary');
     submit.type = 'submit';
-    form.append(user, pass, submit);
+    form.append(user, ...(tab === 'create' ? [email] : []), pass, submit);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (tab === 'create' && pass.value.length < PASSWORD_MIN) return say(`Password: at least ${PASSWORD_MIN} characters.`, 'bad');
       submit.disabled = true;
       say(tab === 'create' ? 'Creating your account…' : 'Signing in…');
       try {
-        me = tab === 'create' ? await svc.register(user.value, pass.value) : await svc.signIn(user.value, pass.value);
+        me = tab === 'create' ? await svc.register(user.value, pass.value, email.value) : await svc.signIn(user.value, pass.value);
         setPlayerName(me.username);
         say(tab === 'create' ? `Welcome, ${me.username}!` : `Signed in as ${me.username}.`, 'good');
         await render();
@@ -166,8 +169,70 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     });
     const nameOnly = btn('Just set a name (no account)', 'small');
     nameOnly.onclick = async () => { close(); opts.onSetName ? opts.onSetName() : await askPlayerName(); };
-    box.replaceChildren(header('Account'), tabs, hint, form, status, nameOnly);
+    const forgot = btn('Forgot password?', 'small');
+    forgot.onclick = () => renderSignIn(svc, 'forgot');
+    const links = el('div', 'display:flex;gap:8px;flex-wrap:wrap;');
+    links.append(forgot, nameOnly);
+    box.replaceChildren(header('Account'), tabs, hint, form, status, links);
     setTimeout(() => user.focus(), 30);
+  };
+
+  // --- Forgot password: email a reset link --------------------------------------------------
+  const renderForgot = (svc: AccountService) => {
+    const form = el('form', 'display:flex;flex-direction:column;gap:12px;');
+    const email = input('email', 'Email', 120, 'email');
+    const submit = btn('Email me a reset link', 'primary');
+    submit.type = 'submit';
+    form.append(email, submit);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      say('Sending…');
+      try {
+        await svc.forgotPassword(email.value);
+        say('If that email belongs to an account, a reset link is on its way. Open it on this device to set a new password.', 'good');
+      } catch (err) { fail(err); }
+      submit.disabled = false;
+    });
+    const backBtn = btn('← Back to sign in', 'small');
+    backBtn.onclick = () => renderSignIn(svc, 'signin');
+    box.replaceChildren(header('Forgot password'),
+      el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, "Enter your account's email and we'll send a link to set a new password."),
+      form, status, backBtn);
+    setTimeout(() => email.focus(), 30);
+  };
+
+  // --- Recovery email on the profile ---------------------------------------------------------
+  const renderRecovery = (svc: AccountService, slot: HTMLElement, addr: string | null, editing = false) => {
+    if (!slot.isConnected) return;
+    const row = el('div', 'display:flex;align-items:center;gap:8px;font-size:14px;');
+    if (!editing) {
+      row.append(el('div', `flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:${addr ? COLORS.dim : COLORS.gold};`,
+        addr ? `✉️ ${addr}` : '⚠️ Add your email: you\'ll sign in with it, and it lets you reset a forgotten password.'));
+      const edit = btn(addr ? 'Change' : 'Add email', 'small');
+      edit.onclick = () => renderRecovery(svc, slot, addr, true);
+      row.append(edit);
+      slot.replaceChildren(row);
+      return;
+    }
+    const form = el('form', 'display:flex;gap:8px;');
+    const email = input('email', 'Email', 120, 'email');
+    email.style.flex = '1';
+    email.value = addr ?? '';
+    const save = btn('Save', 'primary');
+    save.type = 'submit';
+    form.append(email, save);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try {
+        await svc.setRecoveryEmail(email.value);
+        say('Saved. Sign in with this email from now on.', 'good');
+        renderRecovery(svc, slot, email.value.trim().toLowerCase());
+      } catch (err) { fail(err); save.disabled = false; }
+    });
+    slot.replaceChildren(form);
+    setTimeout(() => email.focus(), 30);
   };
 
   // --- Signed in: profile, challenges, results ----------------------------------------------
@@ -183,7 +248,9 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
       top.append(out);
     }
     const body = el('div', 'display:flex;flex-direction:column;gap:14px;');
-    box.replaceChildren(header('Your profile'), top, status, body);
+    const recovery = el('div', 'display:flex;flex-direction:column;gap:8px;');
+    box.replaceChildren(header('Your profile'), top, recovery, status, body);
+    if (svc.passwords) void svc.recoveryEmail().then((addr) => renderRecovery(svc, recovery, addr)).catch(() => {});
     body.append(el('div', `color:${COLORS.dim};`, 'Loading…'));
     let mine: SavedGhost[] = [], inbox: Challenge[] = [], results: ChallengeResult[] = [], everyone: SavedGhost[] = [];
     try {
@@ -322,6 +389,7 @@ export function askRunName(suggested: string): Promise<string | null> {
     form.append(name, row);
     back.append(form);
     document.body.append(back);
+    swallowPointer(back);
     const close = (v: string | null) => { back.remove(); wakeRendering(); resolve(v); };
     form.addEventListener('submit', (e) => { e.preventDefault(); close(cleanGhostName(name.value) || suggested); });
     cancel.onclick = () => close(null);
@@ -329,4 +397,63 @@ export function askRunName(suggested: string): Promise<string | null> {
     back.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') close(null); });
     setTimeout(() => { name.focus(); name.select(); }, 30);
   });
+}
+
+/**
+ * Opened from a password reset email (`#...type=recovery` in the URL): takes over that account on
+ * this device and asks for a new password. Resolves true if the page was a reset link.
+ */
+export async function handlePasswordResetLink(): Promise<boolean> {
+  if (typeof location === 'undefined' || !/type=recovery/.test(location.hash)) return false;
+  const hash = location.hash;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* sandboxed */ }
+  const svc = await accounts();
+  if (!svc?.adoptRecovery) return false;
+  let ok = false;
+  try { ok = await svc.adoptRecovery(hash); } catch (e) { console.warn('[accounts] reset link', e); }
+  return new Promise((resolve) => {
+    const back = el('div', 'position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;'
+      + 'background:rgba(10,8,20,.72);touch-action:manipulation;padding:16px;box-sizing:border-box;');
+    const form = el('form', `width:min(420px,100%);background:${COLORS.bg};border:2px solid #8b5cf6;border-radius:18px;padding:22px;`
+      + `box-sizing:border-box;font-family:${FONT};color:${COLORS.text};display:flex;flex-direction:column;gap:14px;`);
+    back.append(form);
+    document.body.append(back);
+    swallowPointer(back);
+    const close = () => { back.remove(); wakeRendering(); resolve(true); };
+    back.addEventListener('keydown', (e) => e.stopPropagation());
+    const status = el('div', `font-size:14px;min-height:18px;color:${COLORS.faint};`);
+    if (!ok) {
+      const x = btn('Close');
+      x.onclick = close;
+      form.append(el('div', 'font-size:20px;font-weight:bold;', 'Reset link expired'),
+        el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, 'This link has expired or was already used. Ask for a new one from Sign in > Forgot password?'), x);
+      wakeRendering();
+      return;
+    }
+    const pass = input('password', 'New password', 72, 'new-password');
+    const save = btn('Save new password', 'primary');
+    save.type = 'submit';
+    form.append(el('div', 'font-size:20px;font-weight:bold;', 'Set a new password'), pass, status, save);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try {
+        await svc.setPassword(pass.value);
+        const me = await svc.me();
+        if (me) setPlayerName(me.username);
+        close();
+      } catch (err) {
+        status.textContent = err instanceof AccountError ? err.message : 'Something went wrong. Try again.';
+        status.style.color = COLORS.bad;
+        save.disabled = false;
+      }
+    });
+    wakeRendering();
+    setTimeout(() => pass.focus(), 30);
+  });
+}
+
+/** Keeps taps on this HTML overlay from reaching the game underneath (Phaser listens for pointer-up on the window). */
+function swallowPointer(node: HTMLElement) {
+  for (const t of ['pointerup', 'mouseup', 'touchend', 'pointerdown', 'mousedown', 'touchstart'] as const) node.addEventListener(t, (e) => e.stopPropagation());
 }
