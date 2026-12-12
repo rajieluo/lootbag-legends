@@ -56,3 +56,27 @@ describe('cosmetics', () => {
     expect(stardust()).toBe(0);
   });
 });
+
+describe('cosmetic floors', () => {
+  it('every sold floor is a drawable arena that is not in the free rotation', async () => {
+    const { ALL_ARENA_IDS, ARENA_IDS, arenaSvg, isArenaId } = await import('../src/art/arenaArt');
+    const floors = COSMETICS.filter((c) => c.type === 'floor');
+    expect(floors.length).toBe(3);
+    for (const f of floors) {
+      expect(isArenaId(f.arena)).toBe(true);
+      expect(ARENA_IDS).not.toContain(f.arena);
+      expect(arenaSvg(f.arena as never)).toMatch(/^<svg .*<\/svg>$/s);
+    }
+    expect(ALL_ARENA_IDS.length).toBe(6);
+  });
+
+  it('an equipped floor replaces the random pick', async () => {
+    const { arenaFor } = await import('../src/ui/arenaView');
+    store.clear();
+    addStardust(300, 'test');
+    expect(buy('floor_frost')).toBe('ok');
+    for (const seed of [1, 2, 3, 99]) expect(arenaFor(seed)).toBe('frost');
+    equip(null, 'floor');
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => arenaFor(s * 7919))).has('frost')).toBe(false);
+  });
+});

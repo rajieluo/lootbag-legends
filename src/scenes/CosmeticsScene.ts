@@ -1,0 +1,323 @@
+import Phaser from 'phaser';
+import { CHAMPION_LIST } from '../data';
+import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { buy, equip, equipped, loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
+import { isArenaId } from '../art/arenaArt';
+import { arenaKey } from '../ui/arenaView';
+import { champIcon } from '../ui/championView';
+import { frameImage, makeTrail, trailSketch } from '../ui/cosmeticFx';
+import { icon } from '../ui/icons';
+import { glow, nightBackground, panel } from '../ui/paint';
+import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
+import { wakeRendering } from '../ui/frameRate';
+import { sfx } from '../audio/sfx';
+
+/**
+ * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
+ * Tap a card to look at it in the panel up top; the panel's button buys, equips or takes it off.
+ * Looks only: nothing here changes a fight.
+ */
+
+const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
+const TAB_Y = 176, TAB_H = 54;
+const HERO_Y = 248, HERO_H = 196;
+const GRID_Y = 464, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 200;
+const VIEW_BOTTOM = H - 108;
+const PICK_KEY = 'backpack-battler:champion';
+const TAB_KEY = 'backpack-battler:cosmetics-tab';
+
+/** The first card of every tab: no frame, no trail, or the usual random floor. Always owned. */
+const NONE: Record<CosmeticType, { name: string; blurb: string }> = {
+  frame: { name: 'No frame', blurb: 'Just the team-colour rim.' },
+  trail: { name: 'No trail', blurb: 'Nothing follows you.' },
+  floor: { name: 'Random floor', blurb: 'The usual rotation of free floors.' },
+};
+
+type Entry = { def: CosmeticDef | null; type: CosmeticType };
+
+export class CosmeticsScene extends Phaser.Scene {
+  private tab: CosmeticType = 'frame';
+  private sel: Entry = { def: null, type: 'frame' };
+  private state!: CosmeticState;
+  private champ = CHAMPION_LIST[0].id;
+  private balance!: Phaser.GameObjects.Text;
+  private balanceStar!: Phaser.GameObjects.Image;
+  private tabs: { type: CosmeticType; b: Button }[] = [];
+  private hero?: Phaser.GameObjects.Container;
+  private list?: Phaser.GameObjects.Container;
+  private mask?: Phaser.Display.Masks.GeometryMask;
+  private cards: { e: Entry; x: number; y: number }[] = [];
+  private minY = 0;
+  private demo?: { stop(): void };
+
+  constructor() {
+    super('cosmetics');
+  }
+
+  create() {
+    nightBackground(this);
+    this.state = loadCosmetics();
+    try {
+      const c = localStorage.getItem(PICK_KEY);
+      if (c && CHAMPION_LIST.some((x) => x.id === c)) this.champ = c;
+      const t = localStorage.getItem(TAB_KEY) as CosmeticType | null;
+      if (t && COSMETIC_TYPES.includes(t)) this.tab = t;
+    } catch { /* storage blocked */ }
+
+    text(this, W / 2, 52, 'COSMETICS', 42, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5);
+    // Balance pill.
+    const pill = this.add.graphics();
+    this.balanceStar = icon(this, 0, 108, 'stardust', 28, 0xbfa8ff);
+    this.balance = text(this, 0, 108, '', 26, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+    const drawPill = () => {
+      this.balance.setText(`${this.state.stardust} Stardust`);
+      const w = this.balance.width + 70, x0 = W / 2 - w / 2;
+      pill.clear().fillStyle(0x241e4a, 1).fillRoundedRect(x0, 86, w, 44, 22).lineStyle(1.5, 0xe8c170, 0.6).strokeRoundedRect(x0, 86, w, 44, 22);
+      this.balanceStar.setX(x0 + 30);
+      this.balance.setX(x0 + 50);
+    };
+    this.events.on('balance', drawPill);
+    drawPill();
+    text(this, W / 2, 148, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
+
+    const tw = (FULL - GAP * 2) / 3;
+    this.tabs = COSMETIC_TYPES.map((type, i) => ({
+      type,
+      b: button(this, EDGE + tw / 2 + i * (tw + GAP), TAB_Y + TAB_H / 2, tw, TAB_H, TYPE_LABEL[type], () => this.setTab(type), { display: true, size: 22 }),
+    }));
+
+    const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(0, GRID_Y - 8, W, VIEW_BOTTOM - GRID_Y + 8);
+    this.mask = clip.createGeometryMask();
+    this.setTab(this.tab, true);
+
+    // Drag / wheel scrolling of the cards; a tap (little movement) selects one.
+    let dragFrom: number | null = null, listFrom = 0, moved = 0;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.y >= GRID_Y - 8 && p.y <= VIEW_BOTTOM && this.list) { dragFrom = p.y; listFrom = this.list.y; moved = 0; }
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (dragFrom === null || !p.isDown || !this.list) return;
+      moved = Math.max(moved, Math.abs(p.y - dragFrom));
+      this.scrollTo(listFrom + (p.y - dragFrom));
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      const was = dragFrom;
+      dragFrom = null;
+      if (was === null || moved > 12 || !this.list) return;
+      const y = p.y - this.list.y;
+      const card = this.cards.find((c) => p.x >= c.x && p.x < c.x + CARD_W && y >= c.y && y < c.y + CARD_H);
+      if (card) {
+        sfx.play('click');
+        this.select(card.e);
+      }
+    });
+    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.list && this.scrollTo(this.list.y - dy));
+
+    button(this, W / 2, H - 56, FULL, 76, '← Back to menu', () => this.scene.start('menu'), { size: 28 });
+    // The "new" dot on the menu button goes once the player has been here.
+    markSeen();
+  }
+
+  private scrollTo(y: number) {
+    if (!this.list) return;
+    this.list.y = Phaser.Math.Clamp(y, this.minY, 0);
+  }
+
+  private entries(type: CosmeticType): Entry[] {
+    const owned = (d: CosmeticDef) => this.state.owned.includes(d.id);
+    // Owned first, then for sale by price, then granted-only ones.
+    const defs = COSMETICS.filter((d) => d.type === type).sort((a, b) => {
+      const rank = (d: CosmeticDef) => (owned(d) ? 0 : d.price !== undefined ? 1 : 2);
+      return rank(a) - rank(b) || (a.price ?? 0) - (b.price ?? 0);
+    });
+    return [{ def: null, type }, ...defs.map((def) => ({ def, type }))];
+  }
+
+  private isEquipped(e: Entry) {
+    const cur = equipped(e.type, this.state);
+    return e.def ? cur?.id === e.def.id : !cur;
+  }
+
+  private setTab(type: CosmeticType, first = false) {
+    this.tab = type;
+    try { localStorage.setItem(TAB_KEY, type); } catch { /* ignore */ }
+    for (const t of this.tabs) {
+      const on = t.type === type;
+      t.b.label.setColor(on ? INK.gold : INK.dim);
+    }
+    this.tabMark?.destroy();
+    const t = this.tabs.find((x) => x.type === type)!;
+    const tw = (FULL - GAP * 2) / 3;
+    this.tabMark = this.add.graphics().lineStyle(2.5, 0xe8c170, 1).strokeRoundedRect(t.b.x - tw / 2, TAB_Y, tw, TAB_H, 12);
+    // Start on whatever is equipped in this tab.
+    const cur = equipped(type, this.state);
+    this.sel = { def: cur ?? null, type };
+    this.drawCards();
+    this.drawHero(!first);
+  }
+  private tabMark?: Phaser.GameObjects.Graphics;
+
+  private select(e: Entry) {
+    this.sel = e;
+    this.drawCards();
+    this.drawHero(true);
+  }
+
+  // ---------- the panel up top ----------
+
+  private drawHero(animate: boolean) {
+    this.demo?.stop();
+    this.demo = undefined;
+    this.hero?.destroy();
+    const root = this.add.container(0, 0);
+    this.hero = root;
+    const e = this.sel, def = e.def;
+    root.add(panel(this, EDGE, HERO_Y, FULL, HERO_H, { hi: true }));
+    const px = EDGE + 130, py = HERO_Y + HERO_H / 2;
+
+    if (e.type === 'floor') {
+      root.add(this.floorPic(px, py, 150, def));
+    } else if (e.type === 'frame') {
+      root.add(glow(this, px, py, 90, 0xe8c170, 0.25));
+      root.add(champIcon(this, px, py, this.champ, 104).root);
+      const f = frameImage(this, px, py, 104, def ?? undefined);
+      if (f) root.add(f);
+    } else {
+      // Trail: a sketch of it behind your token; right after a tap the token runs a loop so the real trail shows.
+      const tok = this.add.container(px + 40, py).setDepth(2);
+      tok.add(champIcon(this, 0, 0, this.champ, 56).root);
+      const ef = frameImage(this, 0, 0, 56, equipped('frame', this.state));
+      if (ef) tok.add(ef);
+      const tr = animate ? makeTrail(this, def ?? undefined, 1) : null;
+      if (tr) {
+        const path = { t: 0 };
+        const place = () => {
+          const a = path.t * Math.PI * 2;
+          tok.setPosition(px + Math.sin(a) * 92, py + Math.sin(a * 2) * 44);
+          tr.update(tok.x, tok.y, 28);
+        };
+        place();
+        const tw = this.tweens.add({ targets: path, t: 2, duration: 3600, onUpdate: place, onComplete: () => this.time.delayedCall(700, () => this.drawHero(false)) });
+        this.demo = { stop: () => { tw.stop(); tr.destroy(); tok.destroy(); } };
+      } else {
+        if (def) root.add(trailSketch(this, px - 100, py + 4, 120, def));
+        this.demo = { stop: () => tok.destroy() };
+      }
+    }
+
+    const tx = EDGE + 262, maxW = W - EDGE - 20 - tx;
+    const owned = !def || this.state.owned.includes(def.id);
+    const eq = this.isEquipped(e);
+    root.add(text(this, tx, HERO_Y + 30, eq ? 'EQUIPPED' : owned ? 'OWNED' : def?.price !== undefined ? 'FOR SALE' : 'REWARD', 16, eq ? INK.good : INK.gold, { fontStyle: 'bold', letterSpacing: 2 }));
+    const name = def?.name ?? NONE[e.type].name;
+    root.add(fitText(text(this, tx, HERO_Y + 52, name, 32, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }), maxW));
+    root.add(fitText(text(this, tx, HERO_Y + 96, def?.blurb ?? NONE[e.type].blurb, 18, INK.dim), maxW));
+
+    const by = HERO_Y + HERO_H - 42, bw = maxW;
+    if (eq) {
+      if (def) root.add(button(this, tx + bw / 2, by, bw, 50, 'Take off', () => this.act(() => equip(null, e.type)), { size: 22 }));
+      else root.add(text(this, tx, by, '✓ In use', 22, INK.good, { fontStyle: 'bold' }).setOrigin(0, 0.5));
+    } else if (owned) {
+      root.add(button(this, tx + bw / 2, by, bw, 50, 'Equip', () => this.act(() => def ? equip(def.id) : equip(null, e.type)), { size: 22, primary: true }));
+    } else if (def?.price !== undefined) {
+      const price = def.price;
+      const can = this.state.stardust >= price;
+      const b = button(this, tx + bw / 2, by, bw, 50, `Buy for ${price}`, () => {
+        if (buy(def.id) === 'ok') { sfx.play('buy'); this.refresh(); }
+      }, { size: 22, primary: can });
+      b.label.setX(14);
+      b.add(icon(this, 14 - b.label.width / 2 - 18, 0, 'stardust', 22, can ? 0x2a1c05 : 0xbfa8ff));
+      if (!can) b.setEnabled(false);
+      root.add(b);
+      if (!can) root.add(text(this, tx + bw, HERO_Y + 34, `need ${price - this.state.stardust} more`, 15, INK.dim).setOrigin(1, 0));
+    } else {
+      root.add(text(this, tx, by, `🔒 ${def?.unlock ?? 'Earned, not sold'}`, 20, INK.dim, { fontStyle: 'bold' }).setOrigin(0, 0.5));
+    }
+    wakeRendering();
+  }
+
+  private act(fn: () => unknown) {
+    fn();
+    this.refresh();
+  }
+
+  private refresh() {
+    this.state = loadCosmetics();
+    this.events.emit('balance');
+    this.drawCards();
+    this.drawHero(false);
+  }
+
+  /** An arena floor (or the random-floor tile) as a square picture centred on (x, y). */
+  private floorPic(x: number, y: number, d: number, def: CosmeticDef | null): Phaser.GameObjects.GameObject {
+    if (def && isArenaId(def.arena) && this.textures.exists(arenaKey(def.arena))) return this.add.image(x, y, arenaKey(def.arena)).setDisplaySize(d, d);
+    const c = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(0x1d4a6e, 1).fillRoundedRect(-d / 2, -d / 2, d, d, 14).lineStyle(2, 0x6b62a8, 1).strokeRoundedRect(-d / 2, -d / 2, d, d, 14);
+    c.add([g, text(this, 0, 0, def ? def.name : '🎲', def ? 16 : d * 0.3, INK.main, { align: 'center', wordWrap: { width: d - 12 } }).setOrigin(0.5)]);
+    return c;
+  }
+
+  // ---------- the cards ----------
+
+  private drawCards() {
+    const keepY = this.list?.y ?? 0;
+    this.list?.destroy();
+    const list = this.add.container(0, 0).setMask(this.mask!);
+    this.list = list;
+    this.cards = [];
+    const entries = this.entries(this.tab);
+    entries.forEach((e, i) => {
+      const x = EDGE + (i % COLS) * (CARD_W + GAP), y = GRID_Y + Math.floor(i / COLS) * (CARD_H + GAP);
+      this.cards.push({ e, x, y });
+      this.drawCard(list, e, x, y);
+    });
+    const rows = Math.ceil(entries.length / COLS);
+    this.minY = Math.min(0, VIEW_BOTTOM - GRID_Y - rows * (CARD_H + GAP) + GAP);
+    this.scrollTo(keepY);
+  }
+
+  private drawCard(list: Phaser.GameObjects.Container, e: Entry, x: number, y: number) {
+    const def = e.def;
+    const selected = (this.sel.def?.id ?? null) === (def?.id ?? null);
+    const eq = this.isEquipped(e);
+    const owned = !def || this.state.owned.includes(def.id);
+    const cx = x + CARD_W / 2, py = y + 66;
+    list.add(panel(this, x, y, CARD_W, CARD_H, { hi: selected, radius: 16 }));
+    if (eq || selected) list.add(this.add.graphics().lineStyle(eq ? 3 : 2, eq ? 0xe8c170 : 0x8f86c9, 1).strokeRoundedRect(x, y, CARD_W, CARD_H, 16));
+
+    if (e.type === 'floor') list.add(this.floorPic(cx, py, 104, def));
+    else if (e.type === 'frame') {
+      list.add(champIcon(this, cx, py, this.champ, 84).root);
+      const f = frameImage(this, cx, py, 84, def ?? undefined);
+      if (f) list.add(f);
+    } else {
+      if (def) list.add(trailSketch(this, cx - 70, py + 6, 110, def));
+      list.add(champIcon(this, cx + 46, py - 6, this.champ, 52).root);
+    }
+    if (!owned) list.add(this.add.rectangle(cx, py, CARD_W - 16, 120, 0x120f26, 0.25));
+
+    list.add(fitText(text(this, cx, y + 124, def?.name ?? NONE[e.type].name, 20, INK.main, { fontStyle: 'bold' }).setOrigin(0.5, 0), CARD_W - 16));
+    // Price tag / state.
+    const ty = y + CARD_H - 30;
+    const tag = this.add.graphics();
+    list.add(tag);
+    const pill = (fill: number, line: number) => tag.fillStyle(fill, 1).fillRoundedRect(x + 12, ty - 19, CARD_W - 24, 38, 10).lineStyle(1, line, 1).strokeRoundedRect(x + 12, ty - 19, CARD_W - 24, 38, 10);
+    if (eq) {
+      pill(0x1f3b2d, 0x2f6b4a);
+      list.add(text(this, cx, ty, '✓ Equipped', 19, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
+    } else if (owned) {
+      pill(0x2c2556, 0x6b62a8);
+      list.add(text(this, cx, ty, 'Owned', 19, INK.main, { fontStyle: 'bold' }).setOrigin(0.5));
+    } else if (def?.price !== undefined) {
+      const can = this.state.stardust >= def.price;
+      pill(can ? 0xd4a74a : 0x2c2556, can ? 0xf0cf7c : 0x453c7a);
+      const t = text(this, cx + 12, ty, String(def.price), 20, can ? INK.onGold : '#6f6894', { fontStyle: 'bold' }).setOrigin(0.5);
+      list.add([t, icon(this, cx + 12 - t.width / 2 - 16, ty, 'stardust', 20, can ? 0x2a1c05 : 0x6f6894)]);
+    } else {
+      pill(0x1b1638, 0x2f2857);
+      list.add(fitText(text(this, cx, ty, `🔒 ${def?.unlock ?? 'Reward'}`, 15, INK.dim, { fontStyle: 'bold' }).setOrigin(0.5), CARD_W - 36));
+    }
+    if (def && this.state.unseen.includes(def.id)) list.add(this.add.circle(x + CARD_W - 16, y + 16, 7, C.bad));
+  }
+}

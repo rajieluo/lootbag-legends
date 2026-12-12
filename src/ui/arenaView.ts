@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { ARENA_ART_SIZE, ARENA_IDS, arenaSvg, isArenaId, type ArenaId } from '../art/arenaArt';
+import { ALL_ARENA_IDS, ARENA_ART_SIZE, ARENA_IDS, arenaSvg, isArenaId, type ArenaId } from '../art/arenaArt';
+import { equipped } from '../game/cosmetics';
 
 export const arenaKey = (id: ArenaId) => `arena:${id}`;
 
@@ -8,6 +9,7 @@ export const arenaKey = (id: ArenaId) => `arena:${id}`;
  * each equally likely. It is picked from the
  * fight's own seed, so a replay of the fight shows the same floor, and no game rng is used up.
  * Opening the page with ?arena=<id> forces one floor (for screenshots).
+ * A floor the player has equipped as a cosmetic (Roger, Dec 12) replaces the random pick on their device.
  */
 const POOL: (ArenaId | null)[] = [null, ...ARENA_IDS];
 
@@ -16,6 +18,8 @@ export function arenaFor(seed: number | undefined): ArenaId | null {
     const forced = new URLSearchParams(location.search).get('arena');
     if (isArenaId(forced)) return forced;
   }
+  const mine = equipped('floor')?.arena;
+  if (isArenaId(mine)) return mine;
   if (seed === undefined) return POOL[Math.floor(Math.random() * POOL.length)];
   // Mix the bits first: fight seeds of neighbouring rounds can be close together.
   let h = (seed ^ 0x9e3779b9) >>> 0;
@@ -26,7 +30,7 @@ export function arenaFor(seed: number | undefined): ArenaId | null {
 
 /** Rasterises the floors (src/art/arenaArt.ts) into one texture each in the background; fights use the plain floor until then. */
 export function loadArenaArt(game: Phaser.Game) {
-  for (const id of ARENA_IDS) {
+  for (const id of ALL_ARENA_IDS) {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
