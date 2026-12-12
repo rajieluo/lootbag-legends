@@ -9,6 +9,8 @@ import { drawItem } from '../ui/itemView';
 import { BoardTips } from '../ui/itemTooltip';
 import { C, H, W, button, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
+import { payRun } from '../game/cosmetics';
+import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
 import { getPlayerName } from '../game/playerName';
@@ -24,6 +26,8 @@ export type EndData = { finished?: boolean; afterDoom?: boolean; browse?: boolea
 const ROW_H = 54;
 /** The run that just ended, so "Back" from an older run returns to it. */
 let justFinished: PastRun | null = null;
+/** Stardust the run that just ended paid, shown on its results. */
+let stardustPaid = 0;
 const LIST_Y = 330;
 
 const champName = (id?: string) => (id && CHAMPIONS[id]?.name) || '';
@@ -91,6 +95,8 @@ export class EndScene extends Phaser.Scene {
       this.gain = recordMasteryRun(this.viewing);
       payMasteryRewards();
       rememberRun(this.viewing);
+      // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
+      stardustPaid = payRun(this.viewing.runId, run.wins);
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
       return;
@@ -141,6 +147,10 @@ export class EndScene extends Phaser.Scene {
       }, { size: 28, fill: 0x166534 });
       return;
     }
+    if (!this.past && stardustPaid > 0) {
+      const t = text(this, W - 40, 168, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      icon(this, t.x - t.width - 18, 168 + t.height / 2, 'stardust', 24, 0xbfa8ff);
+    }
     text(this, 190, 168, this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`, 22, '#a59fc0');
 
     // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
@@ -167,6 +177,7 @@ export class EndScene extends Phaser.Scene {
       button(this, W / 2 + 165, by, 300, 90, 'Back to menu', () => {
         session.run = null;
         justFinished = null;
+        stardustPaid = 0;
         this.scene.start('menu');
       }, { size: 28, fill: 0x166534 });
       // Tip jar (Roger, Dec 5): Ko-fi link under the buttons on the screen right after a run.

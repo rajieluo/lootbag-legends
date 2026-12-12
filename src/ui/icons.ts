@@ -20,6 +20,9 @@ const PATHS = {
   cap: 'M12 3 1 9l11 6 9-4.9V17h2V9zM5 13.2V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.8z',
   fight: 'M20 2h2v2L11 15l2 2-1.5 1.5-2-2L6 20H4v-2l3.5-3.5-2-2L7 11l2 2zM4 2H2v2l5.2 5.2 2-2zM14.8 16.8 18 20h2v-2l-3.2-3.2z',
   chart: 'M4 20V10h3.5v10zm6.3 0V4h3.5v16zm6.2 0v-7H20v7z',
+  /** Stardust, the cosmetics currency: a four-point star with a small sparkle. */
+  stardust: 'M11 2l2.1 7 7 2.1-7 2.1L11 20.2l-2.1-7-7-2.1 7-2.1zM19 2.5l.8 2.2 2.2.8-2.2.8L19 8.5l-.8-2.2-2.2-.8 2.2-.8z',
+  palette: 'M12 3a9 9 0 0 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 22 9.7C22 5.9 17.5 3 12 3zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

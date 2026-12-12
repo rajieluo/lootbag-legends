@@ -28,6 +28,8 @@ import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
 import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
+import { equipped, loadCosmetics } from '../game/cosmetics';
+import { frameImage } from '../ui/cosmeticFx';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
@@ -233,9 +235,12 @@ export class MenuScene extends Phaser.Scene {
     return b;
   }
 
-  /** The other screens: Item index, and your history (Past runs + Replays) side by side (Roger, Dec 6). */
+  /**
+   * The other screens: Item index, your history (Past runs + Replays) side by side (Roger, Dec 6), and
+   * Cosmetics with your Stardust (Roger, Dec 12).
+   */
   private navRow() {
-    const third = (FULL - 2 * GAP) / 3;
+    const third = (FULL - 3 * GAP) / 4;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
       const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 20 });
       b.label.setFontStyle('bold').setY(22);
@@ -257,6 +262,19 @@ export class MenuScene extends Phaser.Scene {
     nav(1, 'scroll', 'Past runs', () => this.scene.start('end', { browse: true }));
     // Saved replays (Roger, Dec 5), next to Past runs (Roger, Dec 6). The list says how to save one when empty.
     nav(2, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
+    // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
+    const cs = loadCosmetics();
+    const b = button(this, EDGE + third / 2 + 3 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 20 });
+    b.label.setFontStyle('bold').setY(22);
+    const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
+    const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);
+    bal.setX(14);
+    star.setX(14 - bal.width / 2 - 16);
+    b.add([star, bal]);
+    if (cs.unseen.length) {
+      const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7);
+      b.add(dot);
+    }
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 
@@ -398,6 +416,9 @@ export class MenuScene extends Phaser.Scene {
     ring.fillStyle(0x120f26, 1).fillCircle(px, py, PORTRAIT / 2 + 5);
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(px, py, PORTRAIT / 2 + 5);
     root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, champIcon(this, px, py, c.id, PORTRAIT).root]);
+    // Equipped frame (cosmetics): a little over the portrait's edge, so it fits the card.
+    const frame = frameImage(this, px, py, PORTRAIT * 0.84, equipped('frame'));
+    if (frame) root.add(frame);
     let y = HERO_Y + 40;
     const m = champMastery(this.mastery, c.id);
     const title = masteryTitle(m);
