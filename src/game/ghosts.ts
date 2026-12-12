@@ -10,7 +10,7 @@
  * nearest free spot or dropped, and the dropped names are kept so the fight screen can say so.
  */
 import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
-import { isUnlocked } from './devUnlock';
+import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
 import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed } from './grid';
 import type { RunState } from './run';
@@ -328,7 +328,7 @@ export class GhostPool {
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const pool = this.all()
-      .filter((r) => r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && isUnlocked(r.championId))
+      .filter((r) => r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)

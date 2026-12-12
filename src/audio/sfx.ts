@@ -6,7 +6,7 @@
  * Settings (volume 0..1, muted) persist in localStorage.
  */
 
-import { VOICE_CLIPS } from '../data/voiceClips';
+import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
 
 const KEY = 'backpack-battler:audio';
 
@@ -46,7 +46,9 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost';
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  // Doom's arrival (results screen)
+  | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
@@ -525,6 +527,17 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.tone({ type: 'square', freq: 220 * p, to: 200 * p, dur: 0.22, gain: 0.05, at: 0.05, lp: 1500 });
     a.noise({ filter: 'highpass', freq: 4000, dur: 0.1, gain: 0.06 });
   },
+  // Doom's arrival: the satellite locking on, faster and faster
+  doomLock: (a, p) => {
+    [0, 0.3, 0.55, 0.75, 0.9, 1.02, 1.12, 1.2, 1.27, 1.33].forEach((at, i) => a.tone({ type: 'square', freq: (1200 + i * 60) * p, dur: 0.05, gain: 0.07, at, lp: 3200 }));
+    a.tone({ type: 'sine', freq: 90 * p, to: 260 * p, dur: 1.4, gain: 0.1, attack: 0.6 });
+  },
+  // Doom's reveal: a low, dark brass chord that sinks, with a rumble under it
+  doomReveal: (a, p) => {
+    for (const f of [N.C3 / 2, N.C3, N.Eb4 / 2, N.G3]) a.tone({ type: 'sawtooth', freq: f * p, to: f * 0.94 * p, dur: 2.2, gain: 0.07, attack: 0.25, lp: 900 });
+    a.noise({ filter: 'lowpass', freq: 300, to: 60, dur: 2, gain: 0.18 });
+    a.tone({ type: 'sine', freq: 55 * p, to: 40 * p, dur: 2.2, gain: 0.3, attack: 0.1 });
+  },
   // Orbital Laser strike: a falling whine, then a heavy blast
   orbital: (a, p) => {
     a.tone({ type: 'sawtooth', freq: 2400 * p, to: 300 * p, dur: 0.25, gain: 0.08, lp: 5000 });
@@ -778,8 +791,8 @@ export const sfx = new SfxEngine();
 // ---------- voice lines (browser speech synthesis) ----------
 
 /**
- * Speaks lines. Uses a pre-rendered clip from data/voiceClips.ts when one exists for the exact line
- * (rendered offline with Kokoro / Pocket TTS), otherwise the browser's built-in speech voice.
+ * Speaks lines. Uses a recorded clip from the voice/ folder (data/voiceClips.ts) when one exists for
+ * the line and the voice mode is 'recorded', otherwise the browser's built-in speech voice.
  * Silent when muted.
  */
 // Browsers don't say which voices are female or male, so go by the well-known voice names on each platform.
@@ -804,6 +817,7 @@ class Voice {
   /** Start decoding the clips for these lines (call when a fight starts). */
   preload(lines: string[]) {
     sfx.unlock();
+    if (voiceMode() === 'robot') return;
     for (const l of lines) if (VOICE_CLIPS[l]) sfx.loadClip(VOICE_CLIPS[l]);
   }
 
@@ -811,11 +825,12 @@ class Voice {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   }
 
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male' } = {}) {
+  /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
     if (sfx.level <= 0) return;
     const now = performance.now();
-    if (now < this.busyUntil) return; // don't talk over a line that is still playing
-    const clip = VOICE_CLIPS[line];
+    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
       if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }

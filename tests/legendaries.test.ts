@@ -22,17 +22,20 @@ const LEGENDARY: Record<string, string> = {
   hektor: 'doomsday_array',
   searra: 'emberheart_crest',
   rex: 'followup_cadence',
+  burdock: 'worldtree',
 };
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
     for (const id of Object.keys(CHAMPIONS)) {
-      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id);
+      // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
+      const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);
       expect(own.map((i) => i.id), id).toEqual([LEGENDARY[id]]);
       const d = own[0];
       expect(priceOf(d.id)).toBe(15);
       expect(RECIPES.some((r) => r.result === d.id)).toBe(false);
-      expect([d.w, d.h, cellCount(d.id)]).toEqual([2, 3, 6]);
+      // A Legendary plant is a 1x1 like every plant; the rest are plain 2x3s.
+      expect([d.w, d.h, cellCount(d.id)]).toEqual(d.plant ? [1, 1, 1] : [2, 3, 6]);
       expect(d.desc).toMatch(/Unique/);
       // other champions never see it
       for (const other of Object.keys(CHAMPIONS)) if (other !== id) expect(itemPoolFor(other).some((i) => i.id === d.id)).toBe(false);
@@ -94,6 +97,28 @@ describe('Legendary items: one per champion', () => {
     expect(ults).toBeGreaterThan(0);
     expect(hits).toBeGreaterThan(0);
     expect(hits).toBeLessThanOrEqual(ults * 10);
+  });
+
+  it("Starcaller's Galaxy: the star formation's centre creeps toward the enemy (Roger, Dec 8)", () => {
+    const creep = ITEM_BY_ID.starcallers_galaxy.starTrap!.creep!;
+    expect(creep).toBeGreaterThan(0);
+    let checked = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = simulate(fighter('lyra', ['starcallers_galaxy']), fighter('brakka'), seed);
+      const full = r.snapshots.filter((q) => (q.stars ?? []).length === 10);
+      if (full.length < 2) continue;
+      const a = full[0], b = full.find((q) => q.t > a.t + 0.5 && q.t < a.t + 1.5);
+      if (!b) continue;
+      const mid = (q: typeof a) => [q.stars!.reduce((s, x) => s + x[0], 0) / 10, q.stars!.reduce((s, x) => s + x[1], 0) / 10];
+      const [ax, ay] = mid(a), [bx, by] = mid(b);
+      const moved = Math.hypot(bx - ax, by - ay), dt = b.t - a.t;
+      // moves at (up to) the creep speed, and ends up closer to where the enemy is
+      expect(moved).toBeLessThanOrEqual(creep * dt + 3);
+      const [fx, fy] = b.pos[1];
+      if (moved > 5) expect(Math.hypot(fx - bx, fy - by)).toBeLessThan(Math.hypot(fx - ax, fy - ay) + 3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('Worldspine Core: Landslide drops 3 extra boulders at random open spots, on top of Stonewall\'s limit', () => {
