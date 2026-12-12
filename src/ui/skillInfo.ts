@@ -4,7 +4,7 @@ import type { Upgrade } from '../game/grid';
 import { hasteMult, type FighterStats } from '../sim/combat';
 import { C, H, W, hex, text } from './theme';
 
-export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹' };
+export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴' };
 /** Ultimate icon for a champion. */
 export const ultIcon = (champ: ChampionDef) => champ.ult.icon;
 /** Short trigger label for the ultimate tile, e.g. "Ult · 90 charge". */
@@ -32,6 +32,7 @@ export const upgradedLabel = (label: string, upgrades: Upgrade[] | undefined, sl
 
 /** Short "what does it scale with" label for a skill button, e.g. "AD · Armor". Slot 2 is the ultimate. */
 export function scalingTag(champ: ChampionDef, slot: number): string {
+  if (slot === 2 && champ.ult.kind === 'bloom') return 'AD · Plants';
   if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' || champ.ult.kind === 'demo' ? 'AD' : 'AP';
   if (champ.skills[slot].weaponSwing) return 'AD · Weapon';
   const d = champ.skills[slot].damage;
@@ -167,6 +168,10 @@ export function showSkillInfo(
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)})`, value: v });
       const b = ult.rarityBonus;
       total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} physical damage, +${b.Common} for a Common item, +${b.Rare} Rare, +${b.Epic} Epic. Never throws a Lucky Coin, a Legendary or a consumable. The thrown item pays its sell value after the fight. Execute: ${Math.round(ult.execute.per * 100)}% max HP per Lucky Coin in your bag, up to ${ult.execute.maxCoins} coins`;
+    } else if (ult.kind === 'bloom') {
+      const v = ult.heal.ad * st.ad;
+      scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });
+      total = `${ult.heal.base} base + scaling = ${Math.round(ult.heal.base + v)} healed, then every grown plant in the bag fires its active. Seeds and sprouts do nothing yet`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;
