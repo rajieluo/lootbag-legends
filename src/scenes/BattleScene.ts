@@ -95,7 +95,7 @@ export class BattleScene extends Phaser.Scene {
   private balls: Phaser.GameObjects.Container[] = [];
   private shieldRing: Phaser.GameObjects.Graphics[] = [];
   /** Ball parts per side, redrawn when the body radius changes (Pebble's Growth). */
-  private ballParts: { aura: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Graphics; icon: ChampIcon; r: number }[] = [];
+  private ballParts: { aura: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Graphics; icon: ChampIcon; flash: Phaser.GameObjects.Graphics; flashTw?: Phaser.Tweens.Tween; r: number }[] = [];
   private ultCount: [number, number] = [0, 0];
   /** Taunt (Brakka's ultimate): when each side's taunt on the enemy ends, and the chain drawn between them. */
   private tauntEnd: [number, number] = [-1, -1];
@@ -300,8 +300,10 @@ export class BattleScene extends Phaser.Scene {
     const aura = this.add.graphics();
     const body = this.add.graphics();
     const icon = champIcon(this, 0, 0, champ.id, 20);
-    c.add([aura, body, icon.root]);
-    this.ballParts[side] = { aura, body, icon, r: 0 };
+    // Hit flash: a white disc over the portrait, invisible (alpha 0, so not drawn) until a hit lands (hitFlash).
+    const flash = this.add.graphics().setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
+    c.add([aura, body, icon.root, flash]);
+    this.ballParts[side] = { aura, body, icon, flash, r: 0 };
     this.sizeBall(side, champ.body.radius);
     const ring = this.add.graphics().setDepth(11);
     this.shieldRing[side] = ring;
@@ -419,6 +421,18 @@ export class BattleScene extends Phaser.Scene {
     parts.body.fillStyle(0x15121f, 1).fillCircle(0, 0, r);
     parts.body.lineStyle(5, SIDE_COLOR[side], 1).strokeCircle(0, 0, r);
     parts.icon.setSize(r * 2 - 4);
+    parts.flash.clear().fillStyle(0xffffff, 1).fillCircle(0, 0, r);
+  }
+
+  /**
+   * A champion was hit: the token brightens for a moment and fades back (Roger, Dec 12). Kept light so a fast
+   * attacker doesn't strobe; a new hit restarts the fade instead of stacking. Skills and crits flash a bit brighter.
+   */
+  private hitFlash(side: Side, strong: boolean) {
+    const parts = this.ballParts[side];
+    parts.flashTw?.stop();
+    parts.flash.setAlpha(strong ? 0.32 : 0.22);
+    parts.flashTw = this.tweens.add({ targets: parts.flash, alpha: 0, duration: 160, ease: 'Quad.easeOut' });
   }
 
   private makeTiles(name: string, y: number, side: Side): SkillTiles {
@@ -1855,7 +1869,10 @@ export class BattleScene extends Phaser.Scene {
           floatText(this, p.x + this.rad(foe) * AS + 30, p.y - 8, `-${dmg}`, DMG_COLOR.auto, 22, e.crit ? CRIT_GLOW : undefined);
           break;
         }
-        if (e.skill === 'Tar Burn' || e.skill === 'Scorched Earth') {
+        // Every real hit brightens the target briefly; burn ticks (below) don't, they come twice a second.
+        const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
+        if (dmg > 0 && !burnTick) this.hitFlash(foe, e.crit || !!e.skill);
+        if (burnTick) {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
           break;
