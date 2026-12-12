@@ -52,7 +52,7 @@ export const LYRA: ChampionDef = {
   name: 'Lyra Vex',
   title: 'the Starcaller',
   role: 'Mage',
-  baseHp: 85,
+  baseHp: 92,
   hpPerRound: 10,
   baseAd: 4,
   attackSpeed: 0.5,
@@ -69,19 +69,19 @@ export const LYRA: ChampionDef = {
   skills: [
     {
       name: 'Arcane Lance',
-      desc: 'Arcane Lance (25 mana, 9s cooldown): fire a fast bolt that deals 20 + 22% AP magic damage.',
+      desc: 'Arcane Lance (25 mana, 8s cooldown): fire a fast bolt that deals 20 + 30% AP magic damage.',
       cost: 25,
-      cooldown: 9,
+      cooldown: 8,
       range: 380,
       fx: 'bolt',
       projectile: { speed: 900 },
-      damage: { base: 20, ap: 0.22, magic: true },
+      damage: { base: 20, ap: 0.3, magic: true },
     },
     {
       name: 'Repulse',
-      desc: 'Repulse (20 mana, 10s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
+      desc: 'Repulse (20 mana, 9s cooldown): a blast that deals 6 + 12% AP magic damage, stuns for 0.25s and shoves the enemy away.',
       cost: 20,
-      cooldown: 10,
+      cooldown: 9,
       range: 200,
       fx: 'push',
       damage: { base: 6, ap: 0.12, magic: true },
@@ -279,7 +279,7 @@ export const FIZZWICK: ChampionDef = {
     },
   ],
   skillGap: 1,
-  ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 300, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
+  ult: { kind: 'boom', name: 'Big Boom', icon: '💥', charge: 120, chargePerAuto: 6, blast: 250, mult: 1, reseed: 3, ring: 90, stun: 1.5 },
   starter: ['sparkcaster_wand', 'glimmer_mote'],
 };
 
@@ -405,13 +405,14 @@ export const HEKTOR: ChampionDef = {
  * Balance (Dec 7, scripts/searra.ts vs bots, N=30): ~54% overall (r1 55, r3 56, r5 58, r7 53, r9 56, r11 48, r13 50).
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
+ * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
   name: 'Searra',
   title: 'the Hearthwyrm',
   role: 'Fighter',
-  baseHp: 105,
+  baseHp: 110, // was 105 (Roger, Dec 9: a little tankier)
   hpPerRound: 8,
   baseAd: 6,
   attackSpeed: 0.75,
@@ -542,5 +543,54 @@ export const REX: ChampionDef = {
   starter: ['lucky_coin'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA];
+/**
+ * Burdock, the Seedkeeper (Roger, Dec 8): his shop sells seeds (src/data/plants.ts). A seed is a plant after two fights in the
+ * backpack; plants stand in the arena where they sit in the bag. Leechvine drags the enemy in and drains it, Flytrap chomps,
+ * and Photosynthesis fires every plant's active. Short range, magic damage.
+ */
+export const BURDOCK: ChampionDef = {
+  id: 'burdock',
+  name: 'Burdock',
+  title: 'the Seedkeeper',
+  role: 'Fighter',
+  baseHp: 104,
+  hpPerRound: 7,
+  baseAd: 9,
+  attackSpeed: 0.7,
+  body: { radius: 30, speed: 260, attackRange: 120, chase: 0 },
+  icon: '🌱',
+  auto: { look: 'whip' },
+  passive: 'Green Thumb: one in five shop slots offers a seed. A seed grows into a plant after 2 fights in your bag. Plants stand in the arena where they sit in the bag, each with its own passive.',
+  ultimate: 'Photosynthesis: charges as you spend mana on skills and land basic attacks. When it fills, Burdock heals and every grown plant fires its active.',
+  armorMult: 1,
+  baseArmor: 18,
+  baseMr: 16,
+  mana: { start: 20, regen: 7, max: 100 },
+  seeds: { chance: 0.2 },
+  skills: [
+    {
+      name: 'Leechvine',
+      desc: 'Leechvine (25 mana, 7s cooldown): a vine drags the enemy toward Burdock for 1s, dealing 11 + 35% AD physical damage over that time. He heals 60% of the damage dealt.',
+      cost: 25,
+      cooldown: 7,
+      range: 260,
+      fx: 'vine',
+      damage: { base: 11, ad: 0.35 },
+      leech: { duration: 1, pull: 200, slow: 0.6, ticks: 4, heal: 0.6 },
+    },
+    {
+      name: 'Flytrap',
+      desc: 'Flytrap (30 mana, 6s cooldown): a giant flytrap chomps the enemy for 16 + 60% AD physical damage.',
+      cost: 30,
+      cooldown: 6,
+      range: 150,
+      fx: 'chomp',
+      damage: { base: 16, ad: 0.6 },
+    },
+  ],
+  ult: { kind: 'bloom', name: 'Photosynthesis', icon: '🌞', charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
+  starter: ['warded_bracer', 'thornbush'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
