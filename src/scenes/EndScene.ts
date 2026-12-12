@@ -15,6 +15,8 @@ import { getPlayerName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
 import { fetchRun, supabaseConfig } from '../game/supabaseStore';
+import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
+import { masteryStrip } from '../ui/masteryView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
 
 export type EndData = { finished?: boolean; afterDoom?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string };
@@ -45,6 +47,8 @@ export class EndScene extends Phaser.Scene {
   private loadingId: string | null = null;
   /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
   private doomPending = false;
+  /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
+  private gain: MasteryGain | null = null;
 
   constructor() {
     super('end');
@@ -61,6 +65,7 @@ export class EndScene extends Phaser.Scene {
     this.shared = null;
     this.loadingId = null;
     this.doomPending = false;
+    this.gain = null;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
       this.past = false;
@@ -82,6 +87,9 @@ export class EndScene extends Phaser.Scene {
       this.past = false;
       saveRun(null);
       this.viewing = justFinished = summarize(run);
+      // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
+      this.gain = recordMasteryRun(this.viewing);
+      payMasteryRewards();
       rememberRun(this.viewing);
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
@@ -134,6 +142,9 @@ export class EndScene extends Phaser.Scene {
       return;
     }
     text(this, 190, 168, this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`, 22, '#a59fc0');
+
+    // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
+    if (this.gain && !this.past) masteryStrip(this, 60, 220, W - 120, this.gain);
 
     text(this, 60, 260, 'Run history', 30, '#f3efe0', { fontStyle: 'bold' });
     if (r.history.length) {
