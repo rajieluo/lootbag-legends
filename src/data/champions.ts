@@ -536,8 +536,8 @@ export const REX: ChampionDef = {
   ],
   ult: {
     kind: 'demo', name: 'Demo and Close', icon: '💲', charge: 60, chargePerAuto: 6, speed: 600,
-    damage: { base: 10, ad: 0.8 },
-    rarityBonus: { Common: 10, Rare: 20, Epic: 35, Legendary: 0 },
+    damage: { base: 15, ad: 0.8 },
+    rarityBonus: { Common: 15, Rare: 25, Epic: 45, Legendary: 0 },
     execute: { per: 0.05, maxCoins: 5 },
   },
   starter: ['lucky_coin'],
