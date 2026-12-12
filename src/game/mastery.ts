@@ -7,8 +7,9 @@
 import { WINS_TO_WIN, START_LIVES } from './run';
 import type { PastRun } from './runHistory';
 import { loadStats } from './playerStats';
-import { MASTERY_FRAMES } from '../data/masteryCosmetics';
-import { addStardust, grantCosmetic, stardust } from './cosmetics';
+import { MASTERY_FRAMES, championBorder } from '../data/masteryCosmetics';
+import type { CosmeticDef } from '../data/cosmetics';
+import { addStardust, equipped, grantCosmetic, stardust } from './cosmetics';
 
 const KEY = 'backpack-battler:mastery:v1';
 const MAX_COUNTED = 50;
@@ -158,4 +159,12 @@ export function payMasteryRewards(s = loadMastery()): number {
     }
   }
   return stardust() - before;
+}
+
+/**
+ * The frame round a champion's portrait: your equipped frame, else that champion's mastery border once it is
+ * level 10 (Roger, Dec 12), else none.
+ */
+export function portraitFrame(championId: string, s = loadMastery()): CosmeticDef | undefined {
+  return equipped('frame') ?? (champMastery(s, championId).level >= MAX_LEVEL ? championBorder(championId) : undefined);
 }

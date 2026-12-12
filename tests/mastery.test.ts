@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { rememberRun, type PastRun } from '../src/game/runHistory';
-import { LEVEL_XP, MAX_LEVEL, XP_PER_STAR, champMastery, levelOf, loadMastery, payMasteryRewards, recordMasteryRun, rewardFor, runXp } from '../src/game/mastery';
+import { portraitFrame, LEVEL_XP, MAX_LEVEL, XP_PER_STAR, champMastery, levelOf, loadMastery, payMasteryRewards, recordMasteryRun, rewardFor, runXp } from '../src/game/mastery';
 import { cosmeticById } from '../src/data/cosmetics';
 import { MASTERY_COSMETICS } from '../src/data/masteryCosmetics';
 import { CHAMPION_LIST } from '../src/data';
-import { owns, stardust } from '../src/game/cosmetics';
+import { equip, grantCosmetic, owns, stardust } from '../src/game/cosmetics';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -72,5 +72,14 @@ describe('champion mastery', () => {
     }
     for (const ch of CHAMPION_LIST) expect(cosmeticById(`mastery_trail_${ch.id}`)).toBeUndefined();
     for (let l = 2; l <= 12; l++) for (const id of rewardFor('lyra', l).cosmetics) expect(cosmeticById(id)).toBeDefined();
+  });
+
+  it('gives a level 10 champion its own border, unless a frame is equipped', () => {
+    for (let i = 0; i < 26; i++) recordMasteryRun(run('kesh', 5)); // 3250 XP: level 10
+    expect(portraitFrame('lyra')).toBeUndefined();
+    expect(portraitFrame('kesh')?.id).toBe('mastery_border_kesh');
+    grantCosmetic('frame_gilded');
+    equip('frame_gilded');
+    expect(portraitFrame('kesh')?.id).toBe('frame_gilded');
   });
 });
