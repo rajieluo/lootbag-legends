@@ -517,8 +517,11 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
 export function replayDailyFight(daily: DailyTag, seed: number, championId: string, round: number, board: Board): { won: boolean; enemy: string; enemyChampion: string } {
   const run = { seed, round, championId, daily, history: new Array(round - 1) } as unknown as RunState;
   const o = slotOpponent(run, matchupFor(run), matchupFor(run).slot);
+  // Stored boards have no uids; adjacency needs each piece to have its own.
+  let uid = 1;
+  const own: Board = { ...structuredClone(board), bags: board.bags.map((p) => ({ ...p, uid: uid++ })), items: board.items.map((p) => ({ ...p, uid: uid++ })) };
   const result = simulate(
-    { name: 'You', championId, round, board: structuredClone(board) },
+    { name: 'You', championId, round, board: own },
     { name: o.name, championId: o.championId, round, board: o.board },
     battleSeed(seed, round),
   );

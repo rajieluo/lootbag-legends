@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
-import { CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
+import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
+import { TWIST_BY_ID, dailyFor, untilNext } from '../game/daily';
+import { dailyStreak, loadDailyRun, resultFor } from '../game/dailyStore';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
-import { C, FONT_DISPLAY, H, INK, W, button, text, type Button } from '../ui/theme';
-import { glow, nightBackground, panel } from '../ui/paint';
+import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
+import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
@@ -210,26 +212,50 @@ export class MenuScene extends Phaser.Scene {
         this.scene.start('shop');
       });
       button(this, EDGE + half / 2, ROW_Y + this.below, half, 72, 'New run', startNew, { display: true });
-      this.tutorialButton(W - EDGE - half / 2, half);
+      this.dailyCard(W - EDGE - half / 2, half);
     } else {
       this.newRunSub = big('New run', '', startNew);
-      this.tutorialButton(W / 2, FULL);
+      this.dailyCard(W / 2, FULL);
     }
   }
 
-  /** Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here. */
-  private tutorialButton(x: number, w: number): Button {
-    const b = button(this, x, ROW_Y + this.below, w, 72, 'How to play', () => this.startTutorial(), { display: true });
-    b.label.setX(16);
-    b.add(icon(this, 16 - b.label.width / 2 - 22, 0, 'cap', 26));
-    return b;
+  /**
+   * Daily challenge (Roger, Dec 12): a gold-trimmed card under the main button with today's champion and
+   * twist, or your result once played, and the daily streak. Opens the daily screen.
+   */
+  private dailyCard(x: number, w: number) {
+    const d = dailyFor();
+    const done = resultFor(d.day);
+    const going = loadDailyRun();
+    const tw = TWIST_BY_ID[d.twist];
+    const streak = dailyStreak(d.day);
+    const h = 72, wide = w > FULL * 0.7, y = ROW_Y + this.below;
+    const root = this.add.container(x, y);
+    root.add(this.add.image(0, 0, panelTexture(this, w, h, { hi: !done, radius: 14 })).setDisplaySize(w + 32, h + 32));
+    const left = -w / 2 + 18;
+    root.add(text(this, left + 20, 0, done ? '✅' : '🎯', 34).setOrigin(0.5));
+    const title = wide ? `Daily challenge #${d.number}` : `Daily #${d.number}`;
+    root.add(text(this, left + 50, -15, title.toUpperCase(), wide ? 22 : 20, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }).setOrigin(0, 0.5));
+    const champ = shortName(CHAMPIONS[d.championId] ?? CHAMPION_LIST[0]);
+    const sub = done
+      ? `${done.wins} ${done.wins === 1 ? 'win' : 'wins'} · see today's board`
+      : going?.daily?.day === d.day
+        ? `Round ${going.round} · tap to continue`
+        : wide ? `${champ} · ${tw.icon} ${tw.name}` : `${champ} · ${tw.icon}`;
+    root.add(fitWidth(text(this, left + 50, 17, sub, 18, INK.dim).setOrigin(0, 0.5), w - 90 - (wide ? 150 : 40)));
+    if (wide) {
+      root.add(text(this, w / 2 - 18, -14, streak ? `🔥 ${streak} ${streak === 1 ? 'day' : 'days'}` : 'NEW', 19, streak ? INK.good : INK.gold, { fontStyle: 'bold' }).setOrigin(1, 0.5));
+      root.add(text(this, w / 2 - 18, 16, `ends in ${untilNext()}`, 16, INK.dim).setOrigin(1, 0.5));
+    } else if (streak) root.add(text(this, w / 2 - 14, -15, `🔥${streak}`, 18, INK.good, { fontStyle: 'bold' }).setOrigin(1, 0.5));
+    root.setSize(w, h).setInteractive({ useHandCursor: true }).on('pointerup', () => { sfx.play('click'); this.scene.start('daily'); });
   }
 
   /** The other screens: Item index, and your history (Past runs + Replays) side by side (Roger, Dec 6). */
   private navRow() {
-    const third = (FULL - 2 * GAP) / 3;
+    // How to play joined this row when the daily card took its place (Roger, Dec 12).
+    const third = (FULL - 3 * GAP) / 4;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 20 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 19 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -243,12 +269,14 @@ export class MenuScene extends Phaser.Scene {
         b.add([g, n]);
       }
     };
+    // Tutorial (Roger, Dec 2): a short scripted run; offered once to new players, replayable from here.
+    nav(0, 'cap', 'How to play', () => this.startTutorial());
     // Item index: every item's shape, price, effect and recipe.
-    nav(0, 'book', 'Item index', () => this.scene.start('index'));
+    nav(1, 'book', 'Item index', () => this.scene.start('index'));
     // Past runs on this device (same screen as the end of a run, opened on the list).
-    nav(1, 'scroll', 'Past runs', () => this.scene.start('end', { browse: true }));
+    nav(2, 'scroll', 'Past runs', () => this.scene.start('end', { browse: true }));
     // Saved replays (Roger, Dec 5), next to Past runs (Roger, Dec 6). The list says how to save one when empty.
-    nav(2, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
+    nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 

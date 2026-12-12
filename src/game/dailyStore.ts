@@ -63,7 +63,23 @@ export function startDaily(d: Daily = dailyFor()): RunState | null {
   return run;
 }
 
-/** Remembers a finished daily (once per day) and clears the save slot. */
+/**
+ * Rewards hook (Roger, Dec 12): other systems (Stardust, champion mastery) subscribe here and are told
+ * once per finished day. The reward key `daily:<day>` keeps a grant from being paid twice.
+ */
+type FinishListener = (r: DailyResult) => void;
+const listeners: FinishListener[] = [];
+export function onDailyFinished(fn: FinishListener): () => void {
+  listeners.push(fn);
+  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+}
+/** True once something pays out for dailies, so screens only promise rewards that exist. */
+export const dailyRewardsOn = () => listeners.length > 0;
+/** Planned Stardust for a daily: 25 for finishing, 25 more for 7+ wins. */
+export const dailyStardust = (r: Pick<DailyResult, 'wins'>) => 25 + (r.wins >= 7 ? 25 : 0);
+export const dailyRewardKey = (day: string) => `daily:${day}`;
+
+/** Remembers a finished daily (once per day), clears the save slot and tells reward listeners. */
 export function finishDaily(run: RunState, endedAt = Date.now()): DailyResult | null {
   if (!run.daily || !isOver(run)) return null;
   clearDailyRun();
@@ -74,6 +90,9 @@ export function finishDaily(run: RunState, endedAt = Date.now()): DailyResult | 
     wins: run.wins, lives: run.lives, results: run.history.map((h) => h.won), endedAt,
   };
   write(DONE_KEY, [r, ...dailyResults()].slice(0, KEEP_DAYS));
+  for (const fn of [...listeners]) {
+    try { fn(r); } catch (e) { console.warn('[daily] reward listener failed', e); }
+  }
   return r;
 }
 

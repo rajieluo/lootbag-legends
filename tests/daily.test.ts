@@ -109,6 +109,24 @@ describe('daily challenge', () => {
     expect(stats.champs[d.championId]).toBeUndefined();
   });
 
+  it('verifies real results by replaying them from the stored boards', () => {
+    // Players who buy differently, so boards with adjacency (which needs per-piece ids) come up.
+    for (const day of ['2026-12-12', '2026-12-15']) {
+      const d = dailyFor(day);
+      for (let p = 0; p < 4; p++) {
+        const run = newRun(d.seed, d.championId, { daily: d });
+        for (let i = 0; i < 30 && !isOver(run); i++) {
+          for (let k = 0; k < run.shop.length; k++) {
+            const id = run.shop[k].defId;
+            if (id && (k + p + i) % 3 !== 0 && run.gold >= priceOf(id)) buy(run, k);
+          }
+          applyResult(run, fight(run));
+        }
+        expect(dailyRunProblem(structuredClone(ghosts.get(run.runId!)!), d)).toBeNull();
+      }
+    }
+  });
+
   it('verifies a real result by replaying it, and rejects a faked one', () => {
     const d = dailyFor('2026-12-13');
     const run = newRun(d.seed, d.championId, { daily: d });
