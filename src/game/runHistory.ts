@@ -17,10 +17,12 @@ export interface PastRun {
   lives: number;
   endedAt: number;
   history: RoundRecord[];
+  /** Daily challenge runs: the day (YYYY-MM-DD). They're listed here but left out of lifetime stats. */
+  daily?: string;
 }
 
 export function summarize(run: RunState, endedAt = Date.now()): PastRun {
-  return { runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history };
+  return { runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history, ...(run.daily ? { daily: run.daily.day } : {}) };
 }
 
 /** Saved runs, newest first. */

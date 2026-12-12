@@ -80,7 +80,8 @@ export class EndScene extends Phaser.Scene {
     const run = session.run;
     if (data?.finished && run && isOver(run)) {
       this.past = false;
-      saveRun(null);
+      // Clears the finished run's own slot (a daily never clears a normal run in progress).
+      saveRun(run);
       this.viewing = justFinished = summarize(run);
       rememberRun(this.viewing);
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');

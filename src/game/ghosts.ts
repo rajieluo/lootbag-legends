@@ -17,6 +17,7 @@ import type { RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
 import { ghostRoundProblem } from './ghostCheck';
+import type { DailyTag } from './daily';
 
 export const GHOST_VERSION = 1;
 /** Stamped on every run this build records. Date-based, so builds compare as strings. */
@@ -63,6 +64,8 @@ export interface GhostRun {
   final?: { enemyBoard: Board };
   /** Sent replays (Roger, Dec 5), by round: the opponent's board in that fight, for short replay links. */
   replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
+  /** Daily challenge runs (Roger, Dec 12): the day and twist. Never fought as ghosts; read for the day's leaderboard. */
+  daily?: DailyTag;
 }
 
 /** Where ghost runs are kept: the artifact's shared database, Supabase (hosted build), localStorage, or nothing (tests). */
@@ -75,6 +78,20 @@ export interface GhostBackend {
   names?(ids: string[]): Promise<Record<string, string>>;
   /** One stored run by id (Supabase), for runs from earlier sessions that aren't in the loaded pool. */
   fetchOne?(runId: string): Promise<GhostRun | null>;
+  /** The day's daily challenge entries, light rows without boards (leaderboard). */
+  dailyEntries?(day: string): Promise<DailyEntry[]>;
+}
+
+/** One player's daily run as the leaderboard lists it. */
+export interface DailyEntry {
+  runId: string;
+  ownerId: string | null;
+  name: string;
+  championId: string;
+  wins: number;
+  lives: number;
+  done: boolean;
+  createdAt: number;
 }
 
 export interface GhostOpponent {
@@ -165,11 +182,12 @@ export class GhostPool {
   loaded = false;
 
   get kind() { return this.backend.kind; }
-  get size() { return this.runs.size; }
+  /** Ghosts in the pool (this device's own daily runs are kept in memory for sharing, but aren't ghosts). */
+  get size() { let n = 0; for (const r of this.runs.values()) if (!r.daily) n++; return n; }
   /** Number of runs that have a snapshot for this round. */
   countForRound(round: number) {
     let n = 0;
-    for (const r of this.runs.values()) if (r.rounds[String(round)]) n++;
+    for (const r of this.runs.values()) if (!r.daily && r.rounds[String(round)]) n++;
     return n;
   }
   all(): GhostRun[] { return [...this.runs.values()]; }
@@ -183,7 +201,7 @@ export class GhostPool {
     try {
       const list = await this.backend.load();
       let rejected = 0;
-      for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build)) {
+      for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build) && !r.daily) {
         const mine = this.runs.get(r.runId);
         // Keep our own newer in-memory copy.
         if (mine && mine.updatedAt > r.updatedAt) continue;
@@ -265,6 +283,33 @@ export class GhostPool {
     }
   }
 
+  /**
+   * The day's daily challenge entries for the leaderboard: from the backend when it can list them
+   * (Supabase, localStorage), plus this session's own daily runs, which may not have reached it yet.
+   */
+  async dailyEntries(day: string): Promise<DailyEntry[]> {
+    let list: DailyEntry[] = [];
+    try { list = (await this.backend.dailyEntries?.(day)) ?? []; } catch (e) { console.warn('[ghosts] daily entries failed', e); }
+    const seen = new Set(list.map((e) => e.runId));
+    for (const r of this.runs.values()) if (r.daily?.day === day && !seen.has(r.runId)) list.push(entryOf(r));
+    // Our own run: the in-memory copy is newest.
+    return list.map((e) => (this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)!) : e));
+  }
+
+  /** A run with its boards: this session's copy, else the backend's (leaderboard checks, build views). */
+  async fullRun(runId: string): Promise<GhostRun | null> {
+    const mine = this.runs.get(runId);
+    if (mine) return mine;
+    try {
+      const got = await this.backend.fetchOne?.(runId);
+      if (got && isGhostRun(got)) return got;
+      if (this.backend.kind === 'local') return (await this.backend.load()).find((r) => r.runId === runId) ?? null;
+    } catch (e) { console.warn('[ghosts] fetch run failed', e); }
+    return null;
+  }
+
+  get ownerId() { return this.backend.ownerId ?? null; }
+
   /** Adds runs directly (seeding, tests). */
   add(...runs: GhostRun[]) {
     for (const r of runs) if (isGhostRun(r)) this.runs.set(r.runId, r);
@@ -282,6 +327,7 @@ export class GhostPool {
       g = {
         v: GHOST_VERSION, runId: run.runId, championId: run.championId, ownerId: this.backend.ownerId ?? null,
         source: 'player', build: GAME_BUILD, createdAt: now, updatedAt: now, rounds: {},
+        ...(run.daily ? { daily: { day: run.daily.day, twist: run.daily.twist } } : {}),
       };
       this.runs.set(run.runId, g);
     }
@@ -328,7 +374,7 @@ export class GhostPool {
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const pool = this.all()
-      .filter((r) => r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)
@@ -387,6 +433,18 @@ export function isGhostRun(r: unknown): r is GhostRun {
     && !!g.rounds && typeof g.rounds === 'object' && !Array.isArray(g.rounds) && isNum(g.updatedAt);
 }
 
+/** A stored daily run as a leaderboard entry (record after its last recorded fight). */
+export function entryOf(r: GhostRun): DailyEntry {
+  const rounds = Object.values(r.rounds).sort((a, b) => a.round - b.round);
+  const last = rounds[rounds.length - 1];
+  const wins = last ? last.wins + (last.won ? 1 : 0) : 0;
+  const lives = last ? last.lives - (last.won === false ? 1 : 0) : 5;
+  return {
+    runId: r.runId, ownerId: r.ownerId ?? null, name: safeName(r.playerName) || NAME_FALLBACK, championId: r.championId,
+    wins, lives, done: !!r.done, createdAt: r.createdAt,
+  };
+}
+
 export function memoryBackend(): GhostBackend {
   return { kind: 'memory', load: async () => [], save: async () => {} };
 }
@@ -402,6 +460,7 @@ export function localBackend(): GhostBackend {
   return {
     kind: 'local',
     load: async () => read(),
+    dailyEntries: async (day) => read().filter((r) => isGhostRun(r) && r.daily?.day === day).map(entryOf),
     save: async (run) => {
       try {
         const list = read().filter((r) => r.runId !== run.runId);

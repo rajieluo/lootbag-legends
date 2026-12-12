@@ -4,7 +4,7 @@ import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, 
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, REROLL_COST, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
   canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
@@ -14,7 +14,8 @@ import { SKILL_ICON, scalingTag, showSkillInfo, upgradedLabel } from '../ui/skil
 import { needsUpgradePick, pickUpgrade, upgradeChoices } from '../game/upgrades';
 import { isRecommendedItem, showBuildInfo } from '../ui/buildInfo';
 import { drawShapeFit, recipesUsing, resultCard, showRecipesFor } from '../ui/recipeView';
-import { C, H, RARITY_COLOR, RARITY_FILL, W, button, floatText, hex, text } from '../ui/theme';
+import { C, H, INK, RARITY_COLOR, RARITY_FILL, W, button, floatText, hex, text } from '../ui/theme';
+import { TWIST_BY_ID, dailyNumber } from '../game/daily';
 import { sfx } from '../audio/sfx';
 import { soundButton } from '../ui/soundButton';
 import { champIcon } from '../ui/championView';
@@ -196,7 +197,14 @@ export class ShopScene extends Phaser.Scene {
     // Laid out left to right so the 🔥 streak badge fits before the sound button.
     let hx = 20;
     const stat = (t: Phaser.GameObjects.Text, gap = 20) => { L(t.setPosition(hx, 40).setOrigin(0, 0.5)); hx += t.width + gap; };
-    stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
+    if (run.daily) {
+      // Daily challenge: the round, with the challenge number and twist under it in gold.
+      const tw = TWIST_BY_ID[run.daily.twist];
+      const r = text(this, hx, 28, `Round ${run.round}`, 26, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const d = text(this, hx, 60, `Daily #${dailyNumber(run.daily.day)}${tw ? ` · ${tw.icon} ${tw.name}` : ''}`, 15, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      L(r); L(d);
+      hx += Math.max(r.width, d.width) + 20;
+    } else stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
     // Buy Now, Pay Later (Rex): debt shows red, with the interest due when you fight.
     stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : 20);
     if (run.gold < 0) stat(text(this, 0, 0, `-${debtInterest(run.gold)} at fight`, 16, '#fca5a5'));
@@ -278,12 +286,13 @@ export class ShopScene extends Phaser.Scene {
       L(lock);
     });
 
-    const rr = button(this, 96, SHOP_BOTTOM - 0, 160, 50, `🔄 Reroll  🪙 ${REROLL_COST}`, () => {
+    const cost = rerollCost(run);
+    const rr = button(this, 96, SHOP_BOTTOM - 0, 160, 50, cost ? `🔄 Reroll  🪙 ${cost}` : '🔄 Reroll  Free', () => {
       if (!this.allowed({ kind: 'reroll' }, { x: 96, y: SHOP_BOTTOM })) return;
       sfx.play(reroll(run) ? 'reroll' : 'deny');
       this.selectedOffer = null;
       this.commit();
-    }, { size: 21 }).setEnabled(run.gold >= REROLL_COST);
+    }, { size: 21 }).setEnabled(run.gold >= cost);
     L(rr);
     if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
     else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));

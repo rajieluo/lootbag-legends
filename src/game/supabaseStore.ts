@@ -6,7 +6,8 @@
  * player insert and update only their own runs. Nobody can delete runs from the client.
  * Table and policies: supabase/migrations/0001_ghost_runs.sql.
  */
-import { POOL_MIN_BUILD, type GhostBackend, type GhostRun } from './ghosts';
+import { POOL_MIN_BUILD, type DailyEntry, type GhostBackend, type GhostRun } from './ghosts';
+import { safeName } from './playerName';
 
 const TABLE = 'ghost_runs';
 const LOAD_LIMIT = 400;
@@ -114,6 +115,27 @@ export async function fetchRun(cfg: SupabaseConfig, runId: string, f: typeof fet
   return rows[0]?.data ?? null;
 }
 
+/** Most daily entries read for one day's leaderboard. */
+export const DAILY_LIMIT = 2000;
+
+/**
+ * The day's daily challenge runs as light rows (flat columns plus name and champion, no boards), so a
+ * busy day stays a small download. Reads need only the public key, like share links.
+ */
+export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typeof fetch = fetch): Promise<DailyEntry[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const cols = 'run_id,owner_id,champion,wins,lives,done,created_at,name:data->>playerName';
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?select=${cols}&data->daily->>day=eq.${day}&order=created_at.asc&limit=${DAILY_LIMIT}`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+  });
+  if (!res.ok) throw new Error(`daily entries: ${res.status}`);
+  const rows: { run_id: string; owner_id: string | null; champion: string; wins: number; lives: number | null; done: boolean; created_at: string; name: string | null }[] = await res.json();
+  return rows.map((r) => ({
+    runId: r.run_id, ownerId: r.owner_id, name: safeName(r.name) || 'A player', championId: r.champion,
+    wins: r.wins | 0, lives: r.lives ?? 5, done: !!r.done, createdAt: Date.parse(r.created_at) || 0,
+  }));
+}
+
 export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend> {
   const auth = new AnonAuth(cfg);
   await auth.token(); // fail fast (and fall back to local) if sign-in doesn't work
@@ -135,11 +157,13 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
     ownerId: auth.userId,
     async load() {
       // Only runs from the current item set (older builds are kept for analytics but not fought).
-      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&order=updated_at.desc&limit=${LOAD_LIMIT}`);
+      // Daily challenge runs (data.daily set) are never ghosts, so they don't take up pool slots.
+      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },
     fetchOne: (runId) => fetchRun(cfg, runId),
+    dailyEntries: (day) => fetchDailyEntries(cfg, day),
     async save(run) {
       // Upsert: insert the first round, update the same row each round after.
       await rest(`${TABLE}?on_conflict=run_id`, {

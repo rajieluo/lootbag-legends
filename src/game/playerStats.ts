@@ -40,7 +40,8 @@ function save(stats: PlayerStats) {
 
 /** Adds one finished run to the totals (no-op if it was already counted). */
 function add(stats: PlayerStats, run: PastRun) {
-  if (stats.counted.includes(run.runId)) return;
+  // Daily challenges have their own streak and leaderboard (Roger, Dec 12); fixed champion, so not in champion stats.
+  if (stats.counted.includes(run.runId) || run.daily) return;
   stats.counted = [...stats.counted, run.runId].slice(-MAX_COUNTED);
   const c = (stats.champs[run.championId] ??= emptyChamp());
   const perfect = run.wins >= WINS_TO_WIN;

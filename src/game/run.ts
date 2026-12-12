@@ -9,6 +9,7 @@ import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
+import { dailyCanFace, type DailyTag } from './daily';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -60,6 +61,8 @@ export interface RunState {
   target?: string;
   /** Tutorial run (game/tutorial.ts): scripted shop and fights, never saved, recorded as a ghost or kept in history. */
   tutorial?: TutorialState;
+  /** Daily challenge (game/daily.ts): the day and its twist. Fixed opponents, own save slot, own leaderboard. */
+  daily?: DailyTag;
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -96,9 +99,18 @@ export type Where = { where: 'board'; x: number; y: number; rot: Rot } | { where
 /** The Legendary item locked to a champion, if it has one. */
 export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity === 'Legendary' && i.champion === championId && !i.growsInto);
 
-export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean } = {}): RunState {
+/** Gold a run starts with (Rich Start daily twist: 12). */
+export const startGold = (daily?: DailyTag) => (daily?.twist === 'rich' ? 12 : START_GOLD);
+/** Gold for winning a fight, paid with the next round's income (Bounty daily twist: 3). */
+export const winGold = (run: Pick<RunState, 'daily'>) => (run.daily?.twist === 'bounty' ? 3 : 1);
+/** What the next reroll costs (Free Reroll daily twist: the first one each round is free). */
+export const rerollCost = (run: Pick<RunState, 'daily' | 'rerolls'>) => (run.daily?.twist === 'reroll' && run.rerolls === 0 ? 0 : REROLL_COST);
+/** The round shops roll for (Fast Forward daily twist: 2 rounds ahead). */
+export const shopRound = (run: Pick<RunState, 'daily' | 'round'>) => run.round + (run.daily?.twist === 'ahead' ? 2 : 0);
+
+export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag } = {}): RunState {
   const run: RunState = {
-    version: 1, seed, championId, round: 1, gold: START_GOLD, lives: START_LIVES, wins: 0,
+    version: 1, seed, championId, round: 1, gold: startGold(opts.daily), lives: START_LIVES, wins: 0,
     board: { bags: [], items: [] }, bench: [], shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
     rerolls: 0, uidCounter: 1, history: [], runId: newRunId(seed),
   };
@@ -110,6 +122,11 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     run.bench.push({ uid: nextUid(run), defId: leg.id, rot: 0 });
     // A free Satchel too, so the 2x3 fits next to the starting bag.
     run.bench.push({ uid: nextUid(run), defId: 'satchel', rot: 0 });
+  }
+  if (opts.daily) {
+    run.daily = { day: opts.daily.day, twist: opts.daily.twist };
+    // Bag Day: a free Satchel waits in storage.
+    if (opts.daily.twist === 'bags') run.bench.push({ uid: nextUid(run), defId: 'satchel', rot: 0 });
   }
   rollShop(run);
   return run;
@@ -189,8 +206,10 @@ export function rollShop(run: RunState): void {
     return;
   }
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
-  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= run.round);
-  const odds = rarityOdds(run.round);
+  const sr = shopRound(run);
+  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
+  const odds = rarityOdds(sr);
+  const bagBoost = run.daily?.twist === 'bags' ? 2 : 1;
   // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
   // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
   const taken = new Set([...run.board.items.map((i) => i.defId), ...run.bench.map((b) => b.defId)]);
@@ -207,7 +226,7 @@ export function rollShop(run: RunState): void {
     // Seeds (Burdock): a slot offers a random seed instead of an item this often (Roger: 1 in 5).
     if (seedChance > 0 && rng.next() < seedChance) {
       const have = new Set([...taken].map((id) => ITEM_BY_ID[id]?.family ?? ''));
-      const seed = rollSeed(rng, run.championId, run.round, have);
+      const seed = rollSeed(rng, run.championId, sr, have);
       if (seed) {
         offer.defId = seed;
         taken.add(seed);
@@ -216,7 +235,7 @@ export function rollShop(run: RunState): void {
     }
     // ~1 in 6 offers is a bag, a bit more often early when space is tight.
     // Capped at MAX_SHOP_BAGS per shop, so there is always room for items.
-    if (rng.next() < (run.round <= 4 ? 0.22 : 0.14) && bags < MAX_SHOP_BAGS) {
+    if (rng.next() < (run.round <= 4 ? 0.22 : 0.14) * bagBoost && bags < MAX_SHOP_BAGS) {
       bags++;
       offer.defId = rng.next() < 0.5 ? 'pouch' : 'satchel';
       continue;
@@ -248,8 +267,9 @@ export function rollShop(run: RunState): void {
 }
 
 export function reroll(run: RunState): boolean {
-  if (run.gold < REROLL_COST) return false;
-  run.gold -= REROLL_COST;
+  const cost = rerollCost(run);
+  if (run.gold < cost) return false;
+  run.gold -= cost;
   run.rerolls++;
   rollShop(run);
   return true;
@@ -382,14 +402,26 @@ export interface PoolSlot {
 }
 
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
-const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), canFace);
+const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), faceFilter(run));
+/** Which champions bots may play: daily runs use one fixed list for everyone (never this device's unlocks). */
+const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
+
+/**
+ * The round's matchup. Daily runs never meet ghosts: all six slots are bots fixed by the day's seed,
+ * so every player meets the same opponents (Roger, Dec 12).
+ */
+export function matchupFor(run: RunState): { ghosts: GhostRun[]; slot: number } {
+  if (!run.daily) return ghosts.matchup(run);
+  const rng = new Rng(hashSeed(run.seed, 'ghost', run.round, run.history.length));
+  return { ghosts: [], slot: Math.floor(rng.next() * POOL_SIZE) };
+}
 
 /**
  * This round's opponent pool (Roger, Dec 1): the closest-record ghosts, then bots in the slots left,
  * each with the champion it will play. The fight picks one slot at random from exactly this list.
  */
 export function opponentPool(run: RunState): PoolSlot[] {
-  const m = ghosts.matchup(run);
+  const m = matchupFor(run);
   const key = String(run.round);
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
   const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId)].join('|');
@@ -411,7 +443,7 @@ let poolCache: { key: string; slots: PoolSlot[] } | null = null;
 function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
   const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
-  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, canFace);
+  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, faceFilter(run));
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }
@@ -452,7 +484,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   // The same pool the shop shows (opponentPool): one slot at random, ghost or bot.
   // Tutorial: a fixed opponent, never a recorded player.
   const scripted = run.tutorial ? tutorialEnemy(run.round) : null;
-  const m = useGhosts && !scripted ? ghosts.matchup(run) : null;
+  const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts ? ghosts.matchup(run) : null;
   const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
   const g = picked?.g ?? null;
   const enemyChampion = scripted ? scripted.championId : picked!.championId;
@@ -476,6 +508,21 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
     ...(interest ? { interest } : {}),
     merged: [...merged.map((m) => m.defId), ...toStorage].map((id) => ITEM_BY_ID[id].name),
   };
+}
+
+/**
+ * Plays one daily fight again from the stored board alone (leaderboard checks, dailyVerify.ts): the
+ * opponent and the fight seed come from the day's seed, so the result must match what was recorded.
+ */
+export function replayDailyFight(daily: DailyTag, seed: number, championId: string, round: number, board: Board): { won: boolean; enemy: string; enemyChampion: string } {
+  const run = { seed, round, championId, daily, history: new Array(round - 1) } as unknown as RunState;
+  const o = slotOpponent(run, matchupFor(run), matchupFor(run).slot);
+  const result = simulate(
+    { name: 'You', championId, round, board: structuredClone(board) },
+    { name: o.name, championId: o.championId, round, board: o.board },
+    battleSeed(seed, round),
+  );
+  return { won: result.winner === 0, enemy: o.name, enemyChampion: o.championId };
 }
 
 /** Rng seed of a run's fight in a round (runs before replays can still be replayed from it). */
@@ -536,26 +583,30 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Hektor: a pick missed in an earlier round is filled in (the new one waits for the shop).
   grantUpgrades(run.championId, run.round, run.board);
   const coins = run.board.items.reduce((s, i) => s + (ITEM_BY_ID[i.defId].goldPerRound ?? 0), 0);
-  run.gold += incomeFor(run.round) + coins + (won ? 1 : 0);
+  run.gold += incomeFor(run.round) + coins + (won ? winGold(run) : 0);
   // Tutorial: exactly the gold each scripted round needs.
   if (run.tutorial) run.gold = TUTORIAL_GOLD[run.round] ?? run.gold;
   rollShop(run);
 }
 
 const SAVE_KEY = 'backpack-battler:run:v1';
+/** Daily challenge runs have their own slot (game/dailyStore.ts), so a daily never replaces a normal run in progress. */
+export const DAILY_SAVE_KEY = 'backpack-battler:daily-run:v1';
+/** Saves a run in progress to its slot, or clears the slot once the run is over. `null` clears the normal slot. */
 export function saveRun(run: RunState | null): void {
   // Tutorial runs are never saved, so they can't replace (or clear) a real run in progress.
   if (run?.tutorial) return;
+  const key = run?.daily ? DAILY_SAVE_KEY : SAVE_KEY;
   try {
-    if (run && !isOver(run)) localStorage.setItem(SAVE_KEY, JSON.stringify(run));
-    else localStorage.removeItem(SAVE_KEY);
+    if (run && !isOver(run)) localStorage.setItem(key, JSON.stringify(run));
+    else localStorage.removeItem(key);
   } catch {
     /* storage unavailable: runs just won't resume */
   }
 }
-export function loadRun(): RunState | null {
+export function loadRun(key = SAVE_KEY): RunState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const run = JSON.parse(raw) as RunState;
     if (run.version !== 1) return null;
