@@ -153,6 +153,9 @@ export function cleanEmail(raw: string): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && !e.endsWith(`@${EMAIL_DOMAIN}`) ? e : null;
 }
 
+/** True for a URL hash that came back from a Supabase email link: a reset session, or its error (expired link). */
+export const isAuthLinkHash = (hash: string) => /(^|[#&])type=recovery(&|$)/.test(hash) || /(^|[#&])error_code=/.test(hash);
+
 /** Where a reset link sends the player back to: this page, without query or hash. */
 export function resetRedirect(): string {
   return location.origin + location.pathname;

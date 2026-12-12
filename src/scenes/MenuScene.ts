@@ -4,7 +4,7 @@ import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlo
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
-import { handlePasswordResetLink, openAccountPanel } from '../ui/accountPanel';
+import { handlePasswordResetLink, isAuthLinkHash, openAccountPanel } from '../ui/accountPanel';
 import { startChallenge } from '../ui/challengeFlow';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
@@ -298,7 +298,7 @@ export class MenuScene extends Phaser.Scene {
     if (challengeLinkHandled || typeof location === 'undefined') return;
     challengeLinkHandled = true;
     // A password reset email links back here (Roger, Dec 11): set the new password first.
-    if (/type=recovery/.test(location.hash)) {
+    if (isAuthLinkHash(location.hash)) {
       markTutorialSeen();
       void handlePasswordResetLink().then(() => { if (this.scene.isActive()) this.scene.restart(); });
       return;

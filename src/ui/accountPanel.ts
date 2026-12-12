@@ -8,7 +8,7 @@
  */
 import { CHAMPIONS } from '../data';
 import {
-  AccountError, MAX_SAVED, PASSWORD_MIN, accounts, cleanGhostName, GHOST_NAME_MAX,
+  AccountError, MAX_SAVED, isAuthLinkHash, PASSWORD_MIN, accounts, cleanGhostName, GHOST_NAME_MAX,
   type AccountService, type Challenge, type ChallengeResult, type Profile, type SavedGhost,
 } from '../game/accounts';
 import { NAME_MAX, setPlayerName } from '../game/playerName';
@@ -403,14 +403,17 @@ export function askRunName(suggested: string): Promise<string | null> {
  * Opened from a password reset email (`#...type=recovery` in the URL): takes over that account on
  * this device and asks for a new password. Resolves true if the page was a reset link.
  */
+export { isAuthLinkHash };
+
 export async function handlePasswordResetLink(): Promise<boolean> {
-  if (typeof location === 'undefined' || !/type=recovery/.test(location.hash)) return false;
+  if (typeof location === 'undefined' || !isAuthLinkHash(location.hash)) return false;
   const hash = location.hash;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* sandboxed */ }
   const svc = await accounts();
   if (!svc?.adoptRecovery) return false;
   let ok = false;
-  try { ok = await svc.adoptRecovery(hash); } catch (e) { console.warn('[accounts] reset link', e); }
+  // An expired or already-used link comes back as #error=access_denied&error_code=otp_expired.
+  if (!/error_code=/.test(hash)) try { ok = await svc.adoptRecovery(hash); } catch (e) { console.warn('[accounts] reset link', e); }
   return new Promise((resolve) => {
     const back = el('div', 'position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;'
       + 'background:rgba(10,8,20,.72);touch-action:manipulation;padding:16px;box-sizing:border-box;');

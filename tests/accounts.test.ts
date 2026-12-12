@@ -181,3 +181,13 @@ describe('password recovery', () => {
     expect(await svc.adoptRecovery!('#access_token=tok&type=signup')).toBe(false);
   });
 });
+
+describe('reset link hashes', () => {
+  it('recognizes reset sessions and expired-link errors, nothing else', async () => {
+    const { isAuthLinkHash } = await import('../src/game/accounts');
+    expect(isAuthLinkHash('#access_token=a&type=recovery')).toBe(true);
+    expect(isAuthLinkHash('#error=access_denied&error_code=otp_expired&error_description=x')).toBe(true);
+    expect(isAuthLinkHash('#replay=abc')).toBe(false);
+    expect(isAuthLinkHash('')).toBe(false);
+  });
+});
