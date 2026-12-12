@@ -347,7 +347,7 @@ export class MenuScene extends Phaser.Scene {
     const head = m.level >= MAX_LEVEL
       ? `Level ${levelLabel(m)} · Master · ${xpLine(m)} to the next star (+${rewardFor(id, 11).stardust} Stardust)`
       : `Level ${m.level} · ${xpLine(m)} to level ${m.level + 1}`;
-    const ladder = [3, 5, 7, 10].map((l) => `${m.level >= l ? '✓' : `Lv ${l}`} ${rewardFor(id, l).label}`).join(' · ');
+    const ladder = [3, 7, 10].map((l) => `${m.level >= l ? '✓' : `Lv ${l}`} ${rewardFor(id, l).label}`).join(' · ');
     return `${head}\n${ladder}. Every level also pays Stardust. Earn XP from finished runs: 20 per win, 5 per loss, +100 for a 10-win run.`;
   }
 

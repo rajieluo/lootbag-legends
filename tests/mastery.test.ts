@@ -58,7 +58,7 @@ describe('champion mastery', () => {
     const paid = payMasteryRewards();
     expect(paid).toBe(10 * (2 + 3 + 4 + 5));
     expect(owns('mastery_frame_bronze')).toBe(true);
-    expect(owns('mastery_trail_wren')).toBe(true);
+    expect(owns('mastery_trail_wren')).toBe(false); // trail reward removed (Roger, Dec 12)
     expect(owns('mastery_frame_silver')).toBe(false);
     expect(payMasteryRewards()).toBe(0);
     expect(stardust()).toBe(paid);
@@ -70,7 +70,7 @@ describe('champion mastery', () => {
       expect(c.price).toBeUndefined();
       expect(c.unlock).toBeTruthy();
     }
-    for (const ch of CHAMPION_LIST) expect(cosmeticById(`mastery_trail_${ch.id}`)).toBeDefined();
+    for (const ch of CHAMPION_LIST) expect(cosmeticById(`mastery_trail_${ch.id}`)).toBeUndefined();
     for (let l = 2; l <= 12; l++) for (const id of rewardFor('lyra', l).cosmetics) expect(cosmeticById(id)).toBeDefined();
   });
 });

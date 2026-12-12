@@ -1,13 +1,13 @@
 /**
  * Champion mastery (Roger, Dec 12): each champion earns XP from finished runs and climbs levels 1-10,
- * then earns ★ stars. Levels pay cosmetic rewards only (coins, portrait frames, token trail, title), never power.
+ * then earns ★ stars. Levels pay cosmetic rewards only (Stardust, portrait frames, title), never power.
  * Kept on this device like the lifetime stats (playerStats.ts). Tutorial runs never finish, and Doom's fight
  * is not a run, so neither reaches here.
  */
 import { WINS_TO_WIN, START_LIVES } from './run';
 import type { PastRun } from './runHistory';
 import { loadStats } from './playerStats';
-import { MASTERY_FRAMES, TRAIL_LEVEL, trailId } from '../data/masteryCosmetics';
+import { MASTERY_FRAMES } from '../data/masteryCosmetics';
 import { addStardust, grantCosmetic, stardust } from './cosmetics';
 
 const KEY = 'backpack-battler:mastery:v1';
@@ -121,13 +121,12 @@ export interface MasteryReward {
 
 export const STARDUST_PER_STAR = 25;
 export const STARDUST_PER_LEVEL = 10;
-export function rewardFor(championId: string, step: number): MasteryReward {
+export function rewardFor(_championId: string, step: number): MasteryReward {
   if (step > MAX_LEVEL) return { stardust: STARDUST_PER_STAR, cosmetics: [] };
   const cosmetics: string[] = [];
   let label: string | undefined;
   const frame = MASTERY_FRAMES[step];
   if (frame) { cosmetics.push(frame.id); label = frame.label; }
-  if (step === TRAIL_LEVEL) { cosmetics.push(trailId(championId)); label = 'Champion trail'; }
   return { stardust: STARDUST_PER_LEVEL * step, cosmetics, label };
 }
 
