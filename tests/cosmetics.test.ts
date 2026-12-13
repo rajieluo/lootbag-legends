@@ -36,9 +36,15 @@ describe('cosmetics', () => {
     expect(grantCosmetic('nope')).toBe(false);
   });
 
+  it('prices are doubled (Roger, Dec 13): 120 to 500', () => {
+    const prices = COSMETICS.flatMap((c) => (c.price === undefined ? [] : [c.price]));
+    expect(Math.min(...prices)).toBe(120);
+    expect(Math.max(...prices)).toBe(500);
+  });
+
   it('buys with enough Stardust and equips the purchase', () => {
     expect(buy('frame_gilded')).toBe('too-poor');
-    addStardust(100, 'test');
+    addStardust(160, 'test');
     expect(buy('frame_gilded')).toBe('ok');
     expect(stardust()).toBe(40);
     expect(owns('frame_gilded')).toBe(true);
@@ -73,7 +79,7 @@ describe('cosmetic floors', () => {
   it('an equipped floor replaces the random pick', async () => {
     const { arenaFor } = await import('../src/ui/arenaView');
     store.clear();
-    addStardust(300, 'test');
+    addStardust(500, 'test');
     expect(buy('floor_frost')).toBe('ok');
     for (const seed of [1, 2, 3, 99]) expect(arenaFor(seed)).toBe('frost');
     equip(null, 'floor');
