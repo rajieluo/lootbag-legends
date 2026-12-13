@@ -1846,7 +1846,8 @@ export class BattleScene extends Phaser.Scene {
         const p = this.ballPos(foe);
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
-        const hs: Sfx = e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        // Doom Laser hits get a soft sizzle instead of the bright arcane zap, so the laser doesn't sound like a lightning strike (Roger, Dec 13).
+        const hs: Sfx = e.crit ? (e.magic ? 'critMagic' : 'crit') : e.skill === 'Doom Laser' ? 'beamHit' : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
         sfx.play(hs, e.side === 0 ? 1 : 0.9);
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');

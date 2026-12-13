@@ -46,13 +46,13 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'beamHit' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08, beamHit: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
@@ -521,11 +521,16 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.noise({ filter: 'bandpass', freq: 800, q: 2, dur: 0.03, gain: 0.08 });
   },
   // Fizzwick's traps: a soft metallic click as one is set down
-  // Doom Laser firing: a sharp rising zap with a buzzing tail
+  // Doom Laser firing: a low electric buzz with a soft hum on top (kept dark and quiet: no bright zap or crackle)
   beam: (a, p) => {
-    a.tone({ type: 'sawtooth', freq: 600 * p, to: 1800 * p, dur: 0.12, gain: 0.1, lp: 4000 });
-    a.tone({ type: 'square', freq: 220 * p, to: 200 * p, dur: 0.22, gain: 0.05, at: 0.05, lp: 1500 });
-    a.noise({ filter: 'highpass', freq: 4000, dur: 0.1, gain: 0.06 });
+    a.tone({ type: 'sawtooth', freq: 110 * p, dur: 0.4, gain: 0.06, attack: 0.03, lp: 1100, vib: [40, 4] });
+    a.tone({ type: 'sawtooth', freq: 112 * p, dur: 0.4, gain: 0.04, attack: 0.03, lp: 800 });
+    a.tone({ type: 'sine', freq: 440 * p, to: 470 * p, dur: 0.35, gain: 0.03, attack: 0.04, vib: [14, 8] });
+  },
+  // Doom Laser landing on the enemy: a soft low sizzle (replaces the brighter arcane hit zap for this skill)
+  beamHit: (a, p) => {
+    a.noise({ filter: 'lowpass', freq: 1200, to: 400, dur: 0.15, gain: 0.1 });
+    a.tone({ type: 'sine', freq: 180 * p, to: 90 * p, dur: 0.15, gain: 0.12 });
   },
   // Doom's arrival: the satellite locking on, faster and faster
   doomLock: (a, p) => {
