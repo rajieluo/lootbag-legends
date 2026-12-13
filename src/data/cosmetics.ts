@@ -11,6 +11,7 @@
  * An entry with no `price` cannot be bought: it is granted (champion mastery, daily challenge) and `unlock`
  * says how, for the shop card.
  */
+import { MASTERY_COSMETICS } from './masteryCosmetics';
 
 export type CosmeticType = 'frame' | 'trail' | 'floor';
 export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales';
@@ -50,6 +51,8 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Iron plates over glowing coals.', price: 250, arena: 'forge' },
   { id: 'floor_frost', type: 'floor', name: 'Frostpeak Lake', blurb: 'Fight on a frozen mountain lake.', price: 250, arena: 'frost' },
   { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and red carpet.', price: 250, arena: 'hall' },
+  // Champion mastery rewards (game/mastery.ts): granted only
+  ...MASTERY_COSMETICS,
 ];
 
 export const COSMETIC_TYPES: CosmeticType[] = ['frame', 'trail', 'floor'];

@@ -27,6 +27,7 @@ import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
 import { arenaFor, arenaKey } from '../ui/arenaView';
 import { equipped } from '../game/cosmetics';
+import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 
 // Arena on screen
@@ -239,7 +240,7 @@ export class BattleScene extends Phaser.Scene {
       g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
     });
     this.hudIcon[side] = champIcon(this, 56, y + 22, this.champs[side].id, 64);
-    if (this.cosmeticSide(side)) frameImage(this, 56, y + 22, 68, equipped('frame'));
+    if (this.cosmeticSide(side)) frameImage(this, 56, y + 22, 68, portraitFrame(this.champs[side].id));
     // Tap the portrait (or the bag badge) to look inside this fighter's backpack.
     new CachedGraphics(this, `hud-bag-badge-${side}`, 67, y + 29, 34, 34).draw('static', (g) => {
       g.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
@@ -309,7 +310,7 @@ export class BattleScene extends Phaser.Scene {
     // Hit flash: a white disc over the portrait, invisible (alpha 0, so not drawn) until a hit lands (hitFlash).
     const flash = this.add.graphics().setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
     // Equipped frame: just outside the team-coloured rim, so the side colour still reads.
-    const frame = this.cosmeticSide(side) ? frameImage(this, 0, 0, 20, equipped('frame'), true) : null;
+    const frame = this.cosmeticSide(side) ? frameImage(this, 0, 0, 20, portraitFrame(champ.id), true) : null;
     c.add([aura, body, icon.root, flash, ...(frame ? [frame] : [])]);
     this.ballParts[side] = { aura, body, icon, flash, frame, r: 0 };
     if (this.cosmeticSide(side)) this.trail = makeTrail(this, equipped('trail'));

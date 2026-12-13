@@ -30,8 +30,11 @@ import { replayCodeFromUrl } from '../game/replayLink';
 import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
-import { equipped, loadCosmetics } from '../game/cosmetics';
+import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
+import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
+import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
+import { championBorder } from '../data/masteryCosmetics';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
@@ -71,6 +74,7 @@ export class MenuScene extends Phaser.Scene {
   private newRunSub?: Phaser.GameObjects.Text;
   private sheet?: Phaser.GameObjects.Container;
   private stats!: PlayerStats;
+  private mastery!: MasteryState;
 
   constructor() {
     super('menu');
@@ -103,6 +107,9 @@ export class MenuScene extends Phaser.Scene {
     } catch { /* storage blocked: keep the default */ }
     this.openChallengeLink();
     this.stats = loadStats();
+    this.mastery = loadMastery();
+    // Pays any mastery rewards not yet paid (levels from before mastery existed, or a run cut short).
+    payMasteryRewards(this.mastery);
     // Top row: you and your settings (name, sound).
     volumeSlider(this, SOUND_X, ROW1_Y, SLIDER_W);
     this.nameChip();
@@ -179,6 +186,10 @@ export class MenuScene extends Phaser.Scene {
       const x = W / 2 + (col - (inRow - 1) / 2) * step, y = ROSTER_Y + row * ROSTER_PITCH;
       this.rosterAt[c.id] = { x, y, d };
       champIcon(this, x, y, c.id, d);
+      // Mastery level (Roger, Dec 12): a small crest on the lower right once the champion has any XP.
+      // Mastery 10 (Roger, Dec 12): the champion's own border round its roster portrait.
+      if (champMastery(this.mastery, c.id).level >= MAX_LEVEL) frameImage(this, x, y, d * 0.9, championBorder(c.id));
+      if (this.mastery.xp[c.id]) masteryCrest(this, x + d * 0.36, y + d * 0.36, champMastery(this.mastery, c.id), Math.round(d * 0.2));
       // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
       this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
@@ -388,6 +399,16 @@ export class MenuScene extends Phaser.Scene {
       : `${cs.fightWins} wins · ${cs.fightLosses} losses · ${top}`;
   }
 
+  /** Mastery for the details sheet: level, XP and what the next rewards are. */
+  private masteryText(id: string): string {
+    const m = champMastery(this.mastery, id);
+    const head = m.level >= MAX_LEVEL
+      ? `Level ${levelLabel(m)} · Master · ${xpLine(m)} to the next star (+${rewardFor(id, 11).stardust} Stardust)`
+      : `Level ${m.level} · ${xpLine(m)} to level ${m.level + 1}`;
+    const ladder = [3, 7, 10].map((l) => `${m.level >= l ? '✓' : `Lv ${l}`} ${rewardFor(id, l).label}`).join(' · ');
+    return `${head}\n${ladder}. Every level also pays Stardust. Earn XP from finished runs: 20 per win, 5 per loss, +100 for a 10-win run.`;
+  }
+
   /**
    * Overall streak (Roger, Dec 2): 10-win runs in a row with any champion, a slim pill under the tagline.
    * Not the in-run 🔥 fight streak, which lives on the shop and battle screens.
@@ -453,11 +474,21 @@ export class MenuScene extends Phaser.Scene {
     ring.fillStyle(0x120f26, 1).fillCircle(px, py, PORTRAIT / 2 + 5);
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(px, py, PORTRAIT / 2 + 5);
     root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, champIcon(this, px, py, c.id, PORTRAIT).root]);
-    // Equipped frame (cosmetics): a little over the portrait's edge, so it fits the card.
-    const frame = frameImage(this, px, py, PORTRAIT * 0.84, equipped('frame'));
+    // Equipped frame (cosmetics), else the champion's mastery 10 border: a little over the portrait's edge, so it fits the card.
+    const frame = frameImage(this, px, py, PORTRAIT * 0.84, portraitFrame(c.id, this.mastery));
     if (frame) root.add(frame);
     let y = HERO_Y + 40;
-    root.add(text(this, INFO_X, y, c.role.toUpperCase(), 18, INK.gold, { fontStyle: 'bold', letterSpacing: 2 }).setOrigin(0, 0.5));
+    const m = champMastery(this.mastery, c.id);
+    const title = masteryTitle(m);
+    const roleT = text(this, INFO_X, y, title ? `${c.role.toUpperCase()} · ${title.toUpperCase()}` : c.role.toUpperCase(), 18, INK.gold, { fontStyle: 'bold', letterSpacing: 2 }).setOrigin(0, 0.5);
+    root.add(roleT);
+    // Mastery (Roger, Dec 12): level and an XP bar at the right end of the role row.
+    const mBarW = 120, mRight = INFO_X + maxW;
+    const mBar = this.add.graphics();
+    drawBar(mBar, mRight - mBarW, y - 6, mBarW, 12, m.into / m.span);
+    const mLv = text(this, mRight - mBarW - 10, y, `LV ${levelLabel(m)}`, 18, INK.main, { fontStyle: 'bold' }).setOrigin(1, 0.5);
+    fitWidth(roleT, Math.max(60, mLv.x - mLv.width - 14 - INFO_X));
+    root.add([mBar, mLv]);
     y += 44;
     root.add(fitWidth(text(this, INFO_X, y, shortName(c).toUpperCase(), 52, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0, 0.5), maxW));
     y += 44;
@@ -492,6 +523,8 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(pcx, pcy, pd / 2 + 4);
     body.add([ring, champIcon(this, pcx, pcy, c.id, pd).root]);
+    const border = champMastery(this.mastery, c.id).level >= MAX_LEVEL ? frameImage(this, pcx, pcy, pd * 0.9, championBorder(c.id)) : null;
+    if (border) body.add(border);
     const hx = X + pd + 22, hw = IW - pd - 22 - 50;
     body.add(fitWidth(text(this, hx, y + 2, c.name.toUpperCase(), 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }), hw));
     body.add(text(this, hx, y + 46, c.title, 21, INK.dim));
@@ -527,6 +560,10 @@ export class MenuScene extends Phaser.Scene {
     line(`Starts with ${starter}`, INK.gold, 18, { fontStyle: 'bold' });
     y += 4;
     line(this.statsText(c.id, true), INK.good, 17);
+    y += 14;
+    line('MASTERY', INK.gold, 15, { fontStyle: 'bold', letterSpacing: 1.5 });
+    y += 2;
+    line(this.masteryText(c.id), INK.main, 17);
     y += 14;
     line('PASSIVE', INK.gold, 15, { fontStyle: 'bold', letterSpacing: 1.5 });
     y += 2;
