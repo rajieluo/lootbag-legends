@@ -187,15 +187,52 @@ function glade(): Floor {
 
 // Floors sold as cosmetics (Roger, Dec 12): only used when a player equips one, never in the random rotation.
 function forge(): Floor {
-  // Basalt hex plates.
+  // Basalt hex plates, modelled as raised stones: each one slightly irregular (jittered, sometimes chipped corners),
+  // a bevel lit from the top left and shadowed to the bottom right, a drop shadow into the gap, and a few hairline cracks.
+  // Contrast stays low so the middle reads as one calm dark surface under the fighters.
   let hexes = '';
   const r = rng(41);
   const R = 46, hw = R * Math.sqrt(3);
+  const LX = -0.55, LY = -0.83; // light from the top left
+  const BASES = [[43, 36, 40], [48, 40, 44], [38, 32, 36], [53, 43, 46]];
+  const rgb = (c: number[], k: number) => `rgb(${c.map((v) => Math.round(Math.max(0, Math.min(255, k >= 0 ? v + (232 - v) * k : v * (1 + k))))).join(',')})`;
+  const pts = (ps: number[][]) => ps.map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
   for (let row = -1; row * R * 1.5 < S + R; row++) {
     for (let col = -1; col * hw < S + hw; col++) {
       const cx = col * hw + (row % 2 ? hw / 2 : 0), cy = row * R * 1.5;
-      const pts = Array.from({ length: 6 }, (_, i) => `${f(cx + Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * (R - 3))},${f(cy + Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * (R - 3))}`).join(' ');
-      hexes += `<polygon points="${pts}" fill="${['#2b2428', '#30282c', '#262024', '#352b2e'][Math.floor(r() * 4)]}"/>`;
+      const base = BASES[Math.floor(r() * 4)];
+      // Outline: six corners nudged a little, and now and then one corner knocked off into two.
+      const outer: number[][] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 6 + (i * Math.PI) / 3 + (r() - 0.5) * 0.08, rr = R - 4 - r() * 3;
+        if (r() < 0.22) {
+          const chip = 0.16 + r() * 0.08, rc = rr - 5;
+          outer.push([cx + Math.cos(a - chip) * rc, cy + Math.sin(a - chip) * rc], [cx + Math.cos(a + chip) * rc, cy + Math.sin(a + chip) * rc]);
+        } else outer.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+      }
+      // The flat top: the outline pulled toward a centre nudged up-left, so the lit bevel is thinner than the shadowed one.
+      const tx = cx - 1.5, ty = cy - 2, k = 0.78;
+      const top = outer.map(([x, y]) => [tx + (x - cx) * k, ty + (y - cy) * k]);
+      hexes += `<polygon points="${pts(outer.map(([x, y]) => [x + 2.5, y + 3.5]))}" fill="#0b0708" fill-opacity=".85"/>`;
+      for (let i = 0; i < outer.length; i++) {
+        const j = (i + 1) % outer.length;
+        const mx = (outer[i][0] + outer[j][0]) / 2 - cx, my = (outer[i][1] + outer[j][1]) / 2 - cy, ml = Math.hypot(mx, my) || 1;
+        const lit = (mx * LX + my * LY) / ml; // -1 facing away, 1 facing the light
+        hexes += `<polygon points="${pts([outer[i], outer[j], top[j], top[i]])}" fill="${rgb(base, lit > 0 ? lit * 0.2 : lit * 0.42)}"/>`;
+      }
+      hexes += `<polygon points="${pts(top)}" fill="${rgb(base, 0.02)}"/>`;
+      // A soft highlight on the lit half of the top so the stone feels slightly domed, not a flat sticker.
+      hexes += `<ellipse cx="${f(tx - 7)}" cy="${f(ty - 8)}" rx="${f(R * 0.42)}" ry="${f(R * 0.3)}" fill="#fff" fill-opacity=".03"/>`;
+      if (r() < 0.4) {
+        const a = r() * 6.28, ox = tx + (r() - 0.5) * 18, oy = ty + (r() - 0.5) * 18;
+        const d = crack(r, ox, oy, a, 2 + Math.floor(r() * 2), 8, 0.9);
+        hexes += `<path d="${d}" fill="none" stroke="#120d0e" stroke-width="1.6" stroke-linecap="round" stroke-opacity=".8"/><path d="${d}" transform="translate(.8 1.1)" fill="none" stroke="#6b5c5e" stroke-width=".8" stroke-linecap="round" stroke-opacity=".35"/>`;
+      }
+      // Grit: a few pale and dark specks on the top face.
+      for (let g = 0; g < 3; g++) {
+        const gx = tx + (r() - 0.5) * R * 1.0, gy = ty + (r() - 0.5) * R * 0.9;
+        hexes += `<circle cx="${f(gx)}" cy="${f(gy)}" r="${f(0.8 + r() * 1.1)}" fill="${r() < 0.5 ? '#a0908f' : '#120d0e'}" fill-opacity=".22"/>`;
+      }
     }
   }
   // Lava seams creeping in from the walls; none reach the middle.
@@ -212,8 +249,8 @@ function forge(): Floor {
     name: 'Ember Forge',
     blurb: 'Black basalt plates with lava seams glowing in from the walls.',
     rim: ['#6b5a5a', '#231a1c'],
-    defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".62" stop-color="#7c2d12" stop-opacity=".05"/><stop offset="1" stop-color="#ea580c" stop-opacity=".4"/></radialGradient>`,
-    floor: `<rect width="${S}" height="${S}" fill="#17110f"/>${hexes}
+    defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".62" stop-color="#7c2d12" stop-opacity=".05"/><stop offset="1" stop-color="#ea580c" stop-opacity=".4"/></radialGradient><radialGradient id="coal" cx=".5" cy=".5" r=".7"><stop offset=".35" stop-color="#17110f"/><stop offset=".8" stop-color="#5a1f0c"/><stop offset="1" stop-color="#c2410c"/></radialGradient>`,
+    floor: `<rect width="${S}" height="${S}" fill="url(#coal)"/>${hexes}
       <g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${seams}" stroke="#ea580c" stroke-opacity=".35" stroke-width="11"/><path d="${seams}" stroke="#f97316" stroke-width="4.5"/><path d="${seams}" stroke="#fde047" stroke-width="1.6"/></g>
       <g fill="none" stroke="#584a4d" stroke-opacity=".55" stroke-width="4"><circle cx="${M}" cy="${M}" r="64"/><path d="M${M - 26} ${M + 14}h52l-8 -14h-36zM${M - 16} ${M}v-12h40l-10 12" stroke-linejoin="round"/></g>
       ${embers}<rect width="${S}" height="${S}" fill="url(#g)"/>`,
