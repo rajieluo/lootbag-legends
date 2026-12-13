@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAMPION_LIST, UNRELEASED, devCodeHash, isReleased } from '../src/data';
-import { isUnlocked, playableChampions, tryDevCode } from '../src/game/devUnlock';
+import { CHAMPION_LIST, ITEMS, UNRELEASED, devCodeHash, isReleased } from '../src/data';
+import { isItemVisible, isUnlocked, playableChampions, tryDevCode } from '../src/game/devUnlock';
 import { GhostPool, type GhostRun } from '../src/game/ghosts';
 import { newRun } from '../src/game/run';
 import { botChampion } from '../src/game/bot';
@@ -26,6 +26,16 @@ const ghost = (championId: string, round: number): GhostRun => {
 };
 
 describe('dev unlock for unreleased champions', () => {
+  it("hides a locked champion's items (Legendary) until the champion is unlocked; neutral items always show", () => {
+    const own = ITEMS.filter((i) => i.champion === ID);
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.every((i) => !isItemVisible(i))).toBe(true);
+    expect(isItemVisible(ITEMS.find((i) => !i.champion))).toBe(true);
+    expect(ITEMS.filter((i) => i.champion === 'burdock' && i.seed).every((i) => !isItemVisible(i))).toBe(true);
+    tryDevCode('testcode');
+    expect(own.every((i) => isItemVisible(i))).toBe(true);
+  });
+
   it('Searra is unreleased; codes ignore case and outer spaces', () => {
     expect(isReleased('searra')).toBe(false);
     expect(devCodeHash(' TestCode ')).toBe(devCodeHash('testcode'));
