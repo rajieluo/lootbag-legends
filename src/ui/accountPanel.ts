@@ -15,6 +15,7 @@ import { NAME_MAX, setPlayerName } from '../game/playerName';
 import { askPlayerName } from './nameDialog';
 import { FONT } from './theme';
 import { wakeRendering } from './frameRate';
+import { syncNow } from '../game/cloudSave';
 
 export interface AccountPanelOpts {
   /** Start a "Beat my profile" challenge against this player. */
@@ -26,6 +27,8 @@ export interface AccountPanelOpts {
 }
 
 let open: HTMLElement | null = null;
+/** True while the account screen is showing (the menu waits to redraw until it closes). */
+export const accountPanelIsOpen = () => !!open;
 
 const COLORS = { bg: '#2a2440', line: '#3d3560', text: '#f3efe0', dim: '#a59fc0', faint: '#8f89aa', bad: '#f87171', good: '#86efac', gold: '#fde68a' };
 
@@ -140,8 +143,8 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     tSign.onclick = () => renderSignIn(svc, 'signin');
     tabs.append(tCreate, tSign);
     const hint = el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, tab === 'create'
-      ? `Keep your runs on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
-      : 'Sign in with your email. Runs you play here from now on go to your account.');
+      ? `Keep your runs, Stardust, cosmetics and mastery on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
+      : 'Sign in with your email. Your Stardust, cosmetics and mastery come with you, and runs you play here from now on go to your account.');
     const user = tab === 'create' ? input('text', 'Player name', NAME_MAX, 'nickname') : input('email', 'Email', 120, 'username');
     if (tab === 'create') user.addEventListener('input', () => {
       const ok = user.value.replace(/[^A-Za-z0-9 ]+/g, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, NAME_MAX);
@@ -160,6 +163,8 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
       try {
         me = tab === 'create' ? await svc.register(user.value, pass.value, email.value) : await svc.signIn(user.value, pass.value);
         setPlayerName(me.username);
+        // Stardust, cosmetics and mastery: this device's progress joins the account's (Roger, Dec 13).
+        await syncNow();
         say(tab === 'create' ? `Welcome, ${me.username}!` : `Signed in as ${me.username}.`, 'good');
         await render();
       } catch (err) {

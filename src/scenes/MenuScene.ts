@@ -6,7 +6,8 @@ import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlo
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
-import { handlePasswordResetLink, isAuthLinkHash, openAccountPanel } from '../ui/accountPanel';
+import { accountPanelIsOpen, handlePasswordResetLink, isAuthLinkHash, openAccountPanel } from '../ui/accountPanel';
+import { onCloudSync } from '../game/cloudSave';
 import { startChallenge } from '../ui/challengeFlow';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { loadPastRuns } from '../game/runHistory';
@@ -77,6 +78,7 @@ export class MenuScene extends Phaser.Scene {
   private sheet?: Phaser.GameObjects.Container;
   private stats!: PlayerStats;
   private mastery!: MasteryState;
+  private syncPending = false;
 
   constructor() {
     super('menu');
@@ -110,6 +112,14 @@ export class MenuScene extends Phaser.Scene {
     this.openChallengeLink();
     this.stats = loadStats();
     this.mastery = loadMastery();
+    // New Stardust, cosmetics or mastery from the player's account (another device): redraw, once the account screen is closed.
+    this.syncPending = false;
+    const offSync = onCloudSync(() => {
+      if (!this.scene.isActive()) return;
+      if (accountPanelIsOpen() || this.sheet) this.syncPending = true;
+      else this.scene.restart();
+    });
+    this.events.once('shutdown', offSync);
     // Pays any mastery rewards not yet paid (levels from before mastery existed, or a run cut short).
     payMasteryRewards(this.mastery);
     // Top row: you and your settings (name, sound).
@@ -381,7 +391,7 @@ export class MenuScene extends Phaser.Scene {
     // Fills the first row from the left edge up to the sound button.
     let account: string | null = null, waiting = 0;
     const w = SOUND_X - 28 - GAP - EDGE;
-    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => void openAccountPanel({ onPlay: (id) => startChallenge(this, id), onSetName: () => edit(false), onClose: () => void refresh() }), { size: 22 });
+    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => void openAccountPanel({ onPlay: (id) => startChallenge(this, id), onSetName: () => edit(false), onClose: () => { if (this.syncPending && this.scene.isActive()) this.scene.restart(); else void refresh(); } }), { size: 22 });
     chip.label.setOrigin(0, 0.5).setX(-w / 2 + 54).setFontStyle('bold');
     chip.add([icon(this, -w / 2 + 30, 0, 'user', 24), icon(this, w / 2 - 28, 0, 'edit', 20, 0xa59fc0)]);
     const fit = () => {

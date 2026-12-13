@@ -1,7 +1,7 @@
 /**
  * Champion mastery (Roger, Dec 12): each champion earns XP from finished runs and climbs levels 1-10,
  * then earns ★ stars. Levels pay cosmetic rewards only (Stardust, portrait frames, title), never power.
- * Kept on this device like the lifetime stats (playerStats.ts). Tutorial runs never finish, and Doom's fight
+ * Kept on this device and, for a signed-in player, synced to their account (Roger, Dec 13; cloudSave.ts). Tutorial runs never finish, and Doom's fight
  * is not a run, so neither reaches here.
  */
 import { WINS_TO_WIN, START_LIVES } from './run';
@@ -9,7 +9,7 @@ import type { PastRun } from './runHistory';
 import { loadStats } from './playerStats';
 import { MASTERY_FRAMES, championBorder } from '../data/masteryCosmetics';
 import type { CosmeticDef } from '../data/cosmetics';
-import { addStardust, equipped, grantCosmetic, stardust } from './cosmetics';
+import { addStardust, deviceId, equipped, grantCosmetic, stardust } from './cosmetics';
 
 const KEY = 'backpack-battler:mastery:v1';
 const MAX_COUNTED = 50;
@@ -30,8 +30,68 @@ for (let l = 2; l <= MAX_LEVEL; l++) LEVEL_XP[l] = LEVEL_XP[l - 1] + xpToNext(l 
 
 export interface MasteryState {
   version: 1;
+  /** Each champion's XP on every device (the sum of xpBy). */
   xp: Record<string, number>;
+  /**
+   * XP earned on each device (cosmetics deviceId()), per champion. Only grows, so the player account (cloudSave.ts)
+   * merges two copies by taking the larger count per device and champion, never counting a run twice.
+   */
+  xpBy: Record<string, Record<string, number>>;
   counted: string[];
+}
+
+type MasteryListener = (s: MasteryState) => void;
+const masteryListeners = new Set<MasteryListener>();
+/** Called after every change (the account sync uploads it). Returns an unsubscribe function. */
+export function onMasteryChange(fn: MasteryListener): () => void {
+  masteryListeners.add(fn);
+  return () => masteryListeners.delete(fn);
+}
+
+function settle(s: MasteryState): MasteryState {
+  const xp: Record<string, number> = {};
+  for (const per of Object.values(s.xpBy)) for (const [id, n] of Object.entries(per)) xp[id] = (xp[id] ?? 0) + n;
+  s.xp = xp;
+  return s;
+}
+
+const xpMap = (v: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (v && typeof v === 'object') for (const [k, n] of Object.entries(v)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[k] = Math.floor(n);
+  return out;
+};
+
+/** A clean copy of any stored or downloaded mastery state (null if it isn't one). */
+export function parseMastery(raw: unknown): MasteryState | null {
+  const s = raw as Partial<MasteryState> | null;
+  if (!s || typeof s !== 'object' || s.version !== 1 || !s.xp) return null;
+  const counted = Array.isArray(s.counted) ? s.counted.filter((x): x is string => typeof x === 'string') : [];
+  const xpBy: Record<string, Record<string, number>> = {};
+  if (s.xpBy && typeof s.xpBy === 'object') {
+    for (const [dev, per] of Object.entries(s.xpBy)) { const m = xpMap(per); if (Object.keys(m).length) xpBy[dev] = m; }
+  } else {
+    // Saved before per-device counts: all of it was earned on this device.
+    const m = xpMap(s.xp);
+    if (Object.keys(m).length) xpBy[deviceId()] = m;
+  }
+  return settle({ version: 1, xp: {}, xpBy, counted });
+}
+
+/** Combines this device's mastery with the player account's: the larger XP per device and champion. */
+export function mergeMastery(local: MasteryState, remote: MasteryState): MasteryState {
+  const xpBy: Record<string, Record<string, number>> = {};
+  for (const src of [local.xpBy, remote.xpBy]) {
+    for (const [dev, per] of Object.entries(src)) {
+      const out = (xpBy[dev] ??= {});
+      for (const [id, n] of Object.entries(per)) out[id] = Math.max(out[id] ?? 0, n);
+    }
+  }
+  return settle({ version: 1, xp: {}, xpBy, counted: [...new Set([...remote.counted, ...local.counted])].slice(-MAX_COUNTED) });
+}
+
+/** Replaces this device's mastery (the player account's sync, cloudSave.ts). */
+export function storeMastery(s: MasteryState) {
+  save(settle(s));
 }
 
 export interface MasteryLevel {
@@ -66,6 +126,7 @@ export const stepOf = (m: MasteryLevel) => m.level + m.stars;
 
 function save(s: MasteryState) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* no storage: mastery just isn't kept */ }
+  for (const fn of masteryListeners) fn(s);
 }
 
 /**
@@ -76,16 +137,17 @@ export function loadMastery(): MasteryState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const s = JSON.parse(raw) as MasteryState;
-      if (s && s.version === 1 && s.xp) return { version: 1, xp: s.xp, counted: Array.isArray(s.counted) ? s.counted : [] };
+      const s = parseMastery(JSON.parse(raw));
+      if (s) return s;
     }
   } catch { /* fall through and rebuild */ }
   const stats = loadStats();
-  const s: MasteryState = { version: 1, xp: {}, counted: [...stats.counted] };
+  const mine: Record<string, number> = {};
   for (const [id, c] of Object.entries(stats.champs)) {
     const xp = c.fightWins * XP_PER_WIN + c.fightLosses * XP_PER_LOSS + c.perfectRuns * XP_PERFECT_BONUS;
-    if (xp > 0) s.xp[id] = xp;
+    if (xp > 0) mine[id] = xp;
   }
+  const s = settle({ version: 1, xp: {}, xpBy: Object.keys(mine).length ? { [deviceId()]: mine } : {}, counted: [...stats.counted] });
   save(s);
   return s;
 }
@@ -106,8 +168,9 @@ export function recordMasteryRun(run: PastRun): MasteryGain | null {
   s.counted = [...s.counted, run.runId].slice(-MAX_COUNTED);
   const before = levelOf(s.xp[run.championId] ?? 0);
   const xp = runXp(run);
-  s.xp[run.championId] = before.total + xp;
-  save(s);
+  const mine = (s.xpBy[deviceId()] ??= {});
+  mine[run.championId] = (mine[run.championId] ?? 0) + xp;
+  save(settle(s));
   return { championId: run.championId, xp, before, after: levelOf(before.total + xp) };
 }
 

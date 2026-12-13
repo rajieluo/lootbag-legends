@@ -9,6 +9,7 @@ import { DailyScene } from './scenes/DailyScene';
 import { CosmeticsScene } from './scenes/CosmeticsScene';
 import { C, H, W } from './ui/theme';
 import { initGhostStore } from './game/ghostStore';
+import { installCloudSave } from './game/cloudSave';
 import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
 import { loadArenaArt } from './ui/arenaView';
@@ -20,6 +21,8 @@ installSingleTouch();
 
 // Load other players' recorded runs (async PvP) in the background; bots fill in until then.
 void initGhostStore();
+// Stardust, cosmetics and mastery follow a signed-in player across devices (Roger, Dec 13).
+installCloudSave();
 
 /**
  * The display face (Cinzel, bundled into the page) must be ready before the first screen draws its text:
