@@ -172,6 +172,27 @@ describe('daily challenge', () => {
     expect(dailyRunProblem(g, dailyFor('2026-12-14'))).not.toBeNull();
   });
 
+  it('makes a short share link for a daily from an earlier visit (not in the loaded pool)', async () => {
+    const d = dailyFor('2026-12-13');
+    const run = newRun(d.seed, d.championId, { daily: d });
+    play(run, 2);
+    const stored = { ...structuredClone(ghosts.get(run.runId!)!), ownerId: 'me' };
+    const saved: string[] = [];
+    const pool = new GhostPool();
+    await pool.use({
+      kind: 'supabase', ownerId: 'me', load: async () => [stored], save: async (r) => void saved.push(r.runId),
+      fetchOne: async (id) => (id === stored.runId ? structuredClone(stored) : null),
+    });
+    await pool.ready;
+    expect(pool.get(stored.runId)).toBeUndefined();
+    expect(await pool.storeForShare(stored.runId, run.history[run.history.length - 1].enemyBoard)).toBe(true);
+    expect(saved).toEqual([stored.runId]);
+    // Someone else's run is never written.
+    const other = new GhostPool();
+    await other.use({ kind: 'supabase', ownerId: 'you', load: async () => [], save: async () => {}, fetchOne: async () => structuredClone(stored) });
+    expect(await other.storeForShare(stored.runId, undefined)).toBe(false);
+  });
+
   it('keeps daily runs out of the normal ghost pool', async () => {
     const d = dailyFor('2026-12-13');
     const run = newRun(d.seed, d.championId, { daily: d });

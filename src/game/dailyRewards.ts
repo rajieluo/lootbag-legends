@@ -1,5 +1,5 @@
 /**
- * Daily challenge rewards (Roger, Dec 12): Stardust for finishing the day's challenge, paid once per day
+ * Daily challenge rewards (Roger, Dec 12; cut Dec 13): Stardust for finishing the day's challenge, paid once per day
  * (key `daily:<day>`), on top of the normal Stardust for the run. Mastery XP needs nothing here: the end
  * screen records every finished run, dailies included, for its champion.
  */

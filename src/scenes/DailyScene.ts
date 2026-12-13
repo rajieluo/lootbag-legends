@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
 import { TWIST_BY_ID, dailyFor, dayKey, untilNext, type Daily } from '../game/daily';
-import { dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
+import { DAILY_BONUS_WINS, DAILY_STARDUST, DAILY_STARDUST_BONUS, dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
 import { dailyRunProblem, rankEntries } from '../game/dailyBoard';
 import { ghosts, type DailyEntry } from '../game/ghosts';
 import { loadPastRuns } from '../game/runHistory';
@@ -95,7 +95,7 @@ export class DailyScene extends Phaser.Scene {
       '🎲  Same shops and opponents for every player',
       '☝️  One try a day. Leave any time and come back',
       '🏆  Ranked by wins, then lives left',
-      ...(dailyRewardsOn() ? ['✨  +25 Stardust for finishing, +25 more at 7+ wins'] : []),
+      ...(dailyRewardsOn() ? [`✨  +${DAILY_STARDUST} Stardust for finishing, +${DAILY_STARDUST_BONUS} more at ${DAILY_BONUS_WINS}+ wins`] : []),
     ];
     rules.forEach((r, i) => text(this, EDGE + 14, ty + th + 48 + i * 46, r, 23, INK.main).setOrigin(0, 0.5));
 
@@ -140,16 +140,24 @@ export class DailyScene extends Phaser.Scene {
     this.footer = text(this, W / 2, 1180, '', 21, INK.dim).setOrigin(0.5);
     this.refreshFooter();
     // Make the short link now, so the Share tap can open the share sheet straight away (it needs the tap).
+    // Waits for the online pool first: opened right after the page loads, it may not be connected yet.
     this.shareLink = null;
+    this.linkPending = true;
     const past = loadPastRuns().find((p) => p.runId === r.runId);
-    if (ghosts.kind === 'supabase' && ghosts.get(r.runId)) {
-      const last = past?.history[past.history.length - 1];
-      void ghosts.storeForShare(r.runId, last?.enemyBoard).then((ok) => { if (ok) this.shareLink = shortShareUrl(r.runId); });
-    }
+    void ghosts.readyWithin(8000).then(async () => {
+      if (ghosts.kind === 'supabase') {
+        const last = past?.history[past.history.length - 1];
+        if (await ghosts.storeForShare(r.runId, last?.enemyBoard)) this.shareLink = shortShareUrl(r.runId);
+      }
+      this.linkPending = false;
+    });
   }
   private shareLink: string | null = null;
+  private linkPending = false;
 
   private async loadBoard() {
+    await ghosts.readyWithin(8000);
+    if (!this.sys.isActive()) return;
     const raw = await ghosts.dailyEntries(this.d.day);
     if (!this.sys.isActive()) return;
     this.entries = raw;
@@ -263,6 +271,12 @@ export class DailyScene extends Phaser.Scene {
     const streak = dailyStreak(this.d.day);
     const extra = `${rank ? ` · #${rank} of ${list.length}` : ''}${streak > 1 ? ` · ${streak}-day streak` : ''}`;
     const say = (s: string) => this.status?.setText(s);
+    // The short link is still being made: the share sheet needs this tap, so ask for one more.
+    if (this.linkPending) {
+      say('🔗 Making the link… tap Share again in a moment');
+      wakeRendering();
+      return;
+    }
     void (async () => {
       const msg = shareText(run, this.shareLink ?? shareUrl(run, getPlayerName()), extra);
       if (canNativeShare()) {
