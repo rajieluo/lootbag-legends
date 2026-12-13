@@ -138,6 +138,12 @@ at that round, and beats the profile with more wins than the runs' average.
   through it. The reset link comes back to the game, which asks for a new password.
 - Creating an account upgrades the player's anonymous user in place, so their runs keep the same owner.
 - Code: `src/game/accounts.ts`, `src/game/challenge.ts`, `src/ui/accountPanel.ts`, `src/ui/challengeFlow.ts`.
+- **Account sync** (Roger, Dec 13): Stardust, owned/equipped cosmetics and champion mastery follow a signed-in
+  player to every device. Run `supabase/migrations/0005_player_saves.sql` once (table `player_saves`, one
+  private row per account). Each device keeps its own copy (offline and signed-out play work as before) and
+  every sync merges it with the account's: Stardust and XP are counted per device so nothing counts twice,
+  cosmetics and one-time grant keys are joined, the newer equipped set wins. Signing in to a different account
+  swaps in that account's progress instead of merging. Code: `src/game/cloudSave.ts`.
 
 ## Balance rule
 
