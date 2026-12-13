@@ -50,7 +50,7 @@ export const COSMETICS: CosmeticDef[] = [
   // Floors (the three Dec 8 drafts that were not picked for the random rotation)
   { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Iron plates over glowing coals.', price: 500, arena: 'forge' },
   { id: 'floor_frost', type: 'floor', name: 'Frostpeak Lake', blurb: 'Fight on a frozen mountain lake.', price: 500, arena: 'frost' },
-  { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and red carpet.', price: 500, arena: 'hall' },
+  { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and the blocky king on his throne.', price: 500, arena: 'hall' },
   // Champion mastery rewards (game/mastery.ts): granted only
   ...MASTERY_COSMETICS,
 ];

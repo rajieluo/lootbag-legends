@@ -247,8 +247,45 @@ function frost(): Floor {
   };
 }
 
+/**
+ * The Royal Hall centrepiece (Roger, Dec 13): a gold throne with a blocky, toy-like king sitting on it, drawn
+ * front-on like a woven emblem in the rug. Original figure: cube head, white block beard, crown, block body.
+ * Colours stay muted and the shapes flat so fighters and effects still read on top.
+ */
+function kingOnThrone(): string {
+  const x = M, gold = '#b8923a', goldDark = '#7a5c1c', plush = '#6b1a28';
+  const box = (x0: number, y0: number, w: number, h: number, fill: string, extra = '') =>
+    `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="${fill}"${extra}/>`;
+  const edge = ' stroke="#2a0a10" stroke-opacity=".55" stroke-width="2.5" stroke-linejoin="round"';
+  // Dais steps under the throne.
+  const dais = box(x - 92, 420, 184, 16, goldDark, edge) + box(x - 76, 406, 152, 16, '#8c6a24', edge);
+  // Throne: tall arched back with finials, armrests, seat, legs.
+  const back = `<path d="M${x - 62} 336V214Q${x - 62} 176 ${x} 166Q${x + 62} 176 ${x + 62} 214V336Z" fill="${gold}"${edge}/>` +
+    `<path d="M${x - 48} 334V220Q${x - 48} 192 ${x} 184Q${x + 48} 192 ${x + 48} 220V334Z" fill="${plush}"/>` +
+    [-62, 62].map((dx) => `<circle cx="${x + dx}" cy="206" r="9" fill="${gold}"${edge}/>`).join('') +
+    `<path d="M${x} 154l7 12h-14z" fill="${gold}"${edge}/>`;
+  const arms = [-1, 1].map((sd) => box(sd < 0 ? x - 84 : x + 56, 290, 28, 50, gold, edge) + box(sd < 0 ? x - 88 : x + 52, 284, 36, 12, goldDark, edge)).join('');
+  const seat = box(x - 80, 336, 160, 22, gold, edge) + box(x - 70, 358, 14, 48, goldDark, edge) + box(x + 56, 358, 14, 48, goldDark, edge);
+  // The king: block legs and boots, robe body with fur trim, block arms on the armrests, cube head, beard, crown.
+  const legs = box(x - 26, 340, 22, 58, '#2b3a7a', edge) + box(x + 4, 340, 22, 58, '#2b3a7a', edge) +
+    box(x - 30, 394, 28, 12, '#3a2414', edge) + box(x + 2, 394, 28, 12, '#3a2414', edge);
+  const body = box(x - 34, 262, 68, 82, '#34459a', edge) + box(x - 6, 262, 12, 82, '#e8e2d0') +
+    [278, 298, 318].map((yy) => `<circle cx="${x}" cy="${yy}" r="2.2" fill="#2a2a2a"/>`).join('') + box(x - 34, 330, 68, 10, '#e8e2d0', edge);
+  const armsK = box(x - 54, 266, 22, 50, '#34459a', edge) + box(x + 32, 266, 22, 50, '#34459a', edge) +
+    box(x - 54, 312, 22, 14, '#e0b48a', edge) + box(x + 32, 312, 22, 14, '#e0b48a', edge);
+  const head = box(x - 24, 214, 48, 46, '#e0b48a', edge) +
+    box(x - 13, 230, 7, 7, '#1d1420') + box(x + 6, 230, 7, 7, '#1d1420') +
+    `<path d="M${x - 22} 246H${x + 22}V262Q${x} 280 ${x - 22} 262Z" fill="#ece8de"${edge}/>` + box(x - 7, 246, 14, 4, '#7a3a2a');
+  const crown = `<path d="M${x - 26} 216V194L${x - 16} 204L${x - 8} 188L${x} 202L${x + 8} 188L${x + 16} 204L${x + 26} 194V216Z" fill="#e3b341"${edge}/>` +
+    `<circle cx="${x}" cy="208" r="3.5" fill="#b0283a"/><circle cx="${x - 15}" cy="210" r="2.5" fill="#2e6fb8"/><circle cx="${x + 15}" cy="210" r="2.5" fill="#2e6fb8"/>`;
+  // Shadow so the throne sits on the rug, then a faint veil so it reads as part of the floor, not a sprite.
+  const shadow = `<ellipse cx="${x}" cy="432" rx="104" ry="14" fill="#1a0509" fill-opacity=".45"/>`;
+  return `<g transform="translate(0 8) translate(${M} ${M}) scale(.9) translate(${-M} ${-M})">${shadow}${dais}${back}${arms}${seat}${legs}${body}${armsK}${head}${crown}</g>` +
+    `<circle cx="${M}" cy="${M}" r="136" fill="#2a0a14" fill-opacity=".22"/>`;
+}
+
 function hall(): Floor {
-  // Diamond marble tiles, a round woven rug in the middle of the room.
+  // Diamond marble tiles, a round woven rug in the middle of the room with the king's throne on it.
   let tiles = '';
   const T = 64;
   for (let row = -1; row < 12; row++) {
@@ -262,20 +299,17 @@ function hall(): Floor {
     const a = (i / 24) * Math.PI * 2;
     return `<circle cx="${f(M + Math.cos(a) * 168)}" cy="${f(M + Math.sin(a) * 168)}" r="7" fill="#c9a23f"/>`;
   }).join('');
-  const rays = Array.from({ length: 12 }, (_, i) => {
-    const a = (i / 12) * Math.PI * 2, b = a + Math.PI / 12;
-    return `M${M} ${M}L${f(M + Math.cos(a) * 128)} ${f(M + Math.sin(a) * 128)}L${f(M + Math.cos(b) * 96)} ${f(M + Math.sin(b) * 96)}Z`;
-  }).join('');
+  const throne = kingOnThrone();
   const lions = [[24, 24], [S - 24, 24], [24, S - 24], [S - 24, S - 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#6b4f12"/><circle cx="${x}" cy="${y}" r="10" fill="#e3b341"/><path d="M${x} ${y - 6}l2 4h4l-3 3l1 5l-4-3l-4 3l1-5l-3-3h4z" fill="#7a1f2b"/>`).join('');
   return {
     name: 'Royal Hall',
-    blurb: 'Dark marble checkers with a crimson and gold rug.',
+    blurb: 'Dark marble checkers, a crimson rug and the blocky king on his throne.',
     rim: ['#e3b341', '#6b4f12'],
     defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset=".45" stop-color="#0d0a18" stop-opacity="0"/><stop offset="1" stop-color="#0d0a18" stop-opacity=".7"/></radialGradient>`,
     floor: `<rect width="${S}" height="${S}" fill="#2a2342"/><g transform="rotate(45 ${M} ${M}) translate(-30 -30)">${tiles}</g>${veins}
       <circle cx="${M}" cy="${M}" r="176" fill="#a8862f"/><circle cx="${M}" cy="${M}" r="168" fill="#4a1420"/>${scallops}
       <circle cx="${M}" cy="${M}" r="156" fill="#561826"/><circle cx="${M}" cy="${M}" r="136" fill="none" stroke="#c9a23f" stroke-opacity=".7" stroke-width="3"/>
-      <path d="${rays}" fill="#451019"/><circle cx="${M}" cy="${M}" r="40" fill="#4a1420" stroke="#c9a23f" stroke-opacity=".7" stroke-width="3"/>
+      ${throne}
       <rect width="${S}" height="${S}" fill="url(#g)"/>`,
     over: lions,
   };
