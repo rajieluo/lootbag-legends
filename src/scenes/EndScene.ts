@@ -34,6 +34,8 @@ export type EndData = {
 };
 
 const ROW_H = 54;
+/** Save to profile button, right of the mastery XP bar under the title. */
+const SAVE_W = 230, SAVE_X = W - 135, SAVE_LEFT = SAVE_X - SAVE_W / 2;
 /** The run that just ended, so "Back" from an older run returns to it. */
 let justFinished: PastRun | null = null;
 /** Stardust the run that just ended paid, shown on its results. */
@@ -183,12 +185,14 @@ export class EndScene extends Phaser.Scene {
       const c = r.challenge;
       fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
     }
-    if (r.history.some((h) => h.board)) this.saveButton(r);
+    const canSave = r.history.some((h) => h.board);
+    if (canSave) this.saveButton(r);
     const sub = this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
     text(this, 190, 168, sub, 22, '#a59fc0');
 
     // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
-    if (this.gain && !this.past) masteryStrip(this, 60, 220, W - 120, this.gain);
+    // The XP bar stops short of Save to profile (same row, right side) so the two never overlap.
+    if (this.gain && !this.past) masteryStrip(this, 60, 220, canSave ? SAVE_LEFT - 16 - 60 : W - 120, this.gain);
 
     text(this, 60, 260, 'Run history', 30, '#f3efe0', { fontStyle: 'bold' });
     if (r.history.length) {
@@ -231,7 +235,7 @@ export class EndScene extends Phaser.Scene {
 
   /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
   private saveButton(r: PastRun) {
-    const b = button(this, W - 135, 212, 230, 54, '👻 Save to profile', async () => {
+    const b = button(this, SAVE_X, 212, SAVE_W, 54, '👻 Save to profile', async () => {
       if (b.getData('busy')) return;
       b.setData('busy', true);
       try {
@@ -244,7 +248,7 @@ export class EndScene extends Phaser.Scene {
         const name = await askRunName(`${champName(r.championId).split(' ')[0]} ${r.wins}-win run`);
         if (!name || !b.scene) return;
         const run = ghostFromPastRun(r, me.id, me.username);
-        if (!run) return void floatText(this, W - 135, 260, 'No boards recorded', '#fca5a5', 20);
+        if (!run) return void floatText(this, SAVE_X, 260, 'No boards recorded', '#fca5a5', 20);
         await svc.saveGhost(run, name);
         if (b.scene) { b.label.setText('✓ Saved'); b.setEnabled(false); }
       } catch (e) {
