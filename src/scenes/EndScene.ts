@@ -7,12 +7,15 @@ import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
 import { drawItem } from '../ui/itemView';
 import { BoardTips } from '../ui/itemTooltip';
-import { C, H, W, button, hex, text } from '../ui/theme';
+import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun } from '../game/cosmetics';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
+import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
+import { askRunName, openAccountPanel } from '../ui/accountPanel';
+import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
 import { getPlayerName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
@@ -89,7 +92,7 @@ export class EndScene extends Phaser.Scene {
     const run = session.run;
     if (data?.finished && run && isOver(run)) {
       this.past = false;
-      saveRun(null);
+      saveRun(run); // over, so this clears its save slot (challenge runs have their own)
       this.viewing = justFinished = summarize(run);
       // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
       this.gain = recordMasteryRun(this.viewing);
@@ -97,6 +100,7 @@ export class EndScene extends Phaser.Scene {
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
       stardustPaid = payRun(this.viewing.runId, run.wins);
+      postChallengeResult(run);
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
       return;
@@ -148,9 +152,15 @@ export class EndScene extends Phaser.Scene {
       return;
     }
     if (!this.past && stardustPaid > 0) {
-      const t = text(this, W - 40, 168, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
-      icon(this, t.x - t.width - 18, 168 + t.height / 2, 'stardust', 24, 0xbfa8ff);
+      // Top right corner: the right side under the title is taken by Save to profile.
+      const t = text(this, W - 24, 22, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
     }
+    if (r.challenge) {
+      const c = r.challenge;
+      fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
+    }
+    if (r.history.some((h) => h.board)) this.saveButton(r);
     text(this, 190, 168, this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`, 22, '#a59fc0');
 
     // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
@@ -184,6 +194,33 @@ export class EndScene extends Phaser.Scene {
       tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
     if (this.doomPending) this.doomArrives();
+  }
+
+  /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
+  private saveButton(r: PastRun) {
+    const b = button(this, W - 135, 212, 230, 54, '👻 Save to profile', async () => {
+      if (b.getData('busy')) return;
+      b.setData('busy', true);
+      try {
+        const svc = await accounts();
+        const me = await svc?.me();
+        if (!svc || !me) {
+          await openAccountPanel({ onPlay: (id) => startChallenge(this, id) });
+          return;
+        }
+        const name = await askRunName(`${champName(r.championId).split(' ')[0]} ${r.wins}-win run`);
+        if (!name || !b.scene) return;
+        const run = ghostFromPastRun(r, me.id, me.username);
+        if (!run) return void floatText(this, W - 135, 260, 'No boards recorded', '#fca5a5', 20);
+        await svc.saveGhost(run, name);
+        if (b.scene) { b.label.setText('✓ Saved'); b.setEnabled(false); }
+      } catch (e) {
+        if (b.scene) floatText(this, W / 2, 250, e instanceof AccountError ? e.message : "Couldn't save. Try again.", '#fca5a5', 20);
+        if (!(e instanceof AccountError)) console.warn('[accounts]', e);
+      } finally {
+        b.setData('busy', false);
+      }
+    }, { size: 20 });
   }
 
   /**
