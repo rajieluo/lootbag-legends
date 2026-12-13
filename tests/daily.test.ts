@@ -7,6 +7,9 @@ import { applyResult, buy, fight, isOver, loadRun, newRun, opponentPool, rerollC
 import { ITEM_BY_ID, priceOf } from '../src/data';
 import { recordRunStats } from '../src/game/playerStats';
 import { summarize } from '../src/game/runHistory';
+import '../src/game/dailyRewards';
+import { stardust } from '../src/game/cosmetics';
+import { dailyRewardsOn, dailyStardust } from '../src/game/dailyStore';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -99,6 +102,18 @@ describe('daily challenge', () => {
     expect(dailyStreak('2026-12-12')).toBe(1);
     expect(dailyStreak('2026-12-13')).toBe(1);
     expect(dailyStreak('2026-12-14')).toBe(0);
+  });
+
+  it('pays daily Stardust once per day', () => {
+    expect(dailyRewardsOn()).toBe(true);
+    const d = dailyFor('2026-12-16');
+    const run = newRun(d.seed, d.championId, { daily: d });
+    play(run);
+    const before = stardust();
+    finishDaily(run);
+    expect(stardust() - before).toBe(dailyStardust(run));
+    finishDaily(run);
+    expect(stardust() - before).toBe(dailyStardust(run));
   });
 
   it('leaves daily runs out of lifetime stats', () => {

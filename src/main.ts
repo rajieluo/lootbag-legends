@@ -6,6 +6,7 @@ import { IndexScene } from './scenes/IndexScene';
 import { BattleScene } from './scenes/BattleScene';
 import { EndScene } from './scenes/EndScene';
 import { DailyScene } from './scenes/DailyScene';
+import { CosmeticsScene } from './scenes/CosmeticsScene';
 import { C, H, W } from './ui/theme';
 import { initGhostStore } from './game/ghostStore';
 import { loadItemArt } from './ui/artTextures';
@@ -39,7 +40,7 @@ void loadFonts().then(() => {
     backgroundColor: C.bg,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
     resolution: Math.min(window.devicePixelRatio || 1, 2),
-    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, DailyScene],
+    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene],
     // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
     // keeps the second finger away from everything else (one interaction at a time).
     input: { activePointers: 2 },

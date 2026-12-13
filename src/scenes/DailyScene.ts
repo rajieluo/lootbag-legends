@@ -14,6 +14,7 @@ import { champIcon } from '../ui/championView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
 import { wakeRendering } from '../ui/frameRate';
 import type { EndData } from './EndScene';
+import '../game/dailyRewards';
 
 const EDGE = 24, FULL = W - 2 * EDGE;
 /** Leaderboard rows checked by replaying their fights (the top of the board plus your neighbours). */
