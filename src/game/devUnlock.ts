@@ -42,6 +42,12 @@ export const isPlayable = (championId: string) =>
  */
 export const canFace = (championId: string) => isPlayable(championId);
 
+/**
+ * May this player see the item (Roger, Dec 13)? Items tied to a champion they can't pick yet (unreleased champions'
+ * Legendaries and seeds, Hektor's before Doom) stay out of the Item index and recipe popups until it is unlocked.
+ */
+export const isItemVisible = (def: { champion?: string } | undefined) => !def?.champion || isPlayable(def.champion);
+
 /** Champions in the picker: released ones plus this device's dev unlocks. */
 export const playableChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isPlayable(c.id));
 

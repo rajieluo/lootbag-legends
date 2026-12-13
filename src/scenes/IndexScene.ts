@@ -1,7 +1,8 @@
 import { freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { BAGS, CHAMPIONS, ITEMS, RECIPES, craftCost, getDef, priceOf, type Rarity } from '../data';
+import { BAGS, CHAMPIONS, ITEMS, ITEM_BY_ID, RECIPES, craftCost, getDef, priceOf, type Rarity } from '../data';
 import { cellCount, size } from '../game/grid';
+import { isItemVisible } from '../game/devUnlock';
 import { sfx } from '../audio/sfx';
 import { drawShapeFit, hasRecipes, recipesUsing, showRecipesFor } from '../ui/recipeView';
 import { inlineItems } from '../ui/itemView';
@@ -38,7 +39,7 @@ export class IndexScene extends Phaser.Scene {
     } catch { /* storage blocked */ }
 
     text(this, W / 2, 40, '📚 Item Index', 34, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
-    text(this, W / 2, 80, `${ITEMS.filter((i) => !i.retired && !(i.growsInto && !i.seed)).length} items · ${BAGS.filter((b) => b.price > 0).length} bags · ${RECIPES.length} recipes · tap an item to see its recipes`, 15, '#a59fc0').setOrigin(0.5);
+    text(this, W / 2, 80, `${this.listed().length} items · ${BAGS.filter((b) => b.price > 0).length} bags · ${RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => isItemVisible(ITEM_BY_ID[id]))).length} recipes · tap an item to see its recipes`, 15, '#a59fc0').setOrigin(0.5);
 
     // Filter tabs.
     const gap = 8, tw = (W - 32 - gap * (FILTERS.length - 1)) / FILTERS.length, ty = 112, th = 52;
@@ -85,9 +86,14 @@ export class IndexScene extends Phaser.Scene {
     button(this, W / 2, H - 56, W - 48, 76, '← Back to menu', () => this.scene.start('menu'), { size: 28 });
   }
 
+  /** Items the index lists: not retired, no grown plant stages, nothing tied to a champion this player can't pick yet. */
+  private listed() {
+    return ITEMS.filter((i) => !i.retired && !(i.growsInto && !i.seed) && isItemVisible(i));
+  }
+
   private ids(f: Filter): string[] {
     if (f === 'Bags') return BAGS.filter((b) => b.price > 0).map((b) => b.id);
-    const listed = ITEMS.filter((i) => !i.retired && !(i.growsInto && !i.seed));
+    const listed = this.listed();
     const pool = f === 'All' ? listed : listed.filter((i) => i.rarity === f);
     return [...pool].sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity)).map((i) => i.id);
   }
