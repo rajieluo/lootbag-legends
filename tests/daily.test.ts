@@ -201,6 +201,10 @@ describe('daily challenge', () => {
     const pool = new GhostPool();
     await pool.use({ kind: 'memory', load: async () => [{ ...structuredClone(g), build: '2099-01-01' }], save: async () => {} });
     expect(pool.size).toBe(0);
+    // This device's own daily run stays in memory (for sharing) but never fights in a normal run.
+    const normal = newRun(4242, d.championId);
+    normal.round = 1;
+    expect(ghosts.matchup(normal).ghosts.some((r) => r.runId === run.runId)).toBe(false);
   });
 
   it('ranks by wins, then lives, one entry per player', () => {

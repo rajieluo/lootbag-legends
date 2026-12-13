@@ -26,6 +26,8 @@ export interface ChallengeState {
 }
 
 export function newChallenge(ownerId: string, ownerName: string, runs: (GhostRun & { savedName?: string })[]): ChallengeState {
+  // Daily runs (twist bonuses) are never opponents outside the daily (Roger, Dec 13).
+  runs = runs.filter((r) => !r.daily);
   const target = runs.length ? runs.reduce((s, r) => s + (r.finalWins ?? 0), 0) / runs.length : 0;
   return { ownerId, ownerName: safeName(ownerName) || 'A player', runs, target: Math.round(target * 10) / 10 };
 }
