@@ -56,7 +56,7 @@ describe('champion mastery', () => {
     for (let i = 0; i < 9; i++) recordMasteryRun(run('wren', 5)); // 1125 XP: level 5
     expect(champMastery(loadMastery(), 'wren').level).toBe(5);
     const paid = payMasteryRewards();
-    expect(paid).toBe(10 * (2 + 3 + 4 + 5));
+    expect(paid).toBe(5 * (2 + 3 + 4 + 5));
     expect(owns('mastery_frame_bronze')).toBe(true);
     expect(owns('mastery_trail_wren')).toBe(false); // trail reward removed (Roger, Dec 12)
     expect(owns('mastery_frame_silver')).toBe(false);

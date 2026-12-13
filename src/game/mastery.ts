@@ -120,8 +120,9 @@ export interface MasteryReward {
   label?: string;
 }
 
-export const STARDUST_PER_STAR = 25;
-export const STARDUST_PER_LEVEL = 10;
+/** Mastery Stardust (Roger, Dec 13: halved, was 10 x level and 25 per star). */
+export const STARDUST_PER_STAR = 10;
+export const STARDUST_PER_LEVEL = 5;
 export function rewardFor(_championId: string, step: number): MasteryReward {
   if (step > MAX_LEVEL) return { stardust: STARDUST_PER_STAR, cosmetics: [] };
   const cosmetics: string[] = [];
