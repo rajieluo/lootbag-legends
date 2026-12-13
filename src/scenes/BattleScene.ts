@@ -206,7 +206,6 @@ export class BattleScene extends Phaser.Scene {
       this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 4 : this.speed === 4 && replay ? 0.5 : 1;
       this.speedBtn.label.setText(`Speed ${this.speed}x`);
     }, { size: 24 });
-    button(this, W - 150, H - 56, 200, 70, 'Skip ⏭', () => this.finish(), { size: 24 });
     soundButton(this, W / 2, H - 56, 80, 70);
     // Tutorial: one line about what to watch.
     const tip = !replay && run!.tutorial ? FIGHT_TIPS[this.round] : undefined;
@@ -2547,12 +2546,12 @@ export class BattleScene extends Phaser.Scene {
   private finish() {
     if (this.done) return;
     this.done = true;
-    const deathPlayed = this.dying;
     this.tweens.timeScale = 1;
     const cam = this.cameras.main;
     cam.panEffect.reset();
     cam.zoomEffect.reset();
     cam.setZoom(1).centerOn(W / 2, H / 2);
+    // A Details popup opened during the death animation would otherwise stay over the results.
     if (this.peek) { this.peek.destroy(); this.peek = undefined; this.paused = false; }
     const replay = this.replay;
     const run = session.run!;
@@ -2567,10 +2566,6 @@ export class BattleScene extends Phaser.Scene {
     else if (!replay) {
       applyResult(run, battle);
       saveRun(run);
-    }
-    if (!deathPlayed) {
-      voice.stop();
-      sfx.play('death', won ? 0.8 : 1);
     }
     this.time.delayedCall(450, () => sfx.play(won ? 'win' : 'lose'));
 
