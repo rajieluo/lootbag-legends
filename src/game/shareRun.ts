@@ -21,6 +21,7 @@ import { START_LIVES, WINS_TO_WIN, type RoundRecord } from './run';
 import type { PastRun } from './runHistory';
 import type { GhostRun } from './ghosts';
 import { cleanName, safeName } from './playerName';
+import { dailyNumber } from './daily';
 
 export const SHARE_PARAM = 'r';
 /** The public game, used for links shared from anywhere else (the artifact prototype, a saved copy). */
@@ -181,6 +182,7 @@ export function sharedFromGhost(g: GhostRun): SharedRun | null {
     wins: g.finalWins ?? end.wins ?? 0, lives: Math.max(0, end.lives ?? 0),
     endedAt: rounds[rounds.length - 1].at ?? g.updatedAt, history,
     ...(name ? { playerName: name } : {}),
+    ...(g.daily?.day ? { daily: g.daily.day } : {}),
   };
 }
 
@@ -191,13 +193,15 @@ export function sharedFromGhost(g: GhostRun): SharedRun | null {
  *   10–2 🏆 Best streak 🔥6
  *   <link>
  */
-export function shareText(run: PastRun, url: string): string {
+export function shareText(run: PastRun, url: string, extra = ''): string {
   const champ = CHAMPIONS[run.championId]?.name.split(/[ ,]/)[0] ?? run.championId;
   const grid = run.history.map((h) => (h.won ? '🟩' : '🟥')).join('');
   const won = run.wins >= WINS_TO_WIN;
   const streak = bestStreak(run.history);
   const record = `${run.wins}–${losses(run.history)} ${won ? '🏆' : '💀'}${streak ? ` Best streak 🔥${streak}` : ''}`;
-  return [`Lootbag Legends ⚔ ${champ}`, grid, record, url].join('\n');
+  // Daily challenge (Roger, Dec 12): "Lootbag Legends Daily #3 ⚔ Kesh", plus the rank when known.
+  const title = run.daily ? `Lootbag Legends Daily #${dailyNumber(run.daily)} ⚔ ${champ}` : `Lootbag Legends ⚔ ${champ}`;
+  return [title, grid, record + extra, url].join('\n');
 }
 
 /** The share code in this page's URL, if it was opened from a share link. */

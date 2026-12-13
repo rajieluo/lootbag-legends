@@ -48,7 +48,8 @@ export const doomLocked = () => isReleased(DOOM_ID) && !doomEarned();
 
 /** Does Doom arrive after this finished run? */
 export function doomDue(run: RunState | null | undefined): boolean {
-  if (!run || run.tutorial) return false;
+  // Daily challenges end on their leaderboard; Doom waits for a normal run.
+  if (!run || run.tutorial || run.daily) return false;
   return DOOM_TEST || doomLocked();
 }
 

@@ -45,7 +45,11 @@ export function boardCost(board: Board): number {
 }
 
 /** Why a recorded round can't come from a real run, or null if it could. */
-export function ghostRoundProblem(championId: string, round: number, wins: number, lives: number, board: Board): string | null {
+export function ghostRoundProblem(
+  championId: string, round: number, wins: number, lives: number, board: Board,
+  /** Daily twists: gold on top of the normal budget, and shops rolling this many rounds ahead. */
+  opts: { extraGold?: number; shopShift?: number } = {},
+): string | null {
   const champ = CHAMPIONS[championId];
   if (!champ) return 'unknown champion';
   if (!Number.isInteger(round) || round < 1 || round > 40) return 'bad round';
@@ -57,14 +61,14 @@ export function ghostRoundProblem(championId: string, round: number, wins: numbe
     const def = ITEM_BY_ID[migrateId(raw.defId)];
     if (!def) continue;
     if (def.champion && def.champion !== championId) return `${def.name} belongs to another champion`;
-    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round && !champ.starter.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
+    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round + (opts.shopShift ?? 0) && !champ.starter.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
     coins += def.goldPerRound ?? 0;
   }
   if ((board?.upgrades?.length ?? 0) > picksDue(championId, round)) return 'upgrades picked early';
   const starterWorth = champ.starter.reduce((s, id) => s + (ITEM_BY_ID[id] ? cheapest(id) : 0), 0);
   // Buy Now, Pay Later (Rex): up to one item of debt, plus the sell value of an item thrown by Demo and Close every round.
   const debt = champ.debt ? 15 + 8 * (round - 1) : 0;
-  const budget = maxGoldBy(round) + coins * (round - 1) + starterWorth + debt;
+  const budget = maxGoldBy(round) + coins * (round - 1) + starterWorth + debt + (opts.extraGold ?? 0);
   const cost = boardCost(board);
   if (cost > budget) return `board worth ${cost} gold, at most ${budget} possible`;
   return null;

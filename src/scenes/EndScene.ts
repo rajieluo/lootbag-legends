@@ -9,7 +9,8 @@ import { drawItem } from '../ui/itemView';
 import { BoardTips } from '../ui/itemTooltip';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
-import { payRun } from '../game/cosmetics';
+import { payRun, stardust } from '../game/cosmetics';
+import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
@@ -23,8 +24,14 @@ import { fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
 import { masteryStrip } from '../ui/masteryView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
+import { finishDaily } from '../game/dailyStore';
+import { dailyNumber } from '../game/daily';
 
-export type EndData = { finished?: boolean; afterDoom?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string };
+export type EndData = {
+  finished?: boolean; afterDoom?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string;
+  /** Opened from the daily leaderboard (that day): the way out goes back to it. */
+  backTo?: string;
+};
 
 const ROW_H = 54;
 /** The run that just ended, so "Back" from an older run returns to it. */
@@ -54,6 +61,8 @@ export class EndScene extends Phaser.Scene {
   private loadingId: string | null = null;
   /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
   private doomPending = false;
+  /** Opened from a daily leaderboard: its day, for the Back button. */
+  private backTo: string | null = null;
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
   private gain: MasteryGain | null = null;
 
@@ -72,6 +81,7 @@ export class EndScene extends Phaser.Scene {
     this.shared = null;
     this.loadingId = null;
     this.doomPending = false;
+    this.backTo = data?.backTo ?? null;
     this.gain = null;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
@@ -92,7 +102,8 @@ export class EndScene extends Phaser.Scene {
     const run = session.run;
     if (data?.finished && run && isOver(run)) {
       this.past = false;
-      saveRun(run); // over, so this clears its save slot (challenge runs have their own)
+      // Clears the finished run's own slot (a daily never clears a normal run in progress).
+      saveRun(run);
       this.viewing = justFinished = summarize(run);
       // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
       this.gain = recordMasteryRun(this.viewing);
@@ -101,6 +112,12 @@ export class EndScene extends Phaser.Scene {
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
       stardustPaid = payRun(this.viewing.runId, run.wins);
       postChallengeResult(run);
+      // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
+      if (run.daily) {
+        const before = stardust();
+        finishDaily(run);
+        stardustPaid += Math.max(0, stardust() - before);
+      }
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
       return;
@@ -135,7 +152,8 @@ export class EndScene extends Phaser.Scene {
     text(this, 190, 130, `${champName(r.championId)} · ${plural(r.wins, 'win')} · ${plural(losses(r), 'loss')}`, 26, '#e7e2f7');
     const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     if (this.shared) {
-      text(this, 190, 168, `${this.shared.playerName ? `👤 ${this.shared.playerName}` : 'Shared run'} · ${when(r.endedAt)}`, 22, '#a59fc0');
+      const daily = r.daily ? `📅 Daily #${dailyNumber(r.daily)}` : when(r.endedAt);
+      text(this, 190, 168, `${this.shared.playerName ? `👤 ${this.shared.playerName}` : 'Shared run'} · ${daily}`, 22, '#a59fc0');
       text(this, 60, 260, 'Run history', 30, '#f3efe0', { fontStyle: 'bold' });
       // Builds (Roger, Dec 4): the player's own build only. Rows with a board open it; "Final build" opens the last.
       const last = r.history.length - 1;
@@ -145,6 +163,11 @@ export class EndScene extends Phaser.Scene {
       this.drawRounds(r.history, (i) => this.hasBoard(i));
       // Hook for ghost challenges (accounts work): `this.shared.runId` is the run's key in the ghost
       // pool, so a "⚔ Fight this ghost" button can go next to Play once challenges exist.
+      if (this.backTo) {
+        const day = this.backTo;
+        button(this, W / 2, H - 110, 500, 90, "‹ Back to today's board", () => this.scene.start('daily', { day }), { size: 28 });
+        return;
+      }
       button(this, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', () => {
         clearShareFromUrl();
         this.scene.start('menu');
@@ -161,7 +184,8 @@ export class EndScene extends Phaser.Scene {
       fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
     }
     if (r.history.some((h) => h.board)) this.saveButton(r);
-    text(this, 190, 168, this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`, 22, '#a59fc0');
+    const sub = this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
+    text(this, 190, 168, sub, 22, '#a59fc0');
 
     // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
     if (this.gain && !this.past) masteryStrip(this, 60, 220, W - 120, this.gain);
@@ -182,6 +206,15 @@ export class EndScene extends Phaser.Scene {
         else this.scene.start('menu');
       }, { size: 28 });
       button(this, W / 2 + 165, by, 300, 90, '📜 Past runs', () => this.showPastRuns(), { size: 28 });
+    } else if (r.daily) {
+      // Daily challenge: on to the day's leaderboard (rank, share), or home.
+      const day = r.daily;
+      button(this, W / 2 - 165, by, 300, 90, "🏆 Today's board", () => this.scene.start('daily', { day }), { size: 28, fill: 0x166534 });
+      button(this, W / 2 + 165, by, 300, 90, 'Back to menu', () => {
+        session.run = null;
+        justFinished = null;
+        this.scene.start('menu');
+      }, { size: 28 });
     } else {
       button(this, W / 2 - 165, by, 300, 90, '📜 Past runs', () => this.showPastRuns(), { size: 28 });
       button(this, W / 2 + 165, by, 300, 90, 'Back to menu', () => {
@@ -379,7 +412,7 @@ export class EndScene extends Phaser.Scene {
       .then((g) => {
         const shared = g && sharedFromGhost(g);
         if (!shared) return fail('This run wasn\'t found. It may not have finished uploading.');
-        if (this.scene.isActive()) this.scene.start('end', { shared } satisfies EndData);
+        if (this.scene.isActive()) this.scene.start('end', { shared, ...(this.backTo ? { backTo: this.backTo } : {}) } satisfies EndData);
       })
       .catch(() => fail('Check your connection and try again.'));
   }

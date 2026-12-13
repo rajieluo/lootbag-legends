@@ -18,6 +18,8 @@ export interface PastRun {
   lives: number;
   endedAt: number;
   history: RoundRecord[];
+  /** Daily challenge runs: the day (YYYY-MM-DD). They're listed here but left out of lifetime stats. */
+  daily?: string;
   /** A "Beat my profile" challenge run: whose profile, the wins to beat, and whether it was beaten. */
   challenge?: { ownerId: string; ownerName: string; target: number; beat: boolean };
 }
@@ -27,6 +29,7 @@ export function summarize(run: RunState, endedAt = Date.now()): PastRun {
   return {
     runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history,
     ...(c ? { challenge: { ownerId: c.ownerId, ownerName: c.ownerName, target: c.target, beat: beatsProfile(c, run.wins) } } : {}),
+    ...(run.daily ? { daily: run.daily.day } : {}),
   };
 }
 
