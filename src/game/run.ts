@@ -402,6 +402,10 @@ export interface PoolSlot {
   lives?: number;
   /** Whether this opponent's board mostly deals physical or magic damage (from a quick mirror sim). */
   damage: DamageProfile;
+  /** Daily challenge: the board you'll fight this round, shown before the fight (Roger, Dec 13). */
+  board?: Board;
+  /** Daily challenge: the bot's name. */
+  botName?: string;
 }
 
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
@@ -430,6 +434,13 @@ export function opponentPool(run: RunState): PoolSlot[] {
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
   const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId)].join('|');
   if (poolCache?.key === cacheKey) return poolCache.slots;
+  // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
+  if (run.daily) {
+    const o = slotOpponent(run, m, m.slot);
+    const slots: PoolSlot[] = [{ kind: 'bot', championId: o.championId, damage: damageProfile(o.championId, o.board, run.round), board: o.board, botName: o.name }];
+    poolCache = { key: cacheKey, slots };
+    return slots;
+  }
   const slots = Array.from({ length: POOL_SIZE }, (_, i): PoolSlot => {
     const o = slotOpponent(run, m, i);
     const damage = damageProfile(o.championId, o.board, run.round);

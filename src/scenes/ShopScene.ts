@@ -22,6 +22,8 @@ import { champIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageShort } from '../ui/damageBadge';
 import { SECONDARY_TAP } from '../ui/singleTouch';
 import { tutorialEnemy } from '../game/tutorial';
+import { miniBoard } from '../ui/miniBoard';
+import { BoardTips } from '../ui/itemTooltip';
 import { setTarget, targetPlan, type TargetPlan } from '../game/target';
 import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
@@ -376,6 +378,7 @@ export class ShopScene extends Phaser.Scene {
   private renderPool(x: number, y: number, w: number, h: number) {
     if (this.run.tutorial) return this.renderTutorialFoe(x, y, w, h);
     const slots = opponentPool(this.run);
+    if (this.run.daily && slots[0]?.board) return this.renderDailyFoe(slots[0], x, y, w, h);
     const box = this.add.container(x, y);
     const g = this.add.graphics();
     g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
@@ -396,6 +399,26 @@ export class ShopScene extends Phaser.Scene {
     });
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
     box.on('pointerup', () => { if (!this.dragging) showPoolInfo(this, slots, this.run.round, ch ? `${ch.ownerName}'s saved runs that reached this round. You fight one of them at random. Beat the profile with more than ${ch.target} wins (their average).` : undefined); });
+    this.layer.add(box);
+  }
+
+  /**
+   * Daily challenge (Roger, Dec 13): opponents are fixed, so the box shows the one you'll fight this round.
+   * Tap it to see that opponent's board and stats before you fight.
+   */
+  private renderDailyFoe(foe: PoolSlot, x: number, y: number, w: number, h: number) {
+    const box = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
+    g.lineStyle(2, C.accent, 0.8).strokeRoundedRect(0, 0, w, h, 14);
+    box.add(g);
+    box.add(champIcon(this, 36, h / 2, foe.championId, 50).root);
+    box.add(damageBadge(this, 36 + 20, h / 2 - 20, foe.damage, 10));
+    box.add(text(this, 70, 12, 'Next opponent · tap to scout', 13, INK.gold));
+    const name = `🤖 ${foe.botName ?? 'Bot'} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
+    box.add(text(this, 70, 32, name.length > 24 ? name.slice(0, 23) + '…' : name, 18, '#f3efe0', { fontStyle: 'bold' }));
+    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
+    box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); showFoeBoard(this, foe, this.run.round); } });
     this.layer.add(box);
   }
 
@@ -962,6 +985,37 @@ function recipeInfo(id: string): string | null {
   const uses = RECIPES.filter((r) => r.a === id || r.b === id).map((r) => `+ ${name(r.a === id ? r.b : r.a)} → ${name(r.result)}`);
   if (!uses.length) return null;
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
+}
+
+/** Daily challenge: this round's opponent, its stats and its whole board (hover or tap items for details). */
+function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
+  const root = scene.add.container(0, 0).setDepth(70);
+  const tips = new BoardTips(scene, root, 80);
+  const close = () => root.destroy();
+  root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive().on('pointerup', () => { tips.hide(); }));
+  const PX = 28, PW = W - 56, PY = 120, PH = H - 240;
+  const g = scene.add.graphics();
+  g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
+  g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
+  root.add(g);
+  const c = CHAMPIONS[foe.championId];
+  root.add(champIcon(scene, PX + 64, PY + 66, foe.championId, 80).root);
+  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent`, 16, INK.gold, { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 52, `🤖 ${foe.botName ?? 'Bot'} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
+  const dl = text(scene, PX + 120, PY + 92, damageShort(foe.damage), 16, DAMAGE_TEXT[foe.damage.kind]);
+  root.add(dl);
+  const board = foe.board!;
+  const st = computeStats(foe.championId, round, board);
+  const as = (c?.attackSpeed ?? 1) * (1 + st.as);
+  root.add(text(scene, PX + 28, PY + 140,
+    `❤️ ${st.maxHp}   ⚔️ ${st.ad} AD   ✨ ${st.ap} AP   ⚡ ${as.toFixed(2)}/s   🛡️ ${st.armor}   🧿 ${st.mr}` + (st.crit > 0 ? `   🎯 ${Math.round(st.crit * 100)}%` : ''),
+    17, '#f3efe0', { wordWrap: { width: PW - 56 } }));
+  const area = { x: PX + 20, y: PY + 186, w: PW - 40, h: PH - 186 - 110 };
+  const mb = miniBoard(scene, board, area.x, area.y, area.w, area.h);
+  root.add(mb);
+  tips.addBoard(board, mb.getData('ox'), mb.getData('oy'), mb.getData('cell'), area);
+  root.add(text(scene, W / 2, PY + PH - 90, 'Everyone meets this same board today. Hover or tap an item for details.', 15, '#a59fc0', { align: 'center', wordWrap: { width: PW - 60 } }).setOrigin(0.5));
+  root.add(button(scene, W / 2, PY + PH - 44, 240, 60, 'Close', close, { size: 22 }));
 }
 
 /** Popup listing this round's opponent pool. Tap anywhere to close. */
