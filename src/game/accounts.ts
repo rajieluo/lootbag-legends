@@ -130,6 +130,8 @@ export function usernameEmail(username: string): string {
  * record going into that fight). Rounds without a stored board are left out. Null if none have one.
  */
 export function ghostFromPastRun(past: PastRun, ownerId: string | null = null, playerName?: string): GhostRun | null {
+  // Daily runs get twist bonuses (extra gold, bags, shops ahead), so they never go on a profile (Roger, Dec 13).
+  if (past.daily) return null;
   const rounds: Record<string, GhostRound> = {};
   for (const h of past.history) {
     if (!h.board || h.wins === undefined || h.lives === undefined) continue;

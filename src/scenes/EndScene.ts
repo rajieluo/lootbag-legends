@@ -185,7 +185,8 @@ export class EndScene extends Phaser.Scene {
       const c = r.challenge;
       fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
     }
-    const canSave = r.history.some((h) => h.board);
+    // Daily runs get twist bonuses, so they never become challenge opponents (Roger, Dec 13).
+    const canSave = !r.daily && r.history.some((h) => h.board);
     if (canSave) this.saveButton(r);
     const sub = this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
     text(this, 190, 168, sub, 22, '#a59fc0');

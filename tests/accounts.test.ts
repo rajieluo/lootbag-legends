@@ -46,6 +46,11 @@ describe('saving a past run as a ghost', () => {
     expect(g).toMatchObject({ done: true, finalWins: 1, ownerId: 'u1', playerName: 'Roger' });
     expect(lastLives(g)).toBe(4);
     expect(ghostFromPastRun({ ...past, history: [] })).toBeNull();
+    // Daily runs (twist bonuses) never go on a profile.
+    expect(ghostFromPastRun({ ...past, daily: '2026-12-13' }, 'u1')).toBeNull();
+    // Nor fight in a challenge, even if one was saved somehow.
+    const daily = { ...g, runId: 'd1', daily: { day: '2026-12-13', twist: 'rich' } } as GhostRun;
+    expect(newChallenge('u1', 'Roger', [g, daily]).runs.map((r) => r.runId)).toEqual([g.runId]);
   });
 });
 
