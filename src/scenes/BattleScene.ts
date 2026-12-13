@@ -26,6 +26,8 @@ import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
 import { arenaFor, arenaKey } from '../ui/arenaView';
+import { equipped } from '../game/cosmetics';
+import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 
 // Arena on screen
 const AX = 40;
@@ -95,7 +97,11 @@ export class BattleScene extends Phaser.Scene {
   private balls: Phaser.GameObjects.Container[] = [];
   private shieldRing: Phaser.GameObjects.Graphics[] = [];
   /** Ball parts per side, redrawn when the body radius changes (Pebble's Growth). */
-  private ballParts: { aura: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Graphics; icon: ChampIcon; flash: Phaser.GameObjects.Graphics; flashTw?: Phaser.Tweens.Tween; r: number }[] = [];
+  private ballParts: { aura: Phaser.GameObjects.Graphics; body: Phaser.GameObjects.Graphics; icon: ChampIcon; flash: Phaser.GameObjects.Graphics; flashTw?: Phaser.Tweens.Tween; frame: Phaser.GameObjects.Image | null; r: number }[] = [];
+  /** Your equipped trail (cosmetic, live fights only). */
+  private trail: Trail | null = null;
+  /** Cosmetics (Roger, Dec 12) show on your own fighter (bottom) in live fights; replays show none. */
+  private cosmeticSide(side: Side) { return side === 0 && !this.replay; }
   private ultCount: [number, number] = [0, 0];
   /** Taunt (Brakka's ultimate): when each side's taunt on the enemy ends, and the chain drawn between them. */
   private tauntEnd: [number, number] = [-1, -1];
@@ -233,6 +239,7 @@ export class BattleScene extends Phaser.Scene {
       g.lineStyle(3, 0xffffff, 0.8).strokeCircle(56, y + 22, 34);
     });
     this.hudIcon[side] = champIcon(this, 56, y + 22, this.champs[side].id, 64);
+    if (this.cosmeticSide(side)) frameImage(this, 56, y + 22, 68, equipped('frame'));
     // Tap the portrait (or the bag badge) to look inside this fighter's backpack.
     new CachedGraphics(this, `hud-bag-badge-${side}`, 67, y + 29, 34, 34).draw('static', (g) => {
       g.fillStyle(0x2a2440, 1).fillCircle(84, y + 46, 15).lineStyle(2, 0xc8a24a, 1).strokeCircle(84, y + 46, 15);
@@ -301,8 +308,11 @@ export class BattleScene extends Phaser.Scene {
     const icon = champIcon(this, 0, 0, champ.id, 20);
     // Hit flash: a white disc over the portrait, invisible (alpha 0, so not drawn) until a hit lands (hitFlash).
     const flash = this.add.graphics().setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
-    c.add([aura, body, icon.root, flash]);
-    this.ballParts[side] = { aura, body, icon, flash, r: 0 };
+    // Equipped frame: just outside the team-coloured rim, so the side colour still reads.
+    const frame = this.cosmeticSide(side) ? frameImage(this, 0, 0, 20, equipped('frame'), true) : null;
+    c.add([aura, body, icon.root, flash, ...(frame ? [frame] : [])]);
+    this.ballParts[side] = { aura, body, icon, flash, frame, r: 0 };
+    if (this.cosmeticSide(side)) this.trail = makeTrail(this, equipped('trail'));
     this.sizeBall(side, champ.body.radius);
     const ring = this.add.graphics().setDepth(11);
     this.shieldRing[side] = ring;
@@ -421,6 +431,7 @@ export class BattleScene extends Phaser.Scene {
     parts.body.lineStyle(5, SIDE_COLOR[side], 1).strokeCircle(0, 0, r);
     parts.icon.setSize(r * 2 - 4);
     parts.flash.clear().fillStyle(0xffffff, 1).fillCircle(0, 0, r);
+    if (parts.frame) sizeFrame(parts.frame, r * 2 + 6);
   }
 
   /**
@@ -619,6 +630,7 @@ export class BattleScene extends Phaser.Scene {
       const p = this.screen(pos[side]);
       this.balls[side].setPosition(p.x, p.y);
       this.sizeBall(side, s.size?.[side] ?? this.champs[side].body.radius);
+      if (side === 0) this.trail?.update(p.x, p.y, this.rad(side) * AS);
       // Burning from Searra's fire shows the same flames as tar burn.
       this.drawFire(side, p.x, p.y, (s.tarFire?.[side] ?? 0) + 3 * (s.scorch?.burn[side] ?? 0));
       this.drawMark(side, p.x, p.y, markThr);
