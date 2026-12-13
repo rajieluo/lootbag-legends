@@ -68,6 +68,20 @@ describe('daily challenge', () => {
     expect(fight(a).enemySource).toBe('bot');
   });
 
+  it('shows exactly the opponent and board you will fight', () => {
+    const d = dailyFor('2026-12-17');
+    const run = newRun(d.seed, d.championId, { daily: d });
+    for (let i = 0; i < 4; i++) {
+      const pool = opponentPool(run);
+      expect(pool).toHaveLength(1);
+      const setup = fight(run);
+      expect(setup.champions[1]).toBe(pool[0].championId);
+      expect(setup.enemyBoard).toEqual(pool[0].board);
+      expect(setup.enemyName).toBe(pool[0].botName);
+      applyResult(run, setup);
+    }
+  });
+
   it('applies the twists', () => {
     const base = { day: '2026-12-20' };
     expect(newRun(1, 'brakka', { daily: { ...base, twist: 'rich' } }).gold).toBe(12);
