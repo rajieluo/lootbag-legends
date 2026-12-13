@@ -195,6 +195,15 @@ export class GhostPool {
   async use(backend: GhostBackend): Promise<void> {
     this.backend = backend;
     await this.refresh();
+    this.markReady();
+  }
+
+  private markReady!: () => void;
+  /** Resolves once the game's backend (Supabase, shared db or this device) is chosen and first loaded. */
+  readonly ready: Promise<void> = new Promise((res) => { this.markReady = res; });
+  /** `ready`, but gives up after `ms` (offline, slow sign-in): screens go on with what they have. */
+  readyWithin(ms: number): Promise<void> {
+    return Promise.race([this.ready, new Promise<void>((res) => setTimeout(res, ms))]);
   }
 
   async refresh(): Promise<void> {
@@ -243,8 +252,18 @@ export class GhostPool {
    * or the save fails (the caller then falls back to a link that carries everything).
    */
   async storeForShare(runId: string, enemyBoard: Board | undefined): Promise<boolean> {
-    const g = this.runs.get(runId);
-    if (!g || this.backend.kind !== 'supabase') return false;
+    if (this.backend.kind !== 'supabase') return false;
+    let g = this.runs.get(runId);
+    // A run from an earlier visit (daily runs never load into the pool): fetch our own stored copy.
+    if (!g && this.backend.fetchOne) {
+      try {
+        const got = await this.backend.fetchOne(runId);
+        if (got && isGhostRun(got) && (!got.ownerId || !this.backend.ownerId || got.ownerId === this.backend.ownerId)) g = got;
+      } catch (e) {
+        console.warn('[ghosts] share fetch failed', e);
+      }
+    }
+    if (!g) return false;
     if (enemyBoard && !g.final) g.final = { enemyBoard: snapshotBoard(enemyBoard) };
     await this.saving.get(runId);
     try {

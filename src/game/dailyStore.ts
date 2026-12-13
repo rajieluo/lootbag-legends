@@ -75,8 +75,9 @@ export function onDailyFinished(fn: FinishListener): () => void {
 }
 /** True once something pays out for dailies, so screens only promise rewards that exist. */
 export const dailyRewardsOn = () => listeners.length > 0;
-/** Planned Stardust for a daily: 25 for finishing, 25 more for 7+ wins. */
-export const dailyStardust = (r: Pick<DailyResult, 'wins'>) => 25 + (r.wins >= 7 ? 25 : 0);
+/** Stardust for a daily, on top of the run's normal Stardust: 10 for finishing, 10 more for 7+ wins (Roger, Dec 13: was 25 + 25). */
+export const DAILY_STARDUST = 10, DAILY_STARDUST_BONUS = 10, DAILY_BONUS_WINS = 7;
+export const dailyStardust = (r: Pick<DailyResult, 'wins'>) => DAILY_STARDUST + (r.wins >= DAILY_BONUS_WINS ? DAILY_STARDUST_BONUS : 0);
 export const dailyRewardKey = (day: string) => `daily:${day}`;
 
 /** Remembers a finished daily (once per day), clears the save slot and tells reward listeners. */
