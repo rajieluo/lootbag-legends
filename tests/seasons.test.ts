@@ -56,10 +56,11 @@ describe('season config', () => {
     for (const s of SEASONS)
       expect([...s.itemsIn].sort()).toEqual(SEASON_ITEMS.filter((i) => i.season === s.id).map((i) => i.id).sort());
   });
-  it('Season 1 rotates out real, unretired Epics: 9 out for 11 in until Roger rules on the extra 2', () => {
+  it('Season 1 rotates out real, unretired Epics: 8 out for 11 in, Crimson Drinker stays (Roger)', () => {
     const s1 = SEASONS[0];
     expect(s1.itemsIn.length).toBe(11);
-    expect(s1.itemsOut.length).toBe(9);
+    expect(s1.itemsOut.length).toBe(8);
+    expect(s1.itemsOut).not.toContain('crimson_drinker');
     for (const id of s1.itemsOut) {
       expect(ITEM_BY_ID[id]?.rarity, id).toBe('Epic');
       expect(ITEM_BY_ID[id].champion, id).toBeUndefined();

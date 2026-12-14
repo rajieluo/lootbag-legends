@@ -43,7 +43,7 @@ export const SEASONS: SeasonDef[] = [
       'stillstone_hourglass', 'wardveil_scepter', 'sorrowveil', 'echoing_lantern',
       'titans_girdle', 'bramble_mail', 'specter_waltz',
       'galeshot_longbow', // Leviathan Slayer (H.A. Sword + Hunter's Recurve)
-      'crimson_drinker',
+      // Crimson Drinker stays in (Roger, Dec 14): H.A. Sword keeps 3 routes.
     ],
   },
   {

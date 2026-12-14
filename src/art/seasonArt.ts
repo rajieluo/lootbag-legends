@@ -93,7 +93,7 @@ export const SEASON_ART: Record<string, string> = {
     path('M157 176 L185 212 L157 248 L129 212Z', 'none', `stroke="${rune}" stroke-width="7"`) + circ(157, 212, 8, rune, NS) +
     path('M56 50 Q62 70 58 96', 'none', `stroke="${HI}" stroke-width="8"`),
 
-  bloodforge_saber: // Epic ['..#','.##','.#.','##.','#..'], AD + lifesteal + armor pen (Honed Shortsword + Leech Blade): a curved saber with a blood groove
+  bloodforge_saber: // Epic ['..#','.##','.#.','##.','#..'], AD + HP + armor pen (Honed Shortsword + Leech Blade): a curved saber with a blood groove
     path('M270 14 Q292 120 196 210 Q170 250 146 330 L100 318 Q112 230 150 170 Q230 110 270 14Z', steel) +
     path('M264 40 Q270 120 190 196 Q160 240 140 318 L122 314 Q134 240 166 186 Q236 120 264 40Z', HI, NS) +
     line('M250 70 Q246 130 184 196 Q156 244 134 312', wine, 7) +
