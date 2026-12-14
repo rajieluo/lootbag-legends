@@ -4,6 +4,7 @@ import { TWIST_BY_ID, dailyFor, dayKey, untilNext, type Daily } from '../game/da
 import { DAILY_BONUS_WINS, DAILY_STARDUST, DAILY_STARDUST_BONUS, dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
 import { dailyRunProblem, rankEntries } from '../game/dailyBoard';
 import { ghosts, type DailyEntry } from '../game/ghosts';
+import { dailyLineup, loadDailyFoes } from '../game/dailyFoes';
 import { loadPastRuns } from '../game/runHistory';
 import { getPlayerName } from '../game/playerName';
 import { session } from '../game/session';
@@ -103,7 +104,17 @@ export class DailyScene extends Phaser.Scene {
     const going = loadDailyRun();
     const mine = going?.daily?.day === d.day ? going : null;
     const by = 1000;
-    const start = button(this, W / 2, by, FULL, 104, mine ? 'Continue' : 'Start', () => {
+    let starting = false;
+    const start = button(this, W / 2, by, FULL, 104, mine ? 'Continue' : 'Start', async () => {
+      if (starting) return;
+      starting = true;
+      // The day's opponents come from the regular pool (Roger, Dec 14): fetch the lineup first (kept on the device after).
+      if (!dailyLineup(d.day)) {
+        this.status?.setText('Finding today\'s opponents…');
+        await ghosts.readyWithin(8000);
+        await Promise.race([loadDailyFoes(d.day), new Promise((res) => setTimeout(res, 8000))]);
+        if (!this.sys.isActive()) return;
+      }
       const run = startDaily(d);
       if (!run) return this.scene.restart({ day: d.day });
       session.run = run;
@@ -176,6 +187,8 @@ export class DailyScene extends Phaser.Scene {
    */
   private async verify() {
     const mine = this.result?.runId;
+    // Fights replay against the day's lineup: without it (offline) rows are shown unchecked.
+    if (!(await loadDailyFoes(this.d.day)) || !this.sys.isActive()) return;
     for (let pass = 0; pass < 3; pass++) {
       const list = this.ranked();
       const me = list.findIndex((e) => e.runId === mine);

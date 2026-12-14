@@ -3,7 +3,7 @@ import { Rng, hashSeed } from '../sim/rng';
 import { simulate, type BattleResult } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
-import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostRun } from './ghosts';
+import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { challengeOpponent, type ChallengeState } from './challenge';
@@ -11,6 +11,7 @@ import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutor
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
 import { dailyCanFace, type DailyTag } from './daily';
+import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -414,8 +415,9 @@ const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(ru
 const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
 
 /**
- * The round's matchup. Daily runs never meet ghosts: all six slots are bots fixed by the day's seed,
- * so every player meets the same opponents (Roger, Dec 12).
+ * The round's matchup. Daily runs don't use the normal matchup: each round has one opponent fixed for
+ * the day, the same for every player (Roger, Dec 12). It's a regular player's recorded board from the
+ * day's lineup (dailyFoes.ts, Roger Dec 14), else the bot this seeded slot fields.
  */
 export function matchupFor(run: RunState): { ghosts: GhostRun[]; slot: number } {
   if (!run.daily) return ghosts.matchup(run);
@@ -432,12 +434,15 @@ export function opponentPool(run: RunState): PoolSlot[] {
   const m = matchupFor(run);
   const key = String(run.round);
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
-  const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId)].join('|');
+  const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId), run.daily ? dailyFoe(run.daily.day, run.round)?.runId ?? 'bot' : ''].join('|');
   if (poolCache?.key === cacheKey) return poolCache.slots;
   // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
   if (run.daily) {
     const o = slotOpponent(run, m, m.slot);
-    const slots: PoolSlot[] = [{ kind: 'bot', championId: o.championId, damage: damageProfile(o.championId, o.board, run.round), board: o.board, botName: o.name }];
+    const damage = damageProfile(o.championId, o.board, run.round);
+    const slots: PoolSlot[] = [o.g
+      ? { kind: 'ghost', championId: o.championId, name: o.name, wins: o.g.wins, lives: o.g.lives, damage, board: o.board }
+      : { kind: 'bot', championId: o.championId, damage, board: o.board, botName: o.name }];
     poolCache = { key: cacheKey, slots };
     return slots;
   }
@@ -479,11 +484,23 @@ function challengePool(run: RunState): PoolSlot[] {
 
 /** The opponent a pool slot stands for: the ghost's recorded board, else the bot that slot would field. Shared by the shop preview and fight(). */
 function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
+  const foe = run.daily ? dailyGhost(run) : null;
+  if (foe) return { g: foe, championId: foe.championId, board: foe.board, name: foe.name };
   const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
   const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, faceFilter(run));
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
+}
+
+/** Daily challenge: this round's opponent from the day's lineup (a regular player's board), or null for the day's bot. */
+function dailyGhost(run: RunState): GhostOpponent | null {
+  const f = dailyFoe(run.daily!.day, run.round);
+  if (!f) return null;
+  let restored: ReturnType<typeof restoreBoard>;
+  try { restored = restoreBoard(f.board); } catch { return null; }
+  if (!restored.board.bags.length) return null;
+  return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
 
 export interface BattleSetup {
@@ -525,7 +542,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const lastGhost = run.history[run.history.length - 1]?.ghost;
   const ch = run.challenge ? challengeOpponent(run.challenge, run.seed, run.round, lastGhost) : null;
   const scripted = run.tutorial ? tutorialEnemy(run.round) : ch ? { name: ch.name, board: ch.board, championId: ch.championId } : null;
-  // Daily: the day's fixed bots, never ghosts.
+  // Daily: the day's fixed opponent (a regular player's board from the day's lineup, else the day's bot).
   const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run) : null;
   const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
   const g = ch ?? picked?.g ?? null;
@@ -553,8 +570,9 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
 }
 
 /**
- * Plays one daily fight again from the stored board alone (leaderboard checks, dailyVerify.ts): the
- * opponent and the fight seed come from the day's seed, so the result must match what was recorded.
+ * Plays one daily fight again from the stored board alone (leaderboard checks, dailyBoard.ts): the
+ * opponent comes from the day's lineup (load it first, dailyFoes.ts) and the fight seed from the day's
+ * seed, so the result must match what was recorded.
  */
 export function replayDailyFight(daily: DailyTag, seed: number, championId: string, round: number, board: Board): { won: boolean; enemy: string; enemyChampion: string } {
   const run = { seed, round, championId, daily, history: new Array(round - 1) } as unknown as RunState;

@@ -231,6 +231,20 @@ export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typ
   }));
 }
 
+/**
+ * Candidates for a day's daily opponents (dailyFoes.ts): regular player runs from the current item set
+ * that were finished before `before`, newest first. Finished runs never change, so every device reads
+ * the same list all day. Public reads, like share links.
+ */
+export async function fetchFoeRuns(cfg: SupabaseConfig, before: number, limit: number, f: typeof fetch = fetch): Promise<GhostRun[]> {
+  const at = encodeURIComponent(new Date(before).toISOString());
+  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true&updated_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?${q}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
+  if (!res.ok) throw new Error(`daily opponents: ${res.status}`);
+  const rows: { data: GhostRun }[] = await res.json();
+  return rows.map((r) => r.data);
+}
+
 export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend> {
   const auth = supabaseAuth(cfg);
   await auth.token(); // fail fast (and fall back to local) if sign-in doesn't work
@@ -248,6 +262,7 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
     },
     fetchOne: (runId) => fetchRun(cfg, runId),
     dailyEntries: (day) => fetchDailyEntries(cfg, day),
+    foeRuns: (before, limit) => fetchFoeRuns(cfg, before, limit),
     async save(run) {
       // Upsert: insert the first round, update the same row each round after.
       await rest(`${TABLE}?on_conflict=run_id`, {
