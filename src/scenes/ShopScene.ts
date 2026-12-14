@@ -415,7 +415,7 @@ export class ShopScene extends Phaser.Scene {
     box.add(champIcon(this, 36, h / 2, foe.championId, 50).root);
     box.add(damageBadge(this, 36 + 20, h / 2 - 20, foe.damage, 10));
     box.add(text(this, 70, 12, 'Next opponent · tap to scout', 13, INK.gold));
-    const name = `🤖 ${foe.botName ?? 'Bot'} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
+    const name = `${foeLabel(foe)} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
     box.add(text(this, 70, 32, name.length > 24 ? name.slice(0, 23) + '…' : name, 18, '#f3efe0', { fontStyle: 'bold' }));
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
     box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); showFoeBoard(this, foe, this.run.round); } });
@@ -987,6 +987,9 @@ function recipeInfo(id: string): string | null {
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
 }
 
+/** Daily challenge: 👻 and the player's name for a recorded player (with their record), 🤖 and the name for the day's bot. */
+const foeLabel = (foe: PoolSlot) => (foe.kind === 'ghost' ? `👻 ${foe.name ?? 'A player'}` : `🤖 ${foe.botName ?? 'Bot'}`);
+
 /** Daily challenge: this round's opponent, its stats and its whole board (hover or tap items for details). */
 function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
   const root = scene.add.container(0, 0).setDepth(70);
@@ -1000,8 +1003,8 @@ function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
   root.add(g);
   const c = CHAMPIONS[foe.championId];
   root.add(champIcon(scene, PX + 64, PY + 66, foe.championId, 80).root);
-  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent`, 16, INK.gold, { fontStyle: 'bold' }));
-  root.add(text(scene, PX + 120, PY + 52, `🤖 ${foe.botName ?? 'Bot'} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent` + (foe.kind === 'ghost' ? ` · their record ${foe.wins ?? 0} wins, ${foe.lives ?? 0} lives` : ''), 16, INK.gold, { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 52, `${foeLabel(foe)} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
   const dl = text(scene, PX + 120, PY + 92, damageShort(foe.damage), 16, DAMAGE_TEXT[foe.damage.kind]);
   root.add(dl);
   const board = foe.board!;

@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { dailyFor } from '../src/game/daily';
+import { DAILY_ROUNDS, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { dailyRunProblem } from '../src/game/dailyBoard';
+import { ghosts, type GhostRun } from '../src/game/ghosts';
+import { fetchFoeRuns } from '../src/game/supabaseStore';
+import { START_LIVES, WINS_TO_WIN, applyResult, buy, fight, isOver, newRun, opponentPool, type RunState } from '../src/game/run';
+import { priceOf } from '../src/data';
+
+const store = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
+
+function play(run: RunState, skip = 0) {
+  for (let i = 0; i < 30 && !isOver(run); i++) {
+    for (let k = 0; k < run.shop.length; k++) {
+      const id = run.shop[k].defId;
+      if (id && (k + i + skip) % 3 !== 0 && run.gold >= priceOf(id)) buy(run, k);
+    }
+    applyResult(run, fight(run));
+  }
+}
+
+// A day far enough ahead that every run recorded here finished before it began.
+const DAY = '2031-03-01';
+const BEFORE = Date.parse(`${DAY}T00:00:00Z`);
+
+/** Finished regular runs, as other players would have left them in the pool. */
+function regularRuns(n: number): GhostRun[] {
+  const out: GhostRun[] = [];
+  for (let i = 0; i < n; i++) {
+    const run = newRun(1000 + i, ['brakka', 'lyra', 'wren', 'kesh'][i % 4]);
+    play(run, i);
+    out.push(structuredClone(ghosts.get(run.runId!)!));
+  }
+  return out;
+}
+const runs = regularRuns(8);
+
+describe('daily opponents from the regular pool', () => {
+  beforeEach(() => { store.clear(); setDailyLineup(DAY, null); });
+
+  it('matches the run limits', () => {
+    expect(DAILY_ROUNDS).toBe(WINS_TO_WIN + START_LIVES - 1);
+  });
+
+  it('picks the same lineup on every device, whatever order the runs arrive in', () => {
+    const a = pickLineup(DAY, runs);
+    const b = pickLineup(DAY, [...runs].reverse());
+    expect(a).toEqual(b);
+    expect(a['1']).toBeDefined();
+    // Another day, another lineup.
+    expect(pickLineup('2031-03-02', runs)).not.toEqual(a);
+  });
+
+  it('never uses daily runs, unfinished runs or runs finished after the day began', () => {
+    const d = dailyFor(DAY);
+    const daily = newRun(d.seed, d.championId, { daily: d });
+    play(daily);
+    const dailyRun = structuredClone(ghosts.get(daily.runId!)!);
+    const going = { ...structuredClone(runs[0]), runId: 'going', done: false };
+    const late = { ...structuredClone(runs[1]), runId: 'late', updatedAt: BEFORE + 1 };
+    // Only these three: nothing qualifies, so every round is the day's bot.
+    expect(pickLineup(DAY, [dailyRun, going, late])).toEqual({});
+    const lineup = pickLineup(DAY, [...runs, dailyRun, going, late]);
+    for (const f of Object.values(lineup)) expect(['going', 'late', dailyRun.runId]).not.toContain(f.runId);
+  });
+
+  it('spreads the day over different players before repeating one', () => {
+    const lineup = pickLineup(DAY, runs);
+    const r1to3 = ['1', '2', '3'].map((k) => lineup[k].runId);
+    expect(new Set(r1to3).size).toBe(3);
+  });
+
+  it('fights the lineup: same board for every player, shown before the fight, and leaderboard replays check out', () => {
+    setDailyLineup(DAY, pickLineup(DAY, runs));
+    const d = dailyFor(DAY);
+    const a = newRun(d.seed, d.championId, { daily: d });
+    const b = newRun(d.seed, d.championId, { daily: d });
+    expect(opponentPool(a)).toEqual(opponentPool(b));
+    const pool = opponentPool(a);
+    expect(pool).toHaveLength(1);
+    expect(pool[0].kind).toBe('ghost');
+    const setup = fight(a);
+    expect(setup.enemySource).toBe('ghost');
+    expect(setup.ghost?.runId).toBe(dailyFoe(DAY, 1)!.runId);
+    expect(setup.enemyBoard).toEqual(pool[0].board);
+    expect(setup.champions[1]).toBe(pool[0].championId);
+    applyResult(a, setup);
+    play(a);
+    expect(dailyRunProblem(structuredClone(ghosts.get(a.runId!)!), d)).toBeNull();
+    // Rounds the lineup has no one for: the day's bot.
+    const sparse = pickLineup(DAY, runs);
+    delete sparse['2'];
+    setDailyLineup(DAY, sparse);
+    const c = newRun(d.seed, d.championId, { daily: d });
+    applyResult(c, fight(c));
+    expect(opponentPool(c)[0].kind).toBe('bot');
+  });
+
+  it('keeps the daily runs it plays out of the normal pool and of later lineups', () => {
+    setDailyLineup(DAY, pickLineup(DAY, runs));
+    const d = dailyFor(DAY);
+    const run = newRun(d.seed, d.championId, { daily: d });
+    play(run);
+    const normal = newRun(7);
+    expect(ghosts.matchup(normal).ghosts.some((r) => r.runId === run.runId)).toBe(false);
+    const g = { ...structuredClone(ghosts.get(run.runId!)!), updatedAt: 0 };
+    const next = pickLineup('2031-03-02', [...runs, g]);
+    expect(Object.values(next).some((f) => f.runId === run.runId)).toBe(false);
+  });
+
+  it('fetches the lineup once and keeps it on the device', async () => {
+    let calls = 0;
+    const orig = ghosts.dailyFoeRuns.bind(ghosts);
+    ghosts.dailyFoeRuns = async (before: number) => { calls++; expect(before).toBe(BEFORE); return runs; };
+    try {
+      const l = await loadDailyFoes(DAY);
+      expect(l).toEqual(pickLineup(DAY, runs));
+      setDailyLineup(DAY, null);
+      // Read back from the device copy, no second fetch.
+      expect(await loadDailyFoes(DAY)).toEqual(l);
+      expect(calls).toBe(1);
+    } finally {
+      ghosts.dailyFoeRuns = orig;
+    }
+  });
+
+  it('leaves days before the switch on bots, so their leaderboards still replay', async () => {
+    const orig = ghosts.dailyFoeRuns.bind(ghosts);
+    ghosts.dailyFoeRuns = async () => { throw new Error('should not fetch'); };
+    try {
+      expect(await loadDailyFoes('2026-12-14')).toEqual({});
+      expect(dailyFoe('2026-12-14', 1)).toBeUndefined();
+    } finally {
+      ghosts.dailyFoeRuns = orig;
+    }
+  });
+
+  it('does not keep a failed fetch (offline): the next try fetches again', async () => {
+    const orig = ghosts.dailyFoeRuns.bind(ghosts);
+    ghosts.dailyFoeRuns = async () => null;
+    try {
+      expect(await loadDailyFoes(DAY)).toBeNull();
+      expect(dailyFoe(DAY, 1)).toBeUndefined();
+    } finally {
+      ghosts.dailyFoeRuns = orig;
+    }
+  });
+
+  it('asks Supabase only for finished regular runs from before the day began', async () => {
+    let url = '';
+    const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ data: runs[0] }] }; }) as unknown as typeof fetch;
+    const got = await fetchFoeRuns({ url: 'https://x.supabase.co', key: 'k' }, BEFORE, 150, f);
+    expect(got).toEqual([runs[0]]);
+    expect(url).toContain('data->daily=is.null');
+    expect(url).toContain('done=is.true');
+    expect(url).toContain('source=eq.player');
+    expect(url).toContain(`updated_at=lt.${encodeURIComponent(new Date(BEFORE).toISOString())}`);
+    expect(url).toContain('limit=150');
+  });
+});
