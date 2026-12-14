@@ -1,0 +1,121 @@
+/**
+ * Art for the season items (data/seasonItems.ts), in the same layout as itemArt.ts: 100 units per cell in the
+ * item's unrotated bounding box, clipped to its real cells. Placeholder drawings until the painted pass reaches them.
+ */
+const O = '#241a14';
+const HI = 'rgba(255,255,255,0.38)';
+const NS = 'stroke="none"';
+const steel = '#cfd8e3', steelD = '#8796a8', gold = '#f2b631', goldD = '#b8790f';
+const wood = '#b57a44', woodD = '#74492a', leatherD = '#6e3c1f', cream = '#f1e4c3';
+const wine = '#7a1f3d', wineD = '#4a1026', thorn = '#3f6b34', voidP = '#3a1f63', voidL = '#8b5cf6', rune = '#7dd3fc';
+
+const pts = (p: number[]) => p.join(' ');
+const poly = (p: number[], fill: string, extra = '') => `<polygon points="${pts(p)}" fill="${fill}" ${extra}/>`;
+const path = (d: string, fill: string, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
+const circ = (cx: number, cy: number, r: number, fill: string, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" ${extra}/>`;
+const rect = (x: number, y: number, w: number, h: number, fill: string, rx = 0, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" ${extra}/>`;
+const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = '') => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
+const line = (d: string, color: string, w: number, extra = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" ${extra}/>`;
+const rod = (d: string, color: string, w: number) => line(d, O, w + 10) + line(d, color, w);
+const spark = (x: number, y: number, r: number, fill = '#fff6c9') =>
+  poly([x, y - r, x + r * 0.28, y - r * 0.28, x + r, y, x + r * 0.28, y + r * 0.28, x, y + r, x - r * 0.28, y + r * 0.28, x - r, y, x - r * 0.28, y - r * 0.28], fill, 'stroke-width="3"');
+/** A wilted rose head: dark petals curling in. */
+const rose = (x: number, y: number, r: number) =>
+  circ(x, y, r, wine) + path(`M${x - r * 0.7} ${y} Q${x} ${y - r * 1.1} ${x + r * 0.7} ${y} Q${x} ${y + r * 0.5} ${x - r * 0.7} ${y}Z`, '#a32a52', NS) +
+  line(`M${x - r * 0.3} ${y} Q${x} ${y - r * 0.5} ${x + r * 0.3} ${y} Q${x} ${y + r * 0.3} ${x - r * 0.1} ${y + r * 0.05}`, wineD, 3);
+/** A straight sword pointing up: tip (x, y0), blade to y1, then guard and grip down to y2. */
+const sword = (x: number, y0: number, y1: number, y2: number, bw: number, blade: string, guard: string) =>
+  poly([x, y0, x + bw, y0 + bw * 1.6, x + bw, y1, x - bw, y1, x - bw, y0 + bw * 1.6], blade) +
+  poly([x, y0 + 8, x + bw * 0.35, y0 + bw * 1.6, x + bw * 0.35, y1 - 4, x, y1 - 4], HI, NS) +
+  rect(x - bw * 2.1, y1, bw * 4.2, 14, guard, 6) + rect(x - 8, y1 + 14, 16, y2 - y1 - 30, leatherD, 4) + circ(x, y2 - 10, 11, guard);
+
+export const SEASON_ART: Record<string, string> = {
+  withering_charm: // Rare 1x3, HP + Wound (Leech Fang + Garnet Shard): a wilted rose on a cord with a fang hanging under it
+    line('M50 8 Q30 50 50 92', leatherD, 6) + line('M50 8 Q70 50 50 92', leatherD, 6) +
+    path('M50 150 Q22 150 20 176 Q44 172 50 150Z', thorn) + path('M50 150 Q78 150 80 176 Q56 172 50 150Z', thorn) +
+    rose(50, 122, 34) +
+    path('M34 180 Q50 168 66 180 Q64 240 50 288 Q38 240 34 180Z', cream) + path('M44 186 Q46 230 50 268', 'none', `stroke="${HI}" stroke-width="5"`) +
+    circ(74, 96, 5, '#c0392b', NS) + circ(24, 140, 4, '#c0392b', NS),
+
+  twinward_guard: // Rare 2x2, armor + MR + shorter crowd control (Warded Bracer + Hexward Scarf): a bracer, half steel, half warded cloth
+    path('M40 22 H160 L176 178 H24Z', steelD) +
+    path('M40 22 H100 V178 H24Z', steel) + path('M100 22 H160 L176 178 H100Z', '#5a3fa6') +
+    rect(34, 22, 132, 16, gold, 6) + rect(20, 162, 160, 16, gold, 6) +
+    line('M52 60 H88 M48 96 H88 M44 132 H88', '#9aa7b8', 5) +
+    path('M138 64 L158 100 L138 136 L118 100Z', 'none', `stroke="${rune}" stroke-width="6"`) + circ(138, 100, 7, rune, NS) +
+    path('M46 44 Q52 90 40 150', 'none', `stroke="${HI}" stroke-width="7"`),
+
+  honed_shortsword: // Rare 1x3, AD + armor pen (Whetstone + Wooden Sword): a keen short blade with a sparkle on its edge
+    sword(50, 10, 206, 290, 17, steel, goldD) + line('M33 60 L33 200', '#ffffff', 3) + spark(26, 70, 13) + spark(74, 150, 8),
+
+  voidglass_shard: // Rare 1x3, AP + magic pen (Dark Shard + Sparkcaster Wand): a tall splinter of dark glass
+    circ(50, 150, 56, 'rgba(139,92,246,0.18)', NS) +
+    poly([50, 8, 82, 96, 70, 250, 50, 292, 28, 240, 18, 110], voidP) +
+    poly([50, 8, 50, 292, 28, 240, 18, 110], '#2a1650', NS) + poly([50, 8, 82, 96, 50, 130], voidL, NS) +
+    line('M50 130 L70 250 M50 130 L18 110 M50 130 V292', '#c4b5fd', 2.5) + spark(66, 60, 10, '#e9d5ff') + spark(30, 200, 7, '#c4b5fd'),
+
+  gravetoll_cleaver: // Epic ['##','##','#.','#.'], AD + HP + Wound (Withering Charm + Honed Shortsword): a heavy cleaver, haft down its back
+    rod('M50 196 V384', wood, 26) + rect(34, 330, 32, 14, goldD, 4) + rect(34, 366, 32, 22, woodD, 6) +
+    path('M24 18 H150 Q186 24 186 70 V150 Q150 188 96 184 L24 184Z', steelD) +
+    path('M96 184 Q150 188 186 150 V120 Q150 160 90 160Z', steel, NS) + path('M36 30 H140 Q160 34 168 50', 'none', `stroke="${HI}" stroke-width="8"`) +
+    circ(152, 52, 12, O) + line('M40 70 Q90 90 60 150', wine, 7) + circ(58, 152, 9, wine, NS) + circ(84, 110, 6, wine, NS),
+
+  witherbloom_censer: // Epic ['.#.','.#.','###','.#.'], AP + HP + Wound (Withering Charm + Voidglass Shard): a smoking censer on its chain
+    [22, 62, 102, 142].map((y) => ell(150, y + 16, 14, 22, 'none', `stroke="${goldD}" stroke-width="8"`)).join('') +
+    path('M120 30 Q104 70 124 110 Q108 140 126 176', 'none', `stroke="rgba(196,181,253,0.7)" stroke-width="9"`) +
+    path('M184 50 Q196 90 178 126 Q192 150 176 178', 'none', `stroke="rgba(196,181,253,0.5)" stroke-width="7"`) +
+    path('M22 232 Q24 204 60 204 H240 Q276 204 278 232 Q270 292 150 296 Q30 292 22 232Z', goldD) +
+    path('M40 236 Q46 218 70 218 H230 Q254 218 260 236Z', gold, NS) +
+    [70, 110, 150, 190, 230].map((x) => path(`M${x - 12} 262 q12 -22 24 0 q-12 18 -24 0Z`, voidP, 'stroke-width="3"')).join('') +
+    path('M118 296 H182 L170 340 H130Z', goldD) + rect(108, 340, 84, 20, gold, 8) + rose(150, 196, 22) + spark(236, 228, 9, '#e9d5ff'),
+
+  briarwound_plate: // Epic ['###','###','.#.'], armor + HP + thorns + Wound (Withering Charm + Spiked Shield): a breastplate wrapped in briars
+    path('M30 30 Q70 16 110 36 Q150 54 190 36 Q230 16 270 30 L286 120 Q280 176 204 196 L190 286 H110 L96 196 Q20 176 14 120Z', steelD) +
+    path('M44 44 Q74 34 106 50 Q150 70 194 50 Q226 34 256 44 L268 118 Q262 160 196 178 H104 Q38 160 32 118Z', steel, NS) +
+    line('M150 66 V280', steelD, 5) + path('M52 56 Q60 100 50 140', 'none', `stroke="${HI}" stroke-width="9"`) +
+    line('M20 150 Q80 90 150 130 Q220 170 282 96', thorn, 10) +
+    [[52, 116], [100, 104], [128, 120], [176, 140], [224, 140], [262, 110]].map(([x, y], i) => poly([x - 7, y + (i % 2 ? 8 : -8), x + 7, y + (i % 2 ? 8 : -8), x, y + (i % 2 ? 30 : -30)], thorn)).join('') +
+    rose(150, 130, 24) + rect(118, 250, 64, 14, goldD, 5),
+
+  paragon_bulwark: // Epic ['###','###','.#.','.#.'], armor + MR + shorter crowd control (Twinward Guard + Chain Hauberk): a tall kite shield, steel and violet
+    path('M18 18 H282 V140 Q282 190 196 196 L150 390 L104 196 Q18 190 18 140Z', goldD) +
+    path('M34 34 H150 V372 L116 190 Q34 180 34 136Z', steel, NS) + path('M150 34 H266 V136 Q266 180 184 190 L150 372Z', '#5a3fa6', NS) +
+    line('M150 34 V372', gold, 8) + line('M34 100 H266', gold, 8) +
+    circ(150, 100, 30, gold) + path('M150 78 L168 100 L150 122 L132 100Z', rune, 'stroke-width="3"') +
+    path('M50 48 Q60 90 50 150', 'none', `stroke="${HI}" stroke-width="9"`) + spark(232, 60, 10),
+
+  spellbreaker_shortblade: // Rare 1x4, AD + MR (Wooden Sword + Hexward Scarf): a slim blade etched with warding runes, a scarf knotted at the guard
+    sword(50, 10, 292, 392, 16, '#b9c6e4', '#5a3fa6') +
+    [70, 120, 170, 220].map((y) => path(`M50 ${y} l10 14 l-10 14 l-10 -14Z`, 'none', `stroke="${rune}" stroke-width="4"`)).join('') +
+    path('M30 300 Q8 320 16 360 Q30 340 40 310Z', '#7c5cd6') + path('M70 300 Q92 326 80 372 Q66 344 60 310Z', '#7c5cd6'),
+
+  battle_hymnal: // Rare 2x2, attack speed + mana (Primer Tome + Quill Dagger): a war songbook with a horn on its cover
+    rect(22, 18, 156, 164, '#7a1f1f', 12) + rect(22, 18, 26, 164, '#561414', 8) + rect(54, 30, 112, 140, '#a12b2b', 8, NS) +
+    path('M70 120 Q70 78 110 70 L150 54 V96 L118 104 Q100 110 100 130 Q100 146 84 146 Q70 144 70 120Z', gold) +
+    ell(150, 75, 9, 22, goldD) + line('M64 152 h8 M80 160 h10 M118 150 q14 -6 20 6', cream, 4) +
+    [34, 166].map((y) => circ(35, y, 6, gold)).join('') + path('M60 34 H160', 'none', `stroke="${HI}" stroke-width="6"`),
+
+  magebane_edge: // Epic 2x4, AD + MR + low-HP shield (Spellbreaker Shortblade + H.A. Sword): a broad greatsword with a warded core
+    circ(100, 170, 90, 'rgba(125,211,252,0.14)', NS) +
+    poly([100, 8, 140, 60, 140, 286, 60, 286, 60, 60], '#b9c6e4') + poly([100, 20, 114, 60, 114, 280, 100, 280], HI, NS) +
+    line('M100 60 V280', '#5a3fa6', 12) +
+    [90, 150, 210].map((y) => path(`M100 ${y} l14 20 l-14 20 l-14 -20Z`, rune, 'stroke-width="3"')).join('') +
+    path('M22 286 H178 L164 314 H36Z', '#5a3fa6') + rect(86, 314, 28, 56, leatherD, 5) + circ(100, 380, 15, gold) +
+    spark(158, 40, 12) + spark(40, 240, 8, rune),
+
+  dullward_aegis: // Epic ['.##.','####','.##.'], armor + MR + HP + crit defense (Twinward Guard + Troll Hide): a thick round shield of hide over steel
+    rect(12, 112, 376, 76, steelD, 16) + rect(24, 124, 60, 52, steel, 8, NS) + rect(316, 124, 60, 52, steel, 8, NS) +
+    circ(40, 150, 8, gold) + circ(360, 150, 8, gold) +
+    circ(200, 150, 96, steelD) + circ(200, 150, 80, '#6f9450') +
+    [[160, 110, 14], [238, 112, 11], [170, 196, 15], [246, 186, 12], [140, 158, 8]].map(([x, y, r]) => circ(x, y, r, '#55783a', NS)).join('') +
+    [0, 60, 120, 180, 240, 300].map((a) => circ(200 + Math.cos((a * Math.PI) / 180) * 88, 150 + Math.sin((a * Math.PI) / 180) * 88, 6, gold)).join('') +
+    circ(200, 150, 30, steel) + circ(200, 150, 16, goldD) + path('M140 96 Q166 70 204 68', 'none', `stroke="${HI}" stroke-width="9"`),
+
+  warchanters_glaive: // Epic ['.#','##','##','#.','#.','#.'], AD + attack speed + mana (Battle Hymnal + Twinblades): a glaive with a war banner under the blade
+    rod('M50 250 V586', wood, 22) + rect(36, 560, 28, 28, goldD, 6) +
+    path('M150 12 Q196 130 160 290 L40 290 L40 118 Q98 114 106 98 Q126 58 150 12Z', steel) +
+    path('M150 30 Q178 130 150 270 L120 270 Q150 150 140 60Z', HI, NS) + 
+    rect(28, 282, 140, 18, gold, 7) +
+    path('M62 310 H22 Q10 350 26 392 L44 372 L62 396Z', '#a12b2b') + line('M30 330 h20 M30 350 h16', cream, 4) +
+    spark(168, 60, 11) + circ(50, 440, 7, rune, NS) + circ(50, 500, 7, rune, NS),
+};

@@ -1,8 +1,10 @@
 import type { ItemDef } from './types';
 import { PLANT_ITEMS } from './plants';
+import { SEASON_ITEMS, SEASON_RECIPES } from './seasonItems';
+import { isVaulted, seasonReached } from './seasons';
 
 // Items give the champion stats. Weapon/Magic/Armor tags drive neighbour effects.
-export const ITEMS: ItemDef[] = [
+const BASE_ITEMS: ItemDef[] = [
   // Neutral
   { kind: 'item', id: 'wooden_sword', name: 'Wooden Sword', rarity: 'Common', w: 1, h: 2, tags: ['Weapon'], icon: '🗡️',
     desc: '+8 AD.', stats: { ad: 8 } },
@@ -160,7 +162,7 @@ export const ITEMS: ItemDef[] = [
   ...PLANT_ITEMS,
 ];
 
-export const RECIPES: { a: string; b: string; result: string }[] = [
+const BASE_RECIPES: Recipe[] = [
   // Blue (Rare) parts from tier-1 items
   { a: 'wooden_sword', b: 'quill_dagger', result: 'twinquiver' },
   { a: 'quill_dagger', b: 'agility_cloak', result: 'zephyr_charm' },
@@ -199,4 +201,19 @@ export const RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'warding_cloak', b: 'wraith_cowl', result: 'natures_bulwark' },
 ];
 
+export type Recipe = { a: string; b: string; result: string };
+
+/**
+ * Every item the game knows. Season items whose season isn't active yet, and items the active season rotated out,
+ * are flagged `retired` here (seasons.ts): still loadable from saves, ghosts and replays, but out of shops, bots,
+ * recipes and the Item index.
+ */
+export const ITEMS: ItemDef[] = [...BASE_ITEMS, ...SEASON_ITEMS].map((i) =>
+  !i.retired && (!seasonReached(i.season) || isVaulted(i.id)) ? { ...i, retired: true } : i);
+
 export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+/** Every recipe, including ones the active season doesn't offer. Prices use these, so an item out of the pool keeps its worth. */
+export const ALL_RECIPES: Recipe[] = [...BASE_RECIPES, ...SEASON_RECIPES];
+/** Recipes that work right now: nothing retired on either side. */
+export const RECIPES: Recipe[] = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));

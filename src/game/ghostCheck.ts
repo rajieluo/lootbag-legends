@@ -6,6 +6,7 @@
  * checked against what a real run could have at that round, and rounds that fail are dropped:
  *   - the record going in is possible (wins 0-9, lives 1-5, no more wins than fights so far);
  *   - every champion item belongs to the ghost's champion;
+ *   - no item comes from a season that isn't active on this device (data/seasons.ts);
  *   - items that can only be bought (not combined) are offered by that round (Rares from 3, Epics
  *     from 6, Legendaries from 9), except the champion's starters (Rex starts with a Lucky Coin);
  *   - Hektor-style upgrades aren't picked before they're due;
@@ -15,7 +16,7 @@
  * It is generous on purpose: an honest board must never fail, so it only catches boards that are
  * clearly impossible. Unknown item ids are skipped here; restoreBoard drops them anyway.
  */
-import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, RARITY_MIN_ROUND, craftCost, migrateId, priceOf } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, RARITY_MIN_ROUND, craftCost, migrateId, priceOf, seasonReached } from '../data';
 import type { Board } from './grid';
 import { picksDue } from './upgrades';
 import { incomeFor, START_GOLD, START_LIVES, WINS_TO_WIN } from './run';
@@ -61,6 +62,8 @@ export function ghostRoundProblem(
     const def = ITEM_BY_ID[migrateId(raw.defId)];
     if (!def) continue;
     if (def.champion && def.champion !== championId) return `${def.name} belongs to another champion`;
+    // Season items before their season is live here (someone previewing a season): never fought by other players.
+    if (!seasonReached(def.season)) return `${def.name} is not out yet`;
     if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round + (opts.shopShift ?? 0) && !champ.starter.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
     coins += def.goldPerRound ?? 0;
   }
