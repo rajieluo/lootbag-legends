@@ -34,11 +34,12 @@ export const SEASONS: SeasonDef[] = [
       'gravetoll_cleaver', 'witherbloom_censer', 'briarwound_plate', 'paragon_bulwark',
       // second paths for the new blues (Roger, Dec 14)
       'warlords_gauntlet', 'platesplitter_saber', 'voidward_shroud',
+      // penetration purples kept apart from the Wound line (Roger, Dec 14)
+      'keenstring_shortbow', 'voidscript_grimoire',
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
-    // a purple still builds at least two while this season is on, leaning on H.A. Sword and Big Staff routes, which
-    // Roger said can be cut back (4 -> 2 and 5 -> 3). It is 9 out for 11 in: no tenth can leave without dropping a blue
-    // to one path or taking a champion's core item, so Season 1 grows the pool by 2 unless Roger decides otherwise.
+    // a purple still builds at least two while this season is on, leaning on Big Staff routes (5 -> 3); H.A. Sword
+    // keeps 3 (Roger). It is 8 out for 13 in, so Season 1 grows the pool by 5 unless Roger picks more to rotate out.
     itemsOut: [
       'stillstone_hourglass', 'wardveil_scepter', 'sorrowveil', 'echoing_lantern',
       'titans_girdle', 'bramble_mail', 'specter_waltz',

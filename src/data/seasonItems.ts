@@ -20,9 +20,9 @@ export const SEASON_ITEMS: ItemDef[] = [
     desc: '+16 AP. Ignore 12% MR.', stats: { ap: 16 }, magicPen: 0.12 },
   // ---- Season 1 purples (blue + blue) ----
   { kind: 'item', id: 'gravetoll_cleaver', name: 'Gravetoll Cleaver', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓', season: 1,
-    desc: '+28 AD. +45 HP. Autoattacks Wound: enemy heals 40% less for 3s. Unique.', stats: { ad: 28, hp: 45 }, wound: { pct: 0.4, on: 'auto', duration: WOUND_S } },
+    desc: '+24 AD. +30% attack speed. +45 HP. Autoattacks Wound: enemy heals 40% less for 3s. Unique.', stats: { ad: 24, as: 0.3, hp: 45 }, wound: { pct: 0.4, on: 'auto', duration: WOUND_S } },
   { kind: 'item', id: 'witherbloom_censer', name: 'Witherbloom Censer', rarity: 'Epic', w: 3, h: 4, tags: ['Magic'], icon: '🏺', season: 1,
-    desc: '+45 AP. +45 HP. Skills and Ult Wound: enemy heals 40% less for 3s. Unique.', stats: { ap: 45, hp: 45 }, wound: { pct: 0.4, on: 'skill', duration: WOUND_S } },
+    desc: '+40 AP. +80 HP. Skills and Ult Wound: enemy heals 40% less for 3s. Unique.', stats: { ap: 40, hp: 80 }, wound: { pct: 0.4, on: 'skill', duration: WOUND_S } },
   { kind: 'item', id: 'briarwound_plate', name: 'Briarwound Plate', rarity: 'Epic', w: 3, h: 3, tags: ['Armor'], icon: '🌹', season: 1,
     desc: '+45 armor. +40 HP. Thorns 3. Enemies that damage you are Wounded: they heal 40% less for 3s. Unique.', stats: { armor: 45, hp: 40, thorns: 3 }, wound: { pct: 0.4, on: 'struck', duration: WOUND_S } },
   { kind: 'item', id: 'paragon_bulwark', name: 'Paragon Bulwark', rarity: 'Epic', w: 3, h: 4, tags: ['Armor'], icon: '🛡️', season: 1,
@@ -34,6 +34,10 @@ export const SEASON_ITEMS: ItemDef[] = [
     desc: '+26 AD. +45 HP. Ignore 22% armor. Melee autoattacks stun 0.2s, once per second. Unique.', stats: { ad: 26, hp: 45 }, armorPen: 0.22, crushingBlow: { maxHpPct: 0, stun: 0.2, cooldown: 1 } },
   { kind: 'item', id: 'voidward_shroud', name: 'Voidward Shroud', rarity: 'Epic', w: 3, h: 3, tags: ['Armor', 'Magic'], icon: '🧥', season: 1,
     desc: '+30 AP. +40 MR. +25 HP. +12 haste. Ignore 15% MR.', stats: { ap: 30, mr: 40, hp: 25, haste: 12 }, magicPen: 0.15 },
+  { kind: 'item', id: 'keenstring_shortbow', name: 'Keenstring Shortbow', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🏹', season: 1,
+    desc: '+16 AD. +40% attack speed. Ignore 25% armor. Unique.', stats: { ad: 16, as: 0.4 }, armorPen: 0.25 },
+  { kind: 'item', id: 'voidscript_grimoire', name: 'Voidscript Grimoire', rarity: 'Epic', w: 3, h: 3, tags: ['Magic'], icon: '📕', season: 1,
+    desc: '+45 AP. +15 start mana. +2 mana regen. Ignore 22% MR.', stats: { ap: 45, mana: 15, manaRegen: 2 }, magicPen: 0.22 },
   // ---- Season 2 blues ----
   { kind: 'item', id: 'spellbreaker_shortblade', name: 'Spellbreaker Shortblade', rarity: 'Rare', w: 1, h: 4, tags: ['Weapon'], icon: '🗡️', season: 2,
     desc: '+8 AD. +28 MR.', stats: { ad: 8, mr: 28 } },
@@ -57,12 +61,14 @@ export const SEASON_SHAPES: Record<string, string[]> = {
   warlords_gauntlet: ['##.', '###', '###'], // armored fist, thumb side short
   platesplitter_saber: ['..#', '.##', '.#.', '##.', '#..'], // curved saber, tip up
   voidward_shroud: ['###', '###', '#.#'], // cloak, split at the hem
+  keenstring_shortbow: ['##', '#.', '#.', '##'], // bow: grip on the left, limbs curling right
+  voidscript_grimoire: ['###', '###', '#..'], // closed book with a ribbon hanging from its spine
   dullward_aegis: ['.##.', '####', '.##.'], // round shield
   warchanters_glaive: ['.#', '##', '##', '#.', '#.', '#.'], // glaive: blade over a long shaft
 };
 /** Real cell counts where they differ from w x h. */
 export const SEASON_SHAPE_CELLS: Record<string, number> = {
-  gravetoll_cleaver: 6, witherbloom_censer: 6, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, dullward_aegis: 8, warchanters_glaive: 8,
+  gravetoll_cleaver: 6, witherbloom_censer: 6, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, keenstring_shortbow: 6, voidscript_grimoire: 7, dullward_aegis: 8, warchanters_glaive: 8,
 };
 
 export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
@@ -71,13 +77,16 @@ export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'warded_bracer', b: 'null_mantle', result: 'twinward_guard' },
   { a: 'whetstone', b: 'wooden_sword', result: 'honed_shortsword' },
   { a: 'dark_shard', b: 'sparkcaster_wand', result: 'voidglass_shard' },
-  { a: 'withering_charm', b: 'honed_shortsword', result: 'gravetoll_cleaver' },
-  { a: 'withering_charm', b: 'voidglass_shard', result: 'witherbloom_censer' },
+  { a: 'withering_charm', b: 'twinquiver', result: 'gravetoll_cleaver' },
+  { a: 'withering_charm', b: 'wailing_mask', result: 'witherbloom_censer' },
   { a: 'withering_charm', b: 'spiked_shield', result: 'briarwound_plate' },
   { a: 'twinward_guard', b: 'chain_hauberk', result: 'paragon_bulwark' },
   { a: 'twinward_guard', b: 'war_hammer', result: 'warlords_gauntlet' },
   { a: 'honed_shortsword', b: 'war_hammer', result: 'platesplitter_saber' },
   { a: 'voidglass_shard', b: 'wraith_cowl', result: 'voidward_shroud' },
+  // Wound and penetration never share a recipe (Roger, Dec 14)
+  { a: 'honed_shortsword', b: 'hunters_recurve', result: 'keenstring_shortbow' },
+  { a: 'voidglass_shard', b: 'runic_codex', result: 'voidscript_grimoire' },
   // Season 2
   { a: 'wooden_sword', b: 'null_mantle', result: 'spellbreaker_shortblade' },
   { a: 'primer_tome', b: 'quill_dagger', result: 'battle_hymnal' },

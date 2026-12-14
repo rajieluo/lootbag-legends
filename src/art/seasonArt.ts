@@ -54,13 +54,13 @@ export const SEASON_ART: Record<string, string> = {
     poly([50, 8, 50, 292, 28, 240, 18, 110], '#2a1650', NS) + poly([50, 8, 82, 96, 50, 130], voidL, NS) +
     line('M50 130 L70 250 M50 130 L18 110 M50 130 V292', '#c4b5fd', 2.5) + spark(66, 60, 10, '#e9d5ff') + spark(30, 200, 7, '#c4b5fd'),
 
-  gravetoll_cleaver: // Epic ['##','##','#.','#.'], AD + HP + Wound (Withering Charm + Honed Shortsword): a heavy cleaver, haft down its back
+  gravetoll_cleaver: // Epic ['##','##','#.','#.'], AD + HP + Wound (Withering Charm + Twinblades): a heavy cleaver, haft down its back
     rod('M50 196 V384', wood, 26) + rect(34, 330, 32, 14, goldD, 4) + rect(34, 366, 32, 22, woodD, 6) +
     path('M24 18 H150 Q186 24 186 70 V150 Q150 188 96 184 L24 184Z', steelD) +
     path('M96 184 Q150 188 186 150 V120 Q150 160 90 160Z', steel, NS) + path('M36 30 H140 Q160 34 168 50', 'none', `stroke="${HI}" stroke-width="8"`) +
     circ(152, 52, 12, O) + line('M40 70 Q90 90 60 150', wine, 7) + circ(58, 152, 9, wine, NS) + circ(84, 110, 6, wine, NS),
 
-  witherbloom_censer: // Epic ['.#.','.#.','###','.#.'], AP + HP + Wound (Withering Charm + Voidglass Shard): a smoking censer on its chain
+  witherbloom_censer: // Epic ['.#.','.#.','###','.#.'], AP + HP + Wound (Withering Charm + Wailing Mask): a smoking censer on its chain
     [22, 62, 102, 142].map((y) => ell(150, y + 16, 14, 22, 'none', `stroke="${goldD}" stroke-width="8"`)).join('') +
     path('M120 30 Q104 70 124 110 Q108 140 126 176', 'none', `stroke="rgba(196,181,253,0.7)" stroke-width="9"`) +
     path('M184 50 Q196 90 178 126 Q192 150 176 178', 'none', `stroke="rgba(196,181,253,0.5)" stroke-width="7"`) +
@@ -107,6 +107,24 @@ export const SEASON_ART: Record<string, string> = {
     line('M60 120 Q90 150 70 196 M240 120 Q210 150 230 196', voidL, 5) +
     poly([150, 62, 172, 96, 150, 136, 128, 96], voidL) + poly([150, 62, 172, 96, 150, 96], '#c4b5fd', NS) +
     line('M22 230 V280 M278 230 V280', voidL, 5) + spark(222, 60, 9, '#e9d5ff') + spark(66, 70, 7, '#c4b5fd'),
+
+  keenstring_shortbow: // Epic ['##','#.','#.','##'], AD + attack speed + armor pen (Honed Shortsword + Hunter's Recurve): a short bow with a steel-tipped arrow on the grip
+    line('M176 30 L176 100 M176 300 L176 370', cream, 4) +
+    rod('M178 34 Q20 60 34 200 Q20 340 178 366', wood, 22) +
+    path('M168 44 Q52 70 50 190', 'none', `stroke="${HI}" stroke-width="7"`) +
+    rect(18, 160, 36, 80, leatherD, 10) + rect(18, 176, 36, 8, gold, 0, NS) + rect(18, 216, 36, 8, gold, 0, NS) +
+    circ(178, 34, 12, gold) + circ(178, 366, 12, gold) +
+    rod('M74 330 L74 96', woodD, 8) + poly([74, 56, 94, 104, 74, 94, 54, 104], steel) + poly([74, 56, 94, 104, 74, 94], HI, NS) +
+    poly([62, 330, 74, 300, 86, 330, 86, 352, 74, 338, 62, 352], wine, 'stroke-width="3"') + spark(74, 40, 10),
+
+  voidscript_grimoire: // Epic ['###','###','#..'], AP + mana + magic pen (Voidglass Shard + Runic Codex): a dark tome with a void-glass gem and a ribbon
+    rect(44, 176, 26, 112, voidL, 4) + poly([44, 288, 57, 270, 70, 288], voidP, NS) +
+    rect(14, 14, 272, 176, voidP, 14) + rect(14, 14, 40, 176, '#2a1650', 10) +
+    rect(64, 28, 208, 148, '#4c2a85', 8, NS) + rect(64, 28, 208, 148, 'none', 8, `stroke="${gold}" stroke-width="5"`) +
+    [22, 268].map((x) => [22, 168].map((y) => circ(x === 22 ? 76 : 260, y === 22 ? 40 : 164, 8, gold)).join('')).join('') +
+    poly([168, 54, 204, 102, 168, 150, 132, 102], voidL) + poly([168, 54, 204, 102, 168, 102], '#c4b5fd', NS) +
+    line('M100 70 h28 M100 134 h28 M208 70 h28 M208 134 h28', rune, 5) +
+    path('M24 30 V172', 'none', `stroke="${HI}" stroke-width="7"`) + spark(236, 48, 9, '#e9d5ff'),
 
   spellbreaker_shortblade: // Rare 1x4, AD + MR (Wooden Sword + Hexward Scarf): a slim blade etched with warding runes, a scarf knotted at the guard
     sword(50, 10, 292, 392, 16, '#b9c6e4', '#5a3fa6') +

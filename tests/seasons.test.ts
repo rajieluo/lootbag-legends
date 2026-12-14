@@ -56,9 +56,9 @@ describe('season config', () => {
     for (const s of SEASONS)
       expect([...s.itemsIn].sort()).toEqual(SEASON_ITEMS.filter((i) => i.season === s.id).map((i) => i.id).sort());
   });
-  it('Season 1 rotates out real, unretired Epics: 8 out for 11 in, Crimson Drinker stays (Roger)', () => {
+  it('Season 1 rotates out real, unretired Epics: 8 out for 13 in, Crimson Drinker stays (Roger)', () => {
     const s1 = SEASONS[0];
-    expect(s1.itemsIn.length).toBe(11);
+    expect(s1.itemsIn.length).toBe(13);
     expect(s1.itemsOut.length).toBe(8);
     expect(s1.itemsOut).not.toContain('crimson_drinker');
     for (const id of s1.itemsOut) {
@@ -87,6 +87,12 @@ describe('season items', () => {
     for (const i of SEASON_ITEMS) expect(SEASON_RECIPES.some((r) => r.result === i.id), i.id).toBe(true);
     for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare'))
       expect(SEASON_RECIPES.some((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === i.season), i.id).toBe(true);
+    // Wound and penetration stay on separate items and separate build paths (Roger, Dec 14)
+    const pen = (id: string) => !!(ITEM_BY_ID[id].armorPen || ITEM_BY_ID[id].magicPen);
+    for (const r of SEASON_RECIPES) {
+      const ids = [r.a, r.b, r.result];
+      expect(ids.some((id) => ITEM_BY_ID[id].wound) && ids.some(pen), r.result).toBe(false);
+    }
     // the Season 1 blues each build two purples inside Season 1
     for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare' && x.season === 1))
       expect(SEASON_RECIPES.filter((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === 1).length, i.id).toBeGreaterThanOrEqual(2);
