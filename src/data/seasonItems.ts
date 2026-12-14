@@ -31,7 +31,7 @@ export const SEASON_ITEMS: ItemDef[] = [
   { kind: 'item', id: 'warlords_gauntlet', name: "Warlord's Gauntlet", rarity: 'Epic', w: 3, h: 3, tags: ['Armor', 'Weapon'], icon: '🥊', season: 1,
     desc: '+16 AD. +50 HP. +20 armor. +20 MR. Stuns, roots, taunts and slows on you are 30% shorter. Unique.', stats: { ad: 16, hp: 50, armor: 20, mr: 20 }, tenacity: 0.3 },
   { kind: 'item', id: 'bloodforge_saber', name: 'Bloodforge Saber', rarity: 'Epic', w: 3, h: 5, tags: ['Weapon'], icon: '🗡️', season: 1,
-    desc: '+30 AD. +30 HP. Ignore 22% armor. Unique.', stats: { ad: 30, hp: 30 }, armorPen: 0.22 },
+    desc: '+24 AD. +70 HP. Ignore 22% armor. Unique.', stats: { ad: 24, hp: 70 }, armorPen: 0.22 },
   { kind: 'item', id: 'voidward_shroud', name: 'Voidward Shroud', rarity: 'Epic', w: 3, h: 3, tags: ['Armor', 'Magic'], icon: '🧥', season: 1,
     desc: '+30 AP. +40 MR. +25 HP. +12 haste. Ignore 15% MR.', stats: { ap: 30, mr: 40, hp: 25, haste: 12 }, magicPen: 0.15 },
   // ---- Season 2 blues ----
@@ -76,7 +76,7 @@ export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'withering_charm', b: 'spiked_shield', result: 'briarwound_plate' },
   { a: 'twinward_guard', b: 'chain_hauberk', result: 'paragon_bulwark' },
   { a: 'twinward_guard', b: 'war_hammer', result: 'warlords_gauntlet' },
-  { a: 'honed_shortsword', b: 'leech_blade', result: 'bloodforge_saber' },
+  { a: 'honed_shortsword', b: 'ogre_sash', result: 'bloodforge_saber' },
   { a: 'voidglass_shard', b: 'wraith_cowl', result: 'voidward_shroud' },
   // Season 2
   { a: 'wooden_sword', b: 'null_mantle', result: 'spellbreaker_shortblade' },
