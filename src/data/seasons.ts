@@ -33,7 +33,7 @@ export const SEASONS: SeasonDef[] = [
       'withering_charm', 'twinward_guard', 'honed_shortsword', 'voidglass_shard',
       'gravetoll_cleaver', 'witherbloom_censer', 'briarwound_plate', 'paragon_bulwark',
       // second paths for the new blues (Roger, Dec 14)
-      'warlords_gauntlet', 'bloodforge_saber', 'voidward_shroud',
+      'warlords_gauntlet', 'ironbreak_saber', 'voidward_shroud',
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
     // a purple still builds at least two while this season is on, leaning on H.A. Sword and Big Staff routes, which
