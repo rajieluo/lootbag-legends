@@ -32,11 +32,18 @@ export const SEASONS: SeasonDef[] = [
     itemsIn: [
       'withering_charm', 'twinward_guard', 'honed_shortsword', 'voidglass_shard',
       'gravetoll_cleaver', 'witherbloom_censer', 'briarwound_plate', 'paragon_bulwark',
+      // second paths for the new blues (Roger, Dec 14)
+      'warlords_gauntlet', 'bloodforge_saber', 'voidward_shroud',
     ],
-    // First pass, picked like for like; to be checked against pick and win rates before the season ships.
+    // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
+    // a purple still builds at least two while this season is on, leaning on H.A. Sword and Big Staff routes, which
+    // Roger said can be cut back (4 -> 2 and 5 -> 3). It is 9 out for 11 in: no tenth can leave without dropping a blue
+    // to one path or taking a champion's core item, so Season 1 grows the pool by 2 unless Roger decides otherwise.
     itemsOut: [
-      'natures_bulwark', 'titans_girdle', 'specter_waltz', 'sorrowveil',
-      'leviathan_slayer', 'frostwaltz_fan', 'stillstone_hourglass', 'wardveil_scepter',
+      'stillstone_hourglass', 'wardveil_scepter', 'sorrowveil', 'echoing_lantern',
+      'titans_girdle', 'bramble_mail', 'specter_waltz',
+      'galeshot_longbow', // Leviathan Slayer (H.A. Sword + Hunter's Recurve)
+      'crimson_drinker',
     ],
   },
   {

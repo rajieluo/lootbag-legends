@@ -47,6 +47,7 @@ describe('seasons: nothing is live before Season 1 (Roger, Dec 14)', () => {
     expect(isVaulted('sorrowveil', 0)).toBe(false);
     expect(isVaulted('sorrowveil', 1)).toBe(true);
     expect(isVaulted('sorrowveil', 2)).toBe(false); // sits out one season, then is back unless listed again
+    expect(isVaulted('wizards_overhat', 1)).toBe(false);
   });
 });
 
@@ -55,19 +56,20 @@ describe('season config', () => {
     for (const s of SEASONS)
       expect([...s.itemsIn].sort()).toEqual(SEASON_ITEMS.filter((i) => i.season === s.id).map((i) => i.id).sort());
   });
-  it('Season 1 rotates out as many items as it brings in, all of them real, unretired Epics', () => {
+  it('Season 1 rotates out real, unretired Epics: 9 out for 11 in until Roger rules on the extra 2', () => {
     const s1 = SEASONS[0];
-    expect(s1.itemsOut.length).toBe(s1.itemsIn.length);
+    expect(s1.itemsIn.length).toBe(11);
+    expect(s1.itemsOut.length).toBe(9);
     for (const id of s1.itemsOut) {
       expect(ITEM_BY_ID[id]?.rarity, id).toBe('Epic');
       expect(ITEM_BY_ID[id].champion, id).toBeUndefined();
     }
   });
-  it('with Season 1 on, every blue that built a purple still builds one', () => {
+  it('with Season 1 on, every blue that builds a purple builds at least two (Roger: second paths)', () => {
     const out = new Set(SEASONS[0].itemsOut);
     const live = ALL_RECIPES.filter((r) => !out.has(r.result) && [r.a, r.b, r.result].every((id) => seasonReached(ITEM_BY_ID[id].season, 1)));
     const blues = ITEMS.filter((i) => i.rarity === 'Rare' && seasonReached(i.season, 1) && ALL_RECIPES.some((r) => r.a === i.id || r.b === i.id));
-    for (const b of blues) expect(live.some((r) => r.a === b.id || r.b === b.id), b.name).toBe(true);
+    for (const b of blues) expect(live.filter((r) => r.a === b.id || r.b === b.id).length, b.name).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -84,6 +86,9 @@ describe('season items', () => {
     for (const i of SEASON_ITEMS) expect(SEASON_RECIPES.some((r) => r.result === i.id), i.id).toBe(true);
     for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare'))
       expect(SEASON_RECIPES.some((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === i.season), i.id).toBe(true);
+    // the Season 1 blues each build two purples inside Season 1
+    for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare' && x.season === 1))
+      expect(SEASON_RECIPES.filter((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === 1).length, i.id).toBeGreaterThanOrEqual(2);
   });
   it('are priced at their parts + 25%, neutral, drawn, and fit in a bag', () => {
     for (const i of SEASON_ITEMS) {

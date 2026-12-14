@@ -27,6 +27,13 @@ export const SEASON_ITEMS: ItemDef[] = [
     desc: '+45 armor. +40 HP. Thorns 3. Enemies that damage you are Wounded: they heal 40% less for 3s. Unique.', stats: { armor: 45, hp: 40, thorns: 3 }, wound: { pct: 0.4, on: 'struck', duration: WOUND_S } },
   { kind: 'item', id: 'paragon_bulwark', name: 'Paragon Bulwark', rarity: 'Epic', w: 3, h: 4, tags: ['Armor'], icon: '🛡️', season: 1,
     desc: '+55 armor. +32 MR. Stuns, roots, taunts and slows on you are 35% shorter. Unique.', stats: { armor: 55, mr: 32 }, tenacity: 0.35 },
+  // Second paths for the Season 1 blues (Roger, Dec 14): each new blue builds two purples, and War Hammer, Leech Blade and Wraith Cowl gain one.
+  { kind: 'item', id: 'warlords_gauntlet', name: "Warlord's Gauntlet", rarity: 'Epic', w: 3, h: 3, tags: ['Armor', 'Weapon'], icon: '🥊', season: 1,
+    desc: '+16 AD. +50 HP. +20 armor. +20 MR. Stuns, roots, taunts and slows on you are 30% shorter. Unique.', stats: { ad: 16, hp: 50, armor: 20, mr: 20 }, tenacity: 0.3 },
+  { kind: 'item', id: 'bloodforge_saber', name: 'Bloodforge Saber', rarity: 'Epic', w: 3, h: 5, tags: ['Weapon'], icon: '🗡️', season: 1,
+    desc: '+24 AD. +13% lifesteal, autoattacks only. Ignore 18% armor. Unique.', stats: { ad: 24, lifesteal: 0.13 }, armorPen: 0.18 },
+  { kind: 'item', id: 'voidward_shroud', name: 'Voidward Shroud', rarity: 'Epic', w: 3, h: 3, tags: ['Armor', 'Magic'], icon: '🧥', season: 1,
+    desc: '+30 AP. +40 MR. +25 HP. +12 haste. Ignore 15% MR.', stats: { ap: 30, mr: 40, hp: 25, haste: 12 }, magicPen: 0.15 },
   // ---- Season 2 blues ----
   { kind: 'item', id: 'spellbreaker_shortblade', name: 'Spellbreaker Shortblade', rarity: 'Rare', w: 1, h: 4, tags: ['Weapon'], icon: '🗡️', season: 2,
     desc: '+8 AD. +28 MR.', stats: { ad: 8, mr: 28 } },
@@ -47,12 +54,15 @@ export const SEASON_SHAPES: Record<string, string[]> = {
   witherbloom_censer: ['.#.', '.#.', '###', '.#.'], // censer hanging on its chain
   briarwound_plate: ['###', '###', '.#.'], // breastplate
   paragon_bulwark: ['###', '###', '.#.', '.#.'], // kite shield
+  warlords_gauntlet: ['##.', '###', '###'], // armored fist, thumb side short
+  bloodforge_saber: ['..#', '.##', '.#.', '##.', '#..'], // curved saber, tip up
+  voidward_shroud: ['###', '###', '#.#'], // cloak, split at the hem
   dullward_aegis: ['.##.', '####', '.##.'], // round shield
   warchanters_glaive: ['.#', '##', '##', '#.', '#.', '#.'], // glaive: blade over a long shaft
 };
 /** Real cell counts where they differ from w x h. */
 export const SEASON_SHAPE_CELLS: Record<string, number> = {
-  gravetoll_cleaver: 6, witherbloom_censer: 6, briarwound_plate: 7, paragon_bulwark: 8, dullward_aegis: 8, warchanters_glaive: 8,
+  gravetoll_cleaver: 6, witherbloom_censer: 6, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, bloodforge_saber: 7, voidward_shroud: 8, dullward_aegis: 8, warchanters_glaive: 8,
 };
 
 export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
@@ -65,6 +75,9 @@ export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
   { a: 'withering_charm', b: 'voidglass_shard', result: 'witherbloom_censer' },
   { a: 'withering_charm', b: 'spiked_shield', result: 'briarwound_plate' },
   { a: 'twinward_guard', b: 'chain_hauberk', result: 'paragon_bulwark' },
+  { a: 'twinward_guard', b: 'war_hammer', result: 'warlords_gauntlet' },
+  { a: 'honed_shortsword', b: 'leech_blade', result: 'bloodforge_saber' },
+  { a: 'voidglass_shard', b: 'wraith_cowl', result: 'voidward_shroud' },
   // Season 2
   { a: 'wooden_sword', b: 'null_mantle', result: 'spellbreaker_shortblade' },
   { a: 'primer_tome', b: 'quill_dagger', result: 'battle_hymnal' },
