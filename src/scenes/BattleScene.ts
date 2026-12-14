@@ -1866,6 +1866,16 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * How heavy a hit sounds: damage as a share of the target's max HP, so a hit that takes 10% sounds normal (1),
+   * chip damage lighter and big chunks deeper and louder. Crits never sound lighter than a normal hit.
+   */
+  private hitWeight(foe: Side, dmg: number, crit: boolean) {
+    const maxHp = this.stateAt().s.maxHp[foe] || 100;
+    const w = Math.min(1.5, Math.max(0.3, Math.sqrt(Math.max(0, dmg) / (0.1 * maxHp))));
+    return crit ? Math.max(1.1, w) : w;
+  }
+
   private show(e: BattleEvent) {
     switch (e.kind) {
       case 'hit': {
@@ -1873,8 +1883,9 @@ export class BattleScene extends Phaser.Scene {
         const p = this.ballPos(foe);
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
-        const hs: Sfx = e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9);
+        const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
+        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -1883,7 +1894,6 @@ export class BattleScene extends Phaser.Scene {
           break;
         }
         // Every real hit brightens the target briefly; burn ticks (below) don't, they come twice a second.
-        const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
         if (dmg > 0 && !burnTick) this.hitFlash(foe, e.crit || !!e.skill);
         if (burnTick) {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
