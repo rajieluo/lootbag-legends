@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { TWIST_BY_ID, dailyFor, dayKey, untilNext, type Daily } from '../game/daily';
+import { TWIST_BY_ID, dailyFor, twistText, dayKey, untilNext, type Daily } from '../game/daily';
 import { DAILY_BONUS_WINS, DAILY_STARDUST, DAILY_STARDUST_BONUS, dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
 import { dailyRunProblem, rankEntries } from '../game/dailyBoard';
 import { ghosts, type DailyEntry } from '../game/ghosts';
@@ -89,7 +89,7 @@ export class DailyScene extends Phaser.Scene {
     panel(this, EDGE, ty, FULL, th);
     text(this, EDGE + 30, ty + 36, 'TWIST OF THE DAY', 19, INK.gold, { fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0, 0.5);
     text(this, EDGE + 30, ty + 80, `${tw.icon} ${tw.name}`, 32, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
-    text(this, EDGE + 30, ty + 108, tw.text, 22, INK.dim, { wordWrap: { width: FULL - 60 }, lineSpacing: 4 });
+    text(this, EDGE + 30, ty + 108, twistText(d), 22, INK.dim, { wordWrap: { width: FULL - 60 }, lineSpacing: 4 });
 
     // Rules.
     const rules = [

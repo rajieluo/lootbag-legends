@@ -1,10 +1,10 @@
 import { bakedTexture, freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, rerollCost, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
   canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
@@ -232,7 +232,7 @@ export class ShopScene extends Phaser.Scene {
         return;
       }
       const def = getDef(offer.defId);
-      const price = priceOf(def.id);
+      const price = shopPrice(run, def.id);
       const afford = canAfford(run, price);
       g.fillStyle(def.kind === 'bag' ? 0x3a2a1c : RARITY_FILL[def.rarity], 1).fillRoundedRect(0, 0, CARD_W, CARD_H, 14);
       const edge = this.selectedOffer === i ? 0xffffff : offer.locked ? C.gold : def.kind === 'bag' ? C.leatherLine : RARITY_COLOR[def.rarity];
@@ -528,7 +528,7 @@ export class ShopScene extends Phaser.Scene {
     if (owned && uid !== null) {
       const sellable = canSell(run, uid);
       // Combining is drag-only (Roger): drop a part onto its partner. No Combine button.
-      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellValue(defId)}`, () => {
+      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellPrice(this.run, defId)}`, () => {
         if (sell(run, uid!)) sfx.play('sell');
         this.selected = null;
         this.commit();
@@ -537,7 +537,7 @@ export class ShopScene extends Phaser.Scene {
       if (recipesUsing(defId).length) footerTop = footerStrip();
       else if (recipeLine) footerTop = footerLine(recipeLine);
     } else if (this.selectedOffer !== null) {
-      const price = priceOf(defId);
+      const price = shopPrice(run, defId);
       const idx = this.selectedOffer;
       L(button(this, btnL, BTN_Y, BTN_W, BTN_H, `Buy  🪙 ${price}`, () => {
         const r = buy(run, idx);
@@ -664,7 +664,7 @@ export class ShopScene extends Phaser.Scene {
       else if (target && 'combine' in target) {
         const r = combineOnto(this.run, uid, target.combine);
         sfx.play(r.ok ? 'combine' : 'deny');
-        if (r.ok) this.time.delayedCall(0, () => floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result!).name}!`, '#fde68a', 32));
+        if (r.ok) this.time.delayedCall(0, () => this.combinedText(r.result!, r.bonus));
       } else sfx.play(target && move(this.run, uid, target) ? 'place' : 'deny');
       this.time.delayedCall(0, () => {
         this.dragging = false;
@@ -754,7 +754,7 @@ export class ShopScene extends Phaser.Scene {
       this.preview.clear();
       this.hideCombine();
       const tgt = this.combineTargetFor(defId, p);
-      if (tgt && canAfford(run(), priceOf(defId))) {
+      if (tgt && canAfford(run(), shopPrice(run(), defId))) {
         this.glowTarget(tgt, `✨ Drop to buy and combine into ${getDef(tgt.result).name}`, tgt.result);
         return;
       }
@@ -799,8 +799,14 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.commit();
       if (!r.ok) floatText(this, p.x, p.y - 30, r.reason ?? '', '#fca5a5', 22);
-      else if (r.result) floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result).name}!`, '#fde68a', 32);
+      else if (r.result) this.combinedText(r.result, r.bonus);
     });
+  }
+
+  /** "✨ Item!" over the backpack after a combine, and the free part under it on a Slamming daily. */
+  private combinedText(result: string, bonus?: string) {
+    floatText(this, W / 2, BY - 20, `✨ ${getDef(result).name}!`, '#fde68a', 32);
+    if (bonus) floatText(this, W / 2, BY + 18, `🔨 Free ${getDef(bonus).name}`, '#a7f3d0', 26);
   }
 
   /** Row of 'partner → result shape' chips for a component; tap it for the full recipe list. */
@@ -945,7 +951,7 @@ export class ShopScene extends Phaser.Scene {
     this.sellZone.setVisible(overShop);
     if (overShop) {
       const t = this.sellZone.list[1] as Phaser.GameObjects.Text;
-      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellValue(f.p.defId)}` : "Can't sell a bag with items in it");
+      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellPrice(this.run, f.p.defId)}` : "Can't sell a bag with items in it");
       return;
     }
     const tgt = this.combineTarget(uid, p);
