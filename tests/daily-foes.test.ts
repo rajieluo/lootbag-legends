@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
-import { START_LIVES, WINS_TO_WIN, applyResult, buy, fight, isOver, newRun, opponentPool, type RunState } from '../src/game/run';
+import { START_LIVES, WINS_TO_WIN, applyResult, battleSeed, buy, fight, isOver, newRun, opponentPool, type RunState } from '../src/game/run';
 import { priceOf } from '../src/data';
+import { simulate } from '../src/sim/combat';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -67,6 +68,39 @@ describe('daily opponents from the regular pool', () => {
     expect(pickLineup(DAY, [dailyRun, going, late])).toEqual({});
     const lineup = pickLineup(DAY, [...runs, dailyRun, going, late]);
     for (const f of Object.values(lineup)) expect(['going', 'late', dailyRun.runId]).not.toContain(f.runId);
+  });
+
+  it('faces boards from a later round, the nearest earlier one where none reached it', () => {
+    const lineup = pickLineup(DAY, runs);
+    const deepest = Math.max(...runs.flatMap((r) => Object.keys(r.rounds).map(Number)));
+    for (const [k, f] of Object.entries(lineup)) {
+      const round = Number(k);
+      const want = Math.min(round + FOE_ROUND_AHEAD, deepest);
+      // A board from `want` when some run has one, never one from before the daily's own round.
+      expect(f.round).toBeGreaterThanOrEqual(round);
+      if (runs.some((r) => r.rounds[String(want)])) expect(f.round).toBe(want);
+      const ids = (b: typeof f.board) => b.items.map((i) => i.defId).sort();
+      expect(ids(f.board)).toEqual(ids(runs.find((r) => r.runId === f.runId)!.rounds[String(f.round)].board));
+    }
+    // The last round no run went past still gets an opponent.
+    expect(lineup[String(deepest)]?.round).toBe(deepest);
+    // Days before the switch keep same-round boards.
+    const before = new Date(Date.parse(`${FOE_AHEAD_FROM}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+    for (const [k, f] of Object.entries(pickLineup(before, runs.map((r) => ({ ...r, updatedAt: 0 }))))) expect(f.round).toBe(Number(k));
+  });
+
+  it('fights the later-round board at the daily round (board only, no later-round champion scaling)', () => {
+    setDailyLineup(DAY, pickLineup(DAY, runs));
+    const d = dailyFor(DAY);
+    const a = newRun(d.seed, d.championId, { daily: d });
+    const setup = fight(a);
+    const foe = dailyFoe(DAY, 1)!;
+    expect(foe.round).toBe(1 + FOE_ROUND_AHEAD);
+    expect(setup.result.snapshots[0].maxHp[1]).toBeGreaterThan(0);
+    const champ = setup.champions[1];
+    const sim = simulate({ name: 'You', championId: a.championId, round: 1, board: setup.playerBoard }, { name: 'x', championId: champ, round: 1, board: setup.enemyBoard }, battleSeed(a.seed, 1));
+    expect(setup.result.winner).toBe(sim.winner);
+    expect(setup.result.snapshots[0].maxHp).toEqual(sim.snapshots[0].maxHp);
   });
 
   it('spreads the day over different players before repeating one', () => {

@@ -9,6 +9,12 @@
  * picks one run with the day's seed, preferring runs not already used that day. A round no run
  * reached falls back to the day's seeded bot, which is also the same for everyone.
  *
+ * Twists make dailies easier, so each round faces a board from FOE_ROUND_AHEAD rounds later (Roger,
+ * Dec 15: "round 1 plays vs round 2"). Only the board is from the later round: the champion fights
+ * at the daily's round, with that round's HP and Growth (Roger: "no growth though, just board").
+ * Where no run reached that round (the last rounds), the nearest earlier round down to the daily's
+ * own round stands in.
+ *
  * The lineup is fetched once per day, before the daily starts (DailyScene), and kept on the device,
  * so the run plays on without a connection and every fight (and each leaderboard replay) is synchronous.
  */
@@ -25,6 +31,15 @@ import type { Board } from './grid';
 export const DAILY_FOES_FROM = '2026-12-16';
 const BOTS_ONLY: DailyLineup = Object.freeze({}) as DailyLineup;
 
+/** How many rounds ahead of the daily's round its opponent's board comes from (Roger, Dec 15). */
+export const FOE_ROUND_AHEAD = 1;
+/**
+ * First day whose foes come from later rounds. Earlier days keep same-round foes, so their leaderboard
+ * entries still replay. Move it if this ships after that day has begun.
+ */
+export const FOE_AHEAD_FROM = '2026-12-16';
+const aheadOn = (day: string) => (day >= FOE_AHEAD_FROM ? FOE_ROUND_AHEAD : 0);
+
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
 /** Most fights a run can have: 10 wins and 4 losses (WINS_TO_WIN + START_LIVES - 1 in run.ts). */
@@ -35,6 +50,8 @@ export interface DailyFoe {
   runId: string;
   championId: string;
   name: string;
+  /** The round the board was recorded at (the daily round + FOE_ROUND_AHEAD where one exists); missing in older lineups = the daily's round. Only the board comes from it. */
+  round?: number;
   /** The player's record going into this fight. */
   wins: number;
   lives: number;
@@ -71,16 +88,23 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   pool.sort((a, b) => (a.runId < b.runId ? -1 : 1));
   const lineup: DailyLineup = {};
   const used = new Set<string>();
+  const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && restoreBoard(r.rounds[key].board).board.bags.length > 0;
+  const ahead = aheadOn(day);
   for (let round = 1; round <= DAILY_ROUNDS; round++) {
-    const key = String(round);
-    const at = pool.filter((r) => r.rounds[key] && restoreBoard(r.rounds[key].board).board.bags.length);
+    // The latest round from the daily's own up to `ahead` later that some run has a board for.
+    let from = round + ahead;
+    let at: GhostRun[] = [];
+    for (; from >= round; from--) {
+      at = pool.filter((r) => hasBoard(r, String(from)));
+      if (at.length) break;
+    }
     if (!at.length) continue;
     const fresh = at.filter((r) => !used.has(r.runId));
     const list = fresh.length ? fresh : at;
     const r = list[Math.floor(new Rng(hashSeed(seed, 'foe', round)).next() * list.length)];
     used.add(r.runId);
-    const s = r.rounds[key];
-    lineup[key] = { runId: r.runId, championId: r.championId, name: nameOf(r), wins: s.wins, lives: s.lives, board: s.board };
+    const s = r.rounds[String(from)];
+    lineup[String(round)] = { runId: r.runId, championId: r.championId, name: nameOf(r), round: from, wins: s.wins, lives: s.lives, board: s.board };
   }
   return lineup;
 }
