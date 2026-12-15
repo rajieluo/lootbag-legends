@@ -1,6 +1,6 @@
 // Pebble nerf what-ifs (Roger, Dec 15): `V=base N=40 npx vite-node scripts/pebble-nerf.ts` (comma-join variants; ME=<id> rates another champ).
 // Prints win rate vs released champions (both spawn sides) by round, late (r9+), late Pebble HP builds (100+ item HP) and per foe.
-// Dec 15 base was HP/round 7, Growth AD 3.5%, max 15 stacks: 53.0% overall, 55.9% late, 57.1% HP builds; shipped those at 6 / 2.5% / 12.
+// Dec 15 base was HP/round 7, Growth AD 3.5%, max 15 stacks: 53.0% overall, 55.9% late, 57.1% HP builds; shipped HP/round 6 + Growth AD 2.5% (Roger kept the 15-stack cap).
 import { simulate } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
 import { CHAMPION_LIST, CHAMPIONS } from '../src/data';
