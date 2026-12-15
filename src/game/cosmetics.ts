@@ -45,13 +45,18 @@ export interface CosmeticState {
   equippedAt: number;
   owned: string[];
   equipped: Partial<Record<CosmeticType, string>>;
+  /**
+   * Owned floors added to the random floor rotation (Roger, Dec 15). Used when no floor is equipped; changes
+   * with the equipped set (equippedAt) when two devices merge.
+   */
+  floorPool: string[];
   /** Grant keys already paid. */
   keys: string[];
   /** Cosmetics owned but not yet seen in the shop (for the "new" dot). */
   unseen: string[];
 }
 
-export const emptyCosmetics = (): CosmeticState => ({ version: 1, stardust: 0, earned: 0, earnedBy: {}, spentBy: {}, equippedAt: 0, owned: [], equipped: {}, keys: [], unseen: [] });
+export const emptyCosmetics = (): CosmeticState => ({ version: 1, stardust: 0, earned: 0, earnedBy: {}, spentBy: {}, equippedAt: 0, owned: [], equipped: {}, floorPool: [], keys: [], unseen: [] });
 
 const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
 /** Fills in the balance and lifetime total from the per-device counts. */
@@ -93,6 +98,7 @@ export function parseCosmetics(raw: unknown): CosmeticState | null {
     equippedAt: n(s.equippedAt),
     owned: arr(s.owned),
     equipped: s.equipped && typeof s.equipped === 'object' ? { ...s.equipped } : {},
+    floorPool: arr(s.floorPool),
     keys: arr(s.keys),
     unseen: arr(s.unseen),
   });
@@ -118,6 +124,7 @@ export function mergeCosmetics(local: CosmeticState, remote: CosmeticState): Cos
     equippedAt: newer.equippedAt,
     owned,
     equipped: { ...newer.equipped },
+    floorPool: [...newer.floorPool],
     keys: trimKeys([...new Set([...local.keys, ...remote.keys])]),
     unseen: local.unseen.filter((id) => owned.includes(id)),
   });
@@ -202,6 +209,8 @@ export function buy(id: string): BuyResult {
   s.spentBy[dev] = (s.spentBy[dev] ?? 0) + def.price;
   s.owned.push(id);
   s.equipped[def.type] = id;
+  // A bought floor also joins the random rotation, so taking it off later still shows it now and then.
+  if (def.type === 'floor' && !s.floorPool.includes(id)) s.floorPool.push(id);
   s.equippedAt = Date.now();
   save(settle(s));
   return 'ok';
@@ -229,6 +238,28 @@ export function equip(id: string | null, type?: CosmeticType): boolean {
 export function equipped(type: CosmeticType, s = loadCosmetics()): CosmeticDef | undefined {
   const def = cosmeticById(s.equipped[type]);
   return def && def.type === type && s.owned.includes(def.id) ? def : undefined;
+}
+
+/** Whether an owned floor is in the random floor rotation. */
+export function inFloorPool(id: string, s = loadCosmetics()): boolean {
+  return s.floorPool.includes(id) && s.owned.includes(id);
+}
+
+/** Adds an owned floor to the random floor rotation, or takes it out. False if it isn't an owned floor. */
+export function setInFloorPool(id: string, on: boolean): boolean {
+  const def = cosmeticById(id);
+  const s = loadCosmetics();
+  if (!def || def.type !== 'floor' || !s.owned.includes(id)) return false;
+  s.floorPool = s.floorPool.filter((x) => x !== id);
+  if (on) s.floorPool.push(id);
+  s.equippedAt = Date.now();
+  save(s);
+  return true;
+}
+
+/** The owned floors in the random rotation, in catalog order (so a seed always maps to the same floor). */
+export function pooledFloors(s = loadCosmetics()): CosmeticDef[] {
+  return COSMETICS.filter((d) => d.type === 'floor' && s.floorPool.includes(d.id) && s.owned.includes(d.id));
 }
 
 /** Clears the "new" dots once the shop has been opened. */

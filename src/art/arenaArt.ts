@@ -281,7 +281,112 @@ function hall(): Floor {
   };
 }
 
-const BUILDERS = { sands, sanctum, glade, forge, frost, hall } as const;
+// Second set of sold floors (Roger, Dec 15).
+function reef(): Floor {
+  // Sea-floor sand under deep water: wavy light ripples, coral and shells along the walls.
+  const ripples = Array.from({ length: 13 }, (_, i) => {
+    const y = 20 + i * 50, r = rng(70 + i);
+    let d = `M-10 ${y}`;
+    for (let x = -10; x < S + 40; x += 40) d += `q20 ${f(-8 - r() * 6)} 40 0`;
+    return d;
+  }).join('');
+  const caustics = scatter(71, 26).map((p) => `<ellipse cx="${f(p.x)}" cy="${f(p.y)}" rx="${f(18 + p.r() * 26)}" ry="${f(6 + p.r() * 6)}" fill="none" stroke="#a5f3fc" stroke-opacity="${f(0.06 + p.r() * 0.08)}" stroke-width="3" transform="rotate(${f(p.r() * 40 - 20)} ${f(p.x)} ${f(p.y)})"/>`).join('');
+  const coral = scatter(72, 44, 1.22).map((p) => {
+    const col = ['#f472b6', '#fb7185', '#f59e0b', '#c084fc', '#2dd4bf'][Math.floor(p.r() * 5)];
+    if (p.r() < 0.45) {
+      // Branching coral.
+      let d = '';
+      for (let k = 0; k < 4; k++) d += crack(p.r, p.x, p.y, p.r() * 6.28, 3, 8, 0.9);
+      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    // Brain / fan coral blobs.
+    const w = 10 + p.r() * 14;
+    return `<ellipse cx="${f(p.x)}" cy="${f(p.y)}" rx="${f(w)}" ry="${f(w * 0.75)}" fill="${col}"/><path d="M${f(p.x - w * 0.6)} ${f(p.y)}q${f(w * 0.3)} -6 ${f(w * 0.6)} 0t${f(w * 0.6)} 0" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="2"/>`;
+  }).join('');
+  const shells = scatter(73, 14, 0.55).map((p) => `<path d="M${f(p.x)} ${f(p.y)}l-7 -9a9 9 0 0 1 14 0z" fill="#fde7d4" fill-opacity=".75" transform="rotate(${f(p.r() * 360)} ${f(p.x)} ${f(p.y)})"/>`).join('');
+  const bubbles = scatter(74, 30).map((p) => `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(1.5 + p.r() * 3)}" fill="none" stroke="#e0f7ff" stroke-opacity="${f(0.25 + p.r() * 0.3)}" stroke-width="1.2"/>`).join('');
+  const pearls = [[24, 24], [S - 24, 24], [24, S - 24], [S - 24, S - 24]].map(([x, y]) => `<path d="M${x - 15} ${y + 4}a15 12 0 0 1 30 0z" fill="#7dd3fc"/><path d="M${x - 15} ${y + 4}a15 9 0 0 0 30 0z" fill="#0e7490"/><circle cx="${x}" cy="${y}" r="6" fill="#fdf4ff"/><circle cx="${x - 2}" cy="${y - 2}" r="2" fill="#fff"/>`).join('');
+  return {
+    name: 'Sunken Reef',
+    blurb: 'Rippled sea sand under deep water, with coral along the walls.',
+    rim: ['#5eead4', '#115e59'],
+    defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset="0" stop-color="#2d6b78"/><stop offset=".65" stop-color="#245a69"/><stop offset="1" stop-color="#173f4f"/></radialGradient>`,
+    floor: `<rect width="${S}" height="${S}" fill="url(#g)"/><path d="${ripples}" fill="none" stroke="#0f3440" stroke-opacity=".35" stroke-width="4"/>${caustics}${shells}${coral}${bubbles}`,
+    over: pearls,
+  };
+}
+
+function vault(): Floor {
+  // Stone flagstones in a vault, gold coins and gems spilled in from the walls.
+  let flags = '';
+  const fr = rng(81);
+  const T = 83;
+  for (let row = 0; row * T < S; row++) {
+    const off = row % 2 ? T / 2 : 0;
+    for (let x = -off; x < S; x += T) {
+      const sh = ['#3b3346', '#362f40', '#40384b', '#332c3c'][Math.floor(fr() * 4)];
+      flags += `<rect x="${f(x + 3)}" y="${row * T + 3}" width="${T - 6}" height="${T - 6}" rx="6" fill="${sh}"/>`;
+    }
+  }
+  const coins = scatter(82, 220, 1.18).map((p) => {
+    const w = 6 + p.r() * 4;
+    return `<ellipse cx="${f(p.x)}" cy="${f(p.y + 1.5)}" rx="${f(w)}" ry="${f(w * 0.72)}" fill="#8a5d12"/><ellipse cx="${f(p.x)}" cy="${f(p.y)}" rx="${f(w)}" ry="${f(w * 0.72)}" fill="${p.r() < 0.5 ? '#f5c542' : '#e8a320'}"/><ellipse cx="${f(p.x - w * 0.25)}" cy="${f(p.y - w * 0.2)}" rx="${f(w * 0.35)}" ry="${f(w * 0.2)}" fill="#fff3c4" fill-opacity=".7"/>`;
+  }).join('');
+  const gems = scatter(83, 22, 1.15).map((p) => {
+    const col = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7'][Math.floor(p.r() * 4)], s = 6 + p.r() * 4;
+    return `<path d="M${f(p.x)} ${f(p.y - s)}l${f(s)} ${f(s)}l${f(-s)} ${f(s)}l${f(-s)} ${f(-s)}z" fill="${col}"/><path d="M${f(p.x)} ${f(p.y - s)}l${f(s)} ${f(s)}h${f(-s)}z" fill="#fff" fill-opacity=".45"/>`;
+  }).join('');
+  const loose = scatter(84, 18, 0.5).map((p) => `<ellipse cx="${f(p.x)}" cy="${f(p.y)}" rx="6" ry="4.3" fill="#d9a52e" fill-opacity=".55"/>`).join('');
+  const chests = [[24, 24], [S - 24, 24], [24, S - 24], [S - 24, S - 24]].map(([x, y]) => `<rect x="${x - 15}" y="${y - 10}" width="30" height="22" rx="3" fill="#7c4a1e"/><path d="M${x - 15} ${y - 4}a15 9 0 0 1 30 0z" fill="#9a5b25"/><rect x="${x - 15}" y="${y - 5}" width="30" height="3" fill="#e3b341"/><rect x="${x - 3}" y="${y - 3}" width="6" height="7" rx="1" fill="#e3b341"/>`).join('');
+  return {
+    name: 'Treasure Vault',
+    blurb: 'Stone flagstones with gold and gems heaped against the walls.',
+    rim: ['#e3b341', '#4a3510'],
+    defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset=".4" stop-color="#0d0a18" stop-opacity="0"/><stop offset="1" stop-color="#f59e0b" stop-opacity=".18"/></radialGradient>`,
+    floor: `<rect width="${S}" height="${S}" fill="#231d2c"/>${flags}${loose}
+      <g fill="none" stroke="#5b5070" stroke-opacity=".5" stroke-width="4"><circle cx="${M}" cy="${M}" r="70"/><circle cx="${M}" cy="${M}" r="58"/><path d="M${M} ${M - 70}v140M${M - 70} ${M}h140"/></g>
+      ${coins}${gems}<rect width="${S}" height="${S}" fill="url(#g)"/>`,
+    over: chests,
+  };
+}
+
+function astral(): Floor {
+  // Deep space: soft nebula clouds at the edges, a field of stars, faint constellation lines.
+  const nebula = scatter(91, 14, 1.2).map((p) => {
+    const col = ['#7c3aed', '#db2777', '#2563eb', '#0d9488'][Math.floor(p.r() * 4)];
+    return `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(60 + p.r() * 70)}" fill="${col}" fill-opacity="${f(0.12 + p.r() * 0.1)}" filter="url(#blur)"/>`;
+  }).join('');
+  const stars = scatter(92, 170).map((p) => `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(0.6 + p.r() * p.r() * 2.4)}" fill="${p.r() < 0.8 ? '#ffffff' : '#fde68a'}" fill-opacity="${f(0.35 + p.r() * 0.6)}"/>`).join('');
+  const sparkles = scatter(93, 10, 0.9).map((p) => {
+    const s = 6 + p.r() * 6;
+    return `<path d="M${f(p.x)} ${f(p.y - s)}Q${f(p.x)} ${f(p.y)} ${f(p.x + s)} ${f(p.y)}Q${f(p.x)} ${f(p.y)} ${f(p.x)} ${f(p.y + s)}Q${f(p.x)} ${f(p.y)} ${f(p.x - s)} ${f(p.y)}Q${f(p.x)} ${f(p.y)} ${f(p.x)} ${f(p.y - s)}z" fill="#fff"/>`;
+  }).join('');
+  const lr = rng(94);
+  let lines = '', dots = '';
+  for (let c = 0; c < 4; c++) {
+    const a = (c / 4) * Math.PI * 2 + 0.6, x0 = M + Math.cos(a) * 230, y0 = M + Math.sin(a) * 230;
+    let x = x0, y = y0, d = `M${f(x)} ${f(y)}`;
+    for (let k = 0; k < 4; k++) {
+      x += (lr() - 0.5) * 90; y += (lr() - 0.5) * 90;
+      d += `L${f(x)} ${f(y)}`;
+      dots += `<circle cx="${f(x)}" cy="${f(y)}" r="3" fill="#e0e7ff"/>`;
+    }
+    lines += d;
+    dots += `<circle cx="${f(x0)}" cy="${f(y0)}" r="3" fill="#e0e7ff"/>`;
+  }
+  const moons = [[24, 24], [S - 24, 24], [24, S - 24], [S - 24, S - 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#e0e7ff"/><circle cx="${x + 5}" cy="${y - 3}" r="11" fill="#1e1b4b"/>`).join('');
+  return {
+    name: 'Astral Rift',
+    blurb: 'Open space with nebulae, a sea of stars and faint constellations.',
+    rim: ['#a5b4fc', '#1e1b4b'],
+    defs: `<radialGradient id="g" cx=".5" cy=".5" r=".72"><stop offset="0" stop-color="#1a1740"/><stop offset=".7" stop-color="#110f2e"/><stop offset="1" stop-color="#0a0820"/></radialGradient><filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="28"/></filter>`,
+    floor: `<rect width="${S}" height="${S}" fill="url(#g)"/>${nebula}${stars}
+      <path d="${lines}" fill="none" stroke="#c7d2fe" stroke-opacity=".3" stroke-width="1.5"/>${dots}${sparkles}`,
+    over: moons,
+  };
+}
+
+const BUILDERS = { sands, sanctum, glade, forge, frost, hall, reef, vault, astral } as const;
 export type ArenaId = keyof typeof BUILDERS;
 /** Every floor that can be drawn. */
 export const ALL_ARENA_IDS = Object.keys(BUILDERS) as ArenaId[];

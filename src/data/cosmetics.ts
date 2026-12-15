@@ -14,8 +14,8 @@
 import { MASTERY_COSMETICS } from './masteryCosmetics';
 
 export type CosmeticType = 'frame' | 'trail' | 'floor';
-export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales';
-export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon';
+export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo';
+export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts';
 
 export interface CosmeticDef {
   id: string;
@@ -41,16 +41,32 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'frame_runic', type: 'frame', name: 'Runic Circle', blurb: 'Glowing runes turn slowly around you.', price: 300, style: 'runes', color: 0x8fd3ff, color2: 0x3a5bd9 },
   { id: 'frame_thorn', type: 'frame', name: 'Thornwreath', blurb: 'Briars and tiny blossoms.', price: 300, style: 'thorns', color: 0x5fae5a, color2: 0xf2a7c3 },
   { id: 'frame_wyrm', type: 'frame', name: 'Wyrmscale', blurb: 'Overlapping dragon scales, red and gold.', price: 500, style: 'scales', color: 0xd9472b, color2: 0xf3b13b },
+  // Second set (Roger, Dec 15)
+  { id: 'frame_jade', type: 'frame', name: 'Jade Band', blurb: 'A smooth ring of carved green jade.', price: 120, style: 'ring', color: 0x5fd3a0, color2: 0x1f6b4e },
+  { id: 'frame_halo', type: 'frame', name: 'Starlit Halo', blurb: 'A glowing ring hung with little stars.', price: 300, style: 'halo', color: 0xc7b8ff, color2: 0xfff3b0 },
+  { id: 'frame_jewel', type: 'frame', name: 'Jeweled Crown', blurb: 'Gold set with six cut sapphires.', price: 400, style: 'gems', color: 0xe8c170, color2: 0x3b82f6 },
+  { id: 'frame_void', type: 'frame', name: 'Voidscale', blurb: 'Dark scales with a violet sheen.', price: 500, style: 'scales', color: 0x2a1747, color2: 0xa78bfa },
+  { id: 'frame_flame', type: 'frame', name: 'Flamecrown', blurb: 'Fire licks outward all around you.', price: 500, style: 'flames', color: 0xffb347, color2: 0xff4d1f },
   // Trails
   { id: 'trail_embers', type: 'trail', name: 'Ember Sparks', blurb: 'Hot sparks fly off as you move.', price: 240, style: 'sparks', color: 0xffb347, color2: 0xff5a1f },
   { id: 'trail_frost', type: 'trail', name: 'Frost Mist', blurb: 'A cold haze drifts behind you.', price: 240, style: 'mist', color: 0xbfe8ff, color2: 0x7cc4ff },
   { id: 'trail_petals', type: 'trail', name: 'Petal Drift', blurb: 'Blossom petals scatter in your wake.', price: 240, style: 'petals', color: 0xf7a8c8, color2: 0xfff0f5 },
   { id: 'trail_stars', type: 'trail', name: 'Starlight', blurb: 'Little stars twinkle and fade.', price: 400, style: 'stars', color: 0xfff3b0, color2: 0xb69cff },
   { id: 'trail_shadow', type: 'trail', name: 'Shadow Ribbon', blurb: 'A long violet ribbon follows you.', price: 500, style: 'ribbon', color: 0x8b5cf6, color2: 0x1e1038 },
+  // Second set (Roger, Dec 15)
+  { id: 'trail_leaves', type: 'trail', name: 'Autumn Leaves', blurb: 'Red and amber leaves tumble behind you.', price: 240, style: 'petals', color: 0xe0662a, color2: 0xf2b134 },
+  { id: 'trail_static', type: 'trail', name: 'Static Sparks', blurb: 'Crackling blue-white sparks.', price: 240, style: 'sparks', color: 0xbfe9ff, color2: 0x4f8cff },
+  { id: 'trail_bubbles', type: 'trail', name: 'Bubbles', blurb: 'A stream of soapy bubbles floats up.', price: 300, style: 'bubbles', color: 0xbfefff, color2: 0xf5c2ff },
+  { id: 'trail_hearts', type: 'trail', name: 'Heartfelt', blurb: 'Little hearts float up as you go.', price: 500, style: 'hearts', color: 0xff6b9a, color2: 0xffb3c9 },
+  { id: 'trail_coins', type: 'trail', name: 'Gold Rush', blurb: 'You drop gold coins everywhere you go.', price: 500, style: 'coins', color: 0xf5c542, color2: 0xe8a320 },
+  { id: 'trail_sunfire', type: 'trail', name: 'Sunfire Ribbon', blurb: 'A blazing gold and crimson ribbon.', price: 500, style: 'ribbon', color: 0xf59e0b, color2: 0xb91c1c },
   // Floors (the three Dec 8 drafts that were not picked for the random rotation)
   { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Iron plates over glowing coals.', price: 500, arena: 'forge' },
   { id: 'floor_frost', type: 'floor', name: 'Frostpeak Lake', blurb: 'Fight on a frozen mountain lake.', price: 500, arena: 'frost' },
   { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and red carpet.', price: 500, arena: 'hall' },
+  { id: 'floor_reef', type: 'floor', name: 'Sunken Reef', blurb: 'Rippled sea sand ringed with coral.', price: 500, arena: 'reef' },
+  { id: 'floor_vault', type: 'floor', name: 'Treasure Vault', blurb: 'Gold heaped against the vault walls.', price: 500, arena: 'vault' },
+  { id: 'floor_astral', type: 'floor', name: 'Astral Rift', blurb: 'Fight among the stars and nebulae.', price: 500, arena: 'astral' },
   // Champion mastery rewards (game/mastery.ts): granted only
   ...MASTERY_COSMETICS,
 ];

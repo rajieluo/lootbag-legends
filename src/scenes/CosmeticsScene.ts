@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
 import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
-import { buy, equip, equipped, loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
-import { isArenaId } from '../art/arenaArt';
+import { buy, equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
+import { ARENA_IDS, isArenaId } from '../art/arenaArt';
 import { arenaKey } from '../ui/arenaView';
 import { champIcon } from '../ui/championView';
 import { frameImage, makeTrail, trailSketch } from '../ui/cosmeticFx';
@@ -15,6 +15,7 @@ import { sfx } from '../audio/sfx';
 /**
  * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
  * Tap a card to look at it in the panel up top; the panel's button buys, equips or takes it off.
+ * An owned floor can also be added to the random floor rotation instead of (or as well as) being equipped (Roger, Dec 15).
  * Looks only: nothing here changes a fight.
  */
 
@@ -30,7 +31,7 @@ const TAB_KEY = 'backpack-battler:cosmetics-tab';
 const NONE: Record<CosmeticType, { name: string; blurb: string }> = {
   frame: { name: 'No frame', blurb: 'Just the team-colour rim.' },
   trail: { name: 'No trail', blurb: 'Nothing follows you.' },
-  floor: { name: 'Random floor', blurb: 'The usual rotation of free floors.' },
+  floor: { name: 'Random floor', blurb: 'The free floors, plus any of yours you add.' },
 };
 
 type Entry = { def: CosmeticDef | null; type: CosmeticType };
@@ -208,13 +209,24 @@ export class CosmeticsScene extends Phaser.Scene {
     const tx = EDGE + 262, maxW = W - EDGE - 20 - tx;
     const owned = !def || this.state.owned.includes(def.id);
     const eq = this.isEquipped(e);
-    root.add(text(this, tx, HERO_Y + 30, eq ? 'EQUIPPED' : owned ? 'OWNED' : def?.price !== undefined ? 'FOR SALE' : 'REWARD', 16, eq ? INK.good : INK.gold, { fontStyle: 'bold', letterSpacing: 2 }));
+    const pooled = !!def && e.type === 'floor' && inFloorPool(def.id, this.state);
+    const status = eq ? 'EQUIPPED' : pooled ? 'IN RANDOM ROTATION' : owned ? 'OWNED' : def?.price !== undefined ? 'FOR SALE' : 'REWARD';
+    root.add(text(this, tx, HERO_Y + 30, status, 16, eq ? INK.good : INK.gold, { fontStyle: 'bold', letterSpacing: 2 }));
     const name = def?.name ?? NONE[e.type].name;
     root.add(fitText(text(this, tx, HERO_Y + 52, name, 32, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }), maxW));
     root.add(fitText(text(this, tx, HERO_Y + 96, def?.blurb ?? NONE[e.type].blurb, 18, INK.dim), maxW));
+    if (e.type === 'floor' && !def) {
+      const mine = pooledFloors(this.state).length;
+      root.add(fitText(text(this, tx, HERO_Y + 120, `${ARENA_IDS.length + 1 + mine} floors in rotation${mine ? `, ${mine} of them yours` : ''}`, 16, INK.dim), maxW));
+    }
 
     const by = HERO_Y + HERO_H - 42, bw = maxW;
-    if (eq) {
+    if (e.type === 'floor' && def && owned) {
+      // Owned floor: equip it (every fight) and/or put it in the random rotation.
+      const half = (bw - 10) / 2;
+      root.add(button(this, tx + half / 2, by, half, 50, eq ? 'Take off' : 'Equip', () => this.act(() => equip(eq ? null : def.id, 'floor')), { size: 21, primary: !eq }));
+      root.add(button(this, tx + bw - half / 2, by, half, 50, pooled ? '✓ In random' : '+ Random', () => this.act(() => setInFloorPool(def.id, !pooled)), { size: 21 }));
+    } else if (eq) {
       if (def) root.add(button(this, tx + bw / 2, by, bw, 50, 'Take off', () => this.act(() => equip(null, e.type)), { size: 22 }));
       else root.add(text(this, tx, by, '✓ In use', 22, INK.good, { fontStyle: 'bold' }).setOrigin(0, 0.5));
     } else if (owned) {
@@ -307,8 +319,9 @@ export class CosmeticsScene extends Phaser.Scene {
       pill(0x1f3b2d, 0x2f6b4a);
       list.add(text(this, cx, ty, '✓ Equipped', 19, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
     } else if (owned) {
+      const pooled = !!def && e.type === 'floor' && inFloorPool(def.id, this.state);
       pill(0x2c2556, 0x6b62a8);
-      list.add(text(this, cx, ty, 'Owned', 19, INK.main, { fontStyle: 'bold' }).setOrigin(0.5));
+      list.add(text(this, cx, ty, pooled ? '🎲 In random' : 'Owned', 19, INK.main, { fontStyle: 'bold' }).setOrigin(0.5));
     } else if (def?.price !== undefined) {
       const can = this.state.stardust >= def.price;
       pill(can ? 0xd4a74a : 0x2c2556, can ? 0xf0cf7c : 0x453c7a);
