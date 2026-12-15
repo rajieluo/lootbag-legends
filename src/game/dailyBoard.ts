@@ -38,11 +38,12 @@ const combinesIn = (id: string): number => {
 
 /**
  * Extra gold a twist can give by `round`, for the affordability check. Generous on purpose, like the
- * check itself. Full Refund and Lucky Shop give none, so they need none.
+ * check itself. Full Refund, Lucky Shop and Fragile give none, so they need none.
  */
 function twistGold(d: Daily, round: number, board: Board): number {
   if (d.twist === 'rich') return 6;
-  if (d.twist === 'bounty') return 2 * (round - 1);
+  // Bounty: a streak bonus of 1, 2, 3, ... at most, if every fight so far was won.
+  if (d.twist === 'bounty') return ((round - 1) * round) / 2;
   if (d.twist === 'bags') return priceOf('satchel');
   if (d.twist === 'savings') return SAVINGS_MAX * (round - 1);
   if (d.twist === 'orchard') return ORCHARD_APPLES * priceOf('apple');

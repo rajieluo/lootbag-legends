@@ -3,7 +3,7 @@ import { TWISTS, TWISTS_V2_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, 
 import { dailyStreak, finishDaily, loadDailyRun, resultFor, startDaily } from '../src/game/dailyStore';
 import { compareEntries, dailyRunProblem, rankEntries } from '../src/game/dailyBoard';
 import { GhostPool, ghosts, type DailyEntry } from '../src/game/ghosts';
-import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, type RunState } from '../src/game/run';
+import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, winGold, type RunState } from '../src/game/run';
 import { CHAMPIONS, RECIPES, craftCost } from '../src/data';
 import { ITEM_BY_ID, priceOf } from '../src/data';
 import { recordRunStats } from '../src/game/playerStats';
@@ -103,6 +103,43 @@ describe('daily challenge', () => {
     expect(ahead.some((r) => r.shop.some((o) => o.defId && ITEM_BY_ID[o.defId]?.rarity === 'Rare'))).toBe(true);
     const normal = Array.from({ length: 40 }, (_, s) => newRun(s, 'brakka'));
     expect(normal.some((r) => r.shop.some((o) => o.defId && ITEM_BY_ID[o.defId]?.rarity === 'Rare'))).toBe(false);
+  });
+
+  it('applies Bounty (streak gold) and Fragile', () => {
+    const tw = (twist: TwistId) => newRun(1, 'brakka', { daily: { day: '2026-12-20', twist } });
+    // Bounty: 1 bonus gold per win in the current streak, this win included; a loss resets it.
+    const b = tw('bounty');
+    const rec = (won: boolean) => b.history.push({ round: b.history.length + 1, won, enemy: 'x' });
+    rec(true);
+    expect(winGold(b)).toBe(2);
+    rec(true); rec(true);
+    expect(winGold(b)).toBe(4);
+    rec(false); rec(true);
+    expect(winGold(b)).toBe(2);
+    expect(winGold(tw('rich'))).toBe(1);
+    // Paid with the next round's income.
+    const bf = tw('bounty');
+    const g0 = bf.gold;
+    applyResult(bf, fight(bf));
+    expect(bf.gold - g0).toBe(7 + (bf.history[0].won ? 2 : 0));
+    // Fragile: a sold item never shows up again (bags still do); other twists keep offering it.
+    const offered = (r: RunState, id: string) => {
+      let seen = false;
+      for (let i = 0; i < 60; i++) {
+        r.gold = 99;
+        reroll(r);
+        seen ||= r.shop.some((o) => o.defId === id);
+      }
+      return seen;
+    };
+    for (const [twist, shows] of [['fragile', false], ['rich', true]] as const) {
+      const r = tw(twist);
+      const id = r.shop.find((o) => o.defId && ITEM_BY_ID[o.defId])!.defId!;
+      r.bench.push({ uid: 999, defId: id, rot: 0 });
+      expect(sell(r, 999)).toBe(true);
+      expect(r.gone ?? []).toEqual(twist === 'fragile' ? [id] : []);
+      expect(offered(r, id)).toBe(shows);
+    }
   });
 
   it('applies the Dec 15 twists', () => {

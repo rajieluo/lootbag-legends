@@ -14,7 +14,7 @@ import { RECOMMENDED } from '../data/recommended';
 import { UNLOCK_CODES, isReleased } from '../data/release';
 import { hashSeed } from '../sim/rng';
 
-export type TwistId = 'rich' | 'bags' | 'ahead' | 'bounty' | 'reroll' | 'headstart' | 'savings' | 'refund' | 'lucky' | 'orchard' | 'slam' | 'sale';
+export type TwistId = 'rich' | 'bags' | 'ahead' | 'bounty' | 'reroll' | 'headstart' | 'savings' | 'refund' | 'lucky' | 'orchard' | 'slam' | 'sale' | 'fragile';
 
 export interface Twist {
   id: TwistId;
@@ -28,7 +28,8 @@ export const TWISTS: Twist[] = [
   { id: 'rich', icon: '💰', name: 'Rich Start', text: 'Start with 12 gold instead of 6.' },
   { id: 'bags', icon: '🎒', name: 'Bag Day', text: 'A free Satchel in storage, and bags show up twice as often.' },
   { id: 'ahead', icon: '⏩', name: 'Fast Forward', text: 'Shops roll as if it were 2 rounds later.' },
-  { id: 'bounty', icon: '🪙', name: 'Bounty', text: 'Each win pays 3 gold instead of 1.' },
+  // Bounty was "each win pays 3 gold" until Dec 15, but no day ever drew it, so it changed in place (Roger, Dec 15).
+  { id: 'bounty', icon: '🪙', name: 'Bounty', text: 'Each win pays 1 bonus gold per win in your current streak.' },
   { id: 'reroll', icon: '🔄', name: 'Free Reroll', text: 'The first reroll each round is free.' },
   // Added Dec 15 (Roger); in the rotation from TWISTS_V2_FROM.
   { id: 'headstart', icon: '🛡️', name: 'Head Start', text: 'Start with a finished item instead of your 2 starter parts.' },
@@ -38,11 +39,13 @@ export const TWISTS: Twist[] = [
   { id: 'orchard', icon: '🍎', name: 'Orchard', text: 'Start with 3 Apples in storage.' },
   { id: 'slam', icon: '🔨', name: 'Slamming', text: 'Each item you combine gives a free random part.' },
   { id: 'sale', icon: '🏷️', name: 'Sale Day', text: 'Everything in the shop costs 1 gold less, never under 1.' },
+  // Added Dec 15 (Roger).
+  { id: 'fragile', icon: '🏺', name: 'Fragile', text: 'Items you sell are gone for good: they never show up in your shop again.' },
 ];
 /** How many twists were in the rotation before TWISTS_V2_FROM. */
 const TWISTS_V1 = 5;
 /**
- * First day of the 11-twist rotation (Roger, Dec 15). Days before it keep the 5-twist schedule they were
+ * First day of the full twist rotation (Roger, Dec 15). Days before it keep the 5-twist schedule they were
  * played with, so their leaderboards still verify. If this ships later than the date, move it to the
  * day after the deploy.
  */
