@@ -14,6 +14,7 @@ export const UNRELEASED: Record<string, string> = {
   searra: '82413835',
   rex: '60c189b5',
   burdock: 'd62efbb6',
+  tilly: '8b5cf646',
 };
 
 /**

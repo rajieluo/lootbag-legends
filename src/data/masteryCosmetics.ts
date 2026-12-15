@@ -35,7 +35,7 @@ export const MASTERY_COSMETICS: CosmeticDef[] = [
  */
 const BORDER_COLOR: Record<string, number> = {
   brakka: 0xd2553f, lyra: 0x8b7bff, pebble: 0x7cc8e8, wren: 0xff8fb3, kesh: 0xbb6ae6, fizzwick: 0x6f9bff,
-  varro: 0x7ba3cf, hektor: 0x34b3a2, searra: 0xff8a3d, rex: 0x5ee896, burdock: 0x9bd35f,
+  varro: 0x7ba3cf, hektor: 0x34b3a2, searra: 0xff8a3d, rex: 0x5ee896, burdock: 0x9bd35f, tilly: 0xe0a84a,
 };
 export function championBorder(championId: string): CosmeticDef {
   return {

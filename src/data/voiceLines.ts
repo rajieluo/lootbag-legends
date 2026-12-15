@@ -41,6 +41,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
     close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
   burdock: { lines: ['The garden wakes!', 'Rise and shine, little ones!', 'Let it grow, let it grow!', 'We bloom together!'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
+  tilly: { lines: ['Wind him up, let him go!', 'Bolt, speak!', 'Pieces everywhere. Worth it!', 'Good boy, Bolt!'], pitch: 1.4, rate: 1.1, color: '#fcd34d', voice: 'female' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
 

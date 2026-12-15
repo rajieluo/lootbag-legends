@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { simulate, type BattleEvent } from '../src/sim/combat';
+import { CHAMPIONS, isReleased } from '../src/data';
+import type { Board, Placed } from '../src/game/grid';
+
+const board = (champ: string, extra: string[] = []): Board => ({
+  bags: [],
+  items: [...CHAMPIONS[champ].starter, ...extra].map((d, i): Placed => ({ uid: i + 1, defId: d, x: i * 4, y: 20, rot: 0 })),
+});
+const fighter = (champ: string, extra: string[] = [], round = 9) => ({ name: champ, championId: champ, round, board: board(champ, extra) });
+type Bolt = Extract<BattleEvent, { kind: 'bolt' }>;
+const bolt = (evs: BattleEvent[], side: 0 | 1) => evs.filter((e): e is Bolt => e.kind === 'bolt' && e.side === side);
+const fights = (foe = 'brakka', seeds = [1, 2, 3, 4, 5, 6, 7, 8]) => seeds.map((s) => simulate(fighter('tilly', ['big_staff']), fighter(foe), s));
+
+describe('Tilly Cogsworth and Bolt', () => {
+  it('ships hidden behind a dev code', () => {
+    expect(isReleased('tilly')).toBe(false);
+  });
+
+  it('Bolt is always in the snapshots while he is in one piece, never on the enemy side', () => {
+    const r = simulate(fighter('tilly'), fighter('lyra'), 1);
+    const first = r.snapshots[0];
+    expect(first.pets).toHaveLength(1);
+    expect(first.pets![0][2]).toBe(0);
+    // Circling her at the start, close to her body.
+    const [x, y] = first.pets![0], [tx, ty] = first.pos[0];
+    expect(Math.hypot(x - tx, y - ty)).toBeLessThan(CHAMPIONS.tilly.body.radius + CHAMPIONS.tilly.pet!.orbit + 2);
+    // Never targeted: nothing in the fight hits him (hits name a side, and his are Tilly's).
+    expect(r.snapshots.every((s) => (s.pets ?? []).every((p) => p[2] === 0))).toBe(true);
+  });
+
+  it('Fetch! parks Bolt, and the next Fetch! calls him home with a shield', () => {
+    let parked = 0, shields = 0;
+    for (const r of fights()) {
+      const ev = bolt(r.events, 0);
+      const out = ev.findIndex((e) => e.what === 'fetch');
+      if (out < 0) continue;
+      // He sits still somewhere (state 1) after running out.
+      if (r.snapshots.some((s) => s.pets?.some((p) => p[2] === 0 && p[3] === 1))) parked++;
+      const home = ev.find((e) => e.what === 'home');
+      if (home) {
+        expect(ev.some((e) => e.what === 'recall' && e.t <= home.t)).toBe(true);
+        if (r.events.some((e) => e.kind === 'shield' && e.side === 0 && e.t === home.t)) shields++;
+      }
+    }
+    expect(parked).toBeGreaterThan(0);
+    expect(shields).toBeGreaterThan(0);
+  });
+
+  it('Rattle hits only when the enemy is near Bolt, pulling it toward him', () => {
+    let hits = 0;
+    for (const r of fights()) hits += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Rattle').length;
+    expect(hits).toBeGreaterThan(0);
+  });
+
+  it('Wind-Up: fully wound, Bolt lunges and bites', () => {
+    let lunges = 0, bites = 0;
+    for (const r of fights('lyra')) {
+      lunges += bolt(r.events, 0).filter((e) => e.what === 'lunge').length;
+      bites += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Wind-Up').length;
+    }
+    expect(lunges).toBeGreaterThan(0);
+    expect(bites).toBeGreaterThan(0);
+  });
+
+  it('Gear Toss: some gears bend off Bolt (drawn as kind 3)', () => {
+    const bent = fights('lyra').some((r) => r.snapshots.some((s) => s.proj.some((q) => q[2] === 0 && q[3] === 3)));
+    expect(bent).toBe(true);
+  });
+
+  it('Overwind breaks Bolt into 3 parts; no ult charge or Rattle until he rebuilds', () => {
+    const ult = CHAMPIONS.tilly.ult;
+    if (ult.kind !== 'overwind') throw new Error('Overwind');
+    let checked = 0;
+    for (const r of fights('brakka', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])) {
+      const ev = bolt(r.events, 0);
+      const burst = ev.find((e) => e.what === 'burst');
+      if (!burst) continue;
+      const back = ev.find((e) => e.what === 'rebuilt' && e.t > burst.t);
+      const end = back?.t ?? r.duration;
+      const during = r.snapshots.filter((s) => s.t > burst.t && s.t < end);
+      // Gone from the field, with his parts scattered (picked-up ones disappear).
+      expect(during.every((s) => !(s.pets ?? []).some((p) => p[2] === 0))).toBe(true);
+      const firstParts = during[0]?.parts?.filter((p) => p[2] === 0) ?? [];
+      expect(firstParts.length).toBeLessThanOrEqual(ult.parts);
+      // (the last tick can read 0 when a Fetch! cast finishes the rebuild)
+      expect(during.slice(0, -1).every((s) => (s.rebuild?.[0] ?? 0) > 0)).toBe(true);
+      expect(during.every((s, i) => i === 0 || s.ult[0] <= during[i - 1].ult[0])).toBe(true);
+      expect(r.events.some((e) => e.kind === 'cast' && e.side === 0 && e.skill === 'Rattle' && e.t > burst.t && e.t < end)).toBe(false);
+      // Rebuilt no later than the full rebuild time (parts and Fetch! only make it sooner).
+      if (back) expect(back.t - burst.t).toBeLessThanOrEqual(ult.rebuild + 1e-6);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('picking up parts speeds the rebuild', () => {
+    let seen = false;
+    for (const r of fights('brakka', Array.from({ length: 30 }, (_, i) => i + 1))) {
+      const ev = bolt(r.events, 0);
+      const burst = ev.find((e) => e.what === 'burst');
+      const back = burst && ev.find((e) => e.what === 'rebuilt' && e.t > burst.t);
+      if (!burst || !back) continue;
+      if (ev.some((e) => e.what === 'part' && e.t > burst.t && e.t < back.t)) {
+        expect(back.t - burst.t).toBeLessThan((CHAMPIONS.tilly.ult as { rebuild: number }).rebuild - 1);
+        seen = true;
+      }
+    }
+    expect(seen).toBe(true);
+  });
+});

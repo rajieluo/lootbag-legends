@@ -24,10 +24,14 @@ const LEGENDARY: Record<string, string> = {
   rex: 'followup_cadence',
   burdock: 'worldtree',
 };
+/** Champions whose Legendary isn't designed yet (Roger, Dec 15: Tilly's is still open). */
+const PENDING = new Set(['tilly']);
+const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
-    for (const id of Object.keys(CHAMPIONS)) {
+    for (const id of Object.keys(CHAMPIONS)) if (PENDING.has(id)) expect(ITEMS.some((i) => i.rarity === 'Legendary' && i.champion === id), id).toBe(false);
+    for (const id of WITH_LEGENDARY) {
       // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
       const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);
       expect(own.map((i) => i.id), id).toEqual([LEGENDARY[id]]);
@@ -228,7 +232,7 @@ describe('Legendary items: one per champion', () => {
 describe('Legendary test runs (?legendary)', () => {
   it('start with the champion\'s Legendary in storage, marked as a test run', async () => {
     const { newRun } = await import('../src/game/run');
-    for (const id of Object.keys(CHAMPIONS)) {
+    for (const id of WITH_LEGENDARY) {
       const run = newRun(7, id, { legendary: true });
       expect(run.test).toBe(true);
       expect(run.bench.map((b) => b.defId)).toEqual([LEGENDARY[id], 'satchel']);
