@@ -19,9 +19,9 @@ export const SEASON_ITEMS: ItemDef[] = [
   { kind: 'item', id: 'voidglass_shard', name: 'Voidglass Shard', rarity: 'Rare', w: 1, h: 3, tags: ['Gem', 'Magic'], icon: '🔮', season: 1,
     desc: '+16 AP. Ignore 12% MR.', stats: { ap: 16 }, magicPen: 0.12 },
   // ---- Season 1 purples (blue + blue) ----
-  { kind: 'item', id: 'gravetoll_cleaver', name: 'Gravetoll Cleaver', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🪓', season: 1,
+  { kind: 'item', id: 'gravetoll_cleaver', name: 'Gravetoll Cleaver', rarity: 'Epic', w: 3, h: 4, tags: ['Weapon'], icon: '🪓', season: 1,
     desc: '+24 AD. +30% attack speed. +45 HP. Autoattacks Wound: enemy heals 40% less for 3s. Unique.', stats: { ad: 24, as: 0.3, hp: 45 }, wound: { pct: 0.4, on: 'auto', duration: WOUND_S } },
-  { kind: 'item', id: 'witherbloom_censer', name: 'Witherbloom Censer', rarity: 'Epic', w: 3, h: 4, tags: ['Magic'], icon: '🏺', season: 1,
+  { kind: 'item', id: 'witherbloom_censer', name: 'Witherbloom Censer', rarity: 'Epic', w: 3, h: 5, tags: ['Magic'], icon: '🏺', season: 1,
     desc: '+40 AP. +80 HP. Skills and Ult Wound: enemy heals 40% less for 3s. Unique.', stats: { ap: 40, hp: 80 }, wound: { pct: 0.4, on: 'skill', duration: WOUND_S } },
   { kind: 'item', id: 'briarwound_plate', name: 'Briarwound Plate', rarity: 'Epic', w: 3, h: 3, tags: ['Armor'], icon: '🌹', season: 1,
     desc: '+45 armor. +40 HP. Thorns 3. Enemies that damage you are Wounded: they heal 40% less for 3s. Unique.', stats: { armor: 45, hp: 40, thorns: 3 }, wound: { pct: 0.4, on: 'struck', duration: WOUND_S } },
@@ -54,21 +54,21 @@ export const SEASON_ITEMS: ItemDef[] = [
 
 /** Shapes of the season purples (rows top to bottom), merged into SHAPES. */
 export const SEASON_SHAPES: Record<string, string[]> = {
-  gravetoll_cleaver: ['##', '##', '#.', '#.'], // cleaver: square head, haft down its back edge
-  witherbloom_censer: ['.#.', '.#.', '###', '.#.'], // censer hanging on its chain
+  gravetoll_cleaver: ['###', '.##', '.#.', '.#.'], // cleaver: square head with a beak on its top left (Roger), haft below
+  witherbloom_censer: ['.#.', '.#.', '.#.', '###', '.#.'], // censer hanging on a long chain
   briarwound_plate: ['###', '###', '.#.'], // breastplate
   paragon_bulwark: ['###', '###', '.#.', '.#.'], // kite shield
   warlords_gauntlet: ['##.', '###', '###'], // armored fist, thumb side short
   platesplitter_saber: ['..#', '.##', '.#.', '##.', '#..'], // curved saber, tip up
   voidward_shroud: ['###', '###', '#.#'], // cloak, split at the hem
-  keenstring_shortbow: ['##', '#.', '#.', '##'], // bow: grip on the left, limbs curling right
+  keenstring_shortbow: ['##', '##', '#.', '##'], // bow: grip on the left, limbs curling right, string showing up top
   voidscript_grimoire: ['###', '###', '#..'], // closed book with a ribbon hanging from its spine
   dullward_aegis: ['.##.', '####', '.##.'], // round shield
   warchanters_glaive: ['.#', '##', '##', '#.', '#.', '#.'], // glaive: blade over a long shaft
 };
 /** Real cell counts where they differ from w x h. */
 export const SEASON_SHAPE_CELLS: Record<string, number> = {
-  gravetoll_cleaver: 6, witherbloom_censer: 6, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, keenstring_shortbow: 6, voidscript_grimoire: 7, dullward_aegis: 8, warchanters_glaive: 8,
+  gravetoll_cleaver: 7, witherbloom_censer: 7, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, keenstring_shortbow: 7, voidscript_grimoire: 7, dullward_aegis: 8, warchanters_glaive: 8,
 };
 
 export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [

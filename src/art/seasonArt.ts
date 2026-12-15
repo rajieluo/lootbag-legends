@@ -54,20 +54,25 @@ export const SEASON_ART: Record<string, string> = {
     poly([50, 8, 50, 292, 28, 240, 18, 110], '#2a1650', NS) + poly([50, 8, 82, 96, 50, 130], voidL, NS) +
     line('M50 130 L70 250 M50 130 L18 110 M50 130 V292', '#c4b5fd', 2.5) + spark(66, 60, 10, '#e9d5ff') + spark(30, 200, 7, '#c4b5fd'),
 
-  gravetoll_cleaver: // Epic ['##','##','#.','#.'], AD + HP + Wound (Withering Charm + Twinblades): a heavy cleaver, haft down its back
+  gravetoll_cleaver: // Epic ['###','.##','.#.','.#.'], AD + attack speed + HP + Wound (Withering Charm + Twinblades): a heavy cleaver with a hooked beak behind the head, haft down its back
+    path('M130 18 H52 Q16 20 12 54 Q44 58 78 84 L130 100Z', steelD) + path('M124 30 H56 Q34 32 28 46', 'none', `stroke="${HI}" stroke-width="7"`) +
+    '<g transform="translate(100 0)">' +
     rod('M50 196 V384', wood, 26) + rect(34, 330, 32, 14, goldD, 4) + rect(34, 366, 32, 22, woodD, 6) +
     path('M24 18 H150 Q186 24 186 70 V150 Q150 188 96 184 L24 184Z', steelD) +
     path('M96 184 Q150 188 186 150 V120 Q150 160 90 160Z', steel, NS) + path('M36 30 H140 Q160 34 168 50', 'none', `stroke="${HI}" stroke-width="8"`) +
-    circ(152, 52, 12, O) + line('M40 70 Q90 90 60 150', wine, 7) + circ(58, 152, 9, wine, NS) + circ(84, 110, 6, wine, NS),
+    circ(152, 52, 12, O) + line('M40 70 Q90 90 60 150', wine, 7) + circ(58, 152, 9, wine, NS) + circ(84, 110, 6, wine, NS) +
+    '</g>',
 
-  witherbloom_censer: // Epic ['.#.','.#.','###','.#.'], AP + HP + Wound (Withering Charm + Wailing Mask): a smoking censer on its chain
-    [22, 62, 102, 142].map((y) => ell(150, y + 16, 14, 22, 'none', `stroke="${goldD}" stroke-width="8"`)).join('') +
+  witherbloom_censer: // Epic ['.#.','.#.','.#.','###','.#.'], AP + HP + Wound (Withering Charm + Wailing Mask): a smoking censer on a long chain
+    '<g transform="translate(0 100)">' +
+    [-98, -58, -18, 22, 62, 102, 142].map((y) => ell(150, y + 16, 14, 22, 'none', `stroke="${goldD}" stroke-width="8"`)).join('') +
     path('M120 30 Q104 70 124 110 Q108 140 126 176', 'none', `stroke="rgba(196,181,253,0.7)" stroke-width="9"`) +
     path('M184 50 Q196 90 178 126 Q192 150 176 178', 'none', `stroke="rgba(196,181,253,0.5)" stroke-width="7"`) +
     path('M22 232 Q24 204 60 204 H240 Q276 204 278 232 Q270 292 150 296 Q30 292 22 232Z', goldD) +
     path('M40 236 Q46 218 70 218 H230 Q254 218 260 236Z', gold, NS) +
     [70, 110, 150, 190, 230].map((x) => path(`M${x - 12} 262 q12 -22 24 0 q-12 18 -24 0Z`, voidP, 'stroke-width="3"')).join('') +
-    path('M118 296 H182 L170 340 H130Z', goldD) + rect(108, 340, 84, 20, gold, 8) + rose(150, 196, 22) + spark(236, 228, 9, '#e9d5ff'),
+    path('M118 296 H182 L170 340 H130Z', goldD) + rect(108, 340, 84, 20, gold, 8) + rose(150, 196, 22) + spark(236, 228, 9, '#e9d5ff') +
+    '</g>',
 
   briarwound_plate: // Epic ['###','###','.#.'], armor + HP + thorns + Wound (Withering Charm + Spiked Shield): a breastplate wrapped in briars
     path('M30 30 Q70 16 110 36 Q150 54 190 36 Q230 16 270 30 L286 120 Q280 176 204 196 L190 286 H110 L96 196 Q20 176 14 120Z', steelD) +
@@ -108,8 +113,8 @@ export const SEASON_ART: Record<string, string> = {
     poly([150, 62, 172, 96, 150, 136, 128, 96], voidL) + poly([150, 62, 172, 96, 150, 96], '#c4b5fd', NS) +
     line('M22 230 V280 M278 230 V280', voidL, 5) + spark(222, 60, 9, '#e9d5ff') + spark(66, 70, 7, '#c4b5fd'),
 
-  keenstring_shortbow: // Epic ['##','#.','#.','##'], AD + attack speed + armor pen (Honed Shortsword + Hunter's Recurve): a short bow with a steel-tipped arrow on the grip
-    line('M176 30 L176 100 M176 300 L176 370', cream, 4) +
+  keenstring_shortbow: // Epic ['##','##','#.','##'], AD + attack speed + armor pen (Honed Shortsword + Hunter's Recurve): a short bow with a steel-tipped arrow on the grip
+    line('M176 30 L176 200 M176 300 L176 370', cream, 4) +
     rod('M178 34 Q20 60 34 200 Q20 340 178 366', wood, 22) +
     path('M168 44 Q52 70 50 190', 'none', `stroke="${HI}" stroke-width="7"`) +
     rect(18, 160, 36, 80, leatherD, 10) + rect(18, 176, 36, 8, gold, 0, NS) + rect(18, 216, 36, 8, gold, 0, NS) +

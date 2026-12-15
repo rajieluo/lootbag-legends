@@ -105,7 +105,9 @@ describe('season items', () => {
       expect(findSpot({ bags: [...bigBag(), { uid: 104, defId: 'backpack', x: 0, y: 6, rot: 0 }, { uid: 105, defId: 'backpack', x: 4, y: 6, rot: 0 }], items: [] }, i.id), i.id).not.toBeNull();
       expect(i.desc).not.toMatch(/[()]/); // text style: no parenthetical asides
     }
-    expect(cellCount('gravetoll_cleaver')).toBe(6);
+    expect(cellCount('gravetoll_cleaver')).toBe(7);
+    // new purples take 7 or 8 cells (Roger, Dec 14)
+    for (const i of SEASON_ITEMS.filter((v) => v.rarity === 'Epic')) expect([7, 8], i.id).toContain(cellCount(i.id));
     expect(cellCount('paragon_bulwark')).toBe(8);
     expect(cellCount('warchanters_glaive')).toBe(8);
   });
