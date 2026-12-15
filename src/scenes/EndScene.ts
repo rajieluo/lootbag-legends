@@ -549,7 +549,7 @@ export class EndScene extends Phaser.Scene {
     if (!ready) {
       body.setText(shareText(run, '🔗 Making link…'));
       const last = run.history[run.history.length - 1];
-      void ghosts.storeForShare(run.runId, last?.enemyBoard).then((ok) => {
+      void ghosts.storeForShare(run.runId, last?.enemyBoard, run.history).then((ok) => {
         if (ok) msg = shareText(run, shortShareUrl(run.runId));
         ready = true;
         if (body.active) body.setText(msg);

@@ -158,7 +158,7 @@ export class DailyScene extends Phaser.Scene {
     void ghosts.readyWithin(8000).then(async () => {
       if (ghosts.kind === 'supabase') {
         const last = past?.history[past.history.length - 1];
-        if (await ghosts.storeForShare(r.runId, last?.enemyBoard)) this.shareLink = shortShareUrl(r.runId);
+        if (await ghosts.storeForShare(r.runId, last?.enemyBoard, past?.history)) this.shareLink = shortShareUrl(r.runId);
       }
       this.linkPending = false;
     });

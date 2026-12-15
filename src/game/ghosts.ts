@@ -13,7 +13,7 @@ import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
 import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed } from './grid';
-import type { RunState } from './run';
+import type { RoundRecord, RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
 import { ghostRoundProblem } from './ghostCheck';
@@ -181,6 +181,8 @@ export class GhostPool {
   private backend: GhostBackend = memoryBackend();
   private saving = new Map<string, Promise<void>>();
   private dirty = new Set<string>();
+  /** Runs first recorded this session that may already be stored (continued after a reload): merged before the first save. */
+  private unmerged = new Set<string>();
   loaded = false;
 
   get kind() { return this.backend.kind; }
@@ -253,7 +255,7 @@ export class GhostPool {
    * board. Resolves true once saved to Supabase; false if the run isn't here, isn't on Supabase,
    * or the save fails (the caller then falls back to a link that carries everything).
    */
-  async storeForShare(runId: string, enemyBoard: Board | undefined): Promise<boolean> {
+  async storeForShare(runId: string, enemyBoard: Board | undefined, history?: RoundRecord[]): Promise<boolean> {
     if (this.backend.kind !== 'supabase') return false;
     let g = this.runs.get(runId);
     // A run from an earlier visit (daily runs never load into the pool): fetch our own stored copy.
@@ -266,6 +268,8 @@ export class GhostPool {
       }
     }
     if (!g) return false;
+    // Rounds a stored copy lost (a run continued after a reload, before the Dec 15 fix): the device's history still has them.
+    if (history) fillFromHistory(g, history);
     if (enemyBoard && !g.final) g.final = { enemyBoard: snapshotBoard(enemyBoard) };
     await this.saving.get(runId);
     try {
@@ -366,6 +370,14 @@ export class GhostPool {
         ...(run.daily ? { daily: { day: run.daily.day, twist: run.daily.twist } } : {}),
       };
       this.runs.set(run.runId, g);
+      // A run continued after a reload (daily runs never load into the pool): its earlier fights aren't
+      // in memory, and saving without them would wipe them from the stored copy (Roger, Dec 15: a shared
+      // daily showed 10-0 with its first rounds gone). Fill them from the run's own history now, and
+      // merge the stored copy (with its fight logs) before the first save.
+      if (run.history.some((h) => h.round < round)) {
+        fillFromHistory(g, run.history.filter((h) => h.round < round));
+        this.unmerged.add(run.runId);
+      }
     }
     g.rounds[String(round)] = { round, wins: before.wins, lives: before.lives, board: snapshotBoard(board), won, ...(fight ? { fight } : {}), at: now };
     g.updatedAt = now;
@@ -382,11 +394,31 @@ export class GhostPool {
     if (this.saving.has(runId)) { this.dirty.add(runId); return; }
     const g = this.runs.get(runId);
     if (!g) return;
+    if (this.unmerged.delete(runId)) {
+      this.saving.set(runId, this.mergeStored(g));
+      await this.saving.get(runId);
+    }
     const p = this.backend.save(structuredClone(g)).catch((e) => console.warn('[ghosts] save failed', e));
     this.saving.set(runId, p);
     await p;
     this.saving.delete(runId);
     if (this.dirty.delete(runId)) await this.flush(runId);
+  }
+
+  /** Adds what this device's stored copy of a run has and the in-memory one lacks (rounds, fight logs, share/replay boards). */
+  private async mergeStored(g: GhostRun): Promise<void> {
+    let stored: GhostRun | null | undefined;
+    try {
+      stored = this.backend.fetchOne
+        ? await this.backend.fetchOne(g.runId)
+        : (await this.backend.load()).find((r) => r.runId === g.runId);
+    } catch (e) {
+      console.warn('[ghosts] merge fetch failed', e);
+      return;
+    }
+    if (!stored || !isGhostRun(stored)) return;
+    if (stored.ownerId && g.ownerId && stored.ownerId !== g.ownerId) return;
+    mergeRuns(g, stored);
   }
 
   /** Waits for pending saves (tests, scripts). */
@@ -446,6 +478,28 @@ export class GhostPool {
     if (slot >= pool.length) return null; // a bot slot
     return this.opponent(run, pool[slot]);
   }
+}
+
+/** Adds the rounds of `history` (with boards) that `g` doesn't have, with the record going into each fight. */
+export function fillFromHistory(g: GhostRun, history: RoundRecord[]) {
+  for (const h of history) {
+    const key = String(h.round);
+    if (g.rounds[key] || !h.board || typeof h.wins !== 'number' || typeof h.lives !== 'number') continue;
+    g.rounds[key] = {
+      round: h.round, wins: h.wins - (h.won ? 1 : 0), lives: h.lives + (h.won ? 0 : 1), board: snapshotBoard(h.board), won: h.won,
+    };
+  }
+}
+
+/** Adds `from`'s rounds that `into` lacks, or has without a fight log, plus its share/replay boards. */
+export function mergeRuns(into: GhostRun, from: GhostRun) {
+  for (const [key, r] of Object.entries(from.rounds ?? {})) {
+    const mine = into.rounds[key];
+    if (!mine || (!mine.fight && r.fight && mine.won === r.won)) into.rounds[key] = r;
+  }
+  into.createdAt = Math.min(into.createdAt, from.createdAt ?? into.createdAt);
+  if (from.final && !into.final) into.final = from.final;
+  if (from.replays) into.replays = { ...from.replays, ...into.replays };
 }
 
 /** Removes recorded rounds that fail the legality check (see ghostCheck.ts); returns how many. */
