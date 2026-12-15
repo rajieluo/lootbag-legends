@@ -47,8 +47,8 @@ export function boardCost(board: Board): number {
 /** Why a recorded round can't come from a real run, or null if it could. */
 export function ghostRoundProblem(
   championId: string, round: number, wins: number, lives: number, board: Board,
-  /** Daily twists: gold on top of the normal budget, and shops rolling this many rounds ahead. */
-  opts: { extraGold?: number; shopShift?: number } = {},
+  /** Daily twists: gold on top of the normal budget, shops rolling this many rounds ahead, and items a run may start with. */
+  opts: { extraGold?: number; shopShift?: number; starters?: string[] } = {},
 ): string | null {
   const champ = CHAMPIONS[championId];
   if (!champ) return 'unknown champion';
@@ -61,7 +61,7 @@ export function ghostRoundProblem(
     const def = ITEM_BY_ID[migrateId(raw.defId)];
     if (!def) continue;
     if (def.champion && def.champion !== championId) return `${def.name} belongs to another champion`;
-    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round + (opts.shopShift ?? 0) && !champ.starter.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
+    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round + (opts.shopShift ?? 0) && !champ.starter.includes(def.id) && !opts.starters?.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
     coins += def.goldPerRound ?? 0;
   }
   if ((board?.upgrades?.length ?? 0) > picksDue(championId, round)) return 'upgrades picked early';

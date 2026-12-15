@@ -1,4 +1,4 @@
-import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { simulate, type BattleResult } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
@@ -10,7 +10,7 @@ import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { dailyCanFace, type DailyTag } from './daily';
+import { ORCHARD_APPLES, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
@@ -111,6 +111,24 @@ export const winGold = (run: Pick<RunState, 'daily'>) => (run.daily?.twist === '
 export const rerollCost = (run: Pick<RunState, 'daily' | 'rerolls'>) => (run.daily?.twist === 'reroll' && run.rerolls === 0 ? 0 : REROLL_COST);
 /** The round shops roll for (Fast Forward daily twist: 2 rounds ahead). */
 export const shopRound = (run: Pick<RunState, 'daily' | 'round'>) => run.round + (run.daily?.twist === 'ahead' ? 2 : 0);
+/** Savings daily twist: 1 gold per 5 unspent gold at the end of the round, at most this much. */
+export const SAVINGS_MAX = 3;
+export const savingsGold = (run: Pick<RunState, 'daily' | 'gold'>) => (run.daily?.twist === 'savings' ? Math.min(SAVINGS_MAX, Math.floor(Math.max(0, run.gold) / 5)) : 0);
+/**
+ * Gold for selling an item. Full Refund daily twist: what it cost, which for a crafted item is its parts'
+ * price (never the shop's built premium, so buying parts, combining and selling makes no gold).
+ */
+export const sellPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
+  if (run.daily?.twist !== 'refund') return sellValue(defId);
+  return getDef(defId).kind === 'item' ? craftCost(defId) ?? priceOf(defId) : priceOf(defId);
+};
+/** What a shop offer costs (Sale Day daily twist: 1 gold less, never under 1). */
+export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
+  const p = priceOf(defId);
+  return run.daily?.twist === 'sale' ? Math.max(1, p - 1) : p;
+};
+/** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
+const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
 
 export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag } = {}): RunState {
   const run: RunState = {
@@ -118,7 +136,10 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     board: { bags: [], items: [] }, bench: [], shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
     rerolls: 0, uidCounter: 1, history: [], runId: newRunId(seed),
   };
-  run.board = starterBoard(() => nextUid(run), championId);
+  // Head Start daily twist: one finished item instead of the starter parts (storage if it doesn't fit the bag).
+  const headStart = opts.daily?.twist === 'headstart' ? headStartItem(championId) : null;
+  run.board = starterBoard(() => nextUid(run), championId, headStart ? [headStart] : undefined);
+  if (headStart && !run.board.items.length) run.bench.push({ uid: nextUid(run), defId: headStart, rot: 0 });
   // Test run (Roger): the champion's Legendary waits in storage from round 1.
   const leg = opts.legendary ? legendaryFor(championId) : undefined;
   if (leg) {
@@ -131,6 +152,8 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     run.daily = { day: opts.daily.day, twist: opts.daily.twist };
     // Bag Day: a free Satchel waits in storage.
     if (opts.daily.twist === 'bags') run.bench.push({ uid: nextUid(run), defId: 'satchel', rot: 0 });
+    // Orchard: Apples in storage.
+    if (opts.daily.twist === 'orchard') for (let i = 0; i < ORCHARD_APPLES; i++) run.bench.push({ uid: nextUid(run), defId: 'apple', rot: 0 });
   }
   rollShop(run);
   return run;
@@ -212,7 +235,7 @@ export function rollShop(run: RunState): void {
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
   const sr = shopRound(run);
   const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
-  const odds = rarityOdds(sr);
+  const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);
   const bagBoost = run.daily?.twist === 'bags' ? 2 : 1;
   // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
   // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
@@ -288,7 +311,7 @@ export function toggleLock(run: RunState, idx: number): void {
 export function buy(run: RunState, idx: number): { ok: boolean; reason?: string } {
   const o = run.shop[idx];
   if (!o.defId) return { ok: false, reason: 'Sold out' };
-  const price = priceOf(o.defId);
+  const price = shopPrice(run, o.defId);
   if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   const spot = def.kind === 'bag' ? findBagSpot(run.board, def.id) : findSpot(run.board, def.id);
@@ -327,7 +350,7 @@ export function canSell(run: RunState, uid: number): boolean {
 export function sell(run: RunState, uid: number): boolean {
   if (!canSell(run, uid)) return false;
   const f = find(run, uid)!;
-  run.gold += sellValue(f.p.defId);
+  run.gold += sellPrice(run, f.p.defId);
   remove(run, uid);
   return true;
 }
@@ -647,7 +670,8 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Hektor: a pick missed in an earlier round is filled in (the new one waits for the shop).
   grantUpgrades(run.championId, run.round, run.board);
   const coins = run.board.items.reduce((s, i) => s + (ITEM_BY_ID[i.defId].goldPerRound ?? 0), 0);
-  run.gold += incomeFor(run.round) + coins + (won ? winGold(run) : 0);
+  // Savings is counted on the gold left over from the round just fought, before income.
+  run.gold += savingsGold(run) + incomeFor(run.round) + coins + (won ? winGold(run) : 0);
   // Tutorial: exactly the gold each scripted round needs.
   if (run.tutorial) run.gold = TUTORIAL_GOLD[run.round] ?? run.gold;
   rollShop(run);
@@ -708,7 +732,7 @@ export function loadRun(key = SAVE_KEY): RunState | null {
  * Onto a backpack item: the finished item takes the target's spot (or the nearest place it fits), else goes to storage.
  * Onto a storage item: the finished item stays in storage, in the target's slot (Roger).
  */
-export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; result?: string } {
+export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; result?: string; bonus?: string } {
   if (uid === targetUid) return { ok: false };
   const src = find(run, uid);
   const target = find(run, targetUid);
@@ -719,7 +743,25 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
   run.board.items = run.board.items.filter((i) => i.uid !== uid);
   run.bench = run.bench.filter((i) => i.uid !== uid);
   combineInto(run, targetUid, result, prefer);
-  return { ok: true, result };
+  return { ok: true, result, bonus: slamBonus(run) };
+}
+
+/**
+ * Slamming daily twist: every combine drops a random part into storage (or the backpack if storage is
+ * full; none if neither has room). Seeded by run, round and uid counter, so the same moves get the same parts.
+ */
+function slamBonus(run: RunState): string | undefined {
+  if (run.daily?.twist !== 'slam') return undefined;
+  const parts = slamParts(run.championId);
+  if (!parts.length) return undefined;
+  const defId = new Rng(hashSeed(run.seed, 'slam', run.round, run.uidCounter)).pick(parts);
+  if (run.bench.length < BENCH_SIZE) run.bench.push({ uid: nextUid(run), defId, rot: 0 });
+  else {
+    const spot = findSpot(run.board, defId);
+    if (!spot) return undefined;
+    run.board.items.push({ ...spot, uid: nextUid(run) });
+  }
+  return defId;
 }
 
 /** Replaces `targetUid` with the recipe `result`: in its storage slot, or at its backpack spot (storage if nothing fits). */
@@ -740,10 +782,10 @@ function combineInto(run: RunState, targetUid: number, result: string, extraPref
 export type BuyTarget = Where | { combine: number };
 
 /** Drag-to-buy: buy shop offer `idx` straight into a backpack spot, storage (bags too, to place later), or onto a recipe partner. */
-export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string } {
+export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string; bonus?: string } {
   const o = run.shop[idx];
   if (!o?.defId) return { ok: false, reason: 'Sold out' };
-  const price = priceOf(o.defId);
+  const price = shopPrice(run, o.defId);
   if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   let result: string | undefined;
@@ -764,5 +806,5 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   run.gold -= price;
   o.defId = null;
   o.locked = false;
-  return { ok: true, result };
+  return { ok: true, result, ...(result ? { bonus: slamBonus(run) } : {}) };
 }

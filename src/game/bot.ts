@@ -7,9 +7,10 @@ import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD
 
 const NAMES = ['Grimwald', 'Sera', 'Old Tomas', 'Ivy', 'Barrow', 'Kestrel', 'Mira', 'Dunmore', 'Pip', 'Halvard'];
 
-export function starterBoard(nextUid: () => number, championId = 'brakka'): Board {
+/** `starter` replaces the champion's starter items (Head Start daily twist); ones that don't fit are left out. */
+export function starterBoard(nextUid: () => number, championId = 'brakka', starter: readonly string[] = CHAMPIONS[championId].starter): Board {
   const board: Board = { bags: [{ uid: nextUid(), defId: CHAMPIONS[championId].startBag ?? 'backpack', x: 2, y: 1, rot: 0 }], items: [] };
-  for (const defId of CHAMPIONS[championId].starter) {
+  for (const defId of starter) {
     const spot = findSpot(board, defId);
     if (spot) board.items.push({ ...spot, uid: nextUid() });
   }
