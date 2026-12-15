@@ -48,7 +48,7 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'trail_stars', type: 'trail', name: 'Starlight', blurb: 'Little stars twinkle and fade.', price: 400, style: 'stars', color: 0xfff3b0, color2: 0xb69cff },
   { id: 'trail_shadow', type: 'trail', name: 'Shadow Ribbon', blurb: 'A long violet ribbon follows you.', price: 500, style: 'ribbon', color: 0x8b5cf6, color2: 0x1e1038 },
   // Floors (the three Dec 8 drafts that were not picked for the random rotation)
-  { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Iron plates over glowing coals.', price: 500, arena: 'forge' },
+  { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Basalt plates over glowing coals, ringed by lava.', price: 500, arena: 'forge' },
   { id: 'floor_frost', type: 'floor', name: 'Frostpeak Lake', blurb: 'Fight on a frozen mountain lake.', price: 500, arena: 'frost' },
   { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and red carpet.', price: 500, arena: 'hall' },
   // Champion mastery rewards (game/mastery.ts): granted only
