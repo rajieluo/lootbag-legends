@@ -89,7 +89,7 @@ describe('daily opponents from the regular pool', () => {
     for (const [k, f] of Object.entries(pickLineup(before, runs.map((r) => ({ ...r, updatedAt: 0 }))))) expect(f.round).toBe(Number(k));
   });
 
-  it('fights the later-round foe at its own round', () => {
+  it('fights the later-round board at the daily round (board only, no later-round champion scaling)', () => {
     setDailyLineup(DAY, pickLineup(DAY, runs));
     const d = dailyFor(DAY);
     const a = newRun(d.seed, d.championId, { daily: d });
@@ -98,7 +98,7 @@ describe('daily opponents from the regular pool', () => {
     expect(foe.round).toBe(1 + FOE_ROUND_AHEAD);
     expect(setup.result.snapshots[0].maxHp[1]).toBeGreaterThan(0);
     const champ = setup.champions[1];
-    const sim = simulate({ name: 'You', championId: a.championId, round: 1, board: setup.playerBoard }, { name: 'x', championId: champ, round: foe.round!, board: setup.enemyBoard }, battleSeed(a.seed, 1));
+    const sim = simulate({ name: 'You', championId: a.championId, round: 1, board: setup.playerBoard }, { name: 'x', championId: champ, round: 1, board: setup.enemyBoard }, battleSeed(a.seed, 1));
     expect(setup.result.winner).toBe(sim.winner);
     expect(setup.result.snapshots[0].maxHp).toEqual(sim.snapshots[0].maxHp);
   });

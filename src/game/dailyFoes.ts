@@ -10,9 +10,10 @@
  * reached falls back to the day's seeded bot, which is also the same for everyone.
  *
  * Twists make dailies easier, so each round faces a board from FOE_ROUND_AHEAD rounds later (Roger,
- * Dec 15: "round 1 plays vs round 2"). The foe fights as it was then: its board and its champion's
- * round scaling. Where no run reached that round (the last rounds), the nearest earlier round down to
- * the daily's own round stands in.
+ * Dec 15: "round 1 plays vs round 2"). Only the board is from the later round: the champion fights
+ * at the daily's round, with that round's HP and Growth (Roger: "no growth though, just board").
+ * Where no run reached that round (the last rounds), the nearest earlier round down to the daily's
+ * own round stands in.
  *
  * The lineup is fetched once per day, before the daily starts (DailyScene), and kept on the device,
  * so the run plays on without a connection and every fight (and each leaderboard replay) is synchronous.
@@ -49,7 +50,7 @@ export interface DailyFoe {
   runId: string;
   championId: string;
   name: string;
-  /** The round the board was recorded at (the daily round + FOE_ROUND_AHEAD where one exists); missing in older lineups = the daily's round. */
+  /** The round the board was recorded at (the daily round + FOE_ROUND_AHEAD where one exists); missing in older lineups = the daily's round. Only the board comes from it. */
   round?: number;
   /** The player's record going into this fight. */
   wins: number;

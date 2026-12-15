@@ -462,7 +462,7 @@ export function opponentPool(run: RunState): PoolSlot[] {
   // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
   if (run.daily) {
     const o = slotOpponent(run, m, m.slot);
-    const damage = damageProfile(o.championId, o.board, o.round);
+    const damage = damageProfile(o.championId, o.board, run.round);
     const slots: PoolSlot[] = [o.g
       ? { kind: 'ghost', championId: o.championId, name: o.name, wins: o.g.wins, lives: o.g.lives, damage, board: o.board }
       : { kind: 'bot', championId: o.championId, damage, board: o.board, botName: o.name }];
@@ -508,23 +508,22 @@ function challengePool(run: RunState): PoolSlot[] {
 /** The opponent a pool slot stands for: the ghost's recorded board, else the bot that slot would field. Shared by the shop preview and fight(). */
 function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
   const foe = run.daily ? dailyGhost(run) : null;
-  if (foe) return { g: foe, championId: foe.championId, board: foe.board, name: foe.name, round: foe.round };
+  if (foe) return { g: foe, championId: foe.championId, board: foe.board, name: foe.name };
   const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
   const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, faceFilter(run));
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
-  return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name, round: run.round };
+  return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }
 
 /** Daily challenge: this round's opponent from the day's lineup (a regular player's board), or null for the day's bot. */
-function dailyGhost(run: RunState): (GhostOpponent & { round: number }) | null {
+function dailyGhost(run: RunState): GhostOpponent | null {
   const f = dailyFoe(run.daily!.day, run.round);
   if (!f) return null;
   let restored: ReturnType<typeof restoreBoard>;
   try { restored = restoreBoard(f.board); } catch { return null; }
   if (!restored.board.bags.length) return null;
-  // The foe fights at the round its board is from (a later one, dailyFoes.ts FOE_ROUND_AHEAD).
-  return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped, round: f.round ?? run.round };
+  return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
 
 export interface BattleSetup {
@@ -571,13 +570,12 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
   const g = ch ?? picked?.g ?? null;
   const enemyChampion = scripted ? scripted.championId : picked!.championId;
-  const enemyRound = picked?.round ?? run.round;
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
   const playerBoard: Board = structuredClone(run.board);
   const seed = battleSeed(run.seed, run.round);
   const result = simulate(
     { name: 'You', championId: run.championId, round: run.round, board: playerBoard },
-    { name: enemy.name, championId: enemyChampion, round: enemyRound, board: enemy.board },
+    { name: enemy.name, championId: enemyChampion, round: run.round, board: enemy.board },
     seed,
   );
   return {
@@ -607,7 +605,7 @@ export function replayDailyFight(daily: DailyTag, seed: number, championId: stri
   const own: Board = { ...structuredClone(board), bags: board.bags.map((p) => ({ ...p, uid: uid++ })), items: board.items.map((p) => ({ ...p, uid: uid++ })) };
   const result = simulate(
     { name: 'You', championId, round, board: own },
-    { name: o.name, championId: o.championId, round: o.round, board: o.board },
+    { name: o.name, championId: o.championId, round, board: o.board },
     battleSeed(seed, round),
   );
   return { won: result.winner === 0, enemy: o.name, enemyChampion: o.championId };
