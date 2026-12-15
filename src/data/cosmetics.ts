@@ -57,7 +57,7 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'trail_leaves', type: 'trail', name: 'Autumn Leaves', blurb: 'Red and amber leaves tumble behind you.', price: 240, style: 'petals', color: 0xe0662a, color2: 0xf2b134 },
   { id: 'trail_static', type: 'trail', name: 'Static Sparks', blurb: 'Crackling blue-white sparks.', price: 240, style: 'sparks', color: 0xbfe9ff, color2: 0x4f8cff },
   { id: 'trail_bubbles', type: 'trail', name: 'Bubbles', blurb: 'A stream of soapy bubbles floats up.', price: 300, style: 'bubbles', color: 0xbfefff, color2: 0xf5c2ff },
-  { id: 'trail_hearts', type: 'trail', name: 'Heartfelt', blurb: 'Little hearts float up as you go.', price: 300, style: 'hearts', color: 0xff6b9a, color2: 0xffb3c9 },
+  { id: 'trail_hearts', type: 'trail', name: 'Heartfelt', blurb: 'Little hearts float up as you go.', price: 500, style: 'hearts', color: 0xff6b9a, color2: 0xffb3c9 },
   { id: 'trail_coins', type: 'trail', name: 'Gold Rush', blurb: 'You drop gold coins everywhere you go.', price: 500, style: 'coins', color: 0xf5c542, color2: 0xe8a320 },
   { id: 'trail_sunfire', type: 'trail', name: 'Sunfire Ribbon', blurb: 'A blazing gold and crimson ribbon.', price: 500, style: 'ribbon', color: 0xf59e0b, color2: 0xb91c1c },
   // Floors (the three Dec 8 drafts that were not picked for the random rotation)
