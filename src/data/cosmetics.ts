@@ -61,7 +61,7 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'trail_coins', type: 'trail', name: 'Gold Rush', blurb: 'You drop gold coins everywhere you go.', price: 500, style: 'coins', color: 0xf5c542, color2: 0xe8a320 },
   { id: 'trail_sunfire', type: 'trail', name: 'Sunfire Ribbon', blurb: 'A blazing gold and crimson ribbon.', price: 500, style: 'ribbon', color: 0xf59e0b, color2: 0xb91c1c },
   // Floors (the three Dec 8 drafts that were not picked for the random rotation)
-  { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Iron plates over glowing coals.', price: 500, arena: 'forge' },
+  { id: 'floor_forge', type: 'floor', name: 'Ember Forge', blurb: 'Basalt plates over glowing coals, ringed by lava.', price: 500, arena: 'forge' },
   { id: 'floor_frost', type: 'floor', name: 'Frostpeak Lake', blurb: 'Fight on a frozen mountain lake.', price: 500, arena: 'frost' },
   { id: 'floor_hall', type: 'floor', name: 'Royal Hall', blurb: 'Checkered marble and red carpet.', price: 500, arena: 'hall' },
   { id: 'floor_reef', type: 'floor', name: 'Sunken Reef', blurb: 'Rippled sea sand ringed with coral.', price: 500, arena: 'reef' },
