@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ALL_ARENA_IDS, ARENA_ART_SIZE, ARENA_IDS, arenaSvg, isArenaId, type ArenaId } from '../art/arenaArt';
-import { equipped } from '../game/cosmetics';
+import { equipped, pooledFloors } from '../game/cosmetics';
 
 export const arenaKey = (id: ArenaId) => `arena:${id}`;
 
@@ -10,8 +10,9 @@ export const arenaKey = (id: ArenaId) => `arena:${id}`;
  * fight's own seed, so a replay of the fight shows the same floor, and no game rng is used up.
  * Opening the page with ?arena=<id> forces one floor (for screenshots).
  * A floor the player has equipped as a cosmetic (Roger, Dec 12) replaces the random pick on their device.
+ * With none equipped, bought floors the player added to the rotation (Roger, Dec 15) join the free ones there.
  */
-const POOL: (ArenaId | null)[] = [null, ...ARENA_IDS];
+const FREE: (ArenaId | null)[] = [null, ...ARENA_IDS];
 
 export function arenaFor(seed: number | undefined): ArenaId | null {
   if (typeof location !== 'undefined') {
@@ -20,6 +21,7 @@ export function arenaFor(seed: number | undefined): ArenaId | null {
   }
   const mine = equipped('floor')?.arena;
   if (isArenaId(mine)) return mine;
+  const POOL = [...FREE, ...pooledFloors().map((d) => d.arena).filter(isArenaId)];
   if (seed === undefined) return POOL[Math.floor(Math.random() * POOL.length)];
   // Mix the bits first: fight seeds of neighbouring rounds can be close together.
   let h = (seed ^ 0x9e3779b9) >>> 0;
