@@ -177,12 +177,12 @@ export function rarityOdds(round: number): Record<Rarity, number> {
 /** Within a rarity every item is equally likely (Roger), except your own champion's items at 1.3x. */
 const itemWeight = (i: ItemDef, championId: string) => (i.champion === championId ? 1.3 : 1);
 /**
- * Core components many items build from (Roger, Dec 1): each is 2x as likely as it would otherwise be (raised from 1.5x after the two-blue tree added more Rares)
+ * Core components many items build from (Roger, Dec 1): each is 3x as likely as it would otherwise be (1.5x, then 2x after the two-blue tree added more Rares, then 3x on Dec 15)
  * within its rarity. Boosting weights alone would come out under 2x once the tier renormalizes, so the
- * multiplier is solved per tier: m = 2·O / (O − B), B = base weight of boosted items, O = the rest.
+ * multiplier is solved per tier: m = k·O / (O − (k−1)·B) for boost k, B = base weight of boosted items, O = the rest.
  */
 export const CORE_COMPONENTS = new Set(['ga_sword', 'big_staff']);
-export const CORE_COMPONENT_BOOST = 2;
+export const CORE_COMPONENT_BOOST = 3;
 export function tierWeights(list: ItemDef[], championId: string): number[] {
   const base = list.map((i) => itemWeight(i, championId));
   const boost = CORE_COMPONENT_BOOST;
