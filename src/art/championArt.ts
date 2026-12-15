@@ -471,7 +471,64 @@ const burdock: Portrait = {
       '</g>',
   };
 
-export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock };
+/** A cog outline for backgrounds and props: `n` teeth round (x, y), radius r. */
+const cog = (x: number, y: number, r: number, n: number, fill: string, hole = 'rgba(0,0,0,0)', turn = 0) => {
+  const p: string[] = [];
+  for (let k = 0; k < n * 4; k++) {
+    const a = turn + (k * Math.PI * 2) / (n * 4), rr = k % 4 === 1 || k % 4 === 2 ? r * 1.25 : r;
+    p.push(`${(x + Math.cos(a) * rr).toFixed(1)},${(y + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  return `<polygon points="${p.join(' ')}" fill="${fill}"/>` + circ(x, y, r * 0.4, hole);
+};
+
+const tilly: Portrait = {
+  bg: ['#5eead4', '#0b3440'],
+  art:
+    // big faint cogs turning behind her
+    cog(36, 52, 34, 10, 'rgba(255,255,255,0.10)', 'rgba(11,52,64,0.35)') + cog(168, 78, 26, 8, 'rgba(255,255,255,0.09)', 'rgba(11,52,64,0.35)', 0.3) +
+    // hair bun behind the head, copper
+    circ(134, 46, 20, '#c2531f') + circ(128, 42, 12, '#e0763a') +
+    // shoulders: green work shirt, leather apron with straps
+    path('M-4 206 Q4 150 64 140 L136 140 Q196 150 204 206Z', '#2f7d5b') + path('M100 140 L136 140 Q196 150 204 206 L100 206Z', '#1f5a41') +
+    path('M64 158 L136 158 L142 206 L58 206Z', '#9a5b2c') + path('M100 158 L136 158 L142 206 L100 206Z', '#7a4520') +
+    line('M64 158 L76 140 M136 158 L124 140', '#5e3416', 6) +
+    // apron pocket with a wrench and a screwdriver sticking out
+    path('M80 178 L120 178 L118 200 L82 200Z', '#7a4520') +
+    path('M88 178 L90 160 L95 160 L94 178Z', '#9aa7b4') + circ(92.5, 158, 5, '#9aa7b4') + circ(92.5, 155, 2.5, '#7a4520') +
+    path('M106 178 L107 166 L111 166 L111 178Z', '#facc15') + line('M109 166 L109 156', '#cbd5e1', 2.5) +
+    // neck and face
+    path('M90 120 L110 120 L110 146 L90 146Z', '#e7b48a') + path('M90 132 Q100 144 110 132 L110 124 L90 124Z', '#c98e64') +
+    path('M66 92 Q66 132 100 142 Q134 132 134 92 Q132 60 100 58 Q68 60 66 92Z', '#f8d2b0') +
+    path('M100 58 Q132 60 134 92 Q134 132 100 142 Q122 126 121 96 Q120 72 100 58Z', '#e2b28a') +
+    // freckles and cheeks
+    both(ell(78, 114, 7, 4, 'rgba(240,120,100,0.32)') + circ(76, 108, 1.3, '#b8714a') + circ(81, 110, 1.3, '#b8714a') + circ(78, 104, 1.1, '#b8714a')) +
+    // eyes: bright and curious
+    both(ell(84, 98, 6, 7, '#ffffff') + circ(85, 99, 4, '#1f8a70') + circ(86.5, 97.5, 1.6, '#ffffff')) +
+    line('M74 88 Q84 83 93 88 M126 88 Q116 83 107 88', '#8a3a12', 3) +
+    // nose and a grin with a gap tooth
+    path('M100 102 L96 112 L104 112Z', 'rgba(190,120,90,0.55)') +
+    path('M86 120 Q100 134 114 120 Q100 125 86 120Z', '#8a2a1a') + path('M88 121 Q100 127 112 121 Q100 125 88 121Z', '#ffffff') +
+    // fringe: messy copper bangs
+    path('M64 92 Q60 56 100 52 Q140 56 136 92 Q128 74 118 72 Q112 84 100 78 Q90 86 82 74 Q72 80 64 92Z', '#e0763a') +
+    path('M100 52 Q140 56 136 92 Q128 74 118 72 Q114 60 100 52Z', '#b94d1c') +
+    path('M70 78 Q76 60 96 56 Q82 66 78 80Z', '#f6a46b') +
+    // brass goggles pushed up on her forehead
+    line('M62 70 Q100 58 138 70', '#5e3416', 6) +
+    both(circ(84, 66, 13, '#b8862e') + circ(84, 66, 9, '#5ec8d8') + circ(80, 62, 3.5, 'rgba(255,255,255,0.85)')) +
+    path('M96 66 L104 66 L104 70 L96 70Z', '#7c5a1e') +
+    // Bolt peeking in at bottom right: brass barrel body, round head, snout, floppy ear, glowing eye, wind-up key
+    circ(178, 184, 26, '#b8862e') + circ(172, 178, 19, '#d4a64a') + circ(166, 192, 2.5, '#7c5a1e') + circ(184, 196, 2.5, '#7c5a1e') +
+    line('M190 160 L198 146', '#5b4214', 4.5) + circ(193, 142, 5.5, '#fcd34d') + circ(202, 150, 5.5, '#fcd34d') +
+    line('M140 170 Q150 182 160 186', '#2f7d5b', 5) +
+    circ(150, 158, 18, '#b8862e') + circ(146, 154, 14, '#d4a64a') +
+    ell(130, 166, 11, 8, '#d4a64a') + ell(132, 169, 9, 5, '#b8862e') + circ(121, 164, 4, '#2a1a08') +
+    path('M154 142 Q170 136 172 158 Q164 156 158 154Z', '#7c5a1e') +
+    circ(142, 152, 7, 'rgba(252,211,77,0.45)') + circ(142, 152, 3.8, '#fcd34d') + circ(143, 151, 1.4, '#fffbeb') +
+    // sparks
+    spark(30, 140, 7, '#fef3c7') + spark(176, 30, 8, '#fef3c7') + spark(20, 98, 4, '#fde68a'),
+};
+
+export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock, tilly };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */
 export function championSvg(id: string, px = 256): string | null {
