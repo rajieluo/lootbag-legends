@@ -7,6 +7,7 @@
  */
 
 import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
+import { SOUND_VARIANTS, sfxMode } from '../data/soundFiles';
 
 const KEY = 'backpack-battler:audio';
 
@@ -57,6 +58,9 @@ const GAP: Partial<Record<Sfx, number>> = {
   hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
+
+/** Level of recorded samples relative to the synth voices (samples are normalized near full scale). */
+const SAMPLE_GAIN = 0.7;
 
 /** Suspend the audio context after this long with nothing playing (see napLater). */
 const NAP_MS = 5000;
@@ -134,6 +138,7 @@ class SfxEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.preloadSamples();
     this.napping = false;
     this.napLater();
   }
@@ -281,15 +286,21 @@ class SfxEngine {
     if (have instanceof AudioBuffer) return have;
     if (have || !this.ctx) return null;
     this.clips.set(uri, 'loading');
+    const ctx = this.ctx;
+    const decode = (bytes: ArrayBuffer) => ctx.decodeAudioData(bytes).then(
+      (buf) => { this.clips.set(uri, buf); },
+      () => { this.clips.set(uri, 'bad'); },
+    );
     try {
-      const b64 = uri.slice(uri.indexOf(',') + 1);
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      this.ctx.decodeAudioData(bytes.buffer).then(
-        (buf) => this.clips.set(uri, buf),
-        () => this.clips.set(uri, 'bad'),
-      );
+      if (uri.startsWith('data:')) {
+        const bin = atob(uri.slice(uri.indexOf(',') + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        void decode(bytes.buffer);
+      } else {
+        // dev server: files are served by URL instead of embedded
+        fetch(uri).then((r) => r.arrayBuffer()).then(decode, () => this.clips.set(uri, 'bad'));
+      }
     } catch { this.clips.set(uri, 'bad'); }
     return null;
   }
@@ -338,19 +349,56 @@ class SfxEngine {
   play(name: Sfx, pitch = 1, weight = 1) {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
+    if (this.sample(name, pitch, weight)) return;
     SOUNDS[name](this, pitch, weight);
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
+    if (this.sample(`cast:${champ}:${slot}`, 1, 1)) return;
     (SKILLS[champ]?.[slot] ?? genericCast)(this, 1);
   }
 
   /** A champion's ultimate. */
   ult(champ: string) {
     if (!this.ready() || this.throttled(`ult:${champ}`, 0.3)) return;
+    if (this.sample(`ult:${champ}`, 1, 1)) return;
     (ULTS[champ] ?? genericUlt)(this, 1);
+  }
+
+  /** Decode every recorded sound up front, so first plays use the sample rather than the synth. */
+  private preloaded = false;
+  private preloadSamples() {
+    if (this.preloaded || !this.ctx || sfxMode() !== 'samples') return;
+    this.preloaded = true;
+    for (const uris of Object.values(SOUND_VARIANTS)) for (const u of uris) this.loadClip(u);
+  }
+
+  /**
+   * Play a random recorded variant of a sound (see soundFiles.ts). Returns false when there is none (or it isn't
+   * decoded yet, or SFX_MODE is 'synth'), so the caller plays the synthesized sound instead.
+   * `weight` keeps the synth's hit scaling: heavier hits play louder and a little lower.
+   */
+  private sample(key: string, pitch: number, weight: number): boolean {
+    if (sfxMode() !== 'samples') return false;
+    const uris = SOUND_VARIANTS[key.toLowerCase()];
+    if (!uris?.length || !this.ctx || !this.master) return false;
+    this.preloadSamples();
+    const ready = uris.map((u) => this.clips.get(u)).filter((b): b is AudioBuffer => b instanceof AudioBuffer);
+    if (!ready.length) return false;
+    const buf = ready[Math.floor(Math.random() * ready.length)];
+    const k = clampW(weight);
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.min(2, Math.max(0.5, jit(pitch, 0.06) / (0.9 + 0.1 * k)));
+    const g = ctx.createGain();
+    g.gain.value = SAMPLE_GAIN * (0.55 + 0.45 * k);
+    src.connect(g).connect(this.master);
+    this.track(src);
+    src.start();
+    return true;
   }
 }
 

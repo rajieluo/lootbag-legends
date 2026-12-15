@@ -1,5 +1,8 @@
 # Recorded voice lines
 
+The current clips were made with ElevenLabs (a designed voice per champion, Creator plan). Replace any file
+with your own recording to override it.
+
 Put one audio file per line in this folder. The next deploy embeds them in the game, and any line
 without a file keeps the robot (browser speech) voice.
 
