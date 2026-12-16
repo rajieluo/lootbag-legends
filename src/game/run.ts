@@ -10,7 +10,7 @@ import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { ORCHARD_APPLES, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
+import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
@@ -122,10 +122,15 @@ export const sellPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
   if (run.daily?.twist !== 'refund') return sellValue(defId);
   return getDef(defId).kind === 'item' ? craftCost(defId) ?? priceOf(defId) : priceOf(defId);
 };
-/** What a shop offer costs (Sale Day daily twist: 1 gold less, never under 1). */
+/**
+ * What a shop offer costs. Sale Day daily twist: 1 gold less on offers costing SALE_MIN_PRICE or more
+ * (Roger, Dec 16); before TWIST_NERF_FROM it was 1 less on everything, never under 1.
+ */
 export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
   const p = priceOf(defId);
-  return run.daily?.twist === 'sale' ? Math.max(1, p - 1) : p;
+  if (run.daily?.twist !== 'sale') return p;
+  if (run.daily.day < TWIST_NERF_FROM) return Math.max(1, p - 1);
+  return p >= SALE_MIN_PRICE ? p - 1 : p;
 };
 /** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
 const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
@@ -236,7 +241,8 @@ export function rollShop(run: RunState): void {
   const sr = shopRound(run);
   const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
   const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);
-  const bagBoost = run.daily?.twist === 'bags' ? 2 : 1;
+  // Bag Day doubled bag odds until TWIST_NERF_FROM (Roger, Dec 16: now just the free Satchel).
+  const bagBoost = run.daily?.twist === 'bags' && run.daily.day < TWIST_NERF_FROM ? 2 : 1;
   // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
   // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
   const taken = new Set([...run.board.items.map((i) => i.defId), ...run.bench.map((b) => b.defId)]);
