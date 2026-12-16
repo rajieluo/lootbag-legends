@@ -63,7 +63,7 @@ export function showBossInfo(scene: Phaser.Scene, day: string, focus: BossDef, o
   const plan = text(scene, PX + 28, y, focus.plan, 18, '#e7e2f7', { wordWrap: { width: PW - 56 } });
   root.add(plan);
   y += plan.height + 14;
-  const stakes = text(scene, PX + 28, y, `Lose: −${BOSS_LOSS_LIVES} lives.   Win: pick 1 of 3 Epics or 2 free Satchels.\nBoons for lives you bring: 6+ a 10% HP shield, 8+ half ult charge, 10 +15% damage.`, 17, '#fca5a5', { wordWrap: { width: PW - 56 } });
+  const stakes = text(scene, PX + 28, y, `Lose: −${BOSS_LOSS_LIVES} lives.   Win: pick 1 of 3 Epics or 2 free Satchels.\nBoons for lives you bring: 9+ a 10% HP shield, 12+ half ult charge, 15 +15% damage.`, 17, '#fca5a5', { wordWrap: { width: PW - 56 } });
   root.add(stakes);
   y += stakes.height + 16;
 

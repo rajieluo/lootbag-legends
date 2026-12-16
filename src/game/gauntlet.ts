@@ -1,11 +1,16 @@
 /**
- * Gauntlet (Roger, Dec 2): a 15-round run with a boss at rounds 5, 10 and 15.
- * - Round 5: a champion Gatekeeper board; rounds 10 and 15: unique bosses with their own kits (data/bosses.ts,
+ * Duo Gauntlet (Roger, Dec 15; replaces the solo Gauntlet of Dec 2-3): you play two champions through 18 rounds.
+ * - Rounds come in three blocks of split, split, together, split, split, boss (bosses at 6, 12 and 18).
+ *   Split rounds: both champions fight, one after the other, each against its own opponent.
+ *   Together rounds: the opponent is shown first and you send one champion; each champion may give the other 1 item.
+ *   Boss rounds: you scout the boss and send one champion.
+ * - One shared purse: each champion earns a normal run's income every round, and a together round adds one more
+ *   income to each of the next two rounds. One shared pool of lives: every lost fight costs 1, a boss loss 2.
+ * - Round 6: a champion Gatekeeper board; rounds 12 and 18: unique bosses with their own kits (data/bosses.ts,
  *   data/bossChampions.ts). One per round is picked each UTC day, the same for everyone.
- * - Stakes: losing to a boss costs 2 lives; beating one gives a pick of 1 of 3 Epics or a free bag expansion.
- * - Scouting: the shop shows the next boss's board from round 1.
- * Rounds in between are fights against other Gauntlet players' recorded boards (their own ghost pool,
- * Roger, Dec 2), with bots filling empty slots. Gauntlet and normal runs never meet.
+ * - Beating a boss gives a pick of 1 of 3 Epics or a free bag expansion. The shop scouts the next boss from round 1.
+ * Opponents between bosses are other Gauntlet players' recorded boards (their own ghost pool), with bots filling
+ * empty slots. Gauntlet and normal runs never meet.
  */
 import { CHAMPIONS, CHAMPION_LIST, ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND } from '../data';
 import { BOSSES, type BossDef } from '../data/bosses';
@@ -15,31 +20,39 @@ import { BOARD_H, BOARD_W, ROTS, canPlaceBag, canPlaceItem, cellCount, findBagSp
 import { itemFit, itemPoolFor } from './bot';
 import type { RunState } from './run';
 
-export const GAUNTLET_ROUNDS = 15;
-export const BOSS_ROUNDS = [5, 10, 15] as const;
+export const GAUNTLET_ROUNDS = 18;
+export const BOSS_ROUNDS = [6, 12, 18] as const;
 export type BossRound = (typeof BOSS_ROUNDS)[number];
-/** Enough to reach the last boss with an average record (~6 normal losses plus a boss loss or two). */
-export const GAUNTLET_LIVES = 10;
-/** Lives lost to a boss (a normal loss costs 1). */
+/** Together rounds (Roger, Dec 15): one champion fights, picked after seeing the opponent. */
+export const TOGETHER_ROUNDS = [3, 9, 15] as const;
+export type RoundKind = 'split' | 'together' | 'boss';
+export const roundKind = (round: number): RoundKind =>
+  (BOSS_ROUNDS as readonly number[]).includes(round) ? 'boss' : (TOGETHER_ROUNDS as readonly number[]).includes(round) ? 'together' : 'split';
+/** One shared pool for both champions (Roger, Dec 15: more than the solo 10, fewer than 20). */
+export const GAUNTLET_LIVES = 15;
+/** Lives lost to a boss (any other lost fight costs 1). */
 export const BOSS_LOSS_LIVES = 2;
+/** After a together round, this many following rounds each pay one extra income (Roger, Dec 15: "10 per"). */
+export const TOGETHER_BONUS_ROUNDS = 2;
 /** The "free bag expansion" reward. */
 export const BAG_REWARD = ['satchel', 'satchel'];
 export const BAG_REWARD_ID = 'bags';
-/** Player stand-in budget for balancing (scripts/gauntlet.ts): full income, plus roughly one Epic per boss already beaten. */
-export const PROXY_MULT: Record<number, number> = { 5: 1, 10: 1.12, 15: 1.15 };
+/** Player stand-in budget for balancing (scripts/gauntlet.ts), by boss round. */
+export const PROXY_MULT: Record<number, number> = { 6: 1, 12: 1.12, 18: 1.15 };
 
 /**
- * Boons for reaching a boss with lives to spare (Roger, Dec 3), by lives left going into the fight:
- * 6+ a shield of 10% max HP, 8+ also half the ultimate charged, 10 (none lost) also +15% damage.
+ * Boons for reaching a boss with lives to spare (Roger, Dec 3; thresholds scaled to the 15-life pool), by lives
+ * left going into the fight: 9+ a shield of 10% max HP, 12+ also half the ultimate charged, 15 (none lost) also +15% damage.
  */
+export const BOON_LIVES = [9, 12, 15] as const;
 export function bossBoons(lives: number): { shield?: number; ult?: number; damage?: number } | undefined {
-  if (lives < 6) return undefined;
-  return { shield: 0.1, ...(lives >= 8 ? { ult: 0.5 } : {}), ...(lives >= 10 ? { damage: 0.15 } : {}) };
+  if (lives < BOON_LIVES[0]) return undefined;
+  return { shield: 0.1, ...(lives >= BOON_LIVES[1] ? { ult: 0.5 } : {}), ...(lives >= BOON_LIVES[2] ? { damage: 0.15 } : {}) };
 }
 /** The boons in words, for the shop's boss card and the scouting popup. */
 export function boonText(lives: number): string {
   const b = bossBoons(lives);
-  if (!b) return 'No boons (6+ lives at a boss gives some)';
+  if (!b) return `No boons (${BOON_LIVES[0]}+ lives at a boss gives some)`;
   return ['Boons:', `🔷 ${Math.round(b.shield! * 100)}% shield`, b.ult ? '⚡ ½ ult' : '', b.damage ? `⚔️ +${Math.round(b.damage * 100)}% dmg` : ''].filter(Boolean).join(' ');
 }
 
@@ -49,7 +62,7 @@ export const isBossRound = (round: number) => (BOSS_ROUNDS as readonly number[])
 /** Today's key in UTC, so everyone in the world gets the same bosses on the same day. */
 export const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 
-/** The three bosses of a day: a champion Gatekeeper at round 5, then one of the two unique bosses at rounds 10 and 15. */
+/** The three bosses of a day: a champion Gatekeeper at round 6, then one of the two unique bosses at rounds 12 and 18. */
 export function dailyBosses(day: string): BossDef[] {
   const rng = new Rng(hashSeed('gauntlet', day));
   return BOSS_ROUNDS.map((round) => {
@@ -180,7 +193,8 @@ function connected(bags: Placed[]): Placed[] | null {
  */
 export function rewardOptions(run: RunState, round: number): string[] {
   const rng = new Rng(hashSeed(run.seed, 'reward', round));
-  const pool = itemPoolFor(run.championId)
+  // Duo Gauntlet: the Epic can go to either champion, so only neutral ones (fit is still judged for the fighter).
+  const pool = itemPoolFor(run.duo ? '' : run.championId)
     .filter((i) => i.rarity === 'Epic' && RARITY_MIN_ROUND.Epic <= round && !ownsItem(run, i.id))
     .sort((a, b) => itemFit(run.championId, b.id) - itemFit(run.championId, a.id))
     .slice(0, 12)
@@ -190,7 +204,8 @@ export function rewardOptions(run: RunState, round: number): string[] {
   return [...out, BAG_REWARD_ID];
 }
 
-const ownsItem = (run: RunState, id: string) => run.board.items.some((i) => i.defId === id) || run.bench.some((i) => i.defId === id);
+const ownsItem = (run: RunState, id: string) =>
+  [run, ...(run.duo ? [run.duo.other] : [])].some((c) => c.board.items.some((i) => i.defId === id) || c.bench.some((i) => i.defId === id));
 
 /** Every Epic exists, so tests and tools can check reward ids. */
 export const ALL_EPICS = ITEMS.filter((i) => i.rarity === 'Epic').map((i) => i.id);

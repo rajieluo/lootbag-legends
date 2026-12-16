@@ -442,9 +442,11 @@ export class GhostPool {
    * that unlocked that champion (Roger, Dec 4). Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
-  matchup(run: RunState): { ghosts: GhostRun[]; slot: number } {
+  matchup(run: RunState, opts: { salt?: number; avoid?: string[] } = {}): { ghosts: GhostRun[]; slot: number } {
     const key = String(run.round);
-    const rng = new Rng(hashSeed(run.seed, 'ghost', run.round, run.history.length));
+    // Duo Gauntlet: each champion's split-round fight draws with its own salt, and never meets the other's opponent.
+    const rng = new Rng(opts.salt ? hashSeed(run.seed, 'ghost', run.round, run.history.length, opts.salt) : hashSeed(run.seed, 'ghost', run.round, run.history.length));
+    const own = (r: GhostRun) => r.runId === run.runId || (!!run.runId && r.runId.startsWith(run.runId + '~'));
     const recDiff = (r: GhostRun) => {
       const s = r.rounds[key];
       return Math.abs(s.wins - run.wins) + 0.5 * Math.abs(s.lives - run.lives);
@@ -453,7 +455,7 @@ export class GhostPool {
     const pool = this.all()
       // Gauntlet runs only meet Gauntlet runs, normal runs only normal ones.
       .filter((r) => (r.mode ?? null) === (run.mode ?? null))
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && !own(r) && r.runId !== lastGhost && !opts.avoid?.includes(r.runId) && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)

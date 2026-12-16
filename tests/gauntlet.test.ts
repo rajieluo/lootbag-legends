@@ -19,9 +19,9 @@ const store = new Map<string, string>();
 const forced = (setup: BattleSetup, won: boolean): BattleSetup => ({ ...setup, result: { ...setup.result, winner: won ? 0 : 1 } });
 
 describe('gauntlet bosses', () => {
-  it('round 5 is a champion board, rounds 10 and 15 two unique bosses each, and every board packs', () => {
-    expect(BOSSES.filter((b) => b.round === 5).every((b) => CHAMPION_LIST.some((c) => c.id === b.championId))).toBe(true);
-    for (const r of [10, 15]) {
+  it('round 6 is a champion board, rounds 12 and 18 two unique bosses each, and every board packs', () => {
+    expect(BOSSES.filter((b) => b.round === 6).every((b) => CHAMPION_LIST.some((c) => c.id === b.championId))).toBe(true);
+    for (const r of [12, 18]) {
       const u = BOSSES.filter((b) => b.round === r);
       expect(u.length).toBe(2);
       for (const b of u) {
@@ -53,7 +53,7 @@ describe('gauntlet bosses', () => {
   it('picks one boss per round each day, the same for everyone', () => {
     for (const day of ['2026-12-02', '2026-12-03', '2027-01-15']) {
       const a = dailyBosses(day);
-      expect(a.map((b) => b.round)).toEqual([5, 10, 15]);
+      expect(a.map((b) => b.round)).toEqual([6, 12, 18]);
       expect(isUniqueBoss(a[0])).toBe(false);
       expect(isUniqueBoss(a[1]) && isUniqueBoss(a[2])).toBe(true);
       expect(dailyBosses(day)).toEqual(a);
@@ -76,7 +76,7 @@ describe('gauntlet run', () => {
 
   it('fights the boss board on boss rounds; a loss costs 2 lives, a win a reward pick', () => {
     const run = newRun(6, 'lyra', { mode: 'gauntlet', day: '2026-12-02' });
-    run.round = 5;
+    run.round = 6;
     const setup = fight(run);
     expect(setup.enemySource).toBe('boss');
     expect(setup.champions[1]).toBe(dailyBosses('2026-12-02')[0].championId);
@@ -85,7 +85,7 @@ describe('gauntlet run', () => {
     expect(run.reward).toBeUndefined();
     expect(run.history[0].boss).toBe(dailyBosses('2026-12-02')[0].id);
 
-    run.round = 10;
+    run.round = 12;
     applyResult(run, forced(fight(run), true));
     expect(run.bosses).toBe(1);
     expect(run.reward?.options).toHaveLength(4);
@@ -125,7 +125,7 @@ describe('gauntlet run', () => {
     expect(run.reward).toBeDefined();
   });
 
-  it('ends after round 15; clearing it means beating the last boss', () => {
+  it('ends after round 18; clearing it means beating the last boss', () => {
     const run = newRun(10, 'pebble', { mode: 'gauntlet' });
     run.lives = 99;
     let guard = 0;
@@ -198,8 +198,8 @@ describe('gauntlet spoils', () => {
     const before = run.gold;
     applyResult(run, forced(fight(run, false), true));
     expect(run.gold).toBeGreaterThan(before + sp.gold - 1);
-    // By the fight just played: 1-4 Common, 5 Rare, 6-9 Common, 10 Epic, 11-14 Rare.
-    expect([2, 5, 6, 7, 10, 11, 12, 15].map(spoilsTier)).toEqual(['Common', 'Common', 'Rare', 'Common', 'Common', 'Epic', 'Rare', 'Rare']);
+    // By the fight just played: 1-5 Common, 6 Rare, 7-11 Common, 12 Epic, 13-17 Rare.
+    expect([2, 6, 7, 8, 12, 13, 14, 18].map(spoilsTier)).toEqual(['Common', 'Common', 'Rare', 'Common', 'Common', 'Epic', 'Rare', 'Rare']);
   });
 
   it('normal runs get no spoils', () => {
@@ -211,16 +211,16 @@ describe('gauntlet spoils', () => {
 
 describe('gauntlet boss boons', () => {
   it('scale with lives at the boss', () => {
-    expect(bossBoons(5)).toBeUndefined();
-    expect(bossBoons(6)).toEqual({ shield: 0.1 });
-    expect(bossBoons(8)).toEqual({ shield: 0.1, ult: 0.5 });
-    expect(bossBoons(10)).toEqual({ shield: 0.1, ult: 0.5, damage: 0.15 });
+    expect(bossBoons(8)).toBeUndefined();
+    expect(bossBoons(9)).toEqual({ shield: 0.1 });
+    expect(bossBoons(12)).toEqual({ shield: 0.1, ult: 0.5 });
+    expect(bossBoons(15)).toEqual({ shield: 0.1, ult: 0.5, damage: 0.15 });
   });
 
   it('start the boss fight with the shield and ult charge', () => {
     const run = newRun(12, 'brakka', { mode: 'gauntlet', day: '2026-12-02' });
-    run.round = 5;
-    run.lives = 10;
+    run.round = 6;
+    run.lives = 15;
     const s = fight(run).result.snapshots[0];
     expect(s.shield[0]).toBeGreaterThan(0);
     expect(s.ult[0]).toBeGreaterThanOrEqual(0.5);

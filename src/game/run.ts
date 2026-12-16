@@ -13,6 +13,7 @@ import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
 import { ORCHARD_APPLES, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
+import type { DuoState } from './duo';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -62,12 +63,17 @@ export interface RunState {
   test?: boolean;
   /** Item the player is building toward (see game/target.ts); its missing parts are highlighted in the shop. */
   target?: string;
-  /** Gauntlet run (15 rounds, bosses at 5/10/15; see game/gauntlet.ts). Absent for a normal run. */
+  /** Gauntlet run (Duo Gauntlet: 18 rounds, two champions, bosses at 6/12/18; see game/gauntlet.ts). Absent for a normal run. */
   mode?: 'gauntlet';
   /** Gauntlet: the UTC day the run started, which fixes its three bosses. */
   day?: string;
   /** Gauntlet: bosses beaten so far. */
   bosses?: number;
+  /**
+   * Duo Gauntlet (game/duo.ts): the second champion. The run's own championId, board, bench, shop and target are
+   * the champion on screen; `other` holds the one parked behind the other tab. Gold and lives are shared.
+   */
+  duo?: DuoState;
   /** Gauntlet: a boss reward waiting to be picked (1 of 3 Epics or the bag option). */
   reward?: { round: number; options: string[] };
   /** Gauntlet spoils after every fight (Roger, Dec 3): 1 of 3 items of one tier, or `gold`. Unclaimed spoils turn into the gold at the next fight. */
@@ -456,7 +462,7 @@ export interface PoolSlot {
 }
 
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
-const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), faceFilter(run));
+const botSlotChampion = (run: RunState, slot: number, salt = 0) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot + salt * 100), faceFilter(run));
 /** Which champions bots may play: daily runs use one fixed list for everyone (never this device's unlocks). */
 const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
 
@@ -465,8 +471,8 @@ const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
  * the day, the same for every player (Roger, Dec 12). It's a regular player's recorded board from the
  * day's lineup (dailyFoes.ts, Roger Dec 14), else the bot this seeded slot fields.
  */
-export function matchupFor(run: RunState): { ghosts: GhostRun[]; slot: number } {
-  if (!run.daily) return ghosts.matchup(run);
+export function matchupFor(run: RunState, salt = 0, avoid?: string[]): { ghosts: GhostRun[]; slot: number } {
+  if (!run.daily) return ghosts.matchup(run, { salt, avoid });
   const rng = new Rng(hashSeed(run.seed, 'ghost', run.round, run.history.length));
   return { ghosts: [], slot: Math.floor(rng.next() * POOL_SIZE) };
 }
@@ -475,13 +481,14 @@ export function matchupFor(run: RunState): { ghosts: GhostRun[]; slot: number } 
  * This round's opponent pool (Roger, Dec 1): the closest-record ghosts, then bots in the slots left,
  * each with the champion it will play. The fight picks one slot at random from exactly this list.
  */
-export function opponentPool(run: RunState): PoolSlot[] {
+export function opponentPool(run: RunState, salt = 0): PoolSlot[] {
   if (run.challenge) return challengePool(run);
-  const m = matchupFor(run);
+  const m = matchupFor(run, salt);
   const key = String(run.round);
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
-  const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId), run.daily ? dailyFoe(run.daily.day, run.round)?.runId ?? 'bot' : ''].join('|');
-  if (poolCache?.key === cacheKey) return poolCache.slots;
+  const cacheKey = [run.runId, salt, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId), run.daily ? dailyFoe(run.daily.day, run.round)?.runId ?? 'bot' : ''].join('|');
+  const hit = poolCache.get(cacheKey);
+  if (hit) return hit;
   // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
   if (run.daily) {
     const o = slotOpponent(run, m, m.slot);
@@ -489,21 +496,26 @@ export function opponentPool(run: RunState): PoolSlot[] {
     const slots: PoolSlot[] = [o.g
       ? { kind: 'ghost', championId: o.championId, name: o.name, wins: o.g.wins, lives: o.g.lives, damage, board: o.board }
       : { kind: 'bot', championId: o.championId, damage, board: o.board, botName: o.name }];
-    poolCache = { key: cacheKey, slots };
+    cachePool(cacheKey, slots);
     return slots;
   }
   const slots = Array.from({ length: POOL_SIZE }, (_, i): PoolSlot => {
-    const o = slotOpponent(run, m, i);
+    const o = slotOpponent(run, m, i, salt);
     const damage = damageProfile(o.championId, o.board, run.round);
     const r = m.ghosts[i];
     if (!r) return { kind: 'bot', championId: o.championId, damage };
     const s = r.rounds[key];
     return { kind: 'ghost', championId: r.championId, name: ghosts.nameOf(r), wins: s.wins, lives: s.lives, damage };
   });
-  poolCache = { key: cacheKey, slots };
+  cachePool(cacheKey, slots);
   return slots;
 }
-let poolCache: { key: string; slots: PoolSlot[] } | null = null;
+/** A few recent pools (a Duo Gauntlet shop flips between its two champions' pools). */
+const poolCache = new Map<string, PoolSlot[]>();
+function cachePool(key: string, slots: PoolSlot[]) {
+  poolCache.set(key, slots);
+  while (poolCache.size > 4) poolCache.delete(poolCache.keys().next().value!);
+}
 
 /** Challenge runs: the profile's runs you might meet this round (one of them, at random). */
 function challengePool(run: RunState): PoolSlot[] {
@@ -513,7 +525,8 @@ function challengePool(run: RunState): PoolSlot[] {
   let list = c.runs.filter((r) => r.rounds[key]);
   if (list.length > 1) list = list.filter((r) => r.runId !== last);
   const cacheKey = ['challenge', run.runId, run.round, ...list.map((r) => r.runId)].join('|');
-  if (poolCache?.key === cacheKey) return poolCache.slots;
+  const hit = poolCache.get(cacheKey);
+  if (hit) return hit;
   let slots: PoolSlot[] = list.map((r) => {
     const s = r.rounds[key];
     const board = restoreBoard(s.board).board;
@@ -524,17 +537,17 @@ function challengePool(run: RunState): PoolSlot[] {
     const o = challengeOpponent(c, run.seed, run.round, last);
     if (o) slots = [{ kind: 'ghost', championId: o.championId, name: c.ownerName, wins: o.wins, lives: o.lives, damage: damageProfile(o.championId, o.board, run.round) }];
   }
-  poolCache = { key: cacheKey, slots };
+  cachePool(cacheKey, slots);
   return slots;
 }
 
 /** The opponent a pool slot stands for: the ghost's recorded board, else the bot that slot would field. Shared by the shop preview and fight(). */
-function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
+export function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number, salt = 0) {
   const foe = run.daily ? dailyGhost(run) : null;
   if (foe) return { g: foe, championId: foe.championId, board: foe.board, name: foe.name };
-  const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
+  const enemySeed = salt ? hashSeed(run.seed, 'enemy', run.round, run.history.length, salt) : hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
-  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, faceFilter(run));
+  const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot, salt) : botChampion(enemySeed, faceFilter(run));
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }
@@ -577,9 +590,9 @@ export interface BattleSetup {
  * Ends the shop phase: finds an opponent and runs the fight.
  * Recipes no longer merge on their own here (Roger); the player combines by dragging one part onto the other.
  */
-export function fight(run: RunState, useGhosts = true): BattleSetup {
-  // Buy Now, Pay Later: the debt grows by its interest when the fight starts.
-  const interest = debtInterest(run.gold);
+export function fight(run: RunState, useGhosts = true, duo: { salt?: number; avoid?: string[]; noInterest?: boolean } = {}): BattleSetup {
+  // Buy Now, Pay Later: the debt grows by its interest when the fight starts (once per round in a Duo Gauntlet).
+  const interest = duo.noInterest ? 0 : debtInterest(run.gold);
   run.gold -= interest;
   const merged: { defId: string }[] = [];
   const toStorage: string[] = [];
@@ -604,13 +617,13 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const ch = run.challenge ? challengeOpponent(run.challenge, run.seed, run.round, lastGhost) : null;
   const scripted = run.tutorial ? tutorialEnemy(run.round) : ch ? { name: ch.name, board: ch.board, championId: ch.championId } : null;
   // Daily: the day's fixed opponent (a regular player's board from the day's lineup, else the day's bot).
-  const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run) : null;
-  const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
+  const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run, duo) : null;
+  const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0, duo.salt ?? 0);
   const g = ch ?? picked?.g ?? null;
   const enemyChampion = scripted ? scripted.championId : picked!.championId;
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
   const playerBoard: Board = structuredClone(run.board);
-  const seed = battleSeed(run.seed, run.round);
+  const seed = duo.salt ? hashSeed(battleSeed(run.seed, run.round), duo.salt) : battleSeed(run.seed, run.round);
   const result = simulate(
     { name: 'You', championId: run.championId, round: run.round, board: playerBoard },
     { name: enemy.name, championId: enemyChampion, round: run.round, board: enemy.board },
@@ -666,6 +679,17 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
 }
 
 export function applyResult(run: RunState, setup: BattleSetup): void {
+  const won = recordFight(run, setup);
+  if (isOver(run)) return;
+  advanceRound(run, won);
+}
+
+/**
+ * The fight's own consequences: trophies or lives, boss reward, run history, the ghost recording, and what the
+ * fight used up (consumables, Demo and Close's throw) or grew (seeds). Returns whether the player won.
+ * The board fought with is the run's current one (in a Duo Gauntlet: the champion shown, see game/duo.ts).
+ */
+export function recordFight(run: RunState, setup: BattleSetup): boolean {
   const won = setup.result.winner === 0;
   const before = { wins: run.wins, lives: run.lives };
   if (won) run.wins++;
@@ -692,8 +716,9 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Record the board this player fought with, so later players at this round can fight it.
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.
   // Tutorial runs too: scripted, so they'd only pollute the pool.
-  // Challenge runs too: they never met the normal pool. Gauntlet runs go to their own pool (Roger, Dec 2).
-  if (!run.test && !run.tutorial && !run.challenge) ghosts.record(run, run.round, setup.playerBoard, won, before, matchLog(setup), isOver(run));
+  // Challenge runs too: they never met the normal pool. Gauntlet runs go to their own pool (Roger, Dec 2),
+  // one ghost per champion (ghostView), so a later player's split round can meet either board.
+  if (!run.test && !run.tutorial && !run.challenge) ghosts.record(ghostView(run), run.round, setup.playerBoard, won, before, matchLog(setup), isOver(run));
   // Demo and Close (Rex): the item he threw is gone from the run and pays its sell value. His ghost keeps it (the board
   // recorded above is from before the fight).
   const demo = setup.result.events.find((e) => e.kind === 'demo' && e.side === 0);
@@ -709,7 +734,21 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   if (!run.tutorial) growPlants(run.board);
   // Consumables on the board were used in this fight (Roger): they're gone afterwards. Storage is untouched.
   run.board.items = run.board.items.filter((i) => !isConsumable(i.defId));
-  if (isOver(run)) return;
+  return won;
+}
+
+/**
+ * Duo Gauntlet runs keep one ghost per champion: same run, its own id (`<runId>~<championId>`) and only that
+ * champion's fights in its history. Other runs record as themselves.
+ */
+export const duoGhostId = (runId: string, championId: string) => `${runId}~${championId}`;
+function ghostView(run: RunState): RunState {
+  if (!run.duo || !run.runId) return run;
+  return { ...run, runId: duoGhostId(run.runId, run.championId), history: run.history.filter((h) => h.champions?.[0] === run.championId) };
+}
+
+/** On to the next round: income, upgrades due, spoils and a fresh shop. */
+function advanceRound(run: RunState, won: boolean): void {
   run.round++;
   run.rerolls = 0;
   // Hektor: a pick missed in an earlier round is filled in (the new one waits for the shop).
@@ -861,9 +900,9 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
 
 /**
  * Gauntlet spoils tier by the round you are going into (Roger, Dec 3), counted by the fight just played:
- * 1-4 Common, 5 Rare, 6-9 Common, 10 Epic, 11-14 Rare.
+ * 1-5 Common, 6 (Gatekeeper) Rare, 7-11 Common, 12 Epic, 13-17 Rare (rounds moved for the Duo Gauntlet, Dec 15).
  */
-export const spoilsTier = (round: number): Rarity => (round === 11 ? 'Epic' : round === 6 || round >= 12 ? 'Rare' : 'Common');
+export const spoilsTier = (round: number): Rarity => (round === 13 ? 'Epic' : round === 7 || round >= 14 ? 'Rare' : 'Common');
 /** Taking gold instead of an item gives this much less than the item's shop price. */
 export const SPOILS_GOLD_DISCOUNT = 1;
 
@@ -871,8 +910,10 @@ export const SPOILS_GOLD_DISCOUNT = 1;
 export function spoilsFor(run: RunState): RunState['spoils'] {
   const tier = spoilsTier(run.round);
   const rng = new Rng(hashSeed(run.seed, 'spoils', run.round));
-  const list = itemPoolFor(run.championId, true).filter((i) => i.rarity === tier && RARITY_MIN_ROUND[i.rarity] <= run.round);
-  const w = tierWeights(list, run.championId);
+  // Duo Gauntlet: spoils can go to either champion, so only neutral items (no champion's own items).
+  const owner = run.duo ? '' : run.championId;
+  const list = itemPoolFor(owner, true).filter((i) => i.rarity === tier && RARITY_MIN_ROUND[i.rarity] <= run.round);
+  const w = tierWeights(list, owner);
   const options: string[] = [];
   while (options.length < 3 && options.length < list.length) {
     const total = list.reduce((sum, it, k) => sum + (options.includes(it.id) ? 0 : w[k]), 0);
