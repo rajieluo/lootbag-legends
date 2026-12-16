@@ -29,6 +29,7 @@ import { arenaFor, arenaKey } from '../ui/arenaView';
 import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
+import { hitstopMs, hitstopRate } from '../ui/hitstop';
 
 // Arena on screen
 const AX = 40;
@@ -64,6 +65,8 @@ const TILE_W = 80;
 /** Left edge of the HP and mana bars. */
 const BAR_X = 104;
 /** Finishing blow: the last SLOWMO_SIM seconds of fight time play at SLOWMO_RATE (whatever the speed setting), then the loser's death animation. */
+/** Blade autos and how big each blade sounds (slash pitch, lower = heavier). Varrie's id is varro. */
+const BLADE_PITCH: Record<string, number> = { brakka: 0.7, varro: 1, kesh: 1.25 };
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
 const DEATH_MS = 650;
@@ -92,6 +95,10 @@ export class BattleScene extends Phaser.Scene {
   private slowmo = false;
   private dying = false;
   private paused = false;
+  /** Real ms of hitstop left: playback holds still while it runs down (ui/hitstop.ts). */
+  private stopMs = 0;
+  /** Length of the current hitstop, for its ease-out. */
+  private stopLen = 0;
   private peek?: Phaser.GameObjects.Container;
   private bars: Bars[] = [];
   private tiles: SkillTiles[] = [];
@@ -163,6 +170,8 @@ export class BattleScene extends Phaser.Scene {
     this.dying = false;
     this.tweens.timeScale = 1;
     this.paused = false;
+    this.stopMs = 0;
+    this.stopLen = 0;
     this.peek = undefined;
     this.ultCount = [0, 0];
     this.tauntEnd = [-1, -1];
@@ -1884,8 +1893,13 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        // Blade autos (Brakka's sword, Varrie's sword, Kesh's daggers) slash instead of punching (Roger, Dec 16); Brakka's
+        // greatsword is the deepest, Kesh's daggers the lightest. Crits keep the crit sound with the slash on top.
+        const blade = !e.skill ? BLADE_PITCH[this.champs[e.side].id] : undefined;
+        const pitch = e.side === 0 ? 1 : 0.9, weight = this.hitWeight(foe, dmg, e.crit);
+        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : blade ? 'slash' : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        sfx.play(hs, hs === 'slash' && blade ? pitch * blade : pitch, weight);
+        if (blade && e.crit) sfx.play('slash', pitch * blade, weight);
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -1895,6 +1909,12 @@ export class BattleScene extends Phaser.Scene {
         }
         // Every real hit brightens the target briefly; burn ticks (below) don't, they come twice a second.
         if (dmg > 0 && !burnTick) this.hitFlash(foe, e.crit || !!e.skill);
+        // Hitstop: melee autos and crits freeze playback for a beat. A new hit extends the freeze, never stacks it.
+        // Not during the finishing slow motion, which already lingers on the blow.
+        if (dmg > 0 && !burnTick && !this.slowmo) {
+          const ms = hitstopMs(e, ranged) / this.speed;
+          if (ms > this.stopMs) this.stopMs = this.stopLen = ms;
+        }
         if (burnTick) {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
@@ -2316,6 +2336,14 @@ export class BattleScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (this.done || this.dying || this.paused) return;
     const battle = session.battle!;
+    if (this.stopMs > 0) {
+      // Hitstop: hold the fight on the impact frame, then ease back in; time left over after it ends runs as normal.
+      const rate = hitstopRate(this.stopMs, this.stopLen);
+      const held = Math.min(this.stopMs, delta);
+      this.stopMs -= held;
+      delta = delta - held + held * rate;
+      if (delta <= 0) return;
+    }
     if (!this.slowmo && battle.result.duration - this.elapsed <= SLOWMO_SIM) this.startSlowmo();
     this.elapsed = Math.min(battle.result.duration, this.elapsed + (delta / 1000) * (this.slowmo ? SLOWMO_RATE : this.speed));
     const events = battle.result.events;
