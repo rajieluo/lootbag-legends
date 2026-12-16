@@ -47,14 +47,14 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'hit' | 'slash' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
   | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, slash: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
@@ -445,6 +445,17 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.noise({ filter: 'bandpass', freq: 1200 * q, to: 500 * q, q: 1.3, dur: 0.045 + 0.02 * k, gain: 0.32 + 0.12 * k, attack: 0.001 });
     a.tone({ type: 'sine', freq: 210 * q, to: 48 * q, dur: 0.08 + 0.06 * k, gain: 0.36 + 0.16 * k, attack: 0.001, drive: 4 });
     if (k > 0.9) a.tone({ type: 'sine', freq: 80 * q, to: 38, dur: 0.12 + 0.08 * k, gain: 0.25 * k, attack: 0.002 });
+  },
+  slash: (a, p, w = 1) => {
+    // Brakka's sword cutting through (Roger, Dec 16): a steel "shing" off the edge on contact, a short tearing rasp,
+    // a swish trailing off as the blade carries on, and a lighter thump than a punch, so it reads as a blade, not a fist.
+    const k = clampW(w), q = jit(p, 0.1);
+    a.noise({ filter: 'highpass', freq: 5200, dur: 0.05 + 0.02 * k, gain: 0.22 + 0.06 * k, attack: 0.001 });
+    a.noise({ filter: 'bandpass', freq: 2400 * q, to: 1100 * q, q: 3, dur: 0.06, gain: 0.26 + 0.08 * k, attack: 0.001 });
+    a.tone({ type: 'sine', freq: 3150 * q, dur: 0.16 + 0.05 * k, gain: 0.05 + 0.02 * k, attack: 0.001 });
+    a.tone({ type: 'sine', freq: 4710 * q, dur: 0.11, gain: 0.035, attack: 0.001 });
+    a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.07 + 0.05 * k, gain: 0.24 + 0.12 * k, attack: 0.001, drive: 3 });
+    a.noise({ filter: 'bandpass', freq: 3800 * q, to: 700 * q, q: 1.2, dur: 0.12 + 0.03 * k, gain: 0.18 + 0.05 * k, attack: 0.01, at: 0.02 });
   },
   hitRanged: (a, p, w = 1) => {
     // arrow / bolt punching in: sharp crack, a woody tock and a small thump

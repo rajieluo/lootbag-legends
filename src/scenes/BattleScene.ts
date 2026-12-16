@@ -29,7 +29,7 @@ import { arenaFor, arenaKey } from '../ui/arenaView';
 import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
-import { HITSTOP_TEST, cycleHitstop, hitstopMs, hitstopPreset, hitstopRate } from '../ui/hitstop';
+import { hitstopMs, hitstopRate } from '../ui/hitstop';
 
 // Arena on screen
 const AX = 40;
@@ -222,12 +222,6 @@ export class BattleScene extends Phaser.Scene {
     }, { size: 24 });
     button(this, W - 150, H - 56, 200, 70, 'Skip ⏭', () => this.finish(), { size: 24 });
     soundButton(this, W / 2, H - 56, 80, 70);
-    if (HITSTOP_TEST) {
-      // Test builds: tap to try each hitstop length (Roger is picking one).
-      const label = () => `Hitstop: ${hitstopPreset().name} (${hitstopPreset().melee}/${hitstopPreset().crit} ms)`;
-      const chip = button(this, W / 2, H - 134, 400, 40, label(), () => { cycleHitstop(); chip.label.setText(label()); }, { size: 18 });
-      chip.setDepth(20);
-    }
     // Tutorial: one line about what to watch.
     const tip = !replay && run!.tutorial ? FIGHT_TIPS[this.round] : undefined;
     if (replay?.outdated) text(this, W / 2, H - 128, 'Items changed since this fight, so it may play out differently.', 17, '#fbbf24', { backgroundColor: '#14121c', padding: { x: 12, y: 6 } }).setOrigin(0.5).setDepth(20);
@@ -1897,8 +1891,12 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        // Brakka's orbiting sword (not Pebble's boulder) slashes instead of punching; its crits add the slash to the crit (Roger, Dec 16).
+        const orbit = this.champs[e.side].auto?.orbit;
+        const sword = !e.skill && !!orbit && orbit.look !== 'boulder';
+        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : sword ? 'slash' : 'hit';
         sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        if (sword && e.crit) sfx.play('slash', e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -2336,7 +2334,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.done || this.dying || this.paused) return;
     const battle = session.battle!;
     if (this.stopMs > 0) {
-      // Hitstop: hold the fight on the impact frame (easing back in if the preset says so); time left over after it ends runs as normal.
+      // Hitstop: hold the fight on the impact frame, then ease back in; time left over after it ends runs as normal.
       const rate = hitstopRate(this.stopMs, this.stopLen);
       const held = Math.min(this.stopMs, delta);
       this.stopMs -= held;
