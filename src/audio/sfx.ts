@@ -48,14 +48,14 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'slash' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
   | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, slash: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
@@ -493,17 +493,6 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.noise({ filter: 'bandpass', freq: 1200 * q, to: 500 * q, q: 1.3, dur: 0.045 + 0.02 * k, gain: 0.32 + 0.12 * k, attack: 0.001 });
     a.tone({ type: 'sine', freq: 210 * q, to: 48 * q, dur: 0.08 + 0.06 * k, gain: 0.36 + 0.16 * k, attack: 0.001, drive: 4 });
     if (k > 0.9) a.tone({ type: 'sine', freq: 80 * q, to: 38, dur: 0.12 + 0.08 * k, gain: 0.25 * k, attack: 0.002 });
-  },
-  slash: (a, p, w = 1) => {
-    // Blade autos (Brakka, Varrie, Kesh; Roger, Dec 16), matched to the slash in the weapon-ball video Roger picked: a dry
-    // mid-range "thwack" of air, most of it 600-2500 Hz, hard attack, gone in under 0.1 s, nothing bright on top (the
-    // bright ringing "ting" in that video is a different sound). `p` sets the size of the blade: lower = heavier.
-    // Lower blades sound quieter at the same gain, so they get a little more (v).
-    const k = clampW(w), q = jit(p, 0.08), v = Math.min(1.5, 1 / Math.sqrt(p));
-    a.noise({ filter: 'bandpass', freq: 1250 * q, to: 800 * q, q: 1.6, dur: 0.3 + 0.06 * k, gain: (1.15 + 0.2 * k) * v, attack: 0.002 });
-    a.noise({ filter: 'bandpass', freq: 720 * q, q: 2.5, dur: 0.22 + 0.04 * k, gain: (0.7 + 0.12 * k) * v, attack: 0.002 });
-    a.noise({ filter: 'bandpass', freq: 1900 * q, q: 2, dur: 0.03, gain: 0.25 + 0.05 * k, attack: 0.001 });
-    a.tone({ type: 'sine', freq: 150 * q, to: 55 * q, dur: 0.06 + 0.03 * k, gain: 0.12 + 0.06 * k, attack: 0.001, drive: 2 });
   },
   hitRanged: (a, p, w = 1) => {
     // arrow / bolt punching in: sharp crack, a woody tock and a small thump
