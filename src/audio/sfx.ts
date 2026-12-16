@@ -47,14 +47,14 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'slash' | 'slashBody' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'hit' | 'slash' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
   | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, slash: 0.05, slashBody: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, slash: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
@@ -341,16 +341,6 @@ class SfxEngine {
     SOUNDS[name](this, pitch, weight);
   }
 
-  /**
-   * A recorded blade hit (bladeClips.ts), louder for heavier hits. False when it can't play (not decoded or broken),
-   * so the caller can fall back to the synth slash. Throttled like the synth hits.
-   */
-  blade(uri: string, weight = 1) {
-    if (!this.ready() || this.clipBroken(uri) || !(this.loadClip(uri))) return false;
-    if (this.throttled('blade', 0.05)) return true;
-    return this.playClip(uri, 0.95 * clampW(weight)) !== null;
-  }
-
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
@@ -457,20 +447,15 @@ const SOUNDS: Record<Sfx, Synth> = {
     if (k > 0.9) a.tone({ type: 'sine', freq: 80 * q, to: 38, dur: 0.12 + 0.08 * k, gain: 0.25 * k, attack: 0.002 });
   },
   slash: (a, p, w = 1) => {
-    // Brakka's sword cutting through (Roger, Dec 16): a steel "shing" off the edge on contact, a short tearing rasp,
-    // a swish trailing off as the blade carries on, and a lighter thump than a punch, so it reads as a blade, not a fist.
-    const k = clampW(w), q = jit(p, 0.1);
-    a.noise({ filter: 'highpass', freq: 5200, dur: 0.05 + 0.02 * k, gain: 0.22 + 0.06 * k, attack: 0.001 });
-    a.noise({ filter: 'bandpass', freq: 2400 * q, to: 1100 * q, q: 3, dur: 0.06, gain: 0.26 + 0.08 * k, attack: 0.001 });
-    a.tone({ type: 'sine', freq: 3150 * q, dur: 0.16 + 0.05 * k, gain: 0.05 + 0.02 * k, attack: 0.001 });
-    a.tone({ type: 'sine', freq: 4710 * q, dur: 0.11, gain: 0.035, attack: 0.001 });
-    a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.07 + 0.05 * k, gain: 0.24 + 0.12 * k, attack: 0.001, drive: 3 });
-    a.noise({ filter: 'bandpass', freq: 3800 * q, to: 700 * q, q: 1.2, dur: 0.12 + 0.03 * k, gain: 0.18 + 0.05 * k, attack: 0.01, at: 0.02 });
-  },
-  // The weight under a recorded blade clip (bladeClips.ts): the thump of the synth slash, without its steel.
-  slashBody: (a, p, w = 1) => {
-    const k = clampW(w), q = jit(p, 0.1);
-    a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.07 + 0.05 * k, gain: 0.28 + 0.12 * k, attack: 0.001, drive: 3 });
+    // Blade autos (Brakka, Varrie, Kesh; Roger, Dec 16), matched to the slash in the weapon-ball video Roger picked: a dry
+    // mid-range "thwack" of air, most of it 600-2500 Hz, hard attack, gone in under 0.1 s, nothing bright on top (the
+    // bright ringing "ting" in that video is a different sound). `p` sets the size of the blade: lower = heavier.
+    // Lower blades sound quieter at the same gain, so they get a little more (v).
+    const k = clampW(w), q = jit(p, 0.08), v = Math.min(1.5, 1 / Math.sqrt(p));
+    a.noise({ filter: 'bandpass', freq: 1250 * q, to: 800 * q, q: 1.6, dur: 0.3 + 0.06 * k, gain: (1.15 + 0.2 * k) * v, attack: 0.002 });
+    a.noise({ filter: 'bandpass', freq: 720 * q, q: 2.5, dur: 0.22 + 0.04 * k, gain: (0.7 + 0.12 * k) * v, attack: 0.002 });
+    a.noise({ filter: 'bandpass', freq: 1900 * q, q: 2, dur: 0.03, gain: 0.25 + 0.05 * k, attack: 0.001 });
+    a.tone({ type: 'sine', freq: 150 * q, to: 55 * q, dur: 0.06 + 0.03 * k, gain: 0.12 + 0.06 * k, attack: 0.001, drive: 2 });
   },
   hitRanged: (a, p, w = 1) => {
     // arrow / bolt punching in: sharp crack, a woody tock and a small thump
