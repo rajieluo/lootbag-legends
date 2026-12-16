@@ -406,6 +406,8 @@ export const HEKTOR: ChampionDef = {
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
+ * Roger (Dec 16): a Flame Wave still rolling when Dragonborn fires travels 360 farther (the drive used to carry the enemy out of
+ * it). Waves cast just before the ult now land 59% (was 20%); bot sim 57% -> 61%.
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
@@ -446,7 +448,7 @@ export const SEARRA: ChampionDef = {
       range: 260,
       fx: 'flamewave',
       damage: { base: 8, ap: 0.25, magic: true },
-      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220, ultReach: 360 },
     },
   ],
   dragonSkills: [
