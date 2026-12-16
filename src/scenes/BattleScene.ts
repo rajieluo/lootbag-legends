@@ -30,6 +30,7 @@ import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 import { hitstopMs, hitstopRate } from '../ui/hitstop';
+import { HIT_CLIPS } from '../data/hitClips';
 
 // Arena on screen
 const AX = 40;
@@ -180,6 +181,7 @@ export class BattleScene extends Phaser.Scene {
     const ids = battle.champions ?? [run!.championId, 'brakka'];
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
+    for (const c of this.champs) if (HIT_CLIPS[c.id]) sfx.loadClip(HIT_CLIPS[c.id]);
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -1892,7 +1894,10 @@ export class BattleScene extends Phaser.Scene {
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
         const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        // A champion with a recorded autoattack sound (Searra's claw scratch) plays it instead of the generic hit, over the crit sound on a crit.
+        const clip = !e.skill && !burnTick ? HIT_CLIPS[this.champs[e.side].id] : undefined;
+        const clipped = !!clip && sfx.hitClip(clip, this.hitWeight(foe, dmg, e.crit));
+        if (!clipped || e.crit) sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
