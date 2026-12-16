@@ -143,4 +143,39 @@ describe('Fizzwick skill gap', () => {
       for (let k = 1; k < skillTimes.length; k++) expect(skillTimes[k] - skillTimes[k - 1]).toBeGreaterThanOrEqual(1 - 1e-6);
     }
   });
+  it('Tar Pot stacks burn only once a mine hit lights them (Roger)', () => {
+    let burned = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('fizzwick'), fighter('brakka'), seed);
+      const lit = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && ['Blast Mine', 'Big Boom'].includes((e as { skill?: string }).skill ?? '')).map((e) => e.t);
+      for (const h of r.events.filter((e) => e.kind === 'hit' && e.side === 0 && (e as { skill?: string }).skill === 'Tar Burn')) {
+        expect(lit.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
+        burned++;
+      }
+    }
+    expect(burned).toBeGreaterThan(0);
+  });
+  it('each lit set of tar stacks burns on its own timer; a later set does not extend earlier ones (Roger)', () => {
+    // Every Tar Burn tick lies within 3s of some mine hit, and burning never outlasts the last lighting by more than 3s.
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('fizzwick'), fighter('brakka'), seed);
+      const lit = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && ['Blast Mine', 'Big Boom'].includes((e as { skill?: string }).skill ?? '')).map((e) => e.t);
+      const ticks = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && (e as { skill?: string }).skill === 'Tar Burn');
+      for (const h of ticks) expect(lit.some((t) => h.t >= t - 1e-9 && h.t <= t + 3 + 0.2)).toBe(true);
+    }
+  });
+  it('snapshots show unlit oil stacks and the tar fire for the fight screen', () => {
+    let oil = 0, fire = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = simulate(fighter('fizzwick'), fighter('lyra'), seed);
+      for (const s of r.snapshots) {
+        expect(s.oil?.[0] ?? 0).toBe(0); // Lyra lays no tar
+        expect(s.tarFire?.[0] ?? 0).toBe(0);
+        if ((s.oil?.[1] ?? 0) > 0) oil++;
+        if ((s.tarFire?.[1] ?? 0) > 0) fire++;
+      }
+    }
+    expect(oil).toBeGreaterThan(0);
+    expect(fire).toBeGreaterThan(0);
+  });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyResult, claimReward, claimSpoils, spoilsTier, fight, isOver, loadRun, newRun, runWon, saveRun, type BattleSetup } from '../src/game/run';
+import { applyResult, claimReward, claimSpoils, spoilsTier, fight, isOver, loadRun, newRun, GAUNTLET_SAVE_KEY, runWon, saveRun, type BattleSetup } from '../src/game/run';
 import { BOSSES } from '../src/data/bosses';
 import { BAG_REWARD_ID, GAUNTLET_LIVES, bossBoons, isUniqueBoss, GAUNTLET_ROUNDS, bossBoard, bossFor, dailyBosses, nextBoss, storedLayout } from '../src/game/gauntlet';
 import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, PRICE } from '../src/data';
@@ -162,7 +162,7 @@ describe('gauntlet run', () => {
     saveRun(normal);
     saveRun(g);
     expect(loadRun()?.seed).toBe(12);
-    expect(loadRun('gauntlet')?.seed).toBe(13);
+    expect(loadRun(GAUNTLET_SAVE_KEY)?.seed).toBe(13);
   });
 });
 

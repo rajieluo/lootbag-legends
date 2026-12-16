@@ -5,6 +5,8 @@
 import { BAG_BY_ID, ITEM_BY_ID, migrateId } from '../data';
 import type { Board } from './grid';
 import { type RoundRecord, type RunState } from './run';
+import { beatsProfile } from './challenge';
+import { recordRunStats } from './playerStats';
 
 export const MAX_PAST = 10;
 const KEY = 'backpack-battler:past-runs:v1';
@@ -16,13 +18,23 @@ export interface PastRun {
   lives: number;
   endedAt: number;
   history: RoundRecord[];
-  /** Gauntlet runs: the mode and bosses beaten. Absent for normal runs. */
+  /** Daily challenge runs: the day (YYYY-MM-DD). They're listed here but left out of lifetime stats. */
+  daily?: string;
+  /** A "Beat my profile" challenge run: whose profile, the wins to beat, and whether it was beaten. */
+  challenge?: { ownerId: string; ownerName: string; target: number; beat: boolean };
+  /** Gauntlet runs: the mode, bosses beaten and the duo's second champion. Absent for normal runs. Left out of lifetime stats. */
   mode?: 'gauntlet';
   bosses?: number;
 }
 
 export function summarize(run: RunState, endedAt = Date.now()): PastRun {
-  return { runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history, ...(run.mode ? { mode: run.mode, bosses: run.bosses ?? 0 } : {}) };
+  const c = run.challenge;
+  return {
+    runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history,
+    ...(c ? { challenge: { ownerId: c.ownerId, ownerName: c.ownerName, target: c.target, beat: beatsProfile(c, run.wins) } } : {}),
+    ...(run.daily ? { daily: run.daily.day } : {}),
+    ...(run.mode ? { mode: run.mode, bosses: run.bosses ?? 0 } : {}),
+  };
 }
 
 /** Saved runs, newest first. */
@@ -38,6 +50,8 @@ export function loadPastRuns(): PastRun[] {
 
 /** Adds a finished run (once per run id) and trims the list. Returns the new list. */
 export function rememberRun(run: PastRun): PastRun[] {
+  // Lifetime stats first: on their first use they are seeded from the runs saved before this one.
+  recordRunStats(run);
   const list = [run, ...loadPastRuns().filter((r) => r.runId !== run.runId)].slice(0, MAX_PAST);
   try {
     localStorage.setItem(KEY, JSON.stringify(list));

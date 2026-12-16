@@ -8,7 +8,7 @@ export const BOSS_LAYOUTS: Record<string, string> = {
   "kesh-5": "backpack@2,1,0 satchel@0,2,0 satchel@6,2,0 satchel@2,4,0 satchel@4,4,0 | tempest_bow@2,2,0 runic_codex@2,1,0 wailing_mask@3,4,0 wraith_cowl@0,2,0 primer_tome@3,2,1",
   "fizzwick-5": "backpack@2,1,0 satchel@6,2,0 satchel@2,4,0 satchel@4,4,0 pouch@2,0,1 pouch@4,0,1 | rimeguard_buckler@3,2,1 runic_codex@2,1,1 wailing_mask@6,2,0 wraith_cowl@3,0,0 ogre_sash@3,4,1",
   "morwen-10": "backpack@2,1,0 satchel@6,0,0 satchel@0,2,0 satchel@6,2,0 satchel@2,4,0 satchel@6,4,0 | hollowvoid_rod@3,1,1 wraith_cowl@1,2,0 runic_codex@6,1,1",
-  "colossus-10": "backpack@2,1,0 satchel@0,0,0 satchel@6,0,0 satchel@0,2,0 satchel@6,2,0 satchel@0,4,0 satchel@2,4,0 satchel@4,4,0 | colossus_maul@3,1,0 ga_sword@1,1,0 giants_belt@6,1,0",
+  "colossus-10": "backpack@2,1,0 satchel@0,0,0 satchel@6,0,0 satchel@0,2,0 satchel@6,2,0 satchel@0,4,0 satchel@2,4,0 satchel@4,4,0 | colossus_maul@3,1,0 ga_sword@1,1,0 titans_girdle@6,1,0",
   "vyraxis-15": "backpack@2,1,0 satchel@0,0,0 satchel@6,0,0 satchel@0,2,0 satchel@6,2,0 satchel@0,4,0 satchel@2,4,0 satchel@4,4,0 satchel@6,4,0 pouch@8,0,0 pouch@8,2,0 pouch@4,0,1 | crimson_drinker@3,0,0 sorrowveil@1,1,0 gloomfire_staff@5,0,0 bramble_mail@7,1,0",
   "hollowking-15": "backpack@2,1,0 satchel@0,2,0 satchel@6,2,0 satchel@4,4,0 pouch@4,0,1 | fallen_kings_edge@3,0,0 spirit_mantle@1,2,1 chain_hauberk@5,2,0"
 };

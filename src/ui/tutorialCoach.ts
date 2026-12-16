@@ -44,6 +44,8 @@ export class TutorialCoach {
     if (tutorialOver(run)) return this.finished(run);
     const step = currentStep(run);
     if (!step) return;
+    // Over an open popup (its backdrop is at depth 60), else under it.
+    this.root.setDepth(step.overPopup ? 65 : 40);
 
     // ---- step panel (in place of the info panel) ----
     const P = this.L.panel;
@@ -72,7 +74,7 @@ export class TutorialCoach {
     if (step.tap) {
       const r = this.rect(run, step.tap);
       if (r) {
-        this.glow(run, step.tap, r);
+        if (step.tap.at !== 'outside') this.glow(run, step.tap, r);
         this.tapHand(r);
       }
     } else if (step.from && step.to) {
@@ -108,6 +110,8 @@ export class TutorialCoach {
       case 'reroll': return L.reroll;
       case 'fight': return L.fight;
       case 'target': return L.target;
+      // Below the popup, on the coach panel (taps there fall through to the popup's backdrop).
+      case 'outside': return { x: L.panel.x + L.panel.w / 2 - 70, y: L.panel.y + L.panel.h - 70, w: 140, h: 60 };
     }
   }
 

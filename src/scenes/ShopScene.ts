@@ -1,27 +1,33 @@
+import { bakedTexture, freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, REROLL_COST, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { drawItem, inlineItems, itemIcon, outlineCells } from '../ui/itemView';
-import { SKILL_ICON, scalingTag, showSkillInfo } from '../ui/skillInfo';
+import { SKILL_ICON, scalingTag, showSkillInfo, upgradedLabel } from '../ui/skillInfo';
+import { needsUpgradePick, pickUpgrade, upgradeChoices } from '../game/upgrades';
 import { isRecommendedItem, showBuildInfo } from '../ui/buildInfo';
 import { drawShapeFit, recipesUsing, resultCard, showRecipesFor } from '../ui/recipeView';
-import { C, H, RARITY_COLOR, RARITY_FILL, W, button, fitText, floatText, hex, text } from '../ui/theme';
+import { C, H, INK, RARITY_COLOR, RARITY_FILL, W, button, fitText, floatText, hex, text } from '../ui/theme';
+import { TWIST_BY_ID, dailyNumber } from '../game/daily';
 import { sfx } from '../audio/sfx';
 import { soundButton } from '../ui/soundButton';
 import { champIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageShort } from '../ui/damageBadge';
 import { SECONDARY_TAP } from '../ui/singleTouch';
 import { tutorialEnemy } from '../game/tutorial';
+import { miniBoard } from '../ui/miniBoard';
+import { BoardTips } from '../ui/itemTooltip';
 import { setTarget, targetPlan, type TargetPlan } from '../game/target';
 import { BOSS_ROUNDS, GAUNTLET_ROUNDS, boonText, bossFor, bossName, dayKey, isGauntlet, nextBoss } from '../game/gauntlet';
 import { showBossInfo, showRewardPicker, showSpoilsPicker } from '../ui/gauntletView';
-import { tutorialAllows, type Action } from '../game/tutorial';
+import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
 
 const CELL = 72;
@@ -35,6 +41,8 @@ const SHOP_BOTTOM = 372;
 const SELL_BOTTOM = SHOP_Y + CARD_H + 10;
 const BENCH_Y = BY + BOARD_H * CELL + 44;
 const SLOT = 74;
+/** Depth of an item while it is dragged; see makeDraggable. */
+const DRAG_DEPTH = 22;
 const SLOT_GAP = 5;
 const BENCH_X = (W - (BENCH_SIZE * SLOT + (BENCH_SIZE - 1) * SLOT_GAP)) / 2;
 const INFO_Y = BENCH_Y + SLOT + 14;
@@ -73,6 +81,7 @@ export class ShopScene extends Phaser.Scene {
     sz.fillStyle(0x7f1d1d, 0.85).fillRoundedRect(12, SHOP_Y - 8, W - 24, SELL_BOTTOM - SHOP_Y + 8, 18);
     sz.lineStyle(3, C.bad, 1).strokeRoundedRect(12, SHOP_Y - 8, W - 24, SELL_BOTTOM - SHOP_Y + 8, 18);
     this.sellZone.add([sz, text(this, W / 2, (SHOP_Y + SELL_BOTTOM) / 2, '', 34).setOrigin(0.5)]);
+    freezeStaticGraphics(this.sellZone);
     this.combineHint = text(this, W / 2, BY - 24, '', 22, '#fde68a', { fontStyle: 'bold', backgroundColor: '#3a2d0a', padding: { x: 14, y: 6 } }).setOrigin(0.5).setDepth(25).setVisible(false);
     this.selected = null;
     this.selectedOffer = null;
@@ -87,9 +96,11 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.render();
     });
-    // A second finger tapping while you drag rotates the dragged item (Roger, Dec 1); see ui/singleTouch.ts.
+    // A second finger tapping while you drag (or a right-click on PC) rotates the dragged item; see ui/singleTouch.ts.
     this.input.on(SECONDARY_TAP, () => this.rotateDrag?.());
     this.render();
+    // Hektor: time to pick an upgrade (after rounds 4, 7 and 10).
+    if (needsUpgradePick(this.run.championId, this.run.round, this.run.board)) this.showUpgradePick();
     // Gauntlet: a boss reward waiting to be picked opens straight away, then the fight's spoils.
     if (this.run.reward) this.openReward(true);
     else if (this.run.spoils) this.openSpoils();
@@ -112,6 +123,57 @@ export class ShopScene extends Phaser.Scene {
     if (!boss) return;
     const hist = this.run.history.filter((h) => h.boss);
     showBossInfo(this, this.run.day ?? dayKey(), boss, { beaten: hist.filter((h) => h.won).map((h) => h.round), lost: hist.filter((h) => !h.won).map((h) => h.round) });
+  }
+
+  /** Hektor's upgrade pick (Roger, Dec 3 / Dec 5): one card per upgrade he doesn't have yet; tapping one takes it for the rest of the run. */
+  private showUpgradePick() {
+    const run = this.run;
+    const champ = CHAMPIONS[run.championId];
+    const up = champ.upgrades!;
+    const choices = upgradeChoices(run.board);
+    const root = this.add.container(0, 0).setDepth(80);
+    const shade = this.add.rectangle(0, 0, W, H, 0x000000, 0.72).setOrigin(0).setInteractive();
+    const CH = choices.length > 2 ? 230 : 250, GAP = 18;
+    const PX = 32, PW = W - 64, PH = 170 + choices.length * (CH + GAP) + 10, PY = Math.max(40, (H - PH) / 2);
+    const g = this.add.graphics();
+    g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 20);
+    g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 20);
+    root.add([shade, g]);
+    root.add(text(this, W / 2, PY + 44, '✦ Choose an upgrade', 32, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
+    const left = [up.first, up.second, up.ult].filter((r) => r > run.round).map((r) => r - 1);
+    const note = choices.length === 1
+      ? `${champ.name.split(' ')[0]} takes his last upgrade now.`
+      : `${champ.name.split(' ')[0]} upgrades one now. ${left.length ? `The next pick comes after round ${left[0]}.` : ''}`;
+    root.add(text(this, W / 2, PY + 92, note, 18, '#cfc8e8', { wordWrap: { width: PW - 60 }, align: 'center' }).setOrigin(0.5, 0));
+    const ult = champ.ult;
+    choices.forEach((pick, i) => {
+      const slot = pick === 'a1' ? 0 : pick === 'a2' ? 1 : 2;
+      const sk = slot === 0 || slot === 1 ? champ.skills[slot] : null;
+      const pool = ult.kind === 'orbital' ? ult.upgrade?.pool : undefined;
+      const name = sk ? sk.name : ult.name;
+      const icon = sk ? SKILL_ICON[sk.fx] : ult.icon;
+      const desc = sk
+        ? (sk.upgradeDesc ?? '').replace(/^[^:]*:\s*/, '').replace(/^./, (c) => c.toUpperCase())
+        : pool ? `The strike leaves burning ground for ${pool.duration}s: ${pool.base} + ${Math.round(pool.ap * 1000) / 10}% AP magic damage per second.` : '';
+      const y = PY + 150 + i * (CH + GAP);
+      const cg = this.add.graphics();
+      cg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 24, y, PW - 48, CH, 16);
+      cg.lineStyle(3, 0x8b5cf6, 1).strokeRoundedRect(PX + 24, y, PW - 48, CH, 16);
+      root.add(cg);
+      root.add(text(this, PX + 70, y + 44, icon, 44).setOrigin(0.5));
+      root.add(text(this, PX + 110, y + 24, `${['A1', 'A2', 'Ult'][slot]} · ${name}+`, 26, '#f3efe0', { fontStyle: 'bold' }));
+      root.add(text(this, PX + 110, y + 60, 'Tap to upgrade', 16, '#fde68a'));
+      root.add(text(this, PX + 48, y + 96, desc, 19, '#e7e2f7', { wordWrap: { width: PW - 96 }, lineSpacing: 4 }));
+      const z = this.add.zone(PX + 24, y, PW - 48, CH).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        sfx.play('click');
+        pickUpgrade(run.championId, run.round, run.board, pick);
+        root.destroy();
+        floatText(this, W / 2, PY + 200, `✦ ${name} upgraded`, '#fde68a', 30);
+        this.commit();
+      });
+      root.add(z);
+    });
   }
 
   private get run() {
@@ -162,8 +224,17 @@ export class ShopScene extends Phaser.Scene {
     let hx = 20;
     const stat = (t: Phaser.GameObjects.Text, gap = 20) => { L(t.setPosition(hx, 40).setOrigin(0, 0.5)); hx += t.width + gap; };
     const gauntlet = isGauntlet(run);
-    stat(text(this, 0, 0, gauntlet ? `Round ${run.round}/${GAUNTLET_ROUNDS}` : `Round ${run.round}`, gauntlet ? 26 : 28, '#f3efe0', { fontStyle: 'bold' }), gauntlet ? 18 : 24);
-    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, hex(C.gold), { fontStyle: 'bold' }), gauntlet ? 16 : 20);
+    if (run.daily) {
+      // Daily challenge: the round, with the challenge number and twist under it in gold.
+      const tw = TWIST_BY_ID[run.daily.twist];
+      const r = text(this, hx, 28, `Round ${run.round}`, 26, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const d = text(this, hx, 60, `Daily #${dailyNumber(run.daily.day)}${tw ? ` · ${tw.icon} ${tw.name}` : ''}`, 15, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      L(r); L(d);
+      hx += Math.max(r.width, d.width) + 20;
+    } else stat(text(this, 0, 0, gauntlet ? `Round ${run.round}/${GAUNTLET_ROUNDS}` : `Round ${run.round}`, gauntlet ? 26 : 28, '#f3efe0', { fontStyle: 'bold' }), gauntlet ? 18 : 24);
+    // Buy Now, Pay Later (Rex): debt shows red, with the interest due when you fight.
+    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : gauntlet ? 16 : 20);
+    if (run.gold < 0) stat(text(this, 0, 0, `-${debtInterest(run.gold)} at fight`, 16, '#fca5a5'));
     stat(text(this, 0, 0, `❤️ ${run.lives}`, 26), gauntlet ? 16 : 20);
     // Gauntlet shows bosses beaten instead of the 10-win goal.
     stat(gauntlet ? text(this, 0, 0, `👑 ${run.bosses ?? 0}/${BOSS_ROUNDS.length}`, 26) : text(this, 0, 0, `🏆 ${run.wins}/${WINS_TO_WIN}`, 26), 14);
@@ -187,8 +258,8 @@ export class ShopScene extends Phaser.Scene {
         return;
       }
       const def = getDef(offer.defId);
-      const price = priceOf(def.id);
-      const afford = run.gold >= price;
+      const price = shopPrice(run, def.id);
+      const afford = canAfford(run, price);
       g.fillStyle(def.kind === 'bag' ? 0x3a2a1c : RARITY_FILL[def.rarity], 1).fillRoundedRect(0, 0, CARD_W, CARD_H, 14);
       const edge = this.selectedOffer === i ? 0xffffff : offer.locked ? C.gold : def.kind === 'bag' ? C.leatherLine : RARITY_COLOR[def.rarity];
       g.lineStyle(this.selectedOffer === i || offer.locked ? 4 : 2, edge, 1);
@@ -243,25 +314,26 @@ export class ShopScene extends Phaser.Scene {
       L(lock);
     });
 
-    const rr = button(this, 96, SHOP_BOTTOM - 0, 160, 50, `🔄 Reroll  🪙 ${REROLL_COST}`, () => {
+    const cost = rerollCost(run);
+    const rr = button(this, 96, SHOP_BOTTOM - 0, 160, 50, cost ? `🔄 Reroll  🪙 ${cost}` : '🔄 Reroll  Free', () => {
       if (!this.allowed({ kind: 'reroll' }, { x: 96, y: SHOP_BOTTOM })) return;
       sfx.play(reroll(run) ? 'reroll' : 'deny');
       this.selectedOffer = null;
       this.commit();
-    }, { size: 21 }).setEnabled(run.gold >= REROLL_COST);
+    }, { size: 21 }).setEnabled(run.gold >= cost);
     L(rr);
     if (run.reward) L(button(this, 190 + (W - 16 - 190) / 2, SHOP_BOTTOM, W - 16 - 190, 54, '🎁 Pick your boss reward', () => this.openReward(), { size: 22, fill: 0x92400e }));
     else if (run.spoils) L(button(this, 190 + (W - 16 - 190) / 2, SHOP_BOTTOM, W - 16 - 190, 54, `🎁 Spoils: 1 of 3 ${run.spoils.tier} items or 🪙 ${run.spoils.gold}`, () => this.openSpoils(), { size: 20, fill: 0x92400e }));
     else if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
-    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
+    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
 
     // ---- board ----
-    const bg = this.add.graphics();
-    for (let y = 0; y < BOARD_H; y++)
-      for (let x = 0; x < BOARD_W; x++) {
-        bg.fillStyle(C.slot, 1).fillRoundedRect(BX + x * CELL + 2, BY + y * CELL + 2, CELL - 4, CELL - 4, 8);
-      }
-    L(bg);
+    // Static grids are baked into images once: a live Graphics is re-traced every frame (this one was the
+    // most expensive thing on the shop screen).
+    L(this.add.image(BX, BY, bakedTexture(this, 'shop-board-cells', BOARD_W * CELL, BOARD_H * CELL, (bg) => {
+      for (let y = 0; y < BOARD_H; y++)
+        for (let x = 0; x < BOARD_W; x++) bg.fillStyle(C.slot, 1).fillRoundedRect(x * CELL + 2, y * CELL + 2, CELL - 4, CELL - 4, 8);
+    })).setOrigin(0));
     const merges = pendingMerges(run.board);
     const mergeUids = new Set(merges.flatMap((m) => [m.a.uid, m.b.uid]));
     const selPlaced = this.selected !== null ? run.board.items.find((i) => i.uid === this.selected) : undefined;
@@ -292,12 +364,12 @@ export class ShopScene extends Phaser.Scene {
 
     // ---- storage ----
     L(text(this, BX, BENCH_Y - 30, `Storage (${run.bench.length}/${BENCH_SIZE}), not used in battle`, 18, '#a59fc0'));
-    const sg = this.add.graphics();
-    for (let i = 0; i < BENCH_SIZE; i++) {
-      sg.fillStyle(C.slot, 1).fillRoundedRect(BENCH_X + i * (SLOT + SLOT_GAP), BENCH_Y, SLOT, SLOT, 10);
-      sg.lineStyle(2, C.slotLine, 1).strokeRoundedRect(BENCH_X + i * (SLOT + SLOT_GAP), BENCH_Y, SLOT, SLOT, 10);
-    }
-    L(sg);
+    L(this.add.image(BENCH_X - 2, BENCH_Y - 2, bakedTexture(this, 'shop-bench-slots', BENCH_SIZE * (SLOT + SLOT_GAP) + 4, SLOT + 4, (sg) => {
+      for (let i = 0; i < BENCH_SIZE; i++) {
+        sg.fillStyle(C.slot, 1).fillRoundedRect(2 + i * (SLOT + SLOT_GAP), 2, SLOT, SLOT, 10);
+        sg.lineStyle(2, C.slotLine, 1).strokeRoundedRect(2 + i * (SLOT + SLOT_GAP), 2, SLOT, SLOT, 10);
+      }
+    })).setOrigin(0));
     // ✨ on storage items whose recipe partner is also in storage.
     const benchPairs = new Set(run.bench.filter((a) => run.bench.some((b) => b.uid !== a.uid && recipeFor(a.defId, b.defId))).map((a) => a.uid));
     run.bench.forEach((it, i) => {
@@ -330,6 +402,9 @@ export class ShopScene extends Phaser.Scene {
     const fx = 24 + POOL_W + 12 + (bossTile ? 88 : 0);
     if (bossTile) this.renderBossTile(24 + POOL_W + 12, H - 14 - FIGHT_H, 76, FIGHT_H);
     L(button(this, (fx + W - 24) / 2, H - 14 - FIGHT_H / 2, W - 24 - fx, FIGHT_H, bossNow ? '👑  Fight the boss!' : '⚔️  Fight!', () => this.startFight(), { fill: bossNow ? 0x7c2d12 : 0x9a3412, size: bossNow ? 28 : 34 }));
+    // Everything above is rebuilt on each change and never redrawn in place, so its shapes can be images:
+    // a live Graphics is re-traced on every frame while you drag (battery).
+    freezeStaticGraphics(this.layer);
     this.coach?.render(run);
   }
 
@@ -375,12 +450,14 @@ export class ShopScene extends Phaser.Scene {
   private renderPool(x: number, y: number, w: number, h: number) {
     if (this.run.tutorial) return this.renderTutorialFoe(x, y, w, h);
     const slots = opponentPool(this.run);
+    if (this.run.daily && slots[0]?.board) return this.renderDailyFoe(slots[0], x, y, w, h);
     const box = this.add.container(x, y);
     const g = this.add.graphics();
     g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
     box.add(g);
-    box.add(text(this, w / 2, 11, 'Possible opponents', 13, '#a59fc0').setOrigin(0.5));
-    const d = 38, gap = (w - 12 - slots.length * d) / (slots.length - 1);
+    const ch = this.run.challenge;
+    box.add(text(this, w / 2, 11, ch ? `🎯 ${ch.ownerName}'s runs · beat ${ch.target} wins` : 'Possible opponents', 13, ch ? '#fde68a' : '#a59fc0').setOrigin(0.5));
+    const d = 38, gap = slots.length > 1 ? (w - 12 - slots.length * d) / (slots.length - 1) : 0;
     slots.forEach((s, i) => {
       const cx = 6 + d / 2 + i * (d + gap), cy = h - 6 - d / 2;
       const ring = this.add.graphics();
@@ -393,7 +470,27 @@ export class ShopScene extends Phaser.Scene {
       box.add(damageBadge(this, cx + d / 2 - 2, cy - d / 2 + 5, s.damage, 10));
     });
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
-    box.on('pointerup', () => { if (!this.dragging) showPoolInfo(this, slots, this.run.round); });
+    box.on('pointerup', () => { if (!this.dragging) showPoolInfo(this, slots, this.run.round, ch ? `${ch.ownerName}'s saved runs that reached this round. You fight one of them at random. Beat the profile with more than ${ch.target} wins (their average).` : undefined); });
+    this.layer.add(box);
+  }
+
+  /**
+   * Daily challenge (Roger, Dec 13): opponents are fixed, so the box shows the one you'll fight this round.
+   * Tap it to see that opponent's board and stats before you fight.
+   */
+  private renderDailyFoe(foe: PoolSlot, x: number, y: number, w: number, h: number) {
+    const box = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
+    g.lineStyle(2, C.accent, 0.8).strokeRoundedRect(0, 0, w, h, 14);
+    box.add(g);
+    box.add(champIcon(this, 36, h / 2, foe.championId, 50).root);
+    box.add(damageBadge(this, 36 + 20, h / 2 - 20, foe.damage, 10));
+    box.add(text(this, 70, 12, 'Next opponent · tap to scout', 13, INK.gold));
+    const name = `${foeLabel(foe)} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
+    box.add(text(this, 70, 32, name.length > 24 ? name.slice(0, 23) + '…' : name, 18, '#f3efe0', { fontStyle: 'bold' }));
+    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
+    box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); showFoeBoard(this, foe, this.run.round); } });
     this.layer.add(box);
   }
 
@@ -449,11 +546,11 @@ export class ShopScene extends Phaser.Scene {
         bg.lineStyle(2, i === 2 ? C.accent : 0x5b4f8a, 1).strokeRoundedRect(x, y, bw, 56, 10);
         L(bg);
         L(text(this, x + 10, y + 28, icons[i], 26).setOrigin(0, 0.5));
-        L(text(this, x + 46, y + 8, `${['Q', 'W', 'R'][i]} · ${names[i]}`, 15, '#f3efe0', { fontStyle: 'bold' }));
+        L(text(this, x + 46, y + 8, `${upgradedLabel(['A1', 'A2', 'Ult'][i], run.board.upgrades, i)} · ${names[i]}`, 15, '#f3efe0', { fontStyle: 'bold' }));
         L(text(this, x + 46, y + 30, scalingTag(champ, i), 13, '#fde68a'));
         const z = this.add.zone(x, y, bw, 56).setOrigin(0).setInteractive({ useHandCursor: true });
         z.on('pointerup', () => {
-          showSkillInfo(this, champ, st, i, { color: C.accent, buildLabel: 'your current build', onClose: () => {}, depth: 60 });
+          showSkillInfo(this, champ, st, i, { color: C.accent, buildLabel: 'your current build', onClose: () => {}, depth: 60, upgrades: run.board.upgrades });
         });
         L(z);
       });
@@ -503,7 +600,7 @@ export class ShopScene extends Phaser.Scene {
     if (owned && uid !== null) {
       const sellable = canSell(run, uid);
       // Combining is drag-only (Roger): drop a part onto its partner. No Combine button.
-      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellValue(defId)}`, () => {
+      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellPrice(this.run, defId)}`, () => {
         if (sell(run, uid!)) sfx.play('sell');
         this.selected = null;
         this.commit();
@@ -512,7 +609,7 @@ export class ShopScene extends Phaser.Scene {
       if (recipesUsing(defId).length) footerTop = footerStrip();
       else if (recipeLine) footerTop = footerLine(recipeLine);
     } else if (this.selectedOffer !== null) {
-      const price = priceOf(defId);
+      const price = shopPrice(run, defId);
       const idx = this.selectedOffer;
       L(button(this, btnL, BTN_Y, BTN_W, BTN_H, `Buy  🪙 ${price}`, () => {
         const r = buy(run, idx);
@@ -520,7 +617,7 @@ export class ShopScene extends Phaser.Scene {
         if (!r.ok) floatText(this, btnL, INFO_Y - 10, r.reason ?? '', '#fca5a5', 20);
         this.selectedOffer = null;
         this.commit();
-      }, { size: 18, fill: 0x166534 }).setEnabled(run.gold >= price));
+      }, { size: 18, fill: 0x166534 }).setEnabled(canAfford(run, price)));
       const locked = run.shop[idx].locked;
       L(button(this, btnR, BTN_Y, BTN_W, BTN_H, locked ? '🔓 Unlock' : '🔒 Lock', () => {
         toggleLock(run, idx);
@@ -579,12 +676,24 @@ export class ShopScene extends Phaser.Scene {
       this.selected = uid;
       this.selectedOffer = null;
       const scale = CELL / startCell;
-      // Grab point keeps its relative position while the item grows to board size.
-      offX = (p.x - v.x) * scale;
-      offY = (p.y - v.y) * scale;
+      if (hitArea) {
+        // From storage (Roger, Dec 7): the grab can start anywhere in the slot, even outside the
+        // small sprite, so centre the board-size item on the finger instead of keeping the grab point.
+        offX = (v.getData('pw') * scale) / 2;
+        offY = (v.getData('ph') * scale) / 2;
+      } else {
+        // Grab point keeps its relative position while the item grows to board size.
+        offX = (p.x - v.x) * scale;
+        offY = (p.y - v.y) * scale;
+      }
       v.setScale(scale);
-      this.children.bringToTop(this.layer);
-      this.layer.bringToTop(v);
+      v.setPosition(p.x - offX, p.y - offY);
+      // Lift the dragged item out of the layer onto its own depth: above the board, shop cards and
+      // placement glow (20), below the combine hint (25) and result panel (26). Bringing the whole
+      // layer to the top used to leave the shop cards drawn over the combine tooltip.
+      this.layer.remove(v);
+      this.add.existing(v);
+      v.setDepth(DRAG_DEPTH);
       v.setAlpha(0.9);
       const f = find(this.run, uid);
       if (!f) return;
@@ -627,10 +736,11 @@ export class ShopScene extends Phaser.Scene {
       else if (target && 'combine' in target) {
         const r = combineOnto(this.run, uid, target.combine);
         sfx.play(r.ok ? 'combine' : 'deny');
-        if (r.ok) this.time.delayedCall(0, () => floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result!).name}!`, '#fde68a', 32));
+        if (r.ok) this.time.delayedCall(0, () => this.combinedText(r.result!, r.bonus));
       } else sfx.play(target && move(this.run, uid, target) ? 'place' : 'deny');
       this.time.delayedCall(0, () => {
         this.dragging = false;
+        v.destroy(); // render() rebuilt the layer; the lifted item is no longer part of it
       });
       this.commit();
     });
@@ -716,7 +826,7 @@ export class ShopScene extends Phaser.Scene {
       this.preview.clear();
       this.hideCombine();
       const tgt = this.combineTargetFor(defId, p);
-      if (tgt && run().gold >= priceOf(defId)) {
+      if (tgt && canAfford(run(), shopPrice(run(), defId))) {
         this.glowTarget(tgt, `✨ Drop to buy and combine into ${getDef(tgt.result).name}`, tgt.result);
         return;
       }
@@ -761,8 +871,14 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.commit();
       if (!r.ok) floatText(this, p.x, p.y - 30, r.reason ?? '', '#fca5a5', 22);
-      else if (r.result) floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result).name}!`, '#fde68a', 32);
+      else if (r.result) this.combinedText(r.result, r.bonus);
     });
+  }
+
+  /** "✨ Item!" over the backpack after a combine, and the free part under it on a Slamming daily. */
+  private combinedText(result: string, bonus?: string) {
+    floatText(this, W / 2, BY - 20, `✨ ${getDef(result).name}!`, '#fde68a', 32);
+    if (bonus) floatText(this, W / 2, BY + 18, `🔨 Free ${getDef(bonus).name}`, '#a7f3d0', 26);
   }
 
   /** Row of 'partner → result shape' chips for a component; tap it for the full recipe list. */
@@ -838,7 +954,20 @@ export class ShopScene extends Phaser.Scene {
     L(line);
     const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId));
     const z = this.add.zone(x, y, w - X, h).setOrigin(0).setInteractive({ useHandCursor: true });
-    z.on('pointerup', () => showRecipesFor(this, plan.target, owned, 60, this.targetHook()));
+    z.on('pointerup', () => {
+      const run = this.run;
+      if (run.tutorial && !this.allowed({ kind: 'openTarget' })) return;
+      const pop = showRecipesFor(this, plan.target, owned, 60, this.targetHook());
+      if (!run.tutorial) return;
+      // Tutorial (Roger, Dec 5): open the recipe, then tap outside to close it; then the hand moves to Fight.
+      ackStep(run, 'target');
+      this.coach?.render(run);
+      pop.once('destroy', () => {
+        if (!this.sys.isActive()) return;
+        ackStep(run, 'target-close');
+        this.render();
+      });
+    });
     L(z);
     const clear = button(this, x + w - X / 2 - 4, y + h / 2, X - 4, h - 12, '✕', () => {
       if (!this.allowed({ kind: 'target' })) return;
@@ -894,7 +1023,7 @@ export class ShopScene extends Phaser.Scene {
     this.sellZone.setVisible(overShop);
     if (overShop) {
       const t = this.sellZone.list[1] as Phaser.GameObjects.Text;
-      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellValue(f.p.defId)}` : "Can't sell a bag with items in it");
+      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellPrice(this.run, f.p.defId)}` : "Can't sell a bag with items in it");
       return;
     }
     const tgt = this.combineTarget(uid, p);
@@ -914,10 +1043,11 @@ export class ShopScene extends Phaser.Scene {
   private startFight() {
     const run = this.run;
     if (!this.allowed({ kind: 'fight' }, { x: W - 200, y: H - 90 })) return;
+    if (needsUpgradePick(run.championId, run.round, run.board)) return this.showUpgradePick();
     session.battle = fight(run);
     sfx.play('fightStart');
     saveRun(run);
-    this.scene.start('battle');
+    this.scene.start('battle', {});
   }
 }
 
@@ -935,8 +1065,42 @@ function recipeInfo(id: string): string | null {
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
 }
 
+/** Daily challenge: 👻 and the player's name for a recorded player (with their record), 🤖 and the name for the day's bot. */
+const foeLabel = (foe: PoolSlot) => (foe.kind === 'ghost' ? `👻 ${foe.name ?? 'A player'}` : `🤖 ${foe.botName ?? 'Bot'}`);
+
+/** Daily challenge: this round's opponent, its stats and its whole board (hover or tap items for details). */
+function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
+  const root = scene.add.container(0, 0).setDepth(70);
+  const tips = new BoardTips(scene, root, 80);
+  const close = () => root.destroy();
+  root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive().on('pointerup', () => { tips.hide(); }));
+  const PX = 28, PW = W - 56, PY = 120, PH = H - 240;
+  const g = scene.add.graphics();
+  g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
+  g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
+  root.add(g);
+  const c = CHAMPIONS[foe.championId];
+  root.add(champIcon(scene, PX + 64, PY + 66, foe.championId, 80).root);
+  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent` + (foe.kind === 'ghost' ? ` · their record ${foe.wins ?? 0} wins, ${foe.lives ?? 0} lives` : ''), 16, INK.gold, { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 52, `${foeLabel(foe)} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
+  const dl = text(scene, PX + 120, PY + 92, damageShort(foe.damage), 16, DAMAGE_TEXT[foe.damage.kind]);
+  root.add(dl);
+  const board = foe.board!;
+  const st = computeStats(foe.championId, round, board);
+  const as = (c?.attackSpeed ?? 1) * (1 + st.as);
+  root.add(text(scene, PX + 28, PY + 140,
+    `❤️ ${st.maxHp}   ⚔️ ${st.ad} AD   ✨ ${st.ap} AP   ⚡ ${as.toFixed(2)}/s   🛡️ ${st.armor}   🧿 ${st.mr}` + (st.crit > 0 ? `   🎯 ${Math.round(st.crit * 100)}%` : ''),
+    17, '#f3efe0', { wordWrap: { width: PW - 56 } }));
+  const area = { x: PX + 20, y: PY + 186, w: PW - 40, h: PH - 186 - 110 };
+  const mb = miniBoard(scene, board, area.x, area.y, area.w, area.h);
+  root.add(mb);
+  tips.addBoard(board, mb.getData('ox'), mb.getData('oy'), mb.getData('cell'), area);
+  root.add(text(scene, W / 2, PY + PH - 90, 'Everyone meets this same board today. Hover or tap an item for details.', 15, '#a59fc0', { align: 'center', wordWrap: { width: PW - 60 } }).setOrigin(0.5));
+  root.add(button(scene, W / 2, PY + PH - 44, 240, 60, 'Close', close, { size: 22 }));
+}
+
 /** Popup listing this round's opponent pool. Tap anywhere to close. */
-function showPoolInfo(scene: Phaser.Scene, slots: PoolSlot[], round: number) {
+function showPoolInfo(scene: Phaser.Scene, slots: PoolSlot[], round: number, note?: string) {
   const root = scene.add.container(0, 0).setDepth(70);
   root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
   const PX = 40, PW = W - 80, ROW = 74;
@@ -949,9 +1113,9 @@ function showPoolInfo(scene: Phaser.Scene, slots: PoolSlot[], round: number) {
   root.add(g);
   root.add(text(scene, PX + 28, PY + 24, `⚔️ Round ${round} opponents`, 26, '#f3efe0', { fontStyle: 'bold' }));
   root.add(text(scene, PX + 28, PY + 66,
-    nGhost
+    note ?? (nGhost
       ? `${nGhost} recorded player ${nGhost === 1 ? 'run' : 'runs'} with the closest record, ${slots.length - nGhost ? `${slots.length - nGhost} ${slots.length - nGhost === 1 ? 'bot' : 'bots'} fill the rest` : 'no bots'}. You fight one of them at random.`
-      : `No recorded players at this round yet, so ${slots.length} bots. You fight one of them at random.`,
+      : `No recorded players at this round yet, so ${slots.length} bots. You fight one of them at random.`),
     16, '#a59fc0', { wordWrap: { width: PW - 56 } }));
   slots.forEach((s, i) => {
     const y = PY + 130 + i * ROW;

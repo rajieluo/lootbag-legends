@@ -8,7 +8,7 @@ const board = (ids: string[]): Board => ({ bags: [], items: ids.map((d, i): Plac
 const fighter = (championId: string, ids: string[], round = 5) => ({ name: 'x', championId, round, board: board(ids) });
 
 describe('haste and the magic item tree', () => {
-  it('haste follows the League formula and adds up across items', () => {
+  it('haste follows the 100 / (100 + haste) formula and adds up across items', () => {
     expect(hasteMult(0)).toBe(1);
     expect(hasteMult(40)).toBeCloseTo(100 / 140);
     // soft cap: haste above 40 counts half, so 100 haste acts like 70

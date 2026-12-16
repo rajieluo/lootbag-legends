@@ -6,7 +6,8 @@
  * player insert and update only their own runs. Nobody can delete runs from the client.
  * Table and policies: supabase/migrations/0001_ghost_runs.sql.
  */
-import { POOL_MIN_BUILD, type GhostBackend, type GhostRun } from './ghosts';
+import { POOL_MIN_BUILD, type DailyEntry, type GhostBackend, type GhostRun } from './ghosts';
+import { safeName } from './playerName';
 
 const TABLE = 'ghost_runs';
 const LOAD_LIMIT = 400;
@@ -30,13 +31,71 @@ function writeSession(s: Session | null) {
   try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch { /* blocked */ }
 }
 
-/** Keeps an anonymous Supabase session alive (sign up once, refresh before expiry). */
-class AnonAuth {
+/**
+ * Keeps a Supabase session alive (sign up once, refresh before expiry). Starts as an anonymous
+ * user; an account (game/accounts.ts) upgrades that same user with a username and password, or
+ * signs in to an existing account, which replaces the session.
+ */
+export class AnonAuth {
   private session: Session | null = readSession();
   private pending: Promise<Session> | null = null;
-  constructor(private cfg: SupabaseConfig) {}
+  constructor(readonly cfg: SupabaseConfig) {}
 
   get userId() { return this.session?.user_id ?? null; }
+
+  /** Signs in to an existing account (email + password). The session replaces the current one. */
+  async signIn(email: string, password: string): Promise<string> {
+    return this.store(await this.auth('token?grant_type=password', { email, password })).user_id;
+  }
+
+  /** Forgets the session; the next token() signs in as a new anonymous player. */
+  signOut() {
+    this.session = null;
+    writeSession(null);
+  }
+
+  /** Updates the signed-in user (PUT /auth/v1/user), e.g. to add an email and password. */
+  async updateUser(body: object): Promise<void> {
+    const res = await fetch(`${this.cfg.url}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { apikey: this.cfg.key, Authorization: `Bearer ${await this.token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new AuthError(res.status, await res.text());
+  }
+
+  /** The signed-in user's email (a placeholder one for accounts without a recovery email). */
+  async email(): Promise<string | null> {
+    const res = await fetch(`${this.cfg.url}/auth/v1/user`, { headers: { apikey: this.cfg.key, Authorization: `Bearer ${await this.token()}` } });
+    if (!res.ok) throw new AuthError(res.status, await res.text());
+    return (await res.json()).email ?? null;
+  }
+
+  /** Emails a password reset link that comes back to `redirectTo`. */
+  async recover(email: string, redirectTo: string): Promise<void> {
+    await this.auth(`recover?redirect_to=${encodeURIComponent(redirectTo)}`, { email });
+  }
+
+  /**
+   * Takes over the session from a password reset link (`#access_token=...&type=recovery` in the URL).
+   * Returns true if this page was opened from one.
+   */
+  async adoptRecovery(hash: string): Promise<boolean> {
+    const h = new URLSearchParams(hash.replace(/^#/, ''));
+    if (h.get('type') !== 'recovery' || !h.get('access_token')) return false;
+    const access_token = h.get('access_token')!;
+    const res = await fetch(`${this.cfg.url}/auth/v1/user`, { headers: { apikey: this.cfg.key, Authorization: `Bearer ${access_token}` } });
+    if (!res.ok) throw new AuthError(res.status, await res.text());
+    const user = await res.json();
+    this.store({ access_token, refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || undefined, expires_in: Number(h.get('expires_in')) || 3600, user });
+    return true;
+  }
+
+  /** Fetches a fresh token now (after an update, so claims like is_anonymous are current). */
+  async refreshNow(): Promise<void> {
+    if (this.session) this.session = { ...this.session, expires_at: 0 };
+    await this.token();
+  }
 
   async token(): Promise<string> {
     const s = this.session;
@@ -60,7 +119,7 @@ class AnonAuth {
       headers: { apikey: this.cfg.key, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`auth ${path}: ${res.status} ${await res.text()}`);
+    if (!res.ok) throw new AuthError(res.status, await res.text());
     return res.json();
   }
 
@@ -75,6 +134,43 @@ class AnonAuth {
     writeSession(s);
     return s;
   }
+}
+
+export class AuthError extends Error {
+  constructor(readonly status: number, readonly body: string) {
+    super(`auth ${status}: ${body}`);
+  }
+  /** Supabase's error code (e.g. invalid_credentials, weak_password, email_exists), if any. */
+  get code(): string {
+    try { const j = JSON.parse(this.body); return j.error_code ?? j.code ?? j.error ?? ''; } catch { return ''; }
+  }
+}
+
+let shared: AnonAuth | null = null;
+/** The one Supabase session for this page (ghost pool and accounts share it). */
+export function supabaseAuth(cfg: SupabaseConfig): AnonAuth {
+  if (!shared || shared.cfg.url !== cfg.url || shared.cfg.key !== cfg.key) shared = new AnonAuth(cfg);
+  return shared;
+}
+
+/** REST call with the player's token; throws on a non-2xx answer. */
+export function supabaseRest(auth: AnonAuth) {
+  return async (path: string, init: RequestInit = {}) => {
+    const res = await fetch(`${auth.cfg.url}/rest/v1/${path}`, {
+      ...init,
+      headers: {
+        apikey: auth.cfg.key,
+        Authorization: `Bearer ${await auth.token()}`,
+        'Content-Type': 'application/json',
+        ...(init.headers ?? {}),
+      },
+    });
+    if (!res.ok) throw new RestError(res.status, `${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
+    return res;
+  };
+}
+export class RestError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
 }
 
 /** Flat columns for SQL analytics, alongside the full run in `data`. */
@@ -102,37 +198,78 @@ export function toRow(run: GhostRun, ownerId: string) {
   };
 }
 
+/**
+ * One run by id, for short share links. Reads need only the public key (RLS lets anyone read runs),
+ * so a visitor opening a link doesn't create an anonymous account.
+ */
+export async function fetchRun(cfg: SupabaseConfig, runId: string, f: typeof fetch = fetch): Promise<GhostRun | null> {
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?select=data&run_id=eq.${encodeURIComponent(runId)}&limit=1`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+  });
+  if (!res.ok) throw new Error(`fetch run: ${res.status}`);
+  const rows: { data: GhostRun }[] = await res.json();
+  return rows[0]?.data ?? null;
+}
+
+/** Most daily entries read for one day's leaderboard. */
+export const DAILY_LIMIT = 2000;
+
+/**
+ * The day's daily challenge runs as light rows (flat columns plus name and champion, no boards), so a
+ * busy day stays a small download. Reads need only the public key, like share links.
+ */
+export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typeof fetch = fetch): Promise<DailyEntry[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const cols = 'run_id,owner_id,champion,wins,lives,done,created_at,name:data->>playerName';
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?select=${cols}&data->daily->>day=eq.${day}&order=created_at.asc&limit=${DAILY_LIMIT}`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+  });
+  if (!res.ok) throw new Error(`daily entries: ${res.status}`);
+  const rows: { run_id: string; owner_id: string | null; champion: string; wins: number; lives: number | null; done: boolean; created_at: string; name: string | null }[] = await res.json();
+  return rows.map((r) => ({
+    runId: r.run_id, ownerId: r.owner_id, name: safeName(r.name) || 'A player', championId: r.champion,
+    wins: r.wins | 0, lives: r.lives ?? 5, done: !!r.done, createdAt: Date.parse(r.created_at) || 0,
+  }));
+}
+
+/**
+ * Candidates for a day's daily opponents (dailyFoes.ts): regular player runs from the current item set
+ * that were finished before `before`, newest first. Finished runs never change, so every device reads
+ * the same list all day. Public reads, like share links.
+ */
+export async function fetchFoeRuns(cfg: SupabaseConfig, before: number, limit: number, f: typeof fetch = fetch): Promise<GhostRun[]> {
+  const at = encodeURIComponent(new Date(before).toISOString());
+  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true&updated_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?${q}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
+  if (!res.ok) throw new Error(`daily opponents: ${res.status}`);
+  const rows: { data: GhostRun }[] = await res.json();
+  return rows.map((r) => r.data);
+}
+
 export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend> {
-  const auth = new AnonAuth(cfg);
+  const auth = supabaseAuth(cfg);
   await auth.token(); // fail fast (and fall back to local) if sign-in doesn't work
-  const rest = async (path: string, init: RequestInit = {}) => {
-    const res = await fetch(`${cfg.url}/rest/v1/${path}`, {
-      ...init,
-      headers: {
-        apikey: cfg.key,
-        Authorization: `Bearer ${await auth.token()}`,
-        'Content-Type': 'application/json',
-        ...(init.headers ?? {}),
-      },
-    });
-    if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${await res.text()}`);
-    return res;
-  };
+  const rest = supabaseRest(auth);
   return {
     kind: 'supabase',
-    ownerId: auth.userId,
+    // A getter: signing in to an account switches the user id.
+    get ownerId() { return auth.userId; },
     async load() {
       // Only runs from the current item set (older builds are kept for analytics but not fought).
-      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&order=updated_at.desc&limit=${LOAD_LIMIT}`);
+      // Daily challenge runs (data.daily set) are never ghosts, so they don't take up pool slots.
+      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },
+    fetchOne: (runId) => fetchRun(cfg, runId),
+    dailyEntries: (day) => fetchDailyEntries(cfg, day),
+    foeRuns: (before, limit) => fetchFoeRuns(cfg, before, limit),
     async save(run) {
       // Upsert: insert the first round, update the same row each round after.
       await rest(`${TABLE}?on_conflict=run_id`, {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify(toRow(run, auth.userId!)),
+        body: JSON.stringify(toRow(run, (await auth.token(), auth.userId!))),
       });
     },
   };

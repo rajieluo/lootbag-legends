@@ -45,3 +45,34 @@ export function installSingleTouch() {
     return primary.length ? update.call(this, type, primary) : false;
   };
 }
+
+/**
+ * PC: right-clicking while the left button holds a drag acts like the second-finger tap, so it rotates
+ * the dragged item (Roger, Dec 7). The right press is caught on window in the capture phase and never
+ * reaches Phaser, so it can't touch the drag or click anything under the cursor. A right-click without
+ * a drag goes through as before. The browser's context menu is off over the game (disableContextMenu).
+ */
+export function installRightClickRotate(game: Phaser.Game) {
+  let swallowUp = false;
+  window.addEventListener('mousedown', (e) => {
+    if (e.button !== 2) return;
+    const mouse = game.input?.mousePointer;
+    if (!mouse?.primaryDown) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    swallowUp = true;
+    for (const scene of game.scene.getScenes(true)) if (scene.input.isActive()) scene.input.emit(SECONDARY_TAP, mouse);
+  }, true);
+  window.addEventListener('mouseup', (e) => {
+    if (e.button !== 2 || !swallowUp) return;
+    swallowUp = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // If the left button was let go first, Phaser still thinks a button is held: clear it here.
+    const mouse = game.input?.mousePointer;
+    if (mouse && e.buttons === 0) {
+      mouse.buttons = 0;
+      mouse.isDown = false;
+    }
+  }, true);
+}

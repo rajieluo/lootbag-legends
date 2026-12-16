@@ -12,7 +12,7 @@ import type { RunState } from './run';
 
 export const TUTORIAL_CHAMPION = 'brakka';
 /** Fixed seed: same shop rolls and the same fights on every device (tests check that every fight is won). */
-export const TUTORIAL_SEED = 20261202;
+export const TUTORIAL_SEED = 20261208;
 export const TUTORIAL_ROUNDS = 3;
 /** Build target the tutorial works toward: Brakka's recommended item (src/data/recommended.ts). */
 export const TUTORIAL_TARGET = 'angels_bargain';
@@ -78,7 +78,7 @@ export function tutorialEnemy(round: number): { name: string; championId: string
 /** One line shown during each tutorial fight. */
 export const FIGHT_TIPS: Record<number, string> = {
   1: 'Fights play out on their own. Your items power Brakka.',
-  2: 'Tap Q, W or R below to see a skill\'s range.',
+  2: 'Tap A1, A2 or Ult below to see a skill\'s range.',
   3: "Angel's Bargain brings Brakka back once if he falls.",
 };
 
@@ -95,7 +95,9 @@ export type Anchor =
   | { at: 'benchFree' }
   | { at: 'reroll' }
   | { at: 'fight' }
-  | { at: 'target' };
+  | { at: 'target' }
+  /** Anywhere outside a popup (the dimmed edge below it). */
+  | { at: 'outside' };
 
 /** Something the player tries in the shop; the tutorial allows only what the current step asks for. */
 export type Action =
@@ -110,7 +112,9 @@ export type Action =
   | { kind: 'lock'; defId: string }
   | { kind: 'reroll' }
   | { kind: 'fight' }
-  | { kind: 'target' };
+  | { kind: 'target' }
+  /** Tap the 🎯 build-target bar to open its recipe. */
+  | { kind: 'openTarget' };
 
 export interface TutorialStep {
   id: string;
@@ -125,6 +129,8 @@ export interface TutorialStep {
   tap?: Anchor;
   /** Step needs a "Got it" tap (nothing to do in the shop). */
   ack?: boolean;
+  /** Shown above an open popup (the coach is drawn over the popup's dimmed backdrop). */
+  overPopup?: boolean;
   done: (run: RunState) => boolean;
   allows: (a: Action) => boolean;
 }
@@ -140,7 +146,9 @@ const sameRot = (a: Rot, b: Rot) => a % 2 === b % 2;
 const BRACER = { defId: 'warded_bracer', x: 5, y: 1, rot: 0 as Rot };
 const SATCHEL = { defId: 'satchel', x: 6, y: 1, rot: 0 as Rot };
 const POUCH = { defId: 'pouch', x: 6, y: 3, rot: 1 as Rot };
-const SWORD_SPOT = { defId: 'wooden_sword', x: 6, y: 1, rot: 0 as Rot };
+/** Round 3: the Wooden Sword turned sideways fills the Pouch. */
+const SWORD_SPOT = { defId: 'wooden_sword', x: 6, y: 3, rot: 1 as Rot };
+const swordTurned = (r: RunState) => r.board.items.some((i) => i.defId === 'wooden_sword' && i.rot % 2 === 1);
 
 export const STEPS: TutorialStep[] = [
   // ---- round 1: buy, combine, build target, fight ----
@@ -162,11 +170,19 @@ export const STEPS: TutorialStep[] = [
     allows: (a) => a.kind === 'combine' && a.defId === 'warded_bracer' && a.onto === 'iron_plate',
   },
   {
-    id: 'target', round: 1, ack: true,
+    id: 'target', round: 1,
     text: "🎯 Your goal: Angel's Bargain, Brakka's best item.",
-    tip: 'Shop cards it needs get a 🎯. One part to go: an H.A. Sword.',
+    tip: 'Tap it to see its recipe. Shop cards it needs get a 🎯.',
     tap: { at: 'target' },
     done: (r) => acked(r, 'target'),
+    allows: (a) => a.kind === 'openTarget',
+  },
+  {
+    id: 'target-close', round: 1, overPopup: true,
+    text: 'Tap outside to close it.',
+    tip: 'One part to go: an H.A. Sword.',
+    tap: { at: 'outside' },
+    done: (r) => acked(r, 'target-close'),
     allows: () => false,
   },
   {
@@ -234,13 +250,23 @@ export const STEPS: TutorialStep[] = [
     done: () => false,
     allows: (a) => a.kind === 'fight',
   },
-  // ---- round 3: move, finish the build, fight ----
+  // ---- round 3: turn a weapon, move it, finish the build, fight ----
+  {
+    id: 'turn-sword', round: 3,
+    text: 'Tap an item in your bag to turn it. Tap the Wooden Sword twice.',
+    tip: 'First tap picks it, the next ones turn it. While dragging, a second-finger tap turns it too.',
+    tap: { at: 'item', defId: 'wooden_sword' },
+    done: (r) => swordTurned(r) || owned(r, TUTORIAL_TARGET),
+    allows: (a) => (a.kind === 'rotate' && a.defId === 'wooden_sword') ||
+      (a.kind === 'move' && a.defId === 'wooden_sword' && a.to === 'board' && a.x === SWORD_SPOT.x && a.y === SWORD_SPOT.y && sameRot(a.rot, SWORD_SPOT.rot)),
+  },
   {
     id: 'move', round: 3,
-    text: 'Make room: drag the Wooden Sword to the glow.',
+    text: 'Make room: drag it sideways into the Pouch.',
     from: { at: 'item', defId: 'wooden_sword' }, to: { at: 'spot', ...SWORD_SPOT },
-    done: (r) => itemAt(r, 'wooden_sword', SWORD_SPOT.x, SWORD_SPOT.y) || owned(r, TUTORIAL_TARGET),
-    allows: (a) => a.kind === 'move' && a.defId === 'wooden_sword' && a.to === 'board' && a.x === SWORD_SPOT.x && a.y === SWORD_SPOT.y && sameRot(a.rot, SWORD_SPOT.rot),
+    done: (r) => itemAt(r, 'wooden_sword', SWORD_SPOT.x, SWORD_SPOT.y) && swordTurned(r) || owned(r, TUTORIAL_TARGET),
+    allows: (a) => (a.kind === 'move' && a.defId === 'wooden_sword' && a.to === 'board' && a.x === SWORD_SPOT.x && a.y === SWORD_SPOT.y && sameRot(a.rot, SWORD_SPOT.rot)) ||
+      (a.kind === 'rotate' && a.defId === 'wooden_sword'),
   },
   {
     id: 'build', round: 3,

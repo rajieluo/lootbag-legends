@@ -1,9 +1,14 @@
 // Item catalog page: `npx vite-node scripts/item-catalog.ts` writes docs/item-catalog.html
 // (every item and bag with its real shape, price, stats and recipes). Re-run whenever items change.
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { ITEMS, BAGS, RECIPES, CHAMPIONS, priceOf, craftCost, sellValue, RARITY_MIN_ROUND } from '../src/data';
+import { ITEMS as ALL_ITEMS, BAGS, RECIPES as ALL_RECIPES, CHAMPIONS, priceOf, craftCost, sellValue, RARITY_MIN_ROUND, isReleased } from '../src/data';
 import { shapeCells, size } from '../src/game/grid';
 import { artSvg } from '../src/art/itemArt';
+
+// The Atlas is public, so items of unreleased champions stay out of it until release (Roger, Dec 13).
+const ITEMS = ALL_ITEMS.filter((i) => !i.champion || isReleased(i.champion));
+const shown = new Set(ITEMS.map((i) => i.id));
+const RECIPES = ALL_RECIPES.filter((r) => shown.has(r.result) && shown.has(r.a) && shown.has(r.b));
 
 const name = (id: string) => ITEMS.find((i) => i.id === id)?.name ?? id;
 
@@ -37,7 +42,7 @@ console.log(`wrote docs/item-catalog.html (${items.length} items, ${bags.length}
 void name;
 
 // ---------------------------------------------------------------------------------------------
-const TEMPLATE = String.raw`<title>Backpack Battler Item Atlas</title>
+const TEMPLATE = String.raw`<title>Lootbag Legends Item Atlas</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">

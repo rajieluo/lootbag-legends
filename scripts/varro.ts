@@ -3,7 +3,7 @@
 // SAD (swing AD ratio), BAD (Blade Step AD ratio), CHG (ult charge), PB (AD per blade), SL (slash AD), ARM/MR (base).
 import { simulate } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
-import { CHAMPIONS } from '../src/data';
+import { CHAMPIONS, ITEM_BY_ID } from '../src/data';
 const V = CHAMPIONS.varro as any;
 const e = process.env, num = (k: string) => (e[k] !== undefined ? +e[k]! : undefined);
 if (num('AD') !== undefined) V.baseAd = num('AD');
@@ -17,8 +17,19 @@ if (num('BAD') !== undefined) V.skills[1].damage.ad = num('BAD');
 if (num('CHG') !== undefined) V.ult.charge = num('CHG');
 if (num('PB') !== undefined) V.ult.perBlade.ad = num('PB');
 if (num('SL') !== undefined) V.ult.slash.ad = num('SL');
+if (num('DR') !== undefined) V.skills[1].dashThrough.reduce = num('DR');
+if (num('SB') !== undefined) V.skills[0].weaponSwing.base = num('SB');
+if (num('SCD') !== undefined) V.skills[0].cooldown = num('SCD');
+if (num('BCD') !== undefined) V.skills[1].cooldown = num('BCD');
 if (num('ARM') !== undefined) V.baseArmor = num('ARM');
 if (num('MR') !== undefined) V.baseMr = num('MR');
+// Item what-ifs: SET='hundredfold_scabbard.stats.ad=15;crimson_drinker.stats.lifesteal=0.1' (dotted path = JSON value).
+for (const kv of (e.SET ?? '').split(';').filter(Boolean)) {
+  const [path, val] = kv.split('='); const ks = path.split('.');
+  let o: any = (ITEM_BY_ID as any)[ks[0]];
+  for (const k of ks.slice(1, -1)) o = o[k];
+  o[ks.at(-1)!] = JSON.parse(val);
+}
 const N = +(e.N ?? 150);
 const ROUNDS = (e.ROUNDS ?? '1,3,5,7,9,11,13').split(',').map(Number);
 const foes = (e.FOES ?? 'brakka,lyra,pebble,wren,kesh,fizzwick').split(',');

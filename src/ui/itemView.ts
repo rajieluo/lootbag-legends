@@ -4,6 +4,7 @@ import { SHAPES } from '../data';
 import { shapeCells, size, type Cell, type Rot } from '../game/grid';
 import { C, RARITY_COLOR, RARITY_FILL, text } from './theme';
 import { artKey } from './artTextures';
+import { bakedTexture } from './cachedGraphics';
 
 /** The item's placeholder art, scaled to its cells and turned with the item; null if not loaded (use the emoji). */
 function artImage(scene: Phaser.Scene, defId: string, rot: Rot, cell: number, pw: number, ph: number) {
@@ -19,17 +20,21 @@ export function drawItem(scene: Phaser.Scene, defId: string, rot: Rot, cell: num
   const pw = w * cell;
   const ph = h * cell;
   const c = scene.add.container(0, 0);
-  const g = scene.add.graphics();
   const pad = Math.max(2, cell * 0.06);
+  // The tile itself is painted once per item/turn/size into a shared texture: a live Graphics is
+  // re-traced every frame, and a full shop screen had dozens of them.
+  const tile = (paint: (g: Phaser.GameObjects.Graphics) => void) =>
+    scene.add.image(0, 0, bakedTexture(scene, `item-tile:${defId}:${rot}:${cell.toFixed(2)}`, Math.ceil(pw), Math.ceil(ph), paint)).setOrigin(0);
   if (def.kind === 'bag') {
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        g.fillStyle(def.price === 0 ? C.leather : C.leatherDark, 1);
-        g.fillRoundedRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, cell * 0.12);
-        g.lineStyle(Math.max(1, cell * 0.03), C.leatherLine, 0.8);
-        g.strokeRoundedRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, cell * 0.12);
-      }
-    c.add(g);
+    c.add(tile((g) => {
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          g.fillStyle(def.price === 0 ? C.leather : C.leatherDark, 1);
+          g.fillRoundedRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, cell * 0.12);
+          g.lineStyle(Math.max(1, cell * 0.03), C.leatherLine, 0.8);
+          g.strokeRoundedRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2, cell * 0.12);
+        }
+    }));
     if (def.price !== 0) {
       const t = text(scene, pw - pad * 2, ph - pad * 2, def.icon, cell * 0.28).setOrigin(1, 1).setAlpha(0.8);
       c.add(t);
@@ -37,28 +42,30 @@ export function drawItem(scene: Phaser.Scene, defId: string, rot: Rot, cell: num
   } else if (SHAPES[defId]) {
     // Irregular shape: fill each cell, then outline only the outer edges so it reads as one piece.
     const cells = shapeCells(defId, rot);
-    g.fillStyle(RARITY_FILL[def.rarity], 1);
-    for (const [x, y] of cells) g.fillRect(x * cell + pad, y * cell + pad, cell - pad * 2, cell - pad * 2);
-    // Bridge the gaps between neighbouring cells.
-    const has = new Set(cells.map(([x, y]) => `${x},${y}`));
-    for (const [x, y] of cells) {
-      if (has.has(`${x + 1},${y}`)) g.fillRect((x + 1) * cell - pad, y * cell + pad, pad * 2, cell - pad * 2);
-      if (has.has(`${x},${y + 1}`)) g.fillRect(x * cell + pad, (y + 1) * cell - pad, cell - pad * 2, pad * 2);
-      if (has.has(`${x + 1},${y}`) && has.has(`${x},${y + 1}`) && has.has(`${x + 1},${y + 1}`)) g.fillRect((x + 1) * cell - pad, (y + 1) * cell - pad, pad * 2, pad * 2);
-    }
-    outlineCells(g, cells, cell, pad, Math.max(2, cell * 0.05), RARITY_COLOR[def.rarity]);
-    c.add(g);
+    c.add(tile((g) => {
+      g.fillStyle(RARITY_FILL[def.rarity], 1);
+      for (const [x, y] of cells) g.fillRect(x * cell + pad, y * cell + pad, cell - pad * 2, cell - pad * 2);
+      // Bridge the gaps between neighbouring cells.
+      const has = new Set(cells.map(([x, y]) => `${x},${y}`));
+      for (const [x, y] of cells) {
+        if (has.has(`${x + 1},${y}`)) g.fillRect((x + 1) * cell - pad, y * cell + pad, pad * 2, cell - pad * 2);
+        if (has.has(`${x},${y + 1}`)) g.fillRect(x * cell + pad, (y + 1) * cell - pad, cell - pad * 2, pad * 2);
+        if (has.has(`${x + 1},${y}`) && has.has(`${x},${y + 1}`) && has.has(`${x + 1},${y + 1}`)) g.fillRect((x + 1) * cell - pad, (y + 1) * cell - pad, pad * 2, pad * 2);
+      }
+      outlineCells(g, cells, cell, pad, Math.max(2, cell * 0.05), RARITY_COLOR[def.rarity]);
+    }));
     // Icon on the cell nearest the middle of the shape.
     const mx = cells.reduce((s, q) => s + q[0], 0) / cells.length, my = cells.reduce((s, q) => s + q[1], 0) / cells.length;
     const [ix, iy] = [...cells].sort((a, b) => Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my))[0];
     c.add(artImage(scene, defId, rot, cell, pw, ph) ?? text(scene, (ix + 0.5) * cell, (iy + 0.5) * cell, def.icon, cell * 0.7).setOrigin(0.5));
     c.setData('cells', cells);
   } else {
-    g.fillStyle(RARITY_FILL[def.rarity], 1);
-    g.fillRoundedRect(pad, pad, pw - pad * 2, ph - pad * 2, cell * 0.16);
-    g.lineStyle(Math.max(2, cell * 0.05), RARITY_COLOR[def.rarity], 1);
-    g.strokeRoundedRect(pad, pad, pw - pad * 2, ph - pad * 2, cell * 0.16);
-    c.add(g);
+    c.add(tile((g) => {
+      g.fillStyle(RARITY_FILL[def.rarity], 1);
+      g.fillRoundedRect(pad, pad, pw - pad * 2, ph - pad * 2, cell * 0.16);
+      g.lineStyle(Math.max(2, cell * 0.05), RARITY_COLOR[def.rarity], 1);
+      g.strokeRoundedRect(pad, pad, pw - pad * 2, ph - pad * 2, cell * 0.16);
+    }));
     const icon = artImage(scene, defId, rot, cell, pw, ph) ?? text(scene, pw / 2, ph / 2, def.icon, Math.min(pw, ph) * 0.55).setOrigin(0.5);
     c.add(icon);
     if (opts.badge) c.add(text(scene, pw - pad, pad, opts.badge, cell * 0.3).setOrigin(1, 0));

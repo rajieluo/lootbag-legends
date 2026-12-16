@@ -4,6 +4,7 @@ import { cellCount, size } from '../game/grid';
 import { drawItem, inlineItems } from './itemView';
 import { C, H, RARITY_COLOR, W, button, hex, text } from './theme';
 import { canTarget } from '../game/target';
+import { isItemVisible } from '../game/devUnlock';
 
 /** Lets the popup set the run's build target (shop only): a "Build this" button on crafted items. */
 export interface TargetHook {
@@ -13,7 +14,7 @@ export interface TargetHook {
 
 /** Recipes that use `id` as a part (Roger: tap a component to plan what it builds into). */
 export function recipesUsing(id: string) {
-  return RECIPES.filter((r) => r.a === id || r.b === id).map((r) => ({ partner: r.a === id ? r.b : r.a, result: r.result }));
+  return RECIPES.filter((r) => (r.a === id || r.b === id) && isItemVisible(ITEM_BY_ID[r.result])).map((r) => ({ partner: r.a === id ? r.b : r.a, result: r.result }));
 }
 
 /** Draws an item's real shape scaled to fit inside maxW x maxH (top-left at 0,0). */

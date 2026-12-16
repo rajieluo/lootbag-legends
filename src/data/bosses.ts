@@ -49,7 +49,7 @@ export const BOSSES: BossDef[] = [
   unique('morwen', 10, 'Smash her phylactery early or she gets back up at half HP. Her skeleton chases you, so keep moving.',
     ['hollowvoid_rod', 'wraith_cowl', 'runic_codex']),
   unique('colossus', 10, 'Massive armor and MR that fall off plate by plate: armor pen and magic pen pay off, and it speeds up at half HP.',
-    ['colossus_maul', 'giants_belt', 'ga_sword']),
+    ['colossus_maul', 'titans_girdle', 'ga_sword']),
   unique('vyraxis', 15, 'At half HP she flies up and rains fire: bring HP and sustain for the second half, and do not stand in the flames.',
     ['crimson_drinker', 'sorrowveil', 'gloomfire_staff', 'bramble_mail']),
   unique('hollowking', 15, 'He copies half your item stats, so raw stat stacking helps him too: effects, pen and lifesteal beat him.',

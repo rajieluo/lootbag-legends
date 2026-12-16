@@ -8,6 +8,7 @@ describe('damage number colors', () => {
     expect(damageKind({ magic: false, skill: 'Split Shot' })).toBe('auto');
     expect(damageKind({ magic: false, skill: 'Recall Slash' })).toBe('physSkill');
     expect(damageKind({ magic: true, skill: 'Burn' })).toBe('magicSkill');
-    expect(new Set(Object.values(DMG_COLOR)).size).toBe(3);
+    expect(damageKind({ magic: true, skill: 'Tar Burn' })).toBe('tarBurn');
+    expect(new Set(Object.values(DMG_COLOR)).size).toBe(4);
   });
 });

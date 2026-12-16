@@ -1,3 +1,4 @@
+import { freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
 import { ITEM_BY_ID, RECIPES, craftCost, priceOf } from '../data';
 import { session } from '../game/session';
@@ -63,6 +64,8 @@ export class RecipesScene extends Phaser.Scene {
         chips.push({ zone, id: r.result });
       }
     });
+    // Rows never change in place: draw their shapes once as images (cheaper on every scroll frame).
+    freezeStaticGraphics(list);
     for (const { zone, id } of chips)
       zone.on('pointerup', (p: Phaser.Input.Pointer) => {
         if (!run || p.getDistance() > 10 || p.y < viewTop || p.y > viewBottom) return;

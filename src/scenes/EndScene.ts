@@ -8,14 +8,39 @@ import { miniBoard } from '../ui/miniBoard';
 import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
 import { BoardTips } from '../ui/itemTooltip';
-import { C, H, W, button, hex, text } from '../ui/theme';
-import { sfx } from '../audio/sfx';
+import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
+import { tipLink } from '../ui/tipJar';
+import { payRun, stardust } from '../game/cosmetics';
+import '../game/dailyRewards';
+import { icon } from '../ui/icons';
+import { sfx, voice } from '../audio/sfx';
+import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
+import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
+import { askRunName, openAccountPanel } from '../ui/accountPanel';
+import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
+import { getPlayerName } from '../game/playerName';
+import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
+import { ghosts } from '../game/ghosts';
+import { fetchRun, supabaseConfig } from '../game/supabaseStore';
+import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
+import { masteryStrip } from '../ui/masteryView';
+import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
+import { finishDaily } from '../game/dailyStore';
+import { dailyNumber } from '../game/daily';
 
-export type EndData = { finished?: boolean; browse?: boolean; past?: PastRun; current?: boolean };
+export type EndData = {
+  finished?: boolean; afterDoom?: boolean; browse?: boolean; past?: PastRun; current?: boolean; shared?: SharedRun; sharedId?: string;
+  /** Opened from the daily leaderboard (that day): the way out goes back to it. */
+  backTo?: string;
+};
 
 const ROW_H = 54;
+/** Save to profile button, right of the mastery XP bar under the title. */
+const SAVE_W = 230, SAVE_X = W - 135, SAVE_LEFT = SAVE_X - SAVE_W / 2;
 /** The run that just ended, so "Back" from an older run returns to it. */
 let justFinished: PastRun | null = null;
+/** Stardust the run that just ended paid, shown on its results. */
+let stardustPaid = 0;
 const LIST_Y = 330;
 
 const champName = (id?: string) => (id && CHAMPIONS[id]?.name) || '';
@@ -33,6 +58,16 @@ export class EndScene extends Phaser.Scene {
   private overlay: Phaser.GameObjects.Container | null = null;
   /** Opened from the menu: shows the past runs list first, and Back returns to the menu. */
   private browse = false;
+  /** Opened from someone's share link: read-only, no boards, and the way out is "Play". */
+  private shared: SharedRun | null = null;
+  /** A short share link's run id, loaded from the ghost pool before the run is shown. */
+  private loadingId: string | null = null;
+  /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
+  private doomPending = false;
+  /** Opened from a daily leaderboard: its day, for the Back button. */
+  private backTo: string | null = null;
+  /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
+  private gain: MasteryGain | null = null;
 
   constructor() {
     super('end');
@@ -46,13 +81,48 @@ export class EndScene extends Phaser.Scene {
   init(data: EndData) {
     this.overlay = null;
     this.browse = false;
+    this.shared = null;
+    this.loadingId = null;
+    this.doomPending = false;
+    this.backTo = data?.backTo ?? null;
+    this.gain = null;
+    // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
+    if (data?.afterDoom && justFinished) {
+      this.past = false;
+      this.viewing = justFinished;
+      return;
+    }
+    if (data?.sharedId) {
+      this.loadingId = data.sharedId;
+      this.viewing = null!;
+      return;
+    }
+    if (data?.shared) {
+      this.viewing = this.shared = data.shared;
+      this.past = true;
+      return;
+    }
     const run = session.run;
     if (data?.finished && run && isOver(run)) {
       this.past = false;
+      // Clears the finished run's own slot (a daily never clears a normal run in progress).
       saveRun(run);
       this.viewing = justFinished = summarize(run);
+      // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
+      this.gain = recordMasteryRun(this.viewing);
+      payMasteryRewards();
       rememberRun(this.viewing);
+      // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
+      stardustPaid = payRun(this.viewing.runId, run.wins);
+      postChallengeResult(run);
+      // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
+      if (run.daily) {
+        const before = stardust();
+        finishDaily(run);
+        stardustPaid += Math.max(0, stardust() - before);
+      }
       sfx.play(runWon(run) ? 'runWon' : 'runLost');
+      this.doomPending = doomDue(run);
       return;
     }
     if (data?.past) {
@@ -69,6 +139,7 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
+    if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {
       text(this, W / 2, 400, '📜', 90).setOrigin(0.5);
@@ -86,12 +157,54 @@ export class EndScene extends Phaser.Scene {
     text(this, 190, 130, gauntlet
       ? `${champName(r.championId)} · 👑 ${r.bosses ?? 0}/${BOSS_ROUNDS.length} bosses · ${r.wins}-${losses(r)}`
       : `${champName(r.championId)} · ${plural(r.wins, 'win')} · ${plural(losses(r), 'loss')}`, 26, '#e7e2f7');
-    text(this, 190, 168, this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`, 22, '#a59fc0');
+    const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    if (this.shared) {
+      const daily = r.daily ? `📅 Daily #${dailyNumber(r.daily)}` : when(r.endedAt);
+      text(this, 190, 168, `${this.shared.playerName ? `👤 ${this.shared.playerName}` : 'Shared run'} · ${daily}`, 22, '#a59fc0');
+      text(this, 60, 260, 'Run history', 30, '#f3efe0', { fontStyle: 'bold' });
+      // Builds (Roger, Dec 4): the player's own build only. Rows with a board open it; "Final build" opens the last.
+      const last = r.history.length - 1;
+      if (this.hasBoard(last)) button(this, W - 165, 278, 250, 60, '🔎 Final build', () => this.showRound(last), { size: 23, fill: 0x166534 });
+      // Links made before builds were added (or by a page loaded before that update) carry results only.
+      else text(this, W - 60, 278, 'No builds in this link\n(shared from an older version)', 17, '#a59fc0', { align: 'right' }).setOrigin(1, 0.5);
+      this.drawRounds(r.history, (i) => this.hasBoard(i));
+      // Hook for ghost challenges (accounts work): `this.shared.runId` is the run's key in the ghost
+      // pool, so a "⚔ Fight this ghost" button can go next to Play once challenges exist.
+      if (this.backTo) {
+        const day = this.backTo;
+        button(this, W / 2, H - 110, 500, 90, "‹ Back to today's board", () => this.scene.start('daily', { day }), { size: 28 });
+        return;
+      }
+      button(this, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', () => {
+        clearShareFromUrl();
+        this.scene.start('menu');
+      }, { size: 28, fill: 0x166534 });
+      return;
+    }
+    if (!this.past && stardustPaid > 0) {
+      // Top right corner: the right side under the title is taken by Save to profile.
+      const t = text(this, W - 24, 22, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
+    }
+    if (r.challenge) {
+      const c = r.challenge;
+      fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
+    }
+    // Daily runs get twist bonuses, so they never become challenge opponents (Roger, Dec 13).
+    const canSave = !r.daily && r.history.some((h) => h.board);
+    if (canSave) this.saveButton(r);
+    const sub = this.past ? new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : `❤️ ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
+    text(this, 190, 168, sub, 22, '#a59fc0');
+
+    // Champion mastery (Roger, Dec 12): XP from this run filling the bar, and any level up it paid.
+    // The XP bar stops short of Save to profile (same row, right side) so the two never overlap.
+    if (this.gain && !this.past) masteryStrip(this, 60, 220, canSave ? SAVE_LEFT - 16 - 60 : W - 120, this.gain);
 
     text(this, 60, 260, 'Run history', 30, '#f3efe0', { fontStyle: 'bold' });
     if (r.history.length) {
       const last = r.history.length - 1;
-      button(this, W - 160, 278, 240, 56, this.past ? '🔎 Last fight' : '🔎 Final fight', () => this.showRound(last), { size: 22, fill: C.buttonHi });
+      button(this, W - 290, 278, 210, 56, this.past ? '🔎 Last fight' : '🔎 Final fight', () => this.showRound(last), { size: 22, fill: C.buttonHi });
+      button(this, W - 115, 278, 120, 56, '📤 Share', () => this.showShare(), { size: 22, fill: 0x166534 });
     }
     this.drawRounds(r.history);
     if (this.browse) this.showPastRuns();
@@ -103,18 +216,219 @@ export class EndScene extends Phaser.Scene {
         else this.scene.start('menu');
       }, { size: 28 });
       button(this, W / 2 + 165, by, 300, 90, '📜 Past runs', () => this.showPastRuns(), { size: 28 });
+    } else if (r.daily) {
+      // Daily challenge: on to the day's leaderboard (rank, share), or home.
+      const day = r.daily;
+      button(this, W / 2 - 165, by, 300, 90, "🏆 Today's board", () => this.scene.start('daily', { day }), { size: 28, fill: 0x166534 });
+      button(this, W / 2 + 165, by, 300, 90, 'Back to menu', () => {
+        session.run = null;
+        justFinished = null;
+        this.scene.start('menu');
+      }, { size: 28 });
     } else {
       button(this, W / 2 - 165, by, 300, 90, '📜 Past runs', () => this.showPastRuns(), { size: 28 });
       button(this, W / 2 + 165, by, 300, 90, 'Back to menu', () => {
         session.run = null;
         justFinished = null;
+        stardustPaid = 0;
         this.scene.start('menu');
       }, { size: 28, fill: 0x166534 });
+      // Tip jar (Roger, Dec 5): Ko-fi link under the buttons on the screen right after a run.
+      tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
+    if (this.doomPending) this.doomArrives();
   }
 
-  private drawRounds(history: RoundRecord[]) {
-    // A 15-round Gauntlet needs slightly shorter rows to clear the buttons.
+  /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
+  private saveButton(r: PastRun) {
+    const b = button(this, SAVE_X, 212, SAVE_W, 54, '👻 Save to profile', async () => {
+      if (b.getData('busy')) return;
+      b.setData('busy', true);
+      try {
+        const svc = await accounts();
+        const me = await svc?.me();
+        if (!svc || !me) {
+          await openAccountPanel({ onPlay: (id) => startChallenge(this, id) });
+          return;
+        }
+        const name = await askRunName(`${champName(r.championId).split(' ')[0]} ${r.wins}-win run`);
+        if (!name || !b.scene) return;
+        const run = ghostFromPastRun(r, me.id, me.username);
+        if (!run) return void floatText(this, SAVE_X, 260, 'No boards recorded', '#fca5a5', 20);
+        await svc.saveGhost(run, name);
+        if (b.scene) { b.label.setText('✓ Saved'); b.setEnabled(false); }
+      } catch (e) {
+        if (b.scene) floatText(this, W / 2, 250, e instanceof AccountError ? e.message : "Couldn't save. Try again.", '#fca5a5', 20);
+        if (!(e instanceof AccountError)) console.warn('[accounts]', e);
+      } finally {
+        b.setData('busy', false);
+      }
+    }, { size: 20 });
+  }
+
+  /**
+   * Doom's arrival (Roger, Dec 5): a target circle drifts over the results and locks on, the Orbital Laser strikes the
+   * screen and leaves a scorch mark, then Hektor's portrait rises out of the dark and he says "I. Am. Doom."
+   * The only way on is his fight; afterwards the game comes back to these results.
+   */
+  private doomArrives() {
+    const run = session.run!;
+    const D = 70;
+    // Nothing else on the screen can be tapped while Doom is here.
+    const block = this.add.rectangle(0, 0, W, H, 0x000000, 0.001).setOrigin(0).setInteractive().setDepth(D);
+    const tx = W / 2, ty = LIST_Y + 150, R = 120;
+    const ret = this.add.graphics().setDepth(D + 2);
+    const lock = { x: W * 0.8, y: 260, p: 0 };
+    const t0 = 700, lockMs = 1500;
+    this.time.delayedCall(t0, () => sfx.play('doomLock'));
+    this.tweens.add({
+      targets: lock, x: tx, y: ty, p: 1, delay: t0, duration: lockMs, ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const blink = Math.sin(this.time.now / (60 - 35 * lock.p)) > 0 ? 1 : 0.55;
+        ret.clear();
+        ret.fillStyle(0xef4444, 0.08 + 0.17 * lock.p).fillCircle(lock.x, lock.y, R);
+        ret.lineStyle(5, 0xef4444, blink).strokeCircle(lock.x, lock.y, R);
+        ret.lineStyle(3, 0xfca5a5, 0.9).strokeCircle(lock.x, lock.y, Math.max(8, R * (1 - lock.p)));
+        ret.lineStyle(3, 0xef4444, 0.9);
+        ret.lineBetween(lock.x - R - 16, lock.y, lock.x - R * 0.4, lock.y);
+        ret.lineBetween(lock.x + R * 0.4, lock.y, lock.x + R + 16, lock.y);
+        ret.lineBetween(lock.x, lock.y - R - 16, lock.x, lock.y - R * 0.4);
+        ret.lineBetween(lock.x, lock.y + R * 0.4, lock.x, lock.y + R + 16);
+      },
+    });
+    // The strike: a beam from the top of the screen, a white flash, a heavy shake and a burning scorch mark.
+    const strikeAt = t0 + lockMs + 120;
+    this.time.delayedCall(strikeAt, () => {
+      ret.destroy();
+      sfx.play('orbital', 0.8);
+      const scorch = this.add.graphics().setDepth(D + 1);
+      scorch.fillStyle(0x0b0705, 0.92).fillEllipse(tx, ty, R * 2.4, R * 1.7);
+      scorch.fillStyle(0x3b0a0a, 0.85).fillEllipse(tx, ty, R * 1.7, R * 1.15);
+      scorch.lineStyle(6, 0xff7a1a, 0.55).strokeEllipse(tx, ty, R * 1.9, R * 1.3);
+      const embers = this.add.graphics().setDepth(D + 1);
+      this.tweens.addCounter({
+        from: 0, to: 1, duration: 4000, repeat: -1,
+        onUpdate: () => {
+          const tt = this.time.now / 1000;
+          embers.clear();
+          for (let k = 0; k < 14; k++) {
+            const a = k * 0.45 + tt * 0.3;
+            const rr = R * (0.75 + 0.18 * Math.sin(tt * 3 + k));
+            embers.fillStyle(k % 2 ? 0xff9a3d : 0xffd84d, 0.5 + 0.4 * Math.sin(tt * 9 + k * 2)).fillCircle(tx + Math.cos(a) * rr * 1.15, ty + Math.sin(a) * rr * 0.75, 4 + (k % 3));
+          }
+        },
+      });
+      const beam = this.add.graphics().setDepth(D + 3);
+      const o = { w: 1 };
+      this.tweens.add({
+        targets: o, w: 0, duration: 650, ease: 'Cubic.easeIn',
+        onUpdate: () => {
+          beam.clear();
+          beam.fillStyle(0xef4444, 0.55 * o.w).fillRect(tx - R * 0.8 * o.w, 0, R * 1.6 * o.w, ty);
+          beam.fillStyle(0xfff1f0, 0.95 * o.w).fillRect(tx - R * 0.25 * o.w, 0, R * 0.5 * o.w, ty);
+          beam.fillStyle(0xef4444, 0.5 * o.w).fillCircle(tx, ty, R * (1.5 - 0.4 * o.w));
+          beam.lineStyle(8, 0xfff1f0, o.w).strokeCircle(tx, ty, R * (1.5 - 0.4 * o.w));
+        },
+        onComplete: () => beam.destroy(),
+      });
+      for (let k = 0; k < 22; k++) {
+        const a = (k / 22) * Math.PI * 2 + Math.random() * 0.3;
+        const dot = this.add.circle(tx, ty, 5 + Math.random() * 6, k % 3 ? 0xef4444 : 0xffd84d).setDepth(D + 3);
+        const d = 140 + Math.random() * 200;
+        this.tweens.add({ targets: dot, x: tx + Math.cos(a) * d, y: ty + Math.sin(a) * d * 0.8, alpha: 0, scale: 0.3, duration: 700 + Math.random() * 300, ease: 'Cubic.easeOut', onComplete: () => dot.destroy() });
+      }
+      this.cameras.main.flash(260, 255, 220, 220);
+      this.cameras.main.shake(650, 0.018);
+    });
+
+    // The reveal.
+    const revealAt = strikeAt + 1300;
+    this.time.delayedCall(revealAt, () => {
+      const dim = this.add.rectangle(0, 0, W, H, 0x050307, 0).setOrigin(0).setDepth(D + 4);
+      this.tweens.add({ targets: dim, fillAlpha: 0.9, duration: 700 });
+      sfx.play('doomReveal');
+      const cy = H / 2 - 230;
+      const glow = this.add.graphics().setDepth(D + 5).setAlpha(0);
+      for (let k = 6; k >= 1; k--) glow.fillStyle(0xef4444, 0.06).fillCircle(0, 0, 150 + k * 22);
+      this.tweens.add({ targets: glow, alpha: 1, duration: 900 });
+      this.tweens.add({ targets: glow, scale: { from: 1, to: 1.06 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      glow.setPosition(W / 2, cy);
+      const icon = champIcon(this, W / 2, cy, DOOM_ID, 300);
+      icon.root.setDepth(D + 6).setScale(0.2).setAlpha(0);
+      this.tweens.add({ targets: icon.root, scale: 1, alpha: 1, duration: 900, ease: 'Back.easeOut' });
+      // "I. Am. Doom." word by word, in time with the voice.
+      const words = ['I.', 'Am.', 'DOOM.'];
+      const wy = cy + 230;
+      const shown: Phaser.GameObjects.Text[] = [];
+      const speakAt = 900;
+      this.time.delayedCall(speakAt, () => voice.say(DOOM_LINE, { pitch: 0.4, rate: 0.6, voice: 'male' }));
+      words.forEach((w, k) => this.time.delayedCall(speakAt + 150 + k * 650, () => {
+        const big = k === 2;
+        const t = text(this, 0, wy, w, big ? 84 : 64, big ? '#ef4444' : '#f3efe0', { fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5).setDepth(D + 6);
+        shown.push(t);
+        const total = shown.reduce((s2, x) => s2 + x.width, 0) + (shown.length - 1) * 28;
+        let x = W / 2 - total / 2;
+        for (const s2 of shown) { s2.setX(x + s2.width / 2); x += s2.width + 28; }
+        t.setScale(big ? 2.2 : 1.6).setAlpha(0);
+        this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: big ? 320 : 220, ease: 'Cubic.easeOut' });
+        if (big) this.cameras.main.shake(300, 0.01);
+      }));
+      // Then the challenge.
+      this.time.delayedCall(speakAt + 150 + 3 * 650 + 600, () => {
+        const mine = bigItemCount(finalBoard(run));
+        const tier = doomTier(finalBoard(run));
+        const lines = [
+          text(this, W / 2, wy + 100, 'Hektor Van Doom has come for you.', 30, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5),
+          text(this, W / 2, wy + 148, `He brings ${tier} Epic/Legendary items. Your final board had ${mine}.`, 21, '#c9c3e0', { align: 'center', wordWrap: { width: W - 120 } }).setOrigin(0.5),
+          text(this, W / 2, wy + 186, 'Win or lose, he joins your champions after the fight.', 19, '#a59fc0').setOrigin(0.5),
+        ];
+        const go = button(this, W / 2, wy + 290, 440, 96, '⚔️ Face Doom', () => {
+          block.destroy();
+          session.battle = doomBattle(run);
+          this.scene.start('battle', {}); // always with data: Phaser would reuse a replay's
+        }, { size: 34, fill: 0x991b1b });
+        for (const o2 of [...lines, go]) {
+          o2.setDepth(D + 6).setAlpha(0);
+          this.tweens.add({ targets: o2, alpha: 1, duration: 400 });
+        }
+      });
+    });
+  }
+
+  private hasBoard(i: number) {
+    const h = this.viewing?.history[i];
+    return !!(this.shared ? h?.board : h?.board || h?.enemyBoard);
+  }
+
+  /** Short share link: fetch the stored run, then show it like any shared run. */
+  private loadShared(id: string) {
+    this.cameras.main.setBackgroundColor(C.bg);
+    const msg = text(this, W / 2, H / 2 - 40, '⏳ Loading run…', 34, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5);
+    const play = () => button(this, W / 2, H - 110, 500, 90, '🎒 Play Lootbag Legends', () => {
+      clearShareFromUrl();
+      this.scene.start('menu');
+    }, { size: 28, fill: 0x166534 });
+    const fail = (why: string) => {
+      if (!this.scene.isActive()) return;
+      msg.setText('😕 Couldn\'t open this run');
+      text(this, W / 2, H / 2 + 20, why, 22, '#a59fc0', { align: 'center', wordWrap: { width: W - 120 } }).setOrigin(0.5, 0);
+      play();
+    };
+    const cfg = supabaseConfig();
+    // The game the link came from may be on another page (the prototype): only the hosted game has the pool.
+    const local = ghosts.get(id);
+    if (!cfg && !local) return fail('Shared runs open on the hosted game.');
+    (cfg ? fetchRun(cfg, id).then((g) => g ?? local ?? null) : Promise.resolve(local ?? null))
+      .then((g) => {
+        const shared = g && sharedFromGhost(g);
+        if (!shared) return fail('This run wasn\'t found. It may not have finished uploading.');
+        if (this.scene.isActive()) this.scene.start('end', { shared, ...(this.backTo ? { backTo: this.backTo } : {}) } satisfies EndData);
+      })
+      .catch(() => fail('Check your connection and try again.'));
+  }
+
+  private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true) {
+    // A long Gauntlet needs slightly shorter rows to clear the buttons.
     const rowH = Math.min(ROW_H, Math.floor(790 / Math.max(1, history.length)));
     const g = this.add.graphics();
     const h = Math.max(1, history.length) * rowH + 20;
@@ -136,7 +450,9 @@ export class EndScene extends Phaser.Scene {
       if (enemyChamp) row.add(champIcon(this, 222, rowH / 2 - 2, enemyChamp, 38).root);
       const name = `${rec.boss ? '👑' : rec.ghost ? '👻' : '🤖'} ${rec.enemy}`;
       row.add(text(this, 250, rowH / 2 - 2, name.length > 22 ? name.slice(0, 21) + '…' : name, 22, '#f3efe0').setOrigin(0, 0.5));
-      if (rec.wins !== undefined) row.add(text(this, W - 100, rowH / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, 20, '#e7e2f7').setOrigin(1, 0.5));
+      const canTap = typeof tappable === 'function' ? tappable(i) : tappable;
+      if (rec.wins !== undefined) row.add(text(this, canTap ? W - 100 : W - 72, rowH / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, 20, '#e7e2f7').setOrigin(1, 0.5));
+      if (!canTap) return;
       row.add(text(this, W - 70, rowH / 2 - 2, '›', 30, '#a59fc0').setOrigin(0.5));
       const zone = this.add.zone(52, 2, W - 104, rowH - 6).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => paint(true));
@@ -167,14 +483,14 @@ export class EndScene extends Phaser.Scene {
 
     const [me, them] = rec.champions ?? [this.viewing.championId, undefined];
     o.add(text(this, W / 2, 80, `Round ${rec.round} · ${rec.won ? 'Victory' : 'Defeat'}`, 36, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5, 0));
-    const sub = [rec.boss ? '👑 Gauntlet boss' : rec.ghost ? '👻 Player ghost' : '🤖 Bot opponent'];
+    const sub = [rec.boss ? '👑 Gauntlet boss' : rec.ghost ? `👻 ${this.shared ? rec.enemy : 'Player ghost'}` : '🤖 Bot opponent'];
     if (rec.duration !== undefined) sub.push(`⏱ ${rec.duration.toFixed(1)}s`);
     if (rec.wins !== undefined) sub.push(`record 🏆${rec.wins} ❤️${rec.lives}`);
     o.add(text(this, W / 2, 128, sub.join('   '), 20, '#a59fc0').setOrigin(0.5, 0));
 
     const boxW = W - 96;
     const boxH = 466;
-    const side = (y: number, k: 0 | 1, who: string, champ: string | undefined, board: Board | undefined) => {
+    const side = (y: number, k: 0 | 1, who: string, champ: string | undefined, board: Board | undefined, boxH = 466) => {
       o.add(this.add.graphics().fillStyle(0x12101b, 1).fillRoundedRect(48, y, boxW, boxH, 16));
       if (champ) o.add(champIcon(this, 84, y + 32, champ, 46).root);
       const label = `${who}${champ ? ` · ${champName(champ)}` : ''}`;
@@ -197,15 +513,73 @@ export class EndScene extends Phaser.Scene {
       }
       else o.add(text(this, W / 2, (top + y + boxH) / 2, 'Board not recorded for this round.', 20, '#a59fc0').setOrigin(0.5));
     };
-    side(166, 0, 'You', me, rec.board);
-    side(166 + boxH + 14, 1, rec.enemy, them, rec.enemyBoard);
+    // Shared links (Roger, Dec 4): only the player's own build, round by round; no opponent boards.
+    const sh = this.shared;
+    if (sh) side(166, 0, sh.playerName || 'Player', me, rec.board, boxH * 2 + 14);
+    else {
+      side(166, 0, 'You', me, rec.board);
+      side(166 + boxH + 14, 1, rec.enemy, them, rec.enemyBoard);
+    }
 
     const by = H - 100;
     const prev = button(this, 130, by, 170, 76, '‹ Prev', () => this.showRound(i - 1), { size: 24 });
     const next = button(this, W - 130, by, 170, 76, 'Next ›', () => this.showRound(i + 1), { size: 24 });
-    prev.setEnabled(i > 0);
-    next.setEnabled(i < hist.length - 1);
+    // A long shared link only carries the last fight's board.
+    prev.setEnabled(i > 0 && (!this.shared || this.hasBoard(i - 1)));
+    next.setEnabled(i < hist.length - 1 && (!this.shared || this.hasBoard(i + 1)));
     o.add([prev, next, button(this, W / 2, by, 220, 76, 'Close', () => this.closeOverlay(), { size: 24, fill: C.buttonHi })]);
+  }
+
+  /**
+   * Share card (Roger, Dec 3): the Wordle-style text with its link, a Copy button and, on phones,
+   * the system share sheet. The link opens this run's results for whoever taps it.
+   */
+  private showShare(run: PastRun = this.viewing, back?: () => void) {
+    this.closeOverlay();
+    // Short link when the run is stored online (Roger, Dec 4); the long self-contained one otherwise.
+    const long = shareText(run, shareUrl(run, getPlayerName()));
+    let msg = long;
+    const o = this.add.container(0, 0).setDepth(50);
+    this.overlay = o;
+    const dim = this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setInteractive();
+    const top = 300, ph = 640;
+    const g = this.add.graphics().fillStyle(C.panel, 1).fillRoundedRect(24, top, W - 48, ph, 22);
+    g.lineStyle(3, C.good, 0.8).strokeRoundedRect(24, top, W - 48, ph, 22);
+    g.fillStyle(0x12101b, 1).fillRoundedRect(56, top + 100, W - 112, 290, 16);
+    o.add([dim, g, text(this, W / 2, top + 40, '📤 Share your run', 36, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5, 0)]);
+    const body = text(this, 80, top + 124, msg, 24, '#f3efe0', { lineSpacing: 10, wordWrap: { width: W - 160, useAdvancedWrap: true } });
+    o.add(body);
+    const status = text(this, W / 2, top + 418, 'Anyone with the link can see this run.', 20, '#a59fc0').setOrigin(0.5, 0);
+    o.add(status);
+    const say = (s: string, color = '#86efac') => status.setText(s).setColor(color);
+    let ready = ghosts.kind !== 'supabase';
+    if (!ready) {
+      body.setText(shareText(run, '🔗 Making link…'));
+      const last = run.history[run.history.length - 1];
+      void ghosts.storeForShare(run.runId, last?.enemyBoard, run.history).then((ok) => {
+        if (ok) msg = shareText(run, shortShareUrl(run.runId));
+        ready = true;
+        if (body.active) body.setText(msg);
+      });
+    }
+    const copy = async () => {
+      if (!ready) return say('One moment, making the link…', '#fbbf24');
+      if (await copyText(msg)) say('✅ Copied! Paste it anywhere.');
+      else showCopyBox(msg);
+    };
+    const by = top + ph - 140;
+    if (canNativeShare()) {
+      o.add(button(this, W / 2 - 150, by, 270, 80, '📤 Share…', async () => {
+        if (!ready) return say('One moment, making the link…', '#fbbf24');
+        const r = await nativeShare(msg);
+        if (r === 'shared') say('✅ Shared!');
+        else if (r === 'failed') await copy();
+      }, { size: 26, fill: 0x166534 }));
+      o.add(button(this, W / 2 + 150, by, 270, 80, '📋 Copy', () => void copy(), { size: 26 }));
+    } else {
+      o.add(button(this, W / 2, by, 420, 80, '📋 Copy to clipboard', () => void copy(), { size: 26, fill: 0x166534 }));
+    }
+    o.add(button(this, W / 2, top + ph - 50, 220, 64, back ? '‹ Back' : 'Close', () => (back ? back() : this.closeOverlay()), { size: 22, fill: C.buttonHi }));
   }
 
   /** Earlier runs on this device; tap one to view its history. */
@@ -233,8 +607,7 @@ export class EndScene extends Phaser.Scene {
       o.add(champIcon(this, 92, y + (rowH - 10) / 2, r.championId, 52).root);
       o.add(text(this, 132, y + 12, `${won ? (r.mode === 'gauntlet' ? '👑' : '🏆') : '💀'} ${champName(r.championId)} · ${r.mode === 'gauntlet' ? `Gauntlet ${r.bosses ?? 0}/${BOSS_ROUNDS.length} · ` : ''}${r.wins}-${losses(r)}`, 24, won ? hex(C.gold) : '#f3efe0', { fontStyle: 'bold' }));
       o.add(text(this, 132, y + 44, new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + (current ? ' · showing' : ''), 18, '#a59fc0'));
-      o.add(text(this, W - 76, y + (rowH - 10) / 2, '›', 30, '#a59fc0').setOrigin(0.5));
-      const zone = this.add.zone(48, y, W - 96, rowH - 10).setOrigin(0).setInteractive({ useHandCursor: true });
+      const zone = this.add.zone(48, y, W - 96 - 130, rowH - 10).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => paint(true));
       zone.on('pointerout', () => paint(false));
       zone.on('pointerup', () => {
@@ -244,6 +617,8 @@ export class EndScene extends Phaser.Scene {
         this.scene.start('end', { past: r, current: r.runId === justFinished?.runId } satisfies EndData);
       });
       o.add(zone);
+      // Share any past run straight from the list (Roger, Dec 4).
+      if (r.history.length) o.add(button(this, W - 124, y + (rowH - 10) / 2, 120, 52, '📤 Share', () => this.showShare(r, () => this.showPastRuns()), { size: 20, fill: 0x166534 }));
     });
     if (!runs.length) o.add(text(this, W / 2, 400, 'No finished runs yet.', 22, '#a59fc0').setOrigin(0.5));
     o.add(button(this, W / 2, H - 150, 260, 76, 'Close', () => this.closeOverlay(), { size: 24, fill: C.buttonHi }));

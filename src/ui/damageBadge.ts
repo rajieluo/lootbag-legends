@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { DamageProfile } from '../sim/damageProfile';
 
-/** League-style colours: orange for physical, blue for magic. */
+/** Damage-type colours: orange for physical, blue for magic. */
 export const DAMAGE_COLOR = { physical: 0xe0782f, magic: 0x4f7fe8 } as const;
 export const DAMAGE_TEXT = { physical: '#f3a467', magic: '#8fb0ff', mixed: '#d7c9f0' } as const;
 
