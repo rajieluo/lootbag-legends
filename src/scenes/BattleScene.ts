@@ -30,6 +30,7 @@ import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 import { hitstopMs, hitstopRate } from '../ui/hitstop';
+import { BLADE_CHAMPS, BLADE_CLIPS, bladeClip } from '../data/bladeClips';
 
 // Arena on screen
 const AX = 40;
@@ -180,6 +181,7 @@ export class BattleScene extends Phaser.Scene {
     const ids = battle.champions ?? [run!.championId, 'brakka'];
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
+    for (const c of this.champs) for (const uri of BLADE_CLIPS[c.id] ?? []) sfx.loadClip(uri);
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -1891,12 +1893,16 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        // Brakka's orbiting sword (not Pebble's boulder) slashes instead of punching; its crits add the slash to the crit (Roger, Dec 16).
-        const orbit = this.champs[e.side].auto?.orbit;
-        const sword = !e.skill && !!orbit && orbit.look !== 'boulder';
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : sword ? 'slash' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
-        if (sword && e.crit) sfx.play('slash', e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        // Blade autos (Brakka's sword, Varrie's sword, Kesh's daggers) slash instead of punching (Roger, Dec 16): a recorded
+        // cut over a light thump, or the synth slash if the clip can't play. Crits keep the crit sound with the cut on top.
+        const blade = !e.skill && BLADE_CHAMPS.has(this.champs[e.side].id);
+        const pitch = e.side === 0 ? 1 : 0.9, weight = this.hitWeight(foe, dmg, e.crit);
+        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : blade ? 'slashBody' : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        sfx.play(hs, pitch, weight);
+        if (blade) {
+          const clip = bladeClip(this.champs[e.side].id);
+          if (!clip || !sfx.blade(clip, weight)) sfx.play('slash', pitch, weight);
+        }
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {

@@ -47,14 +47,14 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'slash' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'hit' | 'slash' | 'slashBody' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
   | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, slash: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, slash: 0.05, slashBody: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
@@ -341,6 +341,16 @@ class SfxEngine {
     SOUNDS[name](this, pitch, weight);
   }
 
+  /**
+   * A recorded blade hit (bladeClips.ts), louder for heavier hits. False when it can't play (not decoded or broken),
+   * so the caller can fall back to the synth slash. Throttled like the synth hits.
+   */
+  blade(uri: string, weight = 1) {
+    if (!this.ready() || this.clipBroken(uri) || !(this.loadClip(uri))) return false;
+    if (this.throttled('blade', 0.05)) return true;
+    return this.playClip(uri, 0.95 * clampW(weight)) !== null;
+  }
+
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
@@ -456,6 +466,11 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.tone({ type: 'sine', freq: 4710 * q, dur: 0.11, gain: 0.035, attack: 0.001 });
     a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.07 + 0.05 * k, gain: 0.24 + 0.12 * k, attack: 0.001, drive: 3 });
     a.noise({ filter: 'bandpass', freq: 3800 * q, to: 700 * q, q: 1.2, dur: 0.12 + 0.03 * k, gain: 0.18 + 0.05 * k, attack: 0.01, at: 0.02 });
+  },
+  // The weight under a recorded blade clip (bladeClips.ts): the thump of the synth slash, without its steel.
+  slashBody: (a, p, w = 1) => {
+    const k = clampW(w), q = jit(p, 0.1);
+    a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.07 + 0.05 * k, gain: 0.28 + 0.12 * k, attack: 0.001, drive: 3 });
   },
   hitRanged: (a, p, w = 1) => {
     // arrow / bolt punching in: sharp crack, a woody tock and a small thump
