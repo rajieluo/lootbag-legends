@@ -268,8 +268,10 @@ export interface SkillDef {
   /**
    * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
    * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.
+   * `ultReach`: a wave still rolling when her ult fires travels this much farther (Roger: the ult's drive used to carry the
+   * enemy out of its path).
    */
-  flameWave?: { width: number; depth: number; speed: number; distance: number };
+  flameWave?: { width: number; depth: number; speed: number; distance: number; ultReach?: number };
   /**
    * Bite (Searra, dragon form): the next basic attack is a bite. It adds base + ap × AP magic skill damage, heals heal.base + heal.ap × AP
    * and sets a circle of `ignite` on fire under the enemy. Against a burning enemy: damage × burningDamage, healing × burningHeal.
