@@ -271,9 +271,9 @@ export function markSeen() {
 }
 
 /** Pays a finished run's Stardust once (keyed by run id). Returns the amount paid now (0 if already paid). */
-export function payRun(runId: string, wins: number): number {
+export function payRun(runId: string, wins: number, winsToWin?: number): number {
   const before = stardust();
-  return addStardust(runStardust(wins), 'run', `run:${runId}`) - before;
+  return addStardust(runStardust(wins, winsToWin), 'run', `run:${runId}`) - before;
 }
 
 export const allCosmetics = () => COSMETICS;

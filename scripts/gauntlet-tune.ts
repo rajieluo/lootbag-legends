@@ -1,4 +1,4 @@
-// Gauntlet boss tuner: `ONLY=brakka-5 npx vite-node scripts/gauntlet-tune.ts`
+// Gauntlet boss tuner: `ONLY=brakka-6 npx vite-node scripts/gauntlet-tune.ts` (ADD_ONLY=1: only add items, keeping the boss's build)
 // Hill-climbs a boss's item list (add / drop / swap) toward the target player win rate, keeping the
 // win rate even across player champions. Prints the best list found; copy it into src/data/bosses.ts.
 import { simulate } from '../src/sim/combat';
@@ -9,7 +9,7 @@ import { PROXY_MULT, packBoard } from '../src/game/gauntlet';
 import { cellCount } from '../src/game/grid';
 import { Rng } from '../src/sim/rng';
 const P = +(process.env.P ?? 16), STEPS = +(process.env.STEPS ?? 30), MOVES = +(process.env.MOVES ?? 6);
-const TARGET: Record<number, number> = { 5: 0.45, 10: 0.4, 15: 0.35 };
+const TARGET: Record<number, number> = { 6: 0.45, 12: 0.4, 18: 0.35 };
 const champs = CHAMPION_LIST.map((c) => c.id);
 const proxies = new Map<string, any>();
 const proxy = (round: number, pc: string, i: number) => {
@@ -35,11 +35,11 @@ function evaluate(boss: string, round: number, items: string[]) {
 for (const b of BOSSES) {
   if (process.env.ONLY && !process.env.ONLY.split(',').includes(b.id)) continue;
   const rng = new Rng(42);
-  const maxEpic = b.round === 5 ? 1 : 99;
+  const maxEpic = b.round === 6 ? 1 : 99;
   const pool = itemPoolFor(b.championId)
-    .filter((i) => RARITY_MIN_ROUND[i.rarity] <= b.round || (b.round === 5 && i.rarity === 'Epic'))
+    .filter((i) => RARITY_MIN_ROUND[i.rarity] <= b.round || (b.round === 6 && i.rarity === 'Epic'))
     .filter((i) => !i.goldPerRound && !i.synergy && !['Potion', 'Food'].some((t) => i.tags?.includes(t as any)))
-    .filter((i) => i.rarity !== 'Legendary' || b.round === 15)
+    .filter((i) => i.rarity !== 'Legendary' || b.round === 18)
     .sort((x, y) => itemFit(b.championId, y.id) - itemFit(b.championId, x.id))
     .slice(0, 22).map((i) => i.id);
   const valid = (items: string[]) => items.filter((i) => ITEM_BY_ID[i].rarity === 'Epic').length <= maxEpic
@@ -53,7 +53,9 @@ for (const b of BOSSES) {
     for (let m = 0; m < MOVES; m++) {
       const next = [...cur];
       const kind = rng.next();
-      if (kind < 0.35 || next.length < 3) next.push(rng.pick(pool));
+      // ADD_ONLY=1 keeps the boss's identity: only adds an item it already has or one of its best fits.
+      if (process.env.ADD_ONLY) next.push(rng.pick(rng.next() < 0.5 ? b.items : pool.slice(0, 10)));
+      else if (kind < 0.35 || next.length < 3) next.push(rng.pick(pool));
       else if (kind < 0.55) next.splice(Math.floor(rng.next() * next.length), 1);
       else next[Math.floor(rng.next() * next.length)] = rng.pick(pool);
       if (!valid(next)) continue;

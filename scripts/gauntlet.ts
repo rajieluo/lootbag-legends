@@ -10,7 +10,7 @@ const P = +(process.env.P ?? 60);
 const only = process.env.ONLY?.split(',');
 const champs = CHAMPION_LIST.map((c) => c.id);
 const pct = (x: number) => `${Math.round(x * 100)}%`.padStart(5);
-console.log(`Player win rate vs each boss (${P} boards per champion). Target: r5 ~45%, r10 ~40%, r15 ~35% overall.`);
+console.log(`Player win rate vs each boss (${P} boards per champion). Target: r6 ~45%, r12 ~40%, r18 ~35% overall.`);
 console.log('boss'.padEnd(38) + champs.map((c) => c.padStart(7)).join('') + '    all   fight s');
 for (const b of BOSSES) {
   if (only && !only.includes(b.id)) continue;

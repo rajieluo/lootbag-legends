@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAUNTLET_SAVE_KEY, START_GOLD, incomeFor, isOver, loadRun, runWon, saveRun, type BattleSetup } from '../src/game/run';
 import { BOSS_ROUNDS, GAUNTLET_LIVES, GAUNTLET_ROUNDS, TOGETHER_ROUNDS, bossFor, roundKind } from '../src/game/gauntlet';
-import { applyDuoRound, duoFights, duoIncome, giveItem, giveProblem, hasGiven, newDuoRun, showChampion, swapChampion, takeBack } from '../src/game/duo';
+import { applyDuoRound, duoFights, duoIncome, giveItem, giveProblem, hasGiven, newDuoRun, showChampion, swapChampion, takeBack, togetherFoe } from '../src/game/duo';
+import { duoXp } from '../src/game/mastery';
 import { duoGhostId } from '../src/game/run';
 import { ghosts } from '../src/game/ghosts';
 import { summarize } from '../src/game/runHistory';
@@ -180,4 +181,26 @@ describe('Duo Gauntlet item gives', () => {
     applyDuoRound(run, duoFights(run, 'brakka'));
     expect(run.duo.gifts).toBeUndefined();
   });
+
+  it('together rounds preview exactly the opponent either champion would fight', () => {
+    const run = newDuoRun(11, ['pebble', 'wren'], { day: DAY });
+    run.round = 3;
+    const foe = togetherFoe(run);
+    const fought = duoFights(structuredClone(run), 'wren')[0];
+    expect(fought.champions[1]).toBe(foe.championId);
+    expect(fought.enemyBoard).toEqual(foe.board);
+    expect(duoFights(structuredClone(run), 'pebble')[0].champions[1]).toBe(foe.championId);
+  });
+
+  it('keeps a separate score: history names both champions, mastery XP goes to whoever fought', () => {
+    const run = newDuoRun(12, ['brakka', 'lyra'], { day: DAY });
+    run.test = true;
+    applyDuoRound(run, duoFights(run).map((s, i) => forced(s, i === 0)));
+    const past = summarize(run);
+    expect(past.duo).toEqual(['brakka', 'lyra']);
+    expect(past.mode).toBe('gauntlet');
+    expect(duoXp(past, 'brakka')).toBe(20);
+    expect(duoXp(past, 'lyra')).toBe(5);
+  });
 });
+

@@ -32,26 +32,26 @@ const boss = (championId: string, round: 6 | 12 | 18, plan: string, items: strin
 export const BOSSES: BossDef[] = [
   // ---- Round 6: Gatekeepers (Rare parts, at most one Epic) ----
   boss('brakka', 6, 'Three War Hammers: every hit can stun, and Chain Hauberk soaks the rest.',
-    ['war_hammer', 'war_hammer', 'war_hammer', 'chain_hauberk']),
+    ['war_hammer', 'war_hammer', 'war_hammer', 'chain_hauberk', 'chain_hauberk']),
   boss('lyra', 6, "An early Nature's Bulwark makes her hard to burst while Runic Codex and Wailing Mask fire away.",
-    ['natures_bulwark', 'wailing_mask', 'runic_codex', 'primer_tome', 'rimeguard_buckler']),
+    ['natures_bulwark', 'wailing_mask', 'runic_codex', 'primer_tome', 'rimeguard_buckler', 'rimeguard_buckler']),
   boss('pebble', 6, 'Two War Hammers and plenty of HP: grows fast and shrugs off early damage.',
-    ['war_hammer', 'war_hammer', 'iron_plate', 'null_mantle', 'garnet_shard']),
+    ['war_hammer', 'war_hammer', 'iron_plate', 'null_mantle', 'garnet_shard', 'garnet_shard', 'iron_plate']),
   boss('wren', 6, "A Tempest Bow already: fast crit arrows, with a Leech Blade to heal.",
-    ['tempest_bow', 'hunters_recurve', 'leech_blade', 'warded_bracer']),
+    ['tempest_bow', 'hunters_recurve', 'leech_blade', 'warded_bracer', 'warded_bracer', 'warded_bracer']),
   boss('kesh', 6, 'Tempest Bow crits and a Runic Codex for fast Twin Fangs, Wraith Cowl against mages.',
-    ['tempest_bow', 'runic_codex', 'wailing_mask', 'wraith_cowl', 'primer_tome']),
+    ['tempest_bow', 'runic_codex', 'wailing_mask', 'wraith_cowl', 'primer_tome', 'primer_tome', 'primer_tome']),
   boss('fizzwick', 6, "Runic Codex mines behind a Rimeguard Buckler, with Ogre's Sash HP: step carefully.",
-    ['runic_codex', 'wailing_mask', 'ogre_sash', 'rimeguard_buckler', 'wraith_cowl']),
+    ['runic_codex', 'wailing_mask', 'ogre_sash', 'rimeguard_buckler', 'wraith_cowl', 'wraith_cowl', 'ogre_sash']),
 
 
   // ---- Rounds 10 and 15: unique bosses (Roger, Dec 3), see data/bossChampions.ts. Their boards are small: the kit is the threat. ----
   unique('morwen', 12, 'Smash her phylactery early or she gets back up at half HP. Her skeleton chases you, so keep moving.',
-    ['hollowvoid_rod', 'wraith_cowl', 'runic_codex']),
+    ['hollowvoid_rod', 'wraith_cowl', 'runic_codex', 'primer_tome', 'primer_tome']),
   unique('colossus', 12, 'Massive armor and MR that fall off plate by plate: armor pen and magic pen pay off, and it speeds up at half HP.',
-    ['colossus_maul', 'titans_girdle', 'ga_sword']),
+    ['colossus_maul', 'titans_girdle', 'ga_sword', 'ga_sword', 'titans_girdle']),
   unique('vyraxis', 18, 'At half HP she flies up and rains fire: bring HP and sustain for the second half, and do not stand in the flames.',
-    ['crimson_drinker', 'sorrowveil', 'gloomfire_staff', 'bramble_mail']),
+    ['crimson_drinker', 'sorrowveil', 'gloomfire_staff', 'bramble_mail', 'crimson_drinker']),
   unique('hollowking', 18, 'He copies half your item stats, so raw stat stacking helps him too: effects, pen and lifesteal beat him.',
     ['fallen_kings_edge', 'spirit_mantle', 'chain_hauberk']),
 ];

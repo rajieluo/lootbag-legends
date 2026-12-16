@@ -10,9 +10,10 @@ import { starterBoard } from './bot';
 import type { Board } from './grid';
 import { grantUpgrades } from './upgrades';
 import {
-  BENCH_SIZE, SHOP_SIZE, START_GOLD, fight, incomeFor, isOver, newRun, nextUid, recordFight, rollShop, spoilsFor,
-  winGold, type BattleSetup, type Offer, type Owned, type RunState,
+  BENCH_SIZE, SHOP_SIZE, START_GOLD, fight, incomeFor, isOver, matchupFor, newRun, nextUid, recordFight, rollShop, slotOpponent,
+  spoilsFor, winGold, type BattleSetup, type Offer, type Owned, type PoolSlot, type RunState,
 } from './run';
+import { damageProfile } from '../sim/damageProfile';
 import { GAUNTLET_LIVES, TOGETHER_BONUS_ROUNDS, dayKey, roundKind, type RoundKind } from './gauntlet';
 
 /** One champion's own part of a Duo Gauntlet run. */
@@ -43,10 +44,11 @@ export interface DuoState {
   bonus?: number;
 }
 
-export const isDuo = (run: RunState | null | undefined): run is RunState & { duo: DuoState } => !!run?.duo;
+export type DuoRun = RunState & { duo: DuoState };
+export const isDuo = (run: RunState | null | undefined): run is DuoRun => !!run?.duo;
 
 /** A new Duo Gauntlet run: both champions' starters and shops, one purse (both starting golds), 15 shared lives. */
-export function newDuoRun(seed: number, champions: [string, string], opts: { day?: string } = {}): RunState {
+export function newDuoRun(seed: number, champions: [string, string], opts: { day?: string } = {}): DuoRun {
   if (champions[0] === champions[1]) throw new Error('A duo needs two different champions');
   const run = newRun(seed, champions[0], { mode: 'gauntlet', day: opts.day ?? dayKey() });
   run.lives = GAUNTLET_LIVES;
@@ -64,7 +66,7 @@ export function newDuoRun(seed: number, champions: [string, string], opts: { day
 }
 
 /** Swaps the champion on screen with the parked one. */
-export function swapChampion(run: RunState & { duo: DuoState }): void {
+export function swapChampion(run: DuoRun): void {
   const o = run.duo.other;
   const here: DuoSlot = { championId: run.championId, board: run.board, bench: run.bench, shop: run.shop, ...(run.target ? { target: run.target } : {}) };
   run.championId = o.championId;
@@ -77,12 +79,12 @@ export function swapChampion(run: RunState & { duo: DuoState }): void {
 }
 
 /** Puts `championId` on screen (no-op if it already is). */
-export function showChampion(run: RunState & { duo: DuoState }, championId: string): void {
+export function showChampion(run: DuoRun, championId: string): void {
   if (run.championId !== championId && run.duo.other.championId === championId) swapChampion(run);
 }
 
 /** Runs `f` with the parked champion on screen, then swaps back. */
-export function withOther<T>(run: RunState & { duo: DuoState }, f: () => T): T {
+export function withOther<T>(run: DuoRun, f: () => T): T {
   swapChampion(run);
   try {
     return f();
@@ -93,15 +95,15 @@ export function withOther<T>(run: RunState & { duo: DuoState }, f: () => T): T {
 
 export const duoKind = (run: RunState): RoundKind => roundKind(run.round);
 /** Fight order slot (0 or 1) of a champion: also the salt its split-round opponent is drawn with. */
-export const duoSlotOf = (run: RunState & { duo: DuoState }, championId: string) => (run.duo.order[1] === championId ? 1 : 0);
+export const duoSlotOf = (run: DuoRun, championId: string) => (run.duo.order[1] === championId ? 1 : 0);
 
 // ---- Giving items (together rounds) ----
 
 /** Has this champion already given an item this round? */
-export const hasGiven = (run: RunState & { duo: DuoState }, championId: string) => !!run.duo.gifts?.some((g) => g.from === championId);
+export const hasGiven = (run: DuoRun, championId: string) => !!run.duo.gifts?.some((g) => g.from === championId);
 
 /** Why the champion on screen can't give `uid` to the other right now, or null if it can. */
-export function giveProblem(run: RunState & { duo: DuoState }, uid: number): string | null {
+export function giveProblem(run: DuoRun, uid: number): string | null {
   if (duoKind(run) !== 'together') return 'Items can only be given on together rounds';
   if (hasGiven(run, run.championId)) return `${shortName(run.championId)} already gave an item this round`;
   const it = run.board.items.find((i) => i.uid === uid) ?? run.bench.find((i) => i.uid === uid);
@@ -112,7 +114,7 @@ export function giveProblem(run: RunState & { duo: DuoState }, uid: number): str
 }
 
 /** Gives an item from the champion on screen (backpack or storage) to the other champion's storage. */
-export function giveItem(run: RunState & { duo: DuoState }, uid: number): { ok: boolean; reason?: string } {
+export function giveItem(run: DuoRun, uid: number): { ok: boolean; reason?: string } {
   const why = giveProblem(run, uid);
   if (why) return { ok: false, reason: why };
   const onBoard = run.board.items.find((i) => i.uid === uid);
@@ -129,7 +131,7 @@ export function giveItem(run: RunState & { duo: DuoState }, uid: number): { ok: 
  * Takes back a gift made this round, if the receiver still has it (in storage or backpack, uncombined).
  * It returns to the giver's storage, and the giver may give again.
  */
-export function takeBack(run: RunState & { duo: DuoState }, from: string): { ok: boolean; reason?: string } {
+export function takeBack(run: DuoRun, from: string): { ok: boolean; reason?: string } {
   const gifts = run.duo.gifts ?? [];
   const g = gifts.find((x) => x.from === from);
   if (!g) return { ok: false };
@@ -153,7 +155,7 @@ export function takeBack(run: RunState & { duo: DuoState }, from: string): { ok:
  * same one). Together and boss rounds: only `fighter`. Every fight is played out now; nothing is applied
  * until applyDuoRound. Leaves the run showing the champion that fought last.
  */
-export function duoFights(run: RunState & { duo: DuoState }, fighter?: string): BattleSetup[] {
+export function duoFights(run: DuoRun, fighter?: string): BattleSetup[] {
   if (duoKind(run) !== 'split') {
     showChampion(run, fighter ?? run.championId);
     return [fight(run)];
@@ -167,6 +169,24 @@ export function duoFights(run: RunState & { duo: DuoState }, fighter?: string): 
   return out;
 }
 
+/**
+ * Together rounds: the one opponent you'll face, shown before you pick who fights (Roger, Dec 15: "see who
+ * they're sending"). The matchup doesn't depend on which champion fights, so this is exactly fight()'s pick.
+ */
+export function togetherFoe(run: DuoRun): PoolSlot {
+  const m = matchupFor(run);
+  const key = [run.runId, run.round, run.history.length, m.slot, ...m.ghosts.map((g) => g.runId)].join('|');
+  if (foeCache?.key === key) return foeCache.foe;
+  const o = slotOpponent(run, m, m.slot);
+  const damage = damageProfile(o.championId, o.board, run.round);
+  const foe: PoolSlot = o.g
+    ? { kind: 'ghost', championId: o.championId, name: o.name, wins: o.g.wins, lives: o.g.lives, damage, board: o.board }
+    : { kind: 'bot', championId: o.championId, damage, board: o.board, botName: o.name };
+  foeCache = { key, foe };
+  return foe;
+}
+let foeCache: { key: string; foe: PoolSlot } | null = null;
+
 /** Fight `i` of `setups`, as the fight screen shows it: "Fight 1 of 2". */
 export const fightLabel = (setups: BattleSetup[], i: number) => (setups.length > 1 ? `Fight ${i + 1} of ${setups.length}` : '');
 
@@ -175,7 +195,7 @@ export const fightLabel = (setups: BattleSetup[], i: number) => (setups.length >
  * fought it (lives, history, ghost, used-up items), then the next round: both champions' income into the shared
  * purse, win gold per fight won, a together round's bonus income, upgrades, spoils and both shops.
  */
-export function applyDuoRound(run: RunState & { duo: DuoState }, setups: BattleSetup[]): void {
+export function applyDuoRound(run: DuoRun, setups: BattleSetup[]): void {
   const kind = duoKind(run);
   let wins = 0;
   for (const s of setups) {
@@ -202,7 +222,7 @@ export function applyDuoRound(run: RunState & { duo: DuoState }, setups: BattleS
 }
 
 /** What the next round pays, for the shop's income line: both incomes, plus a together round's bonus if one is due. */
-export function duoIncome(run: RunState & { duo: DuoState }): { income: number; bonus: number } {
+export function duoIncome(run: DuoRun): { income: number; bonus: number } {
   const next = incomeFor(run.round + 1);
   const bonusNext = duoKind(run) === 'together' || (run.duo.bonus ?? 0) > 0;
   return { income: 2 * next, bonus: bonusNext ? next : 0 };

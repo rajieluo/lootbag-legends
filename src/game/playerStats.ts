@@ -41,7 +41,8 @@ function save(stats: PlayerStats) {
 /** Adds one finished run to the totals (no-op if it was already counted). */
 function add(stats: PlayerStats, run: PastRun) {
   // Daily challenges have their own streak and leaderboard (Roger, Dec 12); fixed champion, so not in champion stats.
-  if (stats.counted.includes(run.runId) || run.daily) return;
+  // Gauntlet runs keep their own score (Roger, Dec 15): 30 fights and 15 lives would skew champion averages.
+  if (stats.counted.includes(run.runId) || run.daily || run.mode === 'gauntlet') return;
   stats.counted = [...stats.counted, run.runId].slice(-MAX_COUNTED);
   const c = (stats.champs[run.championId] ??= emptyChamp());
   const perfect = run.wins >= WINS_TO_WIN;

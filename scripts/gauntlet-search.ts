@@ -7,12 +7,12 @@ import { botBoard } from '../src/game/bot';
 import { CHAMPION_LIST } from '../src/data';
 import { PROXY_MULT } from '../src/game/gauntlet';
 const C = +(process.env.C ?? 40), P = +(process.env.P ?? 10);
-const ROUNDS = (process.env.ROUNDS ?? '5,10,15').split(',').map(Number);
+const ROUNDS = (process.env.ROUNDS ?? '6,12,18').split(',').map(Number);
 const CHAMPS = (process.env.CHAMPS ?? CHAMPION_LIST.map((c) => c.id).join(',')).split(',');
 const MULTS = (process.env.MULTS ?? '1.2,1.4,1.6').split(',').map(Number);
 const t0 = Date.now();
 /** Boss win rate to aim for vs the stand-ins (a thinking player does better than a bot). */
-const TARGET: Record<number, number> = { 5: 0.55, 10: 0.6, 15: 0.65 };
+const TARGET: Record<number, number> = { 6: 0.55, 12: 0.6, 18: 0.65 };
 const proxies = new Map<string, any>();
 const proxy = (round: number, pc: string, i: number) => {
   const k = `${round}|${pc}|${i}`;

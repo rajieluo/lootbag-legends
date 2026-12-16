@@ -110,6 +110,13 @@ export function runXp(run: Pick<PastRun, 'wins' | 'lives'>): number {
   return run.wins * XP_PER_WIN + losses * XP_PER_LOSS + (run.wins >= WINS_TO_WIN ? XP_PERFECT_BONUS : 0);
 }
 
+/** A Duo Gauntlet champion's XP: its own fights, plus the full-run bonus if the duo cleared all three bosses. */
+export function duoXp(run: Pick<PastRun, 'history' | 'bosses'>, championId: string): number {
+  const mine = run.history.filter((h) => h.champions?.[0] === championId);
+  const wins = mine.filter((h) => h.won).length;
+  return wins * XP_PER_WIN + (mine.length - wins) * XP_PER_LOSS + ((run.bosses ?? 0) >= 3 ? XP_PERFECT_BONUS : 0);
+}
+
 export function levelOf(total: number): MasteryLevel {
   const top = LEVEL_XP[MAX_LEVEL];
   if (total >= top) {
@@ -166,12 +173,17 @@ export function recordMasteryRun(run: PastRun): MasteryGain | null {
   const s = loadMastery();
   if (s.counted.includes(run.runId)) return null;
   s.counted = [...s.counted, run.runId].slice(-MAX_COUNTED);
-  const before = levelOf(s.xp[run.championId] ?? 0);
-  const xp = runXp(run);
   const mine = (s.xpBy[deviceId()] ??= {});
-  mine[run.championId] = (mine[run.championId] ?? 0) + xp;
+  // Duo Gauntlet: each champion earns XP for the fights it fought; clearing all three bosses pays both the full-run bonus.
+  const gains = (run.duo ?? [run.championId]).map((id) => {
+    const before = levelOf(s.xp[id] ?? 0);
+    const xp = run.duo ? duoXp(run, id) : runXp(run);
+    mine[id] = (mine[id] ?? 0) + xp;
+    return { championId: id, xp, before, after: levelOf(before.total + xp) };
+  });
   save(settle(s));
-  return { championId: run.championId, xp, before, after: levelOf(before.total + xp) };
+  // The end screen shows one strip: the champion that earned more.
+  return gains.reduce((a, b) => (b.xp > a.xp ? b : a));
 }
 
 /** What one mastery step pays. Steps 2-10 are levels; 11+ are ★ stars. */
