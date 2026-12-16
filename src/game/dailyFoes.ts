@@ -9,8 +9,9 @@
  * picks one run with the day's seed, preferring runs not already used that day. A round no run
  * reached falls back to the day's seeded bot, which is also the same for everyone.
  *
- * Twists make dailies easier, so each round faces a board from FOE_ROUND_AHEAD rounds later (Roger,
- * Dec 15: "round 1 plays vs round 2"). Only the board is from the later round: the champion fights
+ * Dec 16 only (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL): each round faced a board from FOE_ROUND_AHEAD rounds
+ * later (Roger, Dec 15: "round 1 plays vs round 2"); Roger found it too hard, so Dec 17 on is back to
+ * same-round boards. Only the board is from the later round: the champion fights
  * at the daily's round, with that round's HP and Growth (Roger: "no growth though, just board").
  * Where no run reached that round (the last rounds), the nearest earlier round down to the daily's
  * own round stands in.
@@ -38,7 +39,12 @@ export const FOE_ROUND_AHEAD = 1;
  * entries still replay. Move it if this ships after that day has begun.
  */
 export const FOE_AHEAD_FROM = '2026-12-16';
-const aheadOn = (day: string) => (day >= FOE_AHEAD_FROM ? FOE_ROUND_AHEAD : 0);
+/**
+ * First day back on same-round foes (Roger, Dec 16: one round ahead was too hard). Days from
+ * FOE_AHEAD_FROM up to this one keep their later-round foes, so their leaderboards still replay.
+ */
+export const FOE_AHEAD_UNTIL = '2026-12-17';
+const aheadOn = (day: string) => (day >= FOE_AHEAD_FROM && day < FOE_AHEAD_UNTIL ? FOE_ROUND_AHEAD : 0);
 
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
