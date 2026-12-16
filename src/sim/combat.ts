@@ -2440,6 +2440,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           f.x = Math.min(ARENA.w - f.radius, Math.max(f.radius, f.x));
           f.y = Math.min(ARENA.h - f.radius, Math.max(f.radius, f.y));
           events.push({ t, kind: 'ult', side, amount: 1 });
+          // A Flame Wave cast right before the ult rolls farther, so the drive doesn't carry the enemy out of its reach (Roger).
+          const reachBonus = f.champ.skills.find((s) => s.flameWave)?.flameWave?.ultReach ?? 0;
+          if (reachBonus > 0) for (const w of waves) if (w.side === side && !w.hit) w.left += reachBonus;
           const dx = foe.x - f.x, dy = foe.y - f.y;
           const d = Math.hypot(dx, dy) || 1;
           const ux = dx / d, uy = dy / d;

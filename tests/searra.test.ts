@@ -68,6 +68,36 @@ describe('Searra, the Hearthwyrm', () => {
     expect(checked).toBe(true);
   });
 
+  it('a Flame Wave cast right before Dragonborn rolls farther, so the drive no longer carries the enemy out of it', () => {
+    const fw = CHAMPIONS.searra.skills[1].flameWave!;
+    const preUltHits = (reach: number) => {
+      const keep = fw.ultReach;
+      fw.ultReach = reach;
+      let casts = 0, hits = 0;
+      try {
+        for (const foe of ['brakka', 'lyra', 'wren', 'kesh', 'varro']) for (const seed of [1, 2, 3, 4, 5, 6]) {
+          const r = simulate(fighter('searra', ['big_staff']), fighter(foe), seed);
+          const ults = r.events.filter((e) => e.kind === 'ult' && e.side === 0).map((e) => e.t);
+          const waves = r.events.filter((e) => e.kind === 'cast' && e.side === 0 && e.skill === 'Flame Wave').map((e) => e.t);
+          const landed = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Flame Wave').map((e) => e.t);
+          for (const c of waves) {
+            if (!ults.some((u) => u >= c && u - c < 1.3)) continue;
+            const next = waves.find((q) => q > c) ?? Infinity;
+            casts++;
+            if (landed.some((h) => h >= c && h < next)) hits++;
+          }
+        }
+      } finally {
+        fw.ultReach = keep;
+      }
+      return { casts, hits };
+    };
+    expect(fw.ultReach).toBeGreaterThan(0);
+    const before = preUltHits(0), after = preUltHits(fw.ultReach!);
+    expect(after.casts).toBeGreaterThan(5);
+    expect(after.hits).toBeGreaterThan(before.hits);
+  });
+
   it('Emberwing Crest: a pin casts Fury Wing at once', () => {
     expect(ITEM_BY_ID.emberheart_crest.champion).toBe('searra');
     let pins = 0;
