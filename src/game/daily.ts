@@ -26,7 +26,7 @@ export interface Twist {
 /** Twist of the day: one small rule change. Order matters (it decides which day gets which); add new ones at the end. */
 export const TWISTS: Twist[] = [
   { id: 'rich', icon: '💰', name: 'Rich Start', text: 'Start with 12 gold instead of 6.' },
-  { id: 'bags', icon: '🎒', name: 'Bag Day', text: 'A free Satchel in storage, and bags show up twice as often.' },
+  { id: 'bags', icon: '🎒', name: 'Bag Day', text: 'Start with a free Satchel in storage.' },
   { id: 'ahead', icon: '⏩', name: 'Fast Forward', text: 'Shops roll as if it were 2 rounds later.' },
   { id: 'bounty', icon: '🪙', name: 'Bounty', text: 'Each win pays 3 gold instead of 1.' },
   { id: 'reroll', icon: '🔄', name: 'Free Reroll', text: 'The first reroll each round is free.' },
@@ -37,7 +37,7 @@ export const TWISTS: Twist[] = [
   { id: 'lucky', icon: '✨', name: 'Lucky Shop', text: 'Rare and Epic items show up twice as often.' },
   { id: 'orchard', icon: '🍎', name: 'Orchard', text: 'Start with 3 Apples in storage.' },
   { id: 'slam', icon: '🔨', name: 'Slamming', text: 'Each item you combine gives a free random part.' },
-  { id: 'sale', icon: '🏷️', name: 'Sale Day', text: 'Everything in the shop costs 1 gold less, never under 1.' },
+  { id: 'sale', icon: '🏷️', name: 'Sale Day', text: 'Shop items that cost 4 gold or more cost 1 less.' },
 ];
 /** How many twists were in the rotation before TWISTS_V2_FROM. */
 const TWISTS_V1 = 5;
@@ -47,6 +47,13 @@ const TWISTS_V1 = 5;
  * day after the deploy.
  */
 export const TWISTS_V2_FROM = '2026-12-16';
+/**
+ * First day of the evened-out strong twists (Roger, Dec 16: "even out the stronger ones"): Bag Day loses
+ * its doubled bag odds, Sale Day only takes 1 off items costing SALE_MIN_PRICE or more. Earlier days keep
+ * the old rules so their leaderboards still verify.
+ */
+export const TWIST_NERF_FROM = '2026-12-17';
+export const SALE_MIN_PRICE = 4;
 export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t])) as Record<TwistId, Twist>;
 
 /** What a daily run carries in its RunState and its uploaded ghost row. */

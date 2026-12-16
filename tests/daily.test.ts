@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TWISTS, TWISTS_V2_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
+import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
 import { dailyStreak, finishDaily, loadDailyRun, resultFor, startDaily } from '../src/game/dailyStore';
 import { compareEntries, dailyRunProblem, rankEntries } from '../src/game/dailyBoard';
 import { GhostPool, ghosts, type DailyEntry } from '../src/game/ghosts';
 import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, type RunState } from '../src/game/run';
 import { CHAMPIONS, RECIPES, craftCost } from '../src/data';
-import { ITEM_BY_ID, priceOf } from '../src/data';
+import { BAG_BY_ID, ITEM_BY_ID, priceOf } from '../src/data';
 import { recordRunStats } from '../src/game/playerStats';
 import { summarize } from '../src/game/runHistory';
 import '../src/game/dailyRewards';
@@ -143,9 +143,20 @@ describe('daily challenge', () => {
     expect(rares('lucky')).toBeGreaterThan(rares() * 1.4);
     // Orchard: 3 Apples in storage.
     expect(tw('orchard').bench.map((b) => b.defId)).toEqual(['apple', 'apple', 'apple']);
-    // Sale Day: 1 gold off, never under 1.
+    // Sale Day (Roger, Dec 16): 1 gold off items costing 4 or more; before Dec 17, 1 off everything, never under 1.
     const sale = tw('sale');
-    for (const o of sale.shop) if (o.defId) expect(shopPrice(sale, o.defId)).toBe(Math.max(1, priceOf(o.defId) - 1));
+    for (const id of ['apple', 'wooden_sword', 'ga_sword', 'satchel']) {
+      const p = priceOf(id);
+      expect(shopPrice(sale, id)).toBe(p >= SALE_MIN_PRICE ? p - 1 : p);
+      expect(shopPrice({ daily: { day: '2026-12-16', twist: 'sale' } }, id)).toBe(Math.max(1, p - 1));
+    }
+    // Bag Day: bag odds double only before Dec 17 (now just the free Satchel).
+    const bagOffers = (day: string, twist?: TwistId) => Array.from({ length: 200 }, (_, s) => {
+      const r = newRun(s, 'brakka', twist ? { daily: { day, twist } } : {});
+      return r.shop.filter((o) => o.defId && BAG_BY_ID[o.defId]).length;
+    }).reduce((a, b) => a + b, 0);
+    expect(bagOffers('2026-12-20', 'bags')).toBe(bagOffers('2026-12-20', 'rich'));
+    expect(bagOffers('2026-12-15', 'bags')).toBeGreaterThan(bagOffers('2026-12-15', 'rich') * 1.3);
     // Slamming: a combine drops a free part in storage; the same moves get the same part.
     const slam = () => {
       const r = tw('slam');
