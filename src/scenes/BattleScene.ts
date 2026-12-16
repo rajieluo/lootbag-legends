@@ -29,6 +29,7 @@ import { arenaFor, arenaKey } from '../ui/arenaView';
 import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
+import { HITSTOP_TEST, cycleHitstop, hitstopMs, hitstopPreset } from '../ui/hitstop';
 
 // Arena on screen
 const AX = 40;
@@ -92,6 +93,8 @@ export class BattleScene extends Phaser.Scene {
   private slowmo = false;
   private dying = false;
   private paused = false;
+  /** Real ms of hitstop left: playback holds still while it runs down (ui/hitstop.ts). */
+  private stopMs = 0;
   private peek?: Phaser.GameObjects.Container;
   private bars: Bars[] = [];
   private tiles: SkillTiles[] = [];
@@ -163,6 +166,7 @@ export class BattleScene extends Phaser.Scene {
     this.dying = false;
     this.tweens.timeScale = 1;
     this.paused = false;
+    this.stopMs = 0;
     this.peek = undefined;
     this.ultCount = [0, 0];
     this.tauntEnd = [-1, -1];
@@ -215,6 +219,12 @@ export class BattleScene extends Phaser.Scene {
     }, { size: 24 });
     button(this, W - 150, H - 56, 200, 70, 'Skip ⏭', () => this.finish(), { size: 24 });
     soundButton(this, W / 2, H - 56, 80, 70);
+    if (HITSTOP_TEST) {
+      // Test builds: tap to try each hitstop length (Roger is picking one).
+      const label = () => `Hitstop: ${hitstopPreset().name} (${hitstopPreset().melee}/${hitstopPreset().crit} ms)`;
+      const chip = button(this, W / 2, H - 134, 400, 40, label(), () => { cycleHitstop(); chip.label.setText(label()); }, { size: 18 });
+      chip.setDepth(20);
+    }
     // Tutorial: one line about what to watch.
     const tip = !replay && run!.tutorial ? FIGHT_TIPS[this.round] : undefined;
     if (replay?.outdated) text(this, W / 2, H - 128, 'Items changed since this fight, so it may play out differently.', 17, '#fbbf24', { backgroundColor: '#14121c', padding: { x: 12, y: 6 } }).setOrigin(0.5).setDepth(20);
@@ -1895,6 +1905,9 @@ export class BattleScene extends Phaser.Scene {
         }
         // Every real hit brightens the target briefly; burn ticks (below) don't, they come twice a second.
         if (dmg > 0 && !burnTick) this.hitFlash(foe, e.crit || !!e.skill);
+        // Hitstop: melee autos and crits freeze playback for a beat. A new hit extends the freeze, never stacks it.
+        // Not during the finishing slow motion, which already lingers on the blow.
+        if (dmg > 0 && !burnTick && !this.slowmo) this.stopMs = Math.max(this.stopMs, hitstopMs(e, ranged) / this.speed);
         if (burnTick) {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
@@ -2316,6 +2329,13 @@ export class BattleScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (this.done || this.dying || this.paused) return;
     const battle = session.battle!;
+    if (this.stopMs > 0) {
+      // Hitstop: hold the fight on the impact frame; any time left over after it ends carries on as normal.
+      const held = Math.min(this.stopMs, delta);
+      this.stopMs -= held;
+      delta -= held;
+      if (delta <= 0) return;
+    }
     if (!this.slowmo && battle.result.duration - this.elapsed <= SLOWMO_SIM) this.startSlowmo();
     this.elapsed = Math.min(battle.result.duration, this.elapsed + (delta / 1000) * (this.slowmo ? SLOWMO_RATE : this.speed));
     const events = battle.result.events;
