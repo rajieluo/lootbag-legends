@@ -30,7 +30,6 @@ import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 import { hitstopMs, hitstopRate } from '../ui/hitstop';
-import { BLADE_CLIPS } from '../data/bladeClips';
 
 // Arena on screen
 const AX = 40;
@@ -66,8 +65,6 @@ const TILE_W = 80;
 /** Left edge of the HP and mana bars. */
 const BAR_X = 104;
 /** Finishing blow: the last SLOWMO_SIM seconds of fight time play at SLOWMO_RATE (whatever the speed setting), then the loser's death animation. */
-/** Blade autos and how big each blade sounds (slash pitch, lower = heavier). Varrie's id is varro. */
-const BLADE_PITCH: Record<string, number> = { brakka: 0.7, varro: 1, kesh: 1.25 };
 const SLOWMO_SIM = 0.45;
 const SLOWMO_RATE = 0.4;
 const DEATH_MS = 650;
@@ -183,7 +180,6 @@ export class BattleScene extends Phaser.Scene {
     const ids = battle.champions ?? [run!.championId, 'brakka'];
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
-    for (const c of this.champs) if (BLADE_CLIPS[c.id]) sfx.loadClip(BLADE_CLIPS[c.id]);
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -1895,16 +1891,8 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        // Blade autos (Brakka's sword, Varrie's sword, Kesh's daggers) slash instead of punching (Roger, Dec 16); Brakka's
-        // greatsword is the deepest, Kesh's daggers the lightest. Crits keep the crit sound with the slash on top.
-        const blade = !e.skill ? BLADE_PITCH[this.champs[e.side].id] : undefined;
-        const pitch = e.side === 0 ? 1 : 0.9, weight = this.hitWeight(foe, dmg, e.crit);
-        // The slash is Roger's picked ElevenLabs clip (bladeClips.ts); the synth slash fills in if it can't play.
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : blade ? 'slash' : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        const clip = blade ? BLADE_CLIPS[this.champs[e.side].id] : undefined;
-        const clipped = !!clip && sfx.blade(clip, weight);
-        if (hs !== 'slash' || !clipped) sfx.play(hs, hs === 'slash' && blade ? pitch * blade : pitch, weight);
-        if (blade && e.crit && !clipped) sfx.play('slash', pitch * blade, weight);
+        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
+        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
