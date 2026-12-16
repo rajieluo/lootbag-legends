@@ -303,13 +303,14 @@ class SfxEngine {
    * Play an embedded clip through the master volume. Returns its length in seconds, or null if it
    * isn't decoded yet (it starts decoding, and plays as soon as it is ready if that's within 0.4 s).
    */
-  playClip(uri: string, gain = 1): number | null {
+  playClip(uri: string, gain = 1, rate = 1): number | null {
     const ctx = this.ctx;
     if (!ctx || !this.master || this.level <= 0) return null;
     this.wake();
     const start = (buf: AudioBuffer) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;
+      src.playbackRate.value = rate;
       const g = ctx.createGain();
       g.gain.value = gain;
       src.connect(g).connect(this.master!);
@@ -339,6 +340,16 @@ class SfxEngine {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
     SOUNDS[name](this, pitch, weight);
+  }
+
+  /**
+   * A recorded blade slash (bladeClips.ts): louder for heavier hits, a touch of pitch jitter so repeats differ.
+   * False when it can't play yet (still decoding, or broken), so the caller falls back to the synth slash.
+   */
+  blade(uri: string, weight = 1) {
+    if (!this.ready() || this.clipBroken(uri) || !this.loadClip(uri)) return false;
+    if (this.throttled('blade', 0.05)) return true;
+    return this.playClip(uri, 0.9 * clampW(weight), jit(1, 0.08)) !== null;
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
