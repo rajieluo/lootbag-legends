@@ -1898,10 +1898,11 @@ export class BattleScene extends Phaser.Scene {
         const blade = !e.skill && BLADE_CHAMPS.has(this.champs[e.side].id);
         const pitch = e.side === 0 ? 1 : 0.9, weight = this.hitWeight(foe, dmg, e.crit);
         const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : blade ? 'slashBody' : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, pitch, weight);
+        // Brakka's greatsword lands deeper than the other blades (Roger, Dec 16).
+        sfx.play(hs, hs === 'slashBody' && this.champs[e.side].id === 'brakka' ? pitch * 0.75 : pitch, weight);
         if (blade) {
           const clip = bladeClip(this.champs[e.side].id);
-          if (!clip || !sfx.blade(clip, weight)) sfx.play('slash', pitch, weight);
+          if (!clip || !sfx.blade(clip, this.champs[e.side].id === 'brakka' ? weight * 1.3 : weight)) sfx.play('slash', pitch, weight);
         }
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
