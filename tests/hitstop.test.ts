@@ -19,3 +19,15 @@ describe('hitstop', () => {
     }
   });
 });
+
+describe('hitstop ease', () => {
+  it('holds still, then ramps back to full speed', async () => {
+    const { hitstopRate } = await import('../src/ui/hitstop');
+    const p = HITSTOP_PRESETS.find((x) => x.name === 'video')!;
+    expect(hitstopRate(100, 100, p)).toBe(0);
+    expect(hitstopRate(40, 100, p)).toBe(0);
+    expect(hitstopRate(0, 100, p)).toBe(1);
+    expect(hitstopRate(17.5, 100, p)).toBeCloseTo(0.5);
+    expect(hitstopRate(10, 100, HITSTOP_PRESETS[1])).toBe(0);
+  });
+});

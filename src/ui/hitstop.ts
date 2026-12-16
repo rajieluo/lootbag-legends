@@ -12,6 +12,8 @@ export interface HitstopPreset {
   melee: number;
   /** Freeze for any crit (melee, ranged or skill), ms. */
   crit: number;
+  /** Share of the freeze at the end that eases time back up from still to full speed (0 = hard stop, snaps back). */
+  ease?: number;
 }
 
 export const HITSTOP_PRESETS: HitstopPreset[] = [
@@ -20,8 +22,10 @@ export const HITSTOP_PRESETS: HitstopPreset[] = [
   { name: 'short', melee: 50, crit: 85 },
   { name: 'medium', melee: 70, crit: 120 },
   { name: 'heavy', melee: 100, crit: 170 },
+  // Modeled on the weapon-ball video Roger linked (Dec 16): the whole fight holds ~0.1 s on a plain hit, then eases back in.
+  { name: 'video', melee: 110, crit: 180, ease: 0.35 },
 ];
-export const DEFAULT_HITSTOP = 'short';
+export const DEFAULT_HITSTOP = 'video';
 
 const KEY = 'backpack-battler:hitstop';
 
@@ -47,6 +51,14 @@ export function cycleHitstop() {
   current = HITSTOP_PRESETS[(i + 1) % HITSTOP_PRESETS.length];
   try { localStorage.setItem(KEY, current.name); } catch { /* storage blocked */ }
   return current;
+}
+
+/** Playback rate partway through a freeze: 0 while held, then a ramp back to 1 over the preset's ease share. */
+export function hitstopRate(left: number, total: number, preset = current) {
+  const e = preset.ease ?? 0;
+  if (e <= 0 || total <= 0) return 0;
+  const p = 1 - left / total;
+  return p < 1 - e ? 0 : (p - (1 - e)) / e;
 }
 
 /** How long a hit freezes the fight, in real ms at 1x. Skill hits that don't crit, ranged autos and chip ticks: none. */

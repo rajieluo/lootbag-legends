@@ -29,7 +29,7 @@ import { arenaFor, arenaKey } from '../ui/arenaView';
 import { equipped } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
-import { HITSTOP_TEST, cycleHitstop, hitstopMs, hitstopPreset } from '../ui/hitstop';
+import { HITSTOP_TEST, cycleHitstop, hitstopMs, hitstopPreset, hitstopRate } from '../ui/hitstop';
 
 // Arena on screen
 const AX = 40;
@@ -95,6 +95,8 @@ export class BattleScene extends Phaser.Scene {
   private paused = false;
   /** Real ms of hitstop left: playback holds still while it runs down (ui/hitstop.ts). */
   private stopMs = 0;
+  /** Length of the current hitstop, for its ease-out. */
+  private stopLen = 0;
   private peek?: Phaser.GameObjects.Container;
   private bars: Bars[] = [];
   private tiles: SkillTiles[] = [];
@@ -167,6 +169,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1;
     this.paused = false;
     this.stopMs = 0;
+    this.stopLen = 0;
     this.peek = undefined;
     this.ultCount = [0, 0];
     this.tauntEnd = [-1, -1];
@@ -1907,7 +1910,10 @@ export class BattleScene extends Phaser.Scene {
         if (dmg > 0 && !burnTick) this.hitFlash(foe, e.crit || !!e.skill);
         // Hitstop: melee autos and crits freeze playback for a beat. A new hit extends the freeze, never stacks it.
         // Not during the finishing slow motion, which already lingers on the blow.
-        if (dmg > 0 && !burnTick && !this.slowmo) this.stopMs = Math.max(this.stopMs, hitstopMs(e, ranged) / this.speed);
+        if (dmg > 0 && !burnTick && !this.slowmo) {
+          const ms = hitstopMs(e, ranged) / this.speed;
+          if (ms > this.stopMs) this.stopMs = this.stopLen = ms;
+        }
         if (burnTick) {
           // Tar burn ticks twice a second: orange-red numbers only, the flames on the body show the rest.
           floatText(this, p.x + (Math.random() - 0.5) * 40, p.y - 50, `-${dmg}`, DMG_COLOR.tarBurn, 28);
@@ -2330,10 +2336,11 @@ export class BattleScene extends Phaser.Scene {
     if (this.done || this.dying || this.paused) return;
     const battle = session.battle!;
     if (this.stopMs > 0) {
-      // Hitstop: hold the fight on the impact frame; any time left over after it ends carries on as normal.
+      // Hitstop: hold the fight on the impact frame (easing back in if the preset says so); time left over after it ends runs as normal.
+      const rate = hitstopRate(this.stopMs, this.stopLen);
       const held = Math.min(this.stopMs, delta);
       this.stopMs -= held;
-      delta -= held;
+      delta = delta - held + held * rate;
       if (delta <= 0) return;
     }
     if (!this.slowmo && battle.result.duration - this.elapsed <= SLOWMO_SIM) this.startSlowmo();
