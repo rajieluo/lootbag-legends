@@ -1,4 +1,5 @@
 import type { ChampionDef } from './types';
+import { BOSS_CHAMPIONS } from './bossChampions';
 
 export const BRAKKA: ChampionDef = {
   id: 'brakka',
@@ -593,6 +594,9 @@ export const BURDOCK: ChampionDef = {
   ult: { kind: 'bloom', name: 'Photosynthesis', icon: '🌞', charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
   starter: ['warded_bracer', 'thornbush'],
 };
-
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
+/** Every fighter by id, Gauntlet bosses included (they are not in CHAMPION_LIST, so never playable). */
+export const CHAMPIONS: Record<string, ChampionDef> = {
+  brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK,
+  ...Object.fromEntries(BOSS_CHAMPIONS.map((c) => [c.id, c])),
+};
 export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];

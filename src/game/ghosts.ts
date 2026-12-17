@@ -66,6 +66,8 @@ export interface GhostRun {
   replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
   /** Daily challenge runs (Roger, Dec 12): the day and twist. Never fought as ghosts; read for the day's leaderboard. */
   daily?: DailyTag;
+  /** Gauntlet runs (Roger, Dec 2): their own pool, only ever matched against other Gauntlet runs. Absent for normal runs. */
+  mode?: 'gauntlet';
 }
 
 /** Where ghost runs are kept: the artifact's shared database, Supabase (hosted build), localStorage, or nothing (tests). */
@@ -188,6 +190,12 @@ export class GhostPool {
   get kind() { return this.backend.kind; }
   /** Ghosts in the pool (this device's own daily runs are kept in memory for sharing, but aren't ghosts). */
   get size() { let n = 0; for (const r of this.runs.values()) if (!r.daily) n++; return n; }
+  /** Ghosts in one mode's pool (normal or Gauntlet). */
+  sizeOf(mode?: 'gauntlet') {
+    let n = 0;
+    for (const r of this.runs.values()) if (!r.daily && (r.mode ?? null) === (mode ?? null)) n++;
+    return n;
+  }
   /** Number of runs that have a snapshot for this round. */
   countForRound(round: number) {
     let n = 0;
@@ -359,7 +367,7 @@ export class GhostPool {
    * Records the board a player took into this round's fight, with the result.
    * Called once per fight, after the result is known.
    */
-  record(run: RunState, round: number, board: Board, won: boolean, before: { wins: number; lives: number }, fight?: MatchLog) {
+  record(run: RunState, round: number, board: Board, won: boolean, before: { wins: number; lives: number }, fight?: MatchLog, over = run.wins >= 10 || run.lives <= 0) {
     if (!run.runId) return;
     const now = Date.now();
     let g = this.runs.get(run.runId);
@@ -367,6 +375,7 @@ export class GhostPool {
       g = {
         v: GHOST_VERSION, runId: run.runId, championId: run.championId, ownerId: this.backend.ownerId ?? null,
         source: 'player', build: GAME_BUILD, createdAt: now, updatedAt: now, rounds: {},
+        ...(run.mode ? { mode: run.mode } : {}),
         ...(run.daily ? { daily: { day: run.daily.day, twist: run.daily.twist } } : {}),
       };
       this.runs.set(run.runId, g);
@@ -385,7 +394,7 @@ export class GhostPool {
     // Latest name each round, so a rename mid-run shows from the next fight on.
     const name = safeName(this.playerName());
     if (name) g.playerName = name; else delete g.playerName;
-    if (run.wins >= 10 || run.lives <= 0) { g.done = true; g.finalWins = run.wins; }
+    if (over) { g.done = true; g.finalWins = run.wins; }
     void this.flush(g.runId);
   }
 
@@ -433,16 +442,20 @@ export class GhostPool {
    * that unlocked that champion (Roger, Dec 4). Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
-  matchup(run: RunState): { ghosts: GhostRun[]; slot: number } {
+  matchup(run: RunState, opts: { salt?: number; avoid?: string[] } = {}): { ghosts: GhostRun[]; slot: number } {
     const key = String(run.round);
-    const rng = new Rng(hashSeed(run.seed, 'ghost', run.round, run.history.length));
+    // Duo Gauntlet: each champion's split-round fight draws with its own salt, and never meets the other's opponent.
+    const rng = new Rng(opts.salt ? hashSeed(run.seed, 'ghost', run.round, run.history.length, opts.salt) : hashSeed(run.seed, 'ghost', run.round, run.history.length));
+    const own = (r: GhostRun) => r.runId === run.runId || (!!run.runId && r.runId.startsWith(run.runId + '~'));
     const recDiff = (r: GhostRun) => {
       const s = r.rounds[key];
       return Math.abs(s.wins - run.wins) + 0.5 * Math.abs(s.lives - run.lives);
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const pool = this.all()
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
+      // Gauntlet runs only meet Gauntlet runs, normal runs only normal ones.
+      .filter((r) => (r.mode ?? null) === (run.mode ?? null))
+      .filter((r) => !r.daily && !own(r) && r.runId !== lastGhost && !opts.avoid?.includes(r.runId) && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)

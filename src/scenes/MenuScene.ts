@@ -3,7 +3,8 @@ import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } fr
 import { TWIST_BY_ID, dailyFor, untilNext } from '../game/daily';
 import { dailyStreak, loadDailyRun, resultFor } from '../game/dailyStore';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
-import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
+import { GAUNTLET_SAVE_KEY, loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
+import { isDuo } from '../game/duo';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
 import { accountPanelIsOpen, handlePasswordResetLink, isAuthLinkHash, openAccountPanel } from '../ui/accountPanel';
@@ -249,12 +250,31 @@ export class MenuScene extends Phaser.Scene {
         session.run = saved;
         this.scene.start('shop');
       });
-      button(this, EDGE + half / 2, ROW_Y + this.below, half, 72, 'New run', startNew, { display: true });
-      this.dailyCard(W - EDGE - half / 2, half);
+      // Three across: New run, Daily and the Gauntlet (Roger, Dec 15).
+      const third = (FULL - 2 * GAP) / 3;
+      button(this, EDGE + third / 2, ROW_Y + this.below, third, 72, 'New run', startNew, { display: true });
+      this.dailyCard(W / 2, third);
+      this.gauntletCard(W - EDGE - third / 2, third);
     } else {
       this.newRunSub = big('New run', '', startNew);
-      this.dailyCard(W / 2, FULL);
+      this.dailyCard(EDGE + half / 2, half);
+      this.gauntletCard(W - EDGE - half / 2, half);
     }
+  }
+
+  /** Duo Gauntlet (Roger, Dec 15): two champions, three bosses. Opens its own screen (pick two, or continue). */
+  private gauntletCard(x: number, w: number) {
+    const saved = loadRun(GAUNTLET_SAVE_KEY);
+    const going = isDuo(saved) ? saved : null;
+    const h = 72, y = ROW_Y + this.below;
+    const root = this.add.container(x, y);
+    root.add(this.add.image(0, 0, panelTexture(this, w, h, { hi: !!going, radius: 14 })).setDisplaySize(w + 32, h + 32));
+    const left = -w / 2 + 18;
+    root.add(text(this, left + 20, 0, '👑', 32).setOrigin(0.5));
+    root.add(text(this, left + 50, -15, 'GAUNTLET', w > 260 ? 22 : 20, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }).setOrigin(0, 0.5));
+    const sub = going ? `Round ${going.round} · continue` : w > 260 ? 'Two champions · 3 bosses' : '2 champs · 3 bosses';
+    root.add(fitWidth(text(this, left + 50, 17, sub, 18, INK.dim).setOrigin(0, 0.5), w - 80));
+    root.setSize(w, h).setInteractive({ useHandCursor: true }).on('pointerup', () => { sfx.play('click'); this.scene.start('gauntlet'); });
   }
 
   /**

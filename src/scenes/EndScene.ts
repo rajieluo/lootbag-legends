@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { WINS_TO_WIN, isOver, saveRun, type RoundRecord } from '../game/run';
+import { isOver, runWon, saveRun, type RoundRecord } from '../game/run';
 import { drawableBoard, loadPastRuns, rememberRun, summarize, type PastRun } from '../game/runHistory';
 import type { Board } from '../game/grid';
+import { BOSS_ROUNDS, isGauntlet } from '../game/gauntlet';
+import { miniBoard } from '../ui/miniBoard';
 import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
 import { BoardTips } from '../ui/itemTooltip';
-import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun, stardust } from '../game/cosmetics';
@@ -43,6 +44,8 @@ let stardustPaid = 0;
 const LIST_Y = 330;
 
 const champName = (id?: string) => (id && CHAMPIONS[id]?.name) || '';
+/** Duo Gauntlet runs name both champions ("Brakka + Lyra"); other runs the champion's full name. */
+const duoName = (r: PastRun) => (r.duo ? r.duo.map((id) => champName(id).split(/[ ,]/)[0]).join(' + ') : champName(r.championId));
 const losses = (r: PastRun) => r.history.filter((h) => !h.won).length;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : w.endsWith('s') ? 'es' : 's'}`;
 
@@ -112,7 +115,8 @@ export class EndScene extends Phaser.Scene {
       payMasteryRewards();
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
-      stardustPaid = payRun(this.viewing.runId, run.wins);
+      // Gauntlet: the full-run bonus is for clearing all three bosses, not for 10 wins.
+      stardustPaid = payRun(this.viewing.runId, run.wins, isGauntlet(run) ? (runWon(run) ? 0 : Infinity) : undefined);
       postChallengeResult(run);
       // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
       if (run.daily) {
@@ -120,7 +124,7 @@ export class EndScene extends Phaser.Scene {
         finishDaily(run);
         stardustPaid += Math.max(0, stardust() - before);
       }
-      sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
+      sfx.play(runWon(run) ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
       return;
     }
@@ -147,11 +151,19 @@ export class EndScene extends Phaser.Scene {
       button(this, W / 2, H - 110, 440, 90, '← Back to menu', () => this.scene.start('menu'), { size: 28 });
       return;
     }
-    const won = r.wins >= WINS_TO_WIN;
+    const won = runWon(r);
+    const gauntlet = r.mode === 'gauntlet';
 
-    champIcon(this, 110, 120, r.championId, 110);
-    text(this, 190, 70, won ? '🏆 Run complete!' : '💀 Run over', 44, won ? hex(C.gold) : '#f3efe0', { fontStyle: 'bold' });
-    text(this, 190, 130, `${champName(r.championId)} · ${plural(r.wins, 'win')} · ${plural(losses(r), 'loss')}`, 26, '#e7e2f7');
+    if (r.duo) {
+      // Duo Gauntlet: both portraits, the second tucked behind the first.
+      champIcon(this, 136, 104, r.duo[1], 84);
+      champIcon(this, 92, 136, r.duo[0], 84);
+    } else champIcon(this, 110, 120, r.championId, 110);
+    const title = gauntlet ? (won ? '👑 Gauntlet cleared!' : '💀 Gauntlet over') : won ? '🏆 Run complete!' : '💀 Run over';
+    text(this, 190, 70, title, 44, won ? hex(C.gold) : '#f3efe0', { fontStyle: 'bold' });
+    text(this, 190, 130, gauntlet
+      ? `${duoName(r)} · 👑 ${r.bosses ?? 0}/${BOSS_ROUNDS.length} bosses · ${r.wins}-${losses(r)}`
+      : `${champName(r.championId)} · ${plural(r.wins, 'win')} · ${plural(losses(r), 'loss')}`, 26, '#e7e2f7');
     const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
     if (this.shared) {
       const daily = r.daily ? `📅 Daily #${dailyNumber(r.daily)}` : when(r.endedAt);
@@ -423,31 +435,39 @@ export class EndScene extends Phaser.Scene {
   }
 
   private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true) {
+    // A long Gauntlet needs slightly shorter rows to clear the buttons.
+    const rowH = Math.min(ROW_H, Math.floor(790 / Math.max(1, history.length)));
+    const duo = new Set(history.map((h) => h.champions?.[0]).filter(Boolean)).size > 1;
     const g = this.add.graphics();
-    const h = Math.max(1, history.length) * ROW_H + 20;
+    const h = Math.max(1, history.length) * rowH + 20;
     g.fillStyle(C.panel, 1).fillRoundedRect(40, LIST_Y - 10, W - 80, h, 18);
     if (!history.length) text(this, W / 2, LIST_Y + 17, 'No fights recorded.', 22, '#a59fc0').setOrigin(0.5);
     history.forEach((rec, i) => {
-      const y = LIST_Y + i * ROW_H;
+      const y = LIST_Y + i * rowH;
       const row = this.add.container(0, y);
       const bg = this.add.graphics();
       const paint = (hi: boolean) => {
         bg.clear();
-        bg.fillStyle(rec.won ? 0x14532d : 0x7f1d1d, hi ? 0.55 : 0.32).fillRoundedRect(52, 2, W - 104, ROW_H - 6, 12);
+        bg.fillStyle(rec.won ? 0x14532d : 0x7f1d1d, hi ? 0.55 : 0.32).fillRoundedRect(52, 2, W - 104, rowH - 6, 12);
       };
       paint(false);
       row.add(bg);
-      row.add(text(this, 70, ROW_H / 2 - 2, `R${rec.round}`, 22, '#a59fc0').setOrigin(0, 0.5));
-      row.add(text(this, 130, ROW_H / 2 - 2, rec.won ? 'WIN' : 'LOSS', 20, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0, 0.5));
+      // A Duo Gauntlet's 30 fights need small rows: smaller text and portraits.
+      const small = rowH < 36, fs = small ? 17 : 22, d = Math.min(38, rowH - 4);
+      row.add(text(this, 70, rowH / 2 - 2, `R${rec.round}`, fs, '#a59fc0').setOrigin(0, 0.5));
+      // Duo: which of your champions fought this one.
+      const mine = duo ? rec.champions?.[0] : undefined;
+      if (mine) row.add(champIcon(this, 132, rowH / 2 - 2, mine, d).root);
+      row.add(text(this, mine ? 156 : 130, rowH / 2 - 2, rec.won ? 'WIN' : 'LOSS', small ? 16 : 20, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0, 0.5));
       const enemyChamp = rec.champions?.[1];
-      if (enemyChamp) row.add(champIcon(this, 222, ROW_H / 2 - 2, enemyChamp, 38).root);
-      const name = `${rec.ghost ? '👻' : '🤖'} ${rec.enemy}`;
-      row.add(text(this, 250, ROW_H / 2 - 2, name.length > 22 ? name.slice(0, 21) + '…' : name, 22, '#f3efe0').setOrigin(0, 0.5));
+      if (enemyChamp) row.add(champIcon(this, 232, rowH / 2 - 2, enemyChamp, d).root);
+      const name = `${rec.boss ? '👑' : rec.ghost ? '👻' : '🤖'} ${rec.enemy}`;
+      row.add(text(this, 256, rowH / 2 - 2, name.length > 22 ? name.slice(0, 21) + '…' : name, fs, '#f3efe0').setOrigin(0, 0.5));
       const canTap = typeof tappable === 'function' ? tappable(i) : tappable;
-      if (rec.wins !== undefined) row.add(text(this, canTap ? W - 100 : W - 72, ROW_H / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, 20, '#e7e2f7').setOrigin(1, 0.5));
+      if (rec.wins !== undefined) row.add(text(this, canTap ? W - 100 : W - 72, rowH / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, small ? 16 : 20, '#e7e2f7').setOrigin(1, 0.5));
       if (!canTap) return;
-      row.add(text(this, W - 70, ROW_H / 2 - 2, '›', 30, '#a59fc0').setOrigin(0.5));
-      const zone = this.add.zone(52, 2, W - 104, ROW_H - 6).setOrigin(0).setInteractive({ useHandCursor: true });
+      row.add(text(this, W - 70, rowH / 2 - 2, '›', 30, '#a59fc0').setOrigin(0.5));
+      const zone = this.add.zone(52, 2, W - 104, rowH - 6).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => paint(true));
       zone.on('pointerout', () => paint(false));
       zone.on('pointerup', () => {
@@ -476,7 +496,7 @@ export class EndScene extends Phaser.Scene {
 
     const [me, them] = rec.champions ?? [this.viewing.championId, undefined];
     o.add(text(this, W / 2, 80, `Round ${rec.round} · ${rec.won ? 'Victory' : 'Defeat'}`, 36, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5, 0));
-    const sub = [rec.ghost ? `👻 ${this.shared ? rec.enemy : 'Player ghost'}` : '🤖 Bot opponent'];
+    const sub = [rec.boss ? '👑 Gauntlet boss' : rec.ghost ? `👻 ${this.shared ? rec.enemy : 'Player ghost'}` : '🤖 Bot opponent'];
     if (rec.duration !== undefined) sub.push(`⏱ ${rec.duration.toFixed(1)}s`);
     if (rec.wins !== undefined) sub.push(`record 🏆${rec.wins} ❤️${rec.lives}`);
     o.add(text(this, W / 2, 128, sub.join('   '), 20, '#a59fc0').setOrigin(0.5, 0));
@@ -588,7 +608,7 @@ export class EndScene extends Phaser.Scene {
     const rowH = 82;
     runs.forEach((r, i) => {
       const y = 220 + i * rowH;
-      const won = r.wins >= WINS_TO_WIN;
+      const won = runWon(r);
       const current = r.runId === this.viewing.runId;
       const bg = this.add.graphics();
       const paint = (hi: boolean) => {
@@ -598,7 +618,7 @@ export class EndScene extends Phaser.Scene {
       paint(false);
       o.add(bg);
       o.add(champIcon(this, 92, y + (rowH - 10) / 2, r.championId, 52).root);
-      o.add(text(this, 132, y + 12, `${won ? '🏆' : '💀'} ${champName(r.championId)} · ${r.wins}-${losses(r)}`, 24, won ? hex(C.gold) : '#f3efe0', { fontStyle: 'bold' }));
+      o.add(fitText(text(this, 132, y + 12, `${won ? (r.mode === 'gauntlet' ? '👑' : '🏆') : '💀'} ${duoName(r)} · ${r.mode === 'gauntlet' ? `👑${r.bosses ?? 0}/${BOSS_ROUNDS.length} · ` : ''}${r.wins}-${losses(r)}`, 24, won ? hex(C.gold) : '#f3efe0', { fontStyle: 'bold' }), W - 124 - 60 - 8 - 132));
       o.add(text(this, 132, y + 44, new Date(r.endedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + (current ? ' · showing' : ''), 18, '#a59fc0'));
       const zone = this.add.zone(48, y, W - 96 - 130, rowH - 10).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => paint(true));

@@ -65,8 +65,10 @@ export interface MatchSide {
 export interface MatchLog {
   /** Opponent: a recorded player board (ghost) or a generated bot. */
   opp: {
-    kind: 'ghost' | 'bot';
+    /** 'boss' = a Gauntlet boss board (its id in `boss`). */
+    kind: 'ghost' | 'bot' | 'boss';
     champion: string;
+    boss?: string;
     /** Ghost run id and that run's record going into the fight (ghosts only). */
     runId?: string; wins?: number; lives?: number;
     /** The ghost player's shown name at fight time (Roger, Dec 4: shared runs list who you fought). */
@@ -82,7 +84,8 @@ export interface MatchLog {
 
 export interface FightLike {
   enemyName?: string;
-  enemySource: 'ghost' | 'bot';
+  enemySource: 'ghost' | 'bot' | 'boss';
+  boss?: string;
   ghost?: { runId: string; wins: number; lives: number };
   champions: [string, string];
   enemyBoard: Board;
@@ -113,7 +116,8 @@ export function matchLog(setup: FightLike): MatchLog {
   const g = setup.enemySource === 'ghost' ? setup.ghost : undefined;
   return {
     opp: {
-      kind: g ? 'ghost' : 'bot', champion: champions[1],
+      kind: g ? 'ghost' : setup.enemySource === 'boss' ? 'boss' : 'bot', champion: champions[1],
+      ...(setup.boss ? { boss: setup.boss } : {}),
       ...(g ? { runId: g.runId, wins: g.wins, lives: g.lives, ...(setup.enemyName ? { name: setup.enemyName } : {}) } : {}),
       items: setup.enemyBoard.items.map((i) => i.defId),
     },

@@ -17,9 +17,9 @@ export function starterBoard(nextUid: () => number, championId = 'brakka', start
   return board;
 }
 
-/** Items a champion can be offered: neutral ones plus its own. */
-/** Seeds, sprouts and plants (Burdock) are never in this pool: seeds come from their own shop roll (seedPoolFor) and the rest are grown. */
-export const itemPoolFor = (championId: string) => ITEMS.filter((i) => !i.retired && !i.family && (!i.champion || i.champion === championId));
+/** Items a champion can find: neutral ones and its own. Gauntlet-only items join only when `gauntlet` is set.
+ * Seeds, sprouts and plants (Burdock) are never in this pool: seeds come from their own shop roll (seedPoolFor) and the rest are grown. */
+export const itemPoolFor = (championId: string, gauntlet = false) => ITEMS.filter((i) => !i.retired && !i.family && (!i.champion || i.champion === championId) && (gauntlet || !i.gauntletOnly));
 /** Seeds a champion's shop can offer (none unless the champion has `seeds`). */
 export const seedPoolFor = (championId: string) => (CHAMPIONS[championId]?.seeds ? ITEMS.filter((i) => i.seed && i.champion === championId) : []);
 /** Seeds and sprouts on the board grow one stage (after a fight spent in the backpack). */

@@ -5,7 +5,7 @@ import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighb
 import { computeStats } from '../sim/combat';
 import {
   BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
-  canAfford, debtInterest,
+  canAfford, debtInterest, winGold,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
@@ -14,7 +14,7 @@ import { SKILL_ICON, scalingTag, showSkillInfo, upgradedLabel } from '../ui/skil
 import { needsUpgradePick, pickUpgrade, upgradeChoices } from '../game/upgrades';
 import { isRecommendedItem, showBuildInfo } from '../ui/buildInfo';
 import { drawShapeFit, recipesUsing, resultCard, showRecipesFor } from '../ui/recipeView';
-import { C, H, INK, RARITY_COLOR, RARITY_FILL, W, button, floatText, hex, text } from '../ui/theme';
+import { C, H, INK, RARITY_COLOR, RARITY_FILL, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { TWIST_BY_ID, dailyNumber } from '../game/daily';
 import { sfx } from '../audio/sfx';
 import { soundButton } from '../ui/soundButton';
@@ -25,8 +25,15 @@ import { tutorialEnemy } from '../game/tutorial';
 import { miniBoard } from '../ui/miniBoard';
 import { BoardTips } from '../ui/itemTooltip';
 import { setTarget, targetPlan, type TargetPlan } from '../game/target';
+import { BOSS_ROUNDS, GAUNTLET_ROUNDS, boonText, bossFor, bossName, dayKey, isGauntlet, nextBoss } from '../game/gauntlet';
+import { showBossInfo, showRewardPicker, showSpoilsPicker } from '../ui/gauntletView';
 import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
+import { duoFights, duoIncome, duoKind, duoSlotOf, giveItem, giveProblem, isDuo, swapChampion, takeBack, togetherFoe, type DuoRun } from '../game/duo';
+import type { RoundKind } from '../game/gauntlet';
+
+/** Duo Gauntlet: what kind of round it is, under the round number. */
+const KIND_LABEL: Record<RoundKind, string> = { split: '⚔️ Split · both fight', together: '🤝 Together · pick 1', boss: '👑 Boss · pick 1' };
 
 const CELL = 72;
 const BX = (W - BOARD_W * CELL) / 2; // board left
@@ -99,6 +106,28 @@ export class ShopScene extends Phaser.Scene {
     this.render();
     // Hektor: time to pick an upgrade (after rounds 4, 7 and 10).
     if (needsUpgradePick(this.run.championId, this.run.round, this.run.board)) this.showUpgradePick();
+    // Gauntlet: a boss reward waiting to be picked opens straight away, then the fight's spoils.
+    if (this.run.reward) this.openReward(true);
+    else if (this.run.spoils) this.openSpoils();
+  }
+
+  /** `chain`: once the boss reward is dealt with, offer the spoils too. */
+  private openReward(chain = false) {
+    showRewardPicker(this, this.run, () => {
+      this.commit();
+      if (chain && this.run.spoils && !this.run.reward) this.openSpoils();
+    });
+  }
+
+  private openSpoils() {
+    showSpoilsPicker(this, this.run, () => this.commit());
+  }
+
+  /** Gauntlet scouting popup for a boss (the next one by default), marking bosses already fought. */
+  private scout(boss = nextBoss(this.run)) {
+    if (!boss) return;
+    const hist = this.run.history.filter((h) => h.boss);
+    showBossInfo(this, this.run.day ?? dayKey(), boss, { beaten: hist.filter((h) => h.won).map((h) => h.round), lost: hist.filter((h) => !h.won).map((h) => h.round) });
   }
 
   /** Hektor's upgrade pick (Roger, Dec 3 / Dec 5): one card per upgrade he doesn't have yet; tapping one takes it for the rest of the run. */
@@ -199,22 +228,34 @@ export class ShopScene extends Phaser.Scene {
     // Laid out left to right so the 🔥 streak badge fits before the sound button.
     let hx = 20;
     const stat = (t: Phaser.GameObjects.Text, gap = 20) => { L(t.setPosition(hx, 40).setOrigin(0, 0.5)); hx += t.width + gap; };
-    if (run.daily) {
+    const gauntlet = isGauntlet(run);
+    const duo = isDuo(run) ? run : null;
+    if (duo) {
+      // Duo Gauntlet: the round kind and bosses beaten under the round number.
+      const r = text(this, hx, 28, `Round ${run.round}/${GAUNTLET_ROUNDS}`, 26, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const d = text(this, hx, 60, `${KIND_LABEL[duoKind(run)]} · 👑 ${run.bosses ?? 0}/${BOSS_ROUNDS.length}`, 14, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      L(r); L(d);
+      hx += Math.max(r.width, d.width) + 18;
+    } else if (run.daily) {
       // Daily challenge: the round, with the challenge number and twist under it in gold.
       const tw = TWIST_BY_ID[run.daily.twist];
       const r = text(this, hx, 28, `Round ${run.round}`, 26, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0, 0.5);
       const d = text(this, hx, 60, `Daily #${dailyNumber(run.daily.day)}${tw ? ` · ${tw.icon} ${tw.name}` : ''}`, 15, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
       L(r); L(d);
       hx += Math.max(r.width, d.width) + 20;
-    } else stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
+    } else stat(text(this, 0, 0, gauntlet ? `Round ${run.round}/${GAUNTLET_ROUNDS}` : `Round ${run.round}`, gauntlet ? 26 : 28, '#f3efe0', { fontStyle: 'bold' }), gauntlet ? 18 : 24);
     // Buy Now, Pay Later (Rex): debt shows red, with the interest due when you fight.
-    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : 20);
+    stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : gauntlet ? 16 : 20);
     if (run.gold < 0) stat(text(this, 0, 0, `-${debtInterest(run.gold)} at fight`, 16, '#fca5a5'));
-    stat(text(this, 0, 0, `❤️ ${run.lives}`, 26));
-    stat(text(this, 0, 0, `🏆 ${run.wins}/${WINS_TO_WIN}`, 26), 14);
-    // Win streak this run (Roger): fights won in a row, hidden until the first win and after a loss.
-    streakBadge(this, hx, 40, winStreak(run)).forEach(L);
-    L(soundButton(this, 544, 40, 46, 50));
+    stat(text(this, 0, 0, `❤️ ${run.lives}`, 26), gauntlet ? 16 : 20);
+    if (duo) this.renderDuoTabs(duo, hx);
+    else {
+      // Gauntlet shows bosses beaten instead of the 10-win goal.
+      stat(gauntlet ? text(this, 0, 0, `👑 ${run.bosses ?? 0}/${BOSS_ROUNDS.length}`, 26) : text(this, 0, 0, `🏆 ${run.wins}/${WINS_TO_WIN}`, 26), 14);
+      // Win streak this run (Roger): fights won in a row, hidden until the first win and after a loss.
+      streakBadge(this, hx, 40, winStreak(run)).forEach(L);
+      L(soundButton(this, 544, 40, 46, 50));
+    }
     L(button(this, W - 120, 40, 64, 50, '📖', () => this.scene.start('recipes'), { size: 26 }));
     L(button(this, W - 46, 40, 64, 50, '☰', () => this.scene.start('menu'), { size: 28 }));
 
@@ -296,7 +337,9 @@ export class ShopScene extends Phaser.Scene {
       this.commit();
     }, { size: 21 }).setEnabled(run.gold >= cost);
     L(rr);
-    if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
+    if (run.reward) L(button(this, 190 + (W - 16 - 190) / 2, SHOP_BOTTOM, W - 16 - 190, 54, '🎁 Pick your boss reward', () => this.openReward(), { size: 22, fill: 0x92400e }));
+    else if (run.spoils) L(button(this, 190 + (W - 16 - 190) / 2, SHOP_BOTTOM, W - 16 - 190, 54, `🎁 Spoils: 1 of 3 ${run.spoils.tier} items or 🪙 ${run.spoils.gold}`, () => this.openSpoils(), { size: 20, fill: 0x92400e }));
+    else if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
     else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
 
     // ---- board ----
@@ -365,26 +408,74 @@ export class ShopScene extends Phaser.Scene {
 
     // ---- fight ----
     // Fight sits beside this round's opponent pool (Roger, Dec 1: see which champions you might face).
-    this.renderPool(24, H - 14 - FIGHT_H, POOL_W, FIGHT_H);
-    const fx = 24 + POOL_W + 12;
-    L(button(this, (fx + W - 24) / 2, H - 14 - FIGHT_H / 2, W - 24 - fx, FIGHT_H, '⚔️  Fight!', () => this.startFight(), { fill: 0x9a3412, size: 34 }));
+    // Gauntlet (Roger, Dec 2): the next boss instead, so you can scout it from round 1.
+    // Gauntlet rounds between bosses (Roger, Dec 3): the opponent pool too, with a small next-boss tile beside Fight.
+    const bossNow = !!bossFor(run);
+    const bossTile = isGauntlet(run) && !bossNow && !!nextBoss(run);
+    if (isGauntlet(run) && bossNow) this.renderBoss(24, H - 14 - FIGHT_H, POOL_W, FIGHT_H);
+    // Duo together round: the one opponent coming, so you can pick who fights it.
+    else if (duo && duoKind(run) === 'together') this.renderDailyFoe(togetherFoe(duo), 24, H - 14 - FIGHT_H, POOL_W, FIGHT_H);
+    else this.renderPool(24, H - 14 - FIGHT_H, POOL_W, FIGHT_H);
+    const fx = 24 + POOL_W + 12 + (bossTile ? 88 : 0);
+    if (bossTile) this.renderBossTile(24 + POOL_W + 12, H - 14 - FIGHT_H, 76, FIGHT_H);
+    L(button(this, (fx + W - 24) / 2, H - 14 - FIGHT_H / 2, W - 24 - fx, FIGHT_H, bossNow ? '👑  Fight the boss!' : duo && duoKind(run) === 'split' ? '⚔️  Fight! ×2' : '⚔️  Fight!', () => this.startFight(), { fill: bossNow ? 0x7c2d12 : 0x9a3412, size: bossNow ? 28 : 34 }));
     // Everything above is rebuilt on each change and never redrawn in place, so its shapes can be images:
     // a live Graphics is re-traced on every frame while you drag (battery).
     freezeStaticGraphics(this.layer);
     this.coach?.render(run);
   }
 
+  /** Gauntlet: the next boss (portrait, name, rounds to go); tap to scout its board. */
+  private renderBoss(x: number, y: number, w: number, h: number) {
+    const run = this.run;
+    const boss = nextBoss(run);
+    if (!boss) return;
+    const now = boss.round === run.round;
+    const box = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(now ? 0x3b1d0f : 0x2a2414, 1).fillRoundedRect(0, 0, w, h, 14);
+    g.lineStyle(now ? 3 : 2, C.gold, now ? 1 : 0.7).strokeRoundedRect(0, 0, w, h, 14);
+    box.add(g);
+    box.add(champIcon(this, 38, h / 2, boss.championId, 52).root);
+    const left = boss.round - run.round;
+    box.add(text(this, 74, 10, now ? '👑 BOSS FIGHT' : `👑 Boss in ${left} ${left === 1 ? 'round' : 'rounds'} (R${boss.round})`, 15, now ? '#fdba74' : '#fde68a', { fontStyle: 'bold' }));
+    box.add(fitText(text(this, 74, 30, bossName(boss), 17, '#f3efe0', { fontStyle: 'bold' }), w - 84));
+    // Boons for the lives you bring (Roger, Dec 3).
+    box.add(fitText(text(this, 74, 52, boonText(run.lives), 12, '#93c5fd'), w - 84));
+    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
+    box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); this.scout(boss); } });
+    this.layer.add(box);
+  }
+
+  /** Gauntlet, between bosses: the next boss's portrait and round; tap to scout it. */
+  private renderBossTile(x: number, y: number, w: number, h: number) {
+    const boss = nextBoss(this.run);
+    if (!boss) return;
+    const box = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.fillStyle(0x2a2414, 1).fillRoundedRect(0, 0, w, h, 14);
+    g.lineStyle(2, C.gold, 0.8).strokeRoundedRect(0, 0, w, h, 14);
+    box.add(g);
+    box.add(champIcon(this, w / 2, h / 2 - 7, boss.championId, 44).root);
+    box.add(text(this, w / 2, h - 4, `👑 R${boss.round}`, 13, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5, 1));
+    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
+    box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); this.scout(boss); } });
+    this.layer.add(box);
+  }
+
   /** Small portraits of the champions in this round's opponent pool; tap for details. */
   private renderPool(x: number, y: number, w: number, h: number) {
     if (this.run.tutorial) return this.renderTutorialFoe(x, y, w, h);
-    const slots = opponentPool(this.run);
+    const duo = isDuo(this.run) ? this.run : null;
+    // Duo split rounds: each champion meets its own opponent, drawn from its own pool.
+    const slots = opponentPool(this.run, duo ? duoSlotOf(duo, duo.championId) : 0);
     if (this.run.daily && slots[0]?.board) return this.renderDailyFoe(slots[0], x, y, w, h);
     const box = this.add.container(x, y);
     const g = this.add.graphics();
     g.fillStyle(C.panel, 1).fillRoundedRect(0, 0, w, h, 14);
     box.add(g);
     const ch = this.run.challenge;
-    box.add(text(this, w / 2, 11, ch ? `🎯 ${ch.ownerName}'s runs · beat ${ch.target} wins` : 'Possible opponents', 13, ch ? '#fde68a' : '#a59fc0').setOrigin(0.5));
+    box.add(text(this, w / 2, 11, ch ? `🎯 ${ch.ownerName}'s runs · beat ${ch.target} wins` : duo ? `${CHAMPIONS[duo.championId].name.split(/[ ,]/)[0]}'s possible opponents` : 'Possible opponents', 13, ch ? '#fde68a' : '#a59fc0').setOrigin(0.5));
     const d = 38, gap = slots.length > 1 ? (w - 12 - slots.length * d) / (slots.length - 1) : 0;
     slots.forEach((s, i) => {
       const cx = 6 + d / 2 + i * (d + gap), cy = h - 6 - d / 2;
@@ -414,7 +505,7 @@ export class ShopScene extends Phaser.Scene {
     box.add(g);
     box.add(champIcon(this, 36, h / 2, foe.championId, 50).root);
     box.add(damageBadge(this, 36 + 20, h / 2 - 20, foe.damage, 10));
-    box.add(text(this, 70, 12, 'Next opponent · tap to scout', 13, INK.gold));
+    box.add(text(this, 70, 12, isDuo(this.run) ? 'Coming up · tap to scout' : 'Next opponent · tap to scout', 13, INK.gold));
     const name = `${foeLabel(foe)} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
     box.add(text(this, 70, 32, name.length > 24 ? name.slice(0, 23) + '…' : name, 18, '#f3efe0', { fontStyle: 'bold' }));
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
@@ -492,6 +583,7 @@ export class ShopScene extends Phaser.Scene {
       const bz = this.add.zone(bx, by, 150, 34).setOrigin(0).setInteractive({ useHandCursor: true });
       bz.on('pointerup', () => { sfx.play('click'); showBuildInfo(this, champ, 60); });
       L(bz);
+      if (isDuo(run)) this.renderDuoInfo(run, INFO_Y + 162);
       if (mergeNames.length)
         L(text(this, 36, INFO_Y + ih - 22, `✨ Ready to combine: ${mergeNames.join(', ')}. Drag one part onto the other.`, 14, '#fde68a'));
       return;
@@ -533,6 +625,20 @@ export class ShopScene extends Phaser.Scene {
         this.selected = null;
         this.commit();
       }, { size: 18, fill: 0x7f1d1d }).setEnabled(sellable));
+      // Duo together round: give this item to the other champion (lands in their storage).
+      if (isDuo(run) && duoKind(run) === 'together') {
+        const why = giveProblem(run, uid);
+        const to = CHAMPIONS[run.duo.other.championId].name.split(/[ ,]/)[0];
+        const gb = button(this, btnL, BTN_Y, BTN_W, BTN_H, `🎁 Give ${to}`, () => {
+          const r = giveItem(run, uid!);
+          sfx.play(r.ok ? 'buy' : 'deny');
+          if (r.ok) floatText(this, btnL, INFO_Y - 10, `🎁 Sent to ${to}'s storage`, '#86efac', 20);
+          this.selected = null;
+          this.commit();
+        }, { size: 17, fill: 0x1e3a5f });
+        L(gb.setEnabled(!why));
+        if (why && !hasGivenNote(why)) L(text(this, btnL, BTN_Y + BTN_H / 2 + 4, why, 11, '#a59fc0', { align: 'center', wordWrap: { width: BTN_W + 20 } }).setOrigin(0.5, 0));
+      }
       // Always the item's full list of combines, even with a partner next to it (Roger).
       if (recipesUsing(defId).length) footerTop = footerStrip();
       else if (recipeLine) footerTop = footerLine(recipeLine);
@@ -968,10 +1074,134 @@ export class ShopScene extends Phaser.Scene {
       if (cx >= 0 && cy >= 0 && cx < BOARD_W && cy < BOARD_H) this.preview.fillRoundedRect(BX + cx * CELL + 3, BY + cy * CELL + 3, CELL - 6, CELL - 6, 8);
   }
 
+  /** Duo Gauntlet: the two champions as tabs in the header; tap the other one to shop for it. */
+  private renderDuoTabs(run: DuoRun, x0: number) {
+    const L = (o: Phaser.GameObjects.GameObject) => this.layer.add(o);
+    const d = 50;
+    const gifted = new Set((run.duo.gifts ?? []).map((g) => g.to));
+    run.duo.order.forEach((id, i) => {
+      const cx = x0 + d / 2 + 4 + i * (d + 16), cy = 34;
+      const on = id === run.championId;
+      const g = this.add.graphics();
+      g.fillStyle(on ? 0x3b2f63 : 0x1b1828, 1).fillCircle(cx, cy, d / 2 + 4);
+      g.lineStyle(on ? 4 : 2, on ? C.gold : 0x5b4f8a, 1).strokeCircle(cx, cy, d / 2 + 4);
+      L(g);
+      const icon = champIcon(this, cx, cy, id, d).root.setAlpha(on ? 1 : 0.55);
+      L(icon);
+      L(text(this, cx, 72, CHAMPIONS[id].name.split(/[ ,]/)[0], 12, on ? '#fde68a' : '#a59fc0', { fontStyle: on ? 'bold' : 'normal' }).setOrigin(0.5));
+      if (gifted.has(id)) L(text(this, cx + d / 2, cy - d / 2 + 4, '🎁', 16).setOrigin(0.5));
+      if (on) return;
+      const z = this.add.zone(cx - d / 2 - 6, 0, d + 12, 80).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        if (this.dragging) return;
+        sfx.play('click');
+        swapChampion(run);
+        this.selected = null;
+        this.selectedOffer = null;
+        this.commit();
+        if (needsUpgradePick(run.championId, run.round, run.board)) this.showUpgradePick();
+      });
+      L(z);
+    });
+  }
+
+  /** Duo Gauntlet lines in the champion panel: next round's income, and this round's gifts (with take back). */
+  private renderDuoInfo(run: DuoRun, y: number) {
+    const L = (o: Phaser.GameObjects.GameObject) => this.layer.add(o);
+    const { income, bonus } = duoIncome(run);
+    const kind = duoKind(run);
+    L(text(this, 36, y, `🪙 Next round: +${income} income for the pair${bonus ? ` +${bonus} together bonus` : ''}, +${winGoldText(run)} per win`, 15, hex(C.gold)));
+    const name = (id: string) => CHAMPIONS[id].name.split(/[ ,]/)[0];
+    let ly = y + 26;
+    const note = kind === 'split'
+      ? `Split round: ${name(run.duo.order[0])} fights, then ${name(run.duo.order[1])}. Tap a portrait up top to shop for the other.`
+      : kind === 'together'
+      ? 'Together round: pick who fights after you tap Fight. Each champion may give one item to the other (tap an item, then 🎁 Give).'
+      : 'Boss round: pick who fights the boss after you tap Fight.';
+    const t = text(this, 36, ly, note, 14, '#cfc8e8', { wordWrap: { width: W - 72 } });
+    L(t);
+    ly += t.height + 8;
+    for (const g of run.duo.gifts ?? []) {
+      L(text(this, 36, ly + 16, `🎁 ${name(g.from)} gave ${ITEM_BY_ID[g.defId]?.name ?? 'an item'} to ${name(g.to)}`, 15, '#86efac').setOrigin(0, 0.5));
+      L(button(this, W - 36 - 70, ly + 16, 140, 32, '↩ Take back', () => {
+        const r = takeBack(run, g.from);
+        sfx.play(r.ok ? 'click' : 'deny');
+        if (!r.ok && r.reason) floatText(this, W - 106, ly - 10, r.reason, '#fca5a5', 18);
+        this.commit();
+      }, { size: 14 }));
+      ly += 38;
+    }
+  }
+
+  /** Duo together and boss rounds: choose which champion fights, with the opponent in view. */
+  private pickFighter(run: DuoRun) {
+    const root = this.add.container(0, 0).setDepth(80);
+    const shade = this.add.rectangle(0, 0, W, H, 0x000000, 0.72).setOrigin(0).setInteractive();
+    root.add(shade);
+    const boss = bossFor(run);
+    const foe = boss ? null : togetherFoe(run);
+    const foeId = boss ? boss.championId : foe!.championId;
+    const foeName = boss ? bossName(boss) : foe!.kind === 'ghost' ? `👻 ${foe!.name ?? 'A player'}` : `🤖 ${foe!.botName ?? 'Bot'}`;
+    const PX = 32, PW = W - 64, PH = 640, PY = (H - PH) / 2;
+    const g = this.add.graphics();
+    g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 20);
+    g.lineStyle(3, boss ? C.gold : C.accent, 1).strokeRoundedRect(PX, PY, PW, PH, 20);
+    root.add(g);
+    root.add(text(this, W / 2, PY + 40, boss ? '👑 Who fights the boss?' : '🤝 Who fights?', 32, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
+    root.add(champIcon(this, PX + 70, PY + 112, foeId, 64).root);
+    root.add(text(this, PX + 116, PY + 92, 'Opponent', 15, '#a59fc0'));
+    root.add(fitText(text(this, PX + 116, PY + 112, `${foeName} · ${CHAMPIONS[foeId]?.name.split(/[ ,]/)[0] ?? ''}`, 22, '#f3efe0', { fontStyle: 'bold' }), PW - 140));
+    if (!boss) root.add(damageBadge(this, PX + 98, PY + 88, foe!.damage, 11));
+    const CW = (PW - 72) / 2, CY = PY + 170, CHh = 360;
+    run.duo.order.forEach((id, i) => {
+      const cx = PX + 24 + i * (CW + 24);
+      const board = id === run.championId ? run.board : run.duo.other.board;
+      const st = computeStats(id, run.round, board);
+      const champ = CHAMPIONS[id];
+      const cg = this.add.graphics();
+      cg.fillStyle(0x2a2440, 1).fillRoundedRect(cx, CY, CW, CHh, 16);
+      cg.lineStyle(3, 0x8b5cf6, 1).strokeRoundedRect(cx, CY, CW, CHh, 16);
+      root.add(cg);
+      root.add(champIcon(this, cx + CW / 2, CY + 62, id, 84).root);
+      root.add(fitText(text(this, cx + CW / 2, CY + 120, champ.name.split(',')[0], 22, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5, 0), CW - 20));
+      root.add(text(this, cx + CW / 2, CY + 156, `❤️ ${st.maxHp}   ⚔️ ${st.ad}   ✨ ${st.ap}\n🛡️ ${st.armor}   🧿 ${st.mr}`, 17, '#e7e2f7', { align: 'center' }).setOrigin(0.5, 0));
+      root.add(miniBoard(this, board, cx + 14, CY + 214, CW - 28, 90));
+      root.add(button(this, cx + CW / 2, CY + CHh - 30, CW - 28, 46, 'Send in', () => {
+        root.destroy();
+        this.goFight(duoFights(run, id));
+      }, { size: 20, fill: boss ? 0x7c2d12 : 0x9a3412 }));
+    });
+    root.add(button(this, W / 2, PY + PH - 40, 220, 50, 'Back', () => root.destroy(), { size: 20 }));
+  }
+
+  /** Starts a Duo Gauntlet round's fights (one, or two back to back on split rounds). */
+  private goFight(setups: ReturnType<typeof duoFights>) {
+    const run = this.run;
+    session.duo = { setups, index: 0 };
+    session.battle = setups[0];
+    sfx.play('fightStart');
+    saveRun(run);
+    this.scene.start('battle', {});
+  }
+
   private startFight() {
     const run = this.run;
     if (!this.allowed({ kind: 'fight' }, { x: W - 200, y: H - 90 })) return;
     if (needsUpgradePick(run.championId, run.round, run.board)) return this.showUpgradePick();
+    if (isDuo(run)) {
+      // Either champion may need Hektor's upgrade pick first.
+      const o = run.duo.other;
+      if (needsUpgradePick(o.championId, run.round, o.board)) {
+        swapChampion(run);
+        this.selected = null;
+        this.selectedOffer = null;
+        this.render();
+        return this.showUpgradePick();
+      }
+      if (duoKind(run) === 'split') return this.goFight(duoFights(run));
+      return this.pickFighter(run);
+    }
+    session.duo = null;
     session.battle = fight(run);
     sfx.play('fightStart');
     saveRun(run);
@@ -1062,3 +1292,7 @@ function showPoolInfo(scene: Phaser.Scene, slots: PoolSlot[], round: number, not
   });
   root.add(text(scene, W / 2, PY + PH - 26, 'Tap anywhere to close', 15, '#6b6585').setOrigin(0.5));
 }
+
+/** Give-button reasons that aren't worth a caption under a greyed button. */
+const hasGivenNote = (why: string) => why.startsWith('Items can only');
+const winGoldText = (run: DuoRun) => String(winGold(run));
