@@ -91,6 +91,8 @@ export class BattleScene extends Phaser.Scene {
   private done = false;
   /** In slow motion toward the killing blow, then playing the loser's death animation. */
   private slowmo = false;
+  /** The knockout and win lines were started (endLines). */
+  private endLinesSaid = false;
   private dying = false;
   private paused = false;
   /** Real ms of hitstop left: playback holds still while it runs down (ui/hitstop.ts). */
@@ -165,6 +167,7 @@ export class BattleScene extends Phaser.Scene {
     this.nextEvent = 0;
     this.done = false;
     this.slowmo = false;
+    this.endLinesSaid = false;
     this.dying = false;
     this.tweens.timeScale = 1;
     this.paused = false;
@@ -180,6 +183,7 @@ export class BattleScene extends Phaser.Scene {
     const ids = battle.champions ?? [run!.championId, 'brakka'];
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
+    voice.preloadMoments(this.champs.map((c) => c.id), ['win', 'ko']);
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -2300,6 +2304,18 @@ export class BattleScene extends Phaser.Scene {
     voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
   }
 
+  /**
+   * Fight-end voice (Roger, Dec 17): the loser's knockout line now, the winner's win line about 1.6 s later
+   * (after the knockout line if that runs longer). Both sides speak, ghosts and bots too.
+   */
+  private endLines() {
+    if (this.endLinesSaid) return;
+    this.endLinesSaid = true;
+    const winner = session.battle!.result.winner as Side;
+    const ko = voice.moment(this.champs[(1 - winner) as Side].id, 'ko', { interrupt: true }) ?? 0;
+    this.time.delayedCall(Math.max(1600, ko * 1000 + 250), () => voice.moment(this.champs[winner].id, 'win', { interrupt: true }));
+  }
+
   /** Wall bounces and the two balls knocking together, read from the snapshots (positions are clamped to the walls). */
   private bounceSounds() {
     const snaps = session.battle!.result.snapshots;
@@ -2394,6 +2410,7 @@ export class BattleScene extends Phaser.Scene {
     const ball = this.balls[loser];
     voice.stop();
     sfx.play('death', won ? 0.8 : 1);
+    this.endLines();
     this.shieldRing[loser].clear();
     // The loser's orbiting weapon goes with them.
     const { pos, wpn } = this.stateAt();
@@ -2615,6 +2632,7 @@ export class BattleScene extends Phaser.Scene {
     if (!deathPlayed) {
       voice.stop();
       sfx.play('death', won ? 0.8 : 1);
+      this.endLines();
     }
     this.time.delayedCall(450, () => sfx.play(won ? 'win' : 'lose'));
 
