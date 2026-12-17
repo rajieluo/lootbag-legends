@@ -33,8 +33,8 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
       { stat: 'hp', why: 'More HP means a bigger max HP shield, and he lasts long enough to taunt again.' },
       { stat: 'ad', why: 'Shield Bash and his basic attacks hit harder, so taunted enemies take real damage.' },
     ],
-    item: 'angels_bargain',
-    why: 'Attack damage and armor in one item, and the revive gives Brakka a second taunt cycle.',
+    item: 'colossus_maul',
+    why: 'Attack damage and a big chunk of HP, and Crushing Blow adds max HP damage and a stun to his sword swings.',
   },
   lyra: {
     stats: [
