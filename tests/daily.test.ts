@@ -157,10 +157,14 @@ describe('daily challenge', () => {
     }).reduce((a, b) => a + b, 0);
     expect(bagOffers('2026-12-20', 'bags')).toBe(bagOffers('2026-12-20', 'rich'));
     expect(bagOffers('2026-12-15', 'bags')).toBeGreaterThan(bagOffers('2026-12-15', 'rich') * 1.3);
-    // Slamming: a combine drops a free part in storage; the same moves get the same part.
+    // Slamming (Roger, Dec 17): every second combine drops a free part in storage; the same moves get the same part.
     const slam = () => {
       const r = tw('slam');
       const rec = RECIPES.find((x) => ITEM_BY_ID[x.a]?.rarity === 'Common' && ITEM_BY_ID[x.b]?.rarity === 'Common' && !ITEM_BY_ID[x.a].champion && !ITEM_BY_ID[x.b].champion)!;
+      r.bench = [{ uid: 800, defId: rec.a, rot: 0 }, { uid: 801, defId: rec.b, rot: 0 }];
+      const first = combineOnto(r, 800, 801);
+      expect(first.result).toBe(rec.result);
+      expect(first.bonus).toBeUndefined();
       r.bench = [{ uid: 900, defId: rec.a, rot: 0 }, { uid: 901, defId: rec.b, rot: 0 }];
       const res = combineOnto(r, 900, 901);
       expect(res.result).toBe(rec.result);

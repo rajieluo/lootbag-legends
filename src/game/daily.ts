@@ -36,7 +36,7 @@ export const TWISTS: Twist[] = [
   { id: 'refund', icon: '💸', name: 'Full Refund', text: 'Items sell back for what they cost.' },
   { id: 'lucky', icon: '✨', name: 'Lucky Shop', text: 'Rare and Epic items show up twice as often.' },
   { id: 'orchard', icon: '🍎', name: 'Orchard', text: 'Start with 3 Apples in storage.' },
-  { id: 'slam', icon: '🔨', name: 'Slamming', text: 'Each item you combine gives a free random part.' },
+  { id: 'slam', icon: '🔨', name: 'Slamming', text: 'Every second item you combine gives a free random part.' },
   { id: 'sale', icon: '🏷️', name: 'Sale Day', text: 'Shop items that cost 4 gold or more cost 1 less.' },
 ];
 /** How many twists were in the rotation before TWISTS_V2_FROM. */
