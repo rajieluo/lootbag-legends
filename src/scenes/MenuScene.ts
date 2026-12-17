@@ -19,7 +19,7 @@ import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
 import { volumeSlider } from '../ui/soundButton';
-import { sfx } from '../audio/sfx';
+import { sfx, voice } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
 import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
@@ -205,7 +205,14 @@ export class MenuScene extends Phaser.Scene {
       // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
       this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
-        .on('pointerup', () => { if (c.id !== this.picked) { sfx.play('click'); this.pick(c.id); } });
+        .on('pointerup', () => {
+          if (c.id === this.picked) return;
+          sfx.play('click');
+          this.pick(c.id);
+          // Pick line (Roger, Dec 17), only on a tap, so opening the menu stays quiet.
+          voice.preloadMoments(this.champs.map((ch) => ch.id), ['pick']);
+          voice.moment(c.id, 'pick', { interrupt: true });
+        });
     });
     locked.forEach((_c, j) => {
       const i = this.champs.length + j;

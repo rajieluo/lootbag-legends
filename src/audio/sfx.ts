@@ -7,6 +7,7 @@
  */
 
 import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
+import { ULT_VOICE, randomVoiceLine, type VoiceMoment } from '../data/voiceLines';
 import { SOUND_VARIANTS, sfxMode } from '../data/soundFiles';
 
 const KEY = 'backpack-battler:audio';
@@ -916,16 +917,17 @@ class Voice {
   }
 
   /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
-    if (sfx.level <= 0) return;
+  /** Returns how long the line takes in seconds (an estimate for the robot voice), or null if nothing was said. */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}): number | null {
+    if (sfx.level <= 0) return null;
     const now = performance.now();
-    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    if (now < this.busyUntil && !opts.interrupt) return null; // don't talk over a line that is still playing
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
-      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }
+      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return dur; }
     }
-    if (!this.supported) return;
+    if (!this.supported) return null;
     try {
       const u = new SpeechSynthesisUtterance(line);
       u.pitch = opts.pitch ?? 1;
@@ -935,8 +937,23 @@ class Voice {
       if (pick) u.voice = pick;
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
-      this.busyUntil = now + 300 + line.length * 70 / (opts.rate ?? 1);
-    } catch { /* ignore */ }
+      const est = (300 + line.length * 70 / (opts.rate ?? 1)) / 1000;
+      this.busyUntil = now + est * 1000;
+      return est;
+    } catch { return null; }
+  }
+
+  /** A champion's pick, win or knockout line (a random one), in their voice. Same return as say(). */
+  moment(champId: string, set: VoiceMoment, opts: { interrupt?: boolean } = {}): number | null {
+    const v = ULT_VOICE[champId];
+    const lines = v?.[set];
+    if (!v || !lines?.length) return null;
+    return this.say(lines[randomVoiceLine(lines.length)], { pitch: v.pitch, rate: v.rate, voice: v.voice, ...opts });
+  }
+
+  /** Start decoding a champion's lines for these moments. */
+  preloadMoments(champIds: string[], sets: VoiceMoment[]) {
+    this.preload(champIds.flatMap((id) => sets.flatMap((set) => ULT_VOICE[id]?.[set] ?? [])));
   }
 
   stop() {
