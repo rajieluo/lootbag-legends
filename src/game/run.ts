@@ -53,6 +53,8 @@ export interface RunState {
   bench: Owned[];
   shop: Offer[];
   rerolls: number;
+  /** Slamming daily twist: combines made this run (a free part every other one). */
+  slamCombines?: number;
   uidCounter: number;
   history: RoundRecord[];
   /** Id of this run in the ghost pool (async PvP). Older saves get one on load. */
@@ -753,11 +755,14 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
 }
 
 /**
- * Slamming daily twist: every combine drops a random part into storage (or the backpack if storage is
+ * Slamming daily twist: every second combine (Roger, Dec 17) drops a random part into storage (or the backpack if storage is
  * full; none if neither has room). Seeded by run, round and uid counter, so the same moves get the same parts.
  */
 function slamBonus(run: RunState): string | undefined {
   if (run.daily?.twist !== 'slam') return undefined;
+  // Every other combine (Roger, Dec 17): the 2nd, 4th, 6th...
+  run.slamCombines = (run.slamCombines ?? 0) + 1;
+  if (run.slamCombines % 2) return undefined;
   const parts = slamParts(run.championId);
   if (!parts.length) return undefined;
   const defId = new Rng(hashSeed(run.seed, 'slam', run.round, run.uidCounter)).pick(parts);
