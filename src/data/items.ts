@@ -16,7 +16,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+3 AD per adjacent Weapon.', adjWeaponAd: 3, synergy: { needs: 'weapon', max: 4 } },
   { kind: 'item', id: 'stamina_tonic', name: 'Stamina Tonic', rarity: 'Common', w: 1, h: 1, tags: ['Potion'], icon: '🥤',
     desc: '+25 start mana. +50% attack speed for the first 10s. Used up after the fight. Unique.', stats: { mana: 25 }, haste: { as: 0.5, duration: 10 } },
-  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙',
+  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙', price: 5,
     desc: '+1 gold per round. +5% crit.', goldPerRound: 1, stats: { crit: 0.05 } },
   // Health
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
