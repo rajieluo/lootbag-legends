@@ -48,6 +48,8 @@ export interface ItemDef {
   stats?: Stats;
   /** Overrides the rarity price (big bases and finished items). */
   price?: number;
+  /** Overrides the sell value (normally half the price, rounded down). */
+  sell?: number;
   /** Your basic attacks crit for this multiplier instead of 1.75x. */
   critMult?: number;
   /** Healing from lifesteal above max HP becomes shield, up to this cap. */
