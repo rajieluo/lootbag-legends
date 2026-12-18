@@ -213,13 +213,35 @@ const itemWeight = (i: ItemDef, championId: string) => (i.champion === championI
  */
 export const CORE_COMPONENTS = new Set(['ga_sword', 'big_staff']);
 export const CORE_COMPONENT_BOOST = 3;
+/**
+ * Damage-type odds (Roger, Dec 18): magic champions see physical Rare/Epic damage items (H.A. Sword, Crimson Drinker...)
+ * less often, and physical champions see magic ones less often, at this weight vs an ordinary item. An off-type core
+ * component loses its boost too. Mixed champions (no `damage` on the champion) see everything evenly.
+ */
+export const OFF_TYPE_WEIGHT = 0.5;
+/** Which damage type a Rare/Epic item is for: AP items are magic; AD, attack speed or big crit without AP is physical. */
+export function itemDamageType(i: ItemDef): 'physical' | 'magic' | null {
+  if (i.rarity !== 'Rare' && i.rarity !== 'Epic') return null;
+  const s = i.stats ?? {};
+  const ap = s.ap ?? 0, ad = s.ad ?? 0;
+  if (ap > 0 && ad <= 0) return 'magic';
+  if (ap <= 0 && (ad > 0 || (s.as ?? 0) > 0 || (s.crit ?? 0) >= 0.15)) return 'physical';
+  return null;
+}
+export const isOffType = (i: ItemDef, championId: string): boolean => {
+  const own = CHAMPIONS[championId]?.damage;
+  const t = own && itemDamageType(i);
+  return !!t && t !== own;
+};
 export function tierWeights(list: ItemDef[], championId: string): number[] {
-  const base = list.map((i) => itemWeight(i, championId));
+  const off = list.map((i) => isOffType(i, championId));
+  const base = list.map((i, k) => itemWeight(i, championId) * (off[k] ? OFF_TYPE_WEIGHT : 1));
+  const boosted = list.map((i, k) => CORE_COMPONENTS.has(i.id) && !off[k]);
   const boost = CORE_COMPONENT_BOOST;
-  const B = list.reduce((s, i, k) => s + (CORE_COMPONENTS.has(i.id) ? base[k] : 0), 0);
+  const B = list.reduce((s, _i, k) => s + (boosted[k] ? base[k] : 0), 0);
   const O = base.reduce((s, w) => s + w, 0) - B;
   const m = B > 0 && O > (boost - 1) * B ? (boost * O) / (O - (boost - 1) * B) : boost;
-  return list.map((i, k) => (CORE_COMPONENTS.has(i.id) ? base[k] * m : base[k]));
+  return list.map((_i, k) => (boosted[k] ? base[k] * m : base[k]));
 }
 
 /** The pool minus any Legendary already in `owned` (each Legendary is one per run, for players and bots). */

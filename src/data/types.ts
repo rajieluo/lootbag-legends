@@ -542,6 +542,8 @@ export interface ChampionDef {
   name: string;
   title: string;
   role: string;
+  /** Main damage type, for shop odds: off-type Rare/Epic damage items show up less (OFF_TYPE_WEIGHT in run.ts). Leave out for mixed damage (Pebble). */
+  damage?: 'physical' | 'magic';
   baseHp: number;
   hpPerRound: number;
   baseAd: number;
