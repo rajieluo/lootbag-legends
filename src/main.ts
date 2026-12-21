@@ -15,6 +15,7 @@ import { loadChampionArt } from './ui/championView';
 import { loadArenaArt } from './ui/arenaView';
 import { installFrameRate } from './ui/frameRate';
 import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
+import { arena3dEnabled } from './arena3d/settings';
 import cinzelUrl from '@fontsource/cinzel/files/cinzel-latin-700-normal.woff2?url';
 
 installSingleTouch();
@@ -41,6 +42,9 @@ void loadFonts().then(() => {
     type: Phaser.AUTO,
     parent: 'game',
     backgroundColor: C.bg,
+    // With 3D fights the arena is drawn on its own canvas under this one, so this canvas must be see-through
+    // (the page behind it is the same colour as backgroundColor, so every other screen looks the same).
+    transparent: arena3dEnabled(),
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene],

@@ -1,0 +1,477 @@
+import * as THREE from 'three';
+import { instance } from './assets';
+import { Batches, lookQuat } from './batch';
+
+/**
+ * One-shot fight effects (a port of the Roblox version's ArenaFx): the flashes that go with skills (rings, bursts,
+ * thrusts, streaks), sparks, smoke, explosions, Pebble's stone and Brakka's iron. Each effect is a small function
+ * that draws itself into the frame's batches while it lasts. Positions are world positions on the arena floor;
+ * sizes are studs; angles are radians in the sim's convention (0 is +X, a quarter turn is +Z).
+ */
+type V3 = THREE.Vector3;
+type At = () => V3;
+type Col = THREE.ColorRepresentation;
+interface Running { t0: number; dur: number; step: (q: number, dt: number) => void; done?: () => void }
+
+const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const easeOut = (q: number) => 1 - (1 - q) ** 3;
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const rnd = Math.random;
+const mix = (a: Col, b: Col, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+
+const T1 = v(), T2 = v(), T3 = v(), T4 = v(), T5 = v();
+const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
+const M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4();
+const E1 = new THREE.Euler();
+const Y = v(0, 1, 0);
+
+const FIRE = [0xffec82, 0xffa032, 0xf0501e];
+const DEBRIS = [0x3c383e, 0x605854, 0x282428];
+export const STONE = [0x5b4e42, 0x8a7a66, 0xb3a58f];
+export const SAND = 0xd6a76c;
+export const IRON = [0xbac2ce, 0x78808e, 0xe2e8f0];
+const CHALLENGE_RED = 0xef4444;
+
+export interface ChunkOpts { speed?: number; life?: number; size?: number; up?: number; gravity?: number; lit?: boolean; flat?: boolean }
+export interface SpikeOpts { height?: number; width?: number; dur?: number; delay?: number; turn?: number; grow?: number; colors?: number[] }
+
+export class Fx {
+  /** Seconds of effect time: runs with the frames that are drawn, so a paused fight holds its effects still. */
+  clock = 0;
+  private list: Running[] = [];
+  private loops: ((dt: number) => boolean)[] = [];
+  private timers: { at: number; fn: () => void }[] = [];
+
+  constructor(readonly b: Batches, private scene: THREE.Object3D) {}
+
+  /** Calls step(q) every frame with q going 0..1 over dur seconds, then done(). */
+  run(dur: number, step: (q: number, dt: number) => void, done?: () => void) {
+    this.list.push({ t0: this.clock, dur, step, done });
+  }
+
+  /** Calls step every frame until it returns false. */
+  loop(step: (dt: number) => boolean) {
+    this.loops.push(step);
+  }
+
+  after(seconds: number, fn: () => void) {
+    this.timers.push({ at: this.clock + seconds, fn });
+  }
+
+  /** Draws every running effect into the batches. Call between Batches.begin() and end(). */
+  update(dt: number) {
+    this.clock += dt;
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      if (this.timers[i].at <= this.clock) this.timers.splice(i, 1)[0].fn();
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const e = this.list[i];
+      const q = (this.clock - e.t0) / e.dur;
+      if (q >= 1) {
+        this.list.splice(i, 1);
+        e.done?.();
+      } else e.step(Math.max(0, q), dt);
+    }
+    for (let i = this.loops.length - 1; i >= 0; i--) if (!this.loops[i](dt)) this.loops.splice(i, 1);
+  }
+
+  /** True while anything is still playing. */
+  get busy() {
+    return this.list.length > 0 || this.loops.length > 0 || this.timers.length > 0;
+  }
+
+  clear() {
+    for (const e of this.list) e.done?.();
+    this.list.length = this.loops.length = this.timers.length = 0;
+  }
+
+  /** A thin ring on the floor growing from r0 to r1 and fading out. at() gives its centre each frame. */
+  ring(at: At, r0: number, r1: number, color: Col, dur = 0.35) {
+    this.run(dur, (q) => {
+      const c = at();
+      this.b.ring(T1.set(c.x, c.y + 0.12, c.z), Math.max(0.05, r0 + (r1 - r0) * easeOut(q)), color, 1 - Math.max(0, (q - 0.5) / 0.5));
+    });
+  }
+
+  /** A ball of light (or shadow, when lit) swelling to radius r and fading. */
+  burst(pos: V3, r: number, color: Col, dur = 0.35, lit = false) {
+    const p = pos.clone();
+    this.run(dur, (q) => this.b.ball(p, 2 * r * easeOut(q), color, 0.75 * (1 - q), lit));
+  }
+
+  /** A streak of light along the floor from a to b that thins out (a dash). */
+  streak(a: V3, b: V3, color: Col, width = 1.6, dur = 0.4) {
+    if (a.distanceTo(b) < 0.1) return;
+    const p0 = a.clone().setY(a.y + 0.4), p1 = b.clone().setY(b.y + 0.4);
+    this.run(dur, (q) => this.b.beam(p0, p1, width * (1 - q), 0.3, color, 0.7 * (1 - q)));
+  }
+
+  /** Something shoved from one fighter into the other: a flat plate (a shield bash) or a ball (a fist). */
+  thrust(from: At, to: At, r: number, color: Col, shape: 'plate' | 'ball', dur = 0.26) {
+    this.run(dur, (q) => {
+      const a = T1.copy(from()).setY(from().y + 2), b = T2.copy(to()).setY(to().y + 2);
+      const k = Math.min(1, q / 0.6);
+      const pos = T3.lerpVectors(a, b, k * k);
+      const op = 1 - Math.max(0, (q - 0.6) / 0.4);
+      if (shape === 'ball') this.b.ball(pos, 2 * r, color, op, true);
+      else if (a.distanceTo(b) > 0.05) this.b.add('box', pos, lookQuat(Q1, a, b), 2.4 * r, 2.4 * r, 0.5, color, op);
+    });
+  }
+
+  /**
+   * A bag weapon whipped once around its owner (Varrie's My Best Weapon): grip at the body's edge, pointing out,
+   * sized so it spans the swing's reach. start: the angle the swing begins at; sweep: how far it turns. With no
+   * model for the weapon only the arc is shown.
+   */
+  swing(at: At, bodyR: number, reach: number, start: number, sweep: number, weaponId: string | null, dur = 0.34) {
+    const mats: [THREE.Material, THREE.Material] = [
+      new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true }),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, toneMapped: false }),
+    ];
+    const m = weaponId ? instance(weaponId, { materials: mats }) : null;
+    if (m) {
+      const box = new THREE.Box3().setFromObject(m.root);
+      m.root.scale.setScalar(clamp((reach + 1) / Math.max(1, box.max.x), 0.4, 4));
+      this.scene.add(m.root);
+    }
+    this.run(dur, (q) => {
+      const a = start + sweep * easeOut(q);
+      const c = at();
+      const out = Math.max(0, (q - 0.7) / 0.3);
+      if (m) {
+        m.root.position.set(c.x + Math.cos(a) * bodyR, c.y + 1.8, c.z + Math.sin(a) * bodyR);
+        m.root.rotation.set(0, -a, 0);
+        mats[0].opacity = mats[1].opacity = 1 - out;
+      }
+      this.b.ball(T1.set(c.x + Math.cos(a) * (bodyR + reach), c.y + 1.8, c.z + Math.sin(a) * (bodyR + reach)), 1.2, 0xf0f4ff, 0.8 * (1 - out));
+    }, () => {
+      if (m) this.scene.remove(m.root);
+      mats[0].dispose();
+      mats[1].dispose();
+    });
+    this.ring(at, bodyR, bodyR + reach, 0xe2e8f0, dur);
+  }
+
+  /** n chunky shards flung out from pos that fall, shrink and vanish. colors: one is picked per shard. */
+  chunks(pos: V3, n: number, colors: Col[], o: ChunkOpts = {}) {
+    const speed = o.speed ?? 14, life = o.life ?? 0.45, size = o.size ?? 0.6, g = o.gravity ?? 40;
+    const list = [] as { pos: V3; vel: V3; s: number; color: Col; rot: THREE.Quaternion; spin: THREE.Quaternion }[];
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * 2 * Math.PI;
+      const sp = speed * (0.45 + 0.55 * rnd());
+      list.push({
+        pos: pos.clone(),
+        vel: v(Math.cos(a) * sp, o.flat ? 0 : (o.up ?? 8) * (0.4 + rnd()), Math.sin(a) * sp),
+        s: size * (0.6 + 0.8 * rnd()),
+        color: colors[Math.floor(rnd() * colors.length)],
+        rot: new THREE.Quaternion().setFromEuler(E1.set(rnd() * 6, rnd() * 6, rnd() * 6)),
+        spin: new THREE.Quaternion().setFromEuler(E1.set(rnd() * 0.3, rnd() * 0.3, 0)),
+      });
+    }
+    this.run(life, (q, dt) => {
+      const step = Math.min(0.05, dt);
+      for (const c of list) {
+        c.vel.y -= g * step;
+        c.pos.addScaledVector(c.vel, step);
+        c.rot.multiply(c.spin);
+        const s = Math.max(0.05, c.s * (1 - q * q));
+        this.b.add('box', c.pos, c.rot, s, s, s, c.color, 1, o.lit);
+      }
+    });
+  }
+
+  /** Grey puffs that drift up, swell and thin out. */
+  smoke(pos: V3, r: number, n = 5, color: Col = 0x68626a, dur = 0.9) {
+    const list = [] as { at: V3; rise: number; s: number; color: THREE.Color }[];
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * 2 * Math.PI, d = r * 0.5 * rnd();
+      list.push({ at: v(pos.x + Math.cos(a) * d, pos.y + 0.6, pos.z + Math.sin(a) * d), rise: 3 + 4 * rnd(), s: r * (0.5 + 0.5 * rnd()), color: mix(color, 0x000000, rnd() * 0.3) });
+    }
+    this.run(dur, (q) => {
+      for (const c of list) this.b.ball(T1.set(c.at.x, c.at.y + c.rise * q, c.at.z), c.s * (0.4 + 0.9 * easeOut(q)), c.color, 0.6 * (1 - q), true);
+    });
+  }
+
+  /** A dark patch burnt into the floor that fades away. */
+  scorch(pos: V3, r: number, dur = 2.5, color: Col = 0x1c181a) {
+    const p = pos.clone().setY(pos.y + 0.08);
+    this.run(dur, (q) => this.b.disc(p, r, 0.1, color, 0.65 * (1 - Math.max(0, (q - 0.4) / 0.6)), true));
+  }
+
+  /** A bomb going off: white flash, fireball, shockwave on the floor, burning shards, debris, smoke and a scorch mark. */
+  explosion(pos: V3, r: number) {
+    const c = pos.clone().setY(pos.y + 1.2);
+    const p = pos.clone();
+    this.burst(c, r * 0.55, 0xfffae1, 0.14);
+    this.burst(c, r * 0.95, 0xff9628, 0.34);
+    this.burst(c, r * 0.7, 0xe6461e, 0.45);
+    this.ring(() => p, r * 0.3, r * 1.7, 0xffdc96, 0.4);
+    this.chunks(c, 12, FIRE, { speed: 5 * r, life: 0.55, size: 0.22 * r, up: 14 });
+    this.chunks(c, 7, DEBRIS, { speed: 3.5 * r, life: 0.7, size: 0.2 * r, up: 18, lit: true });
+    this.smoke(p, r * 0.6, 5);
+    this.scorch(p, r * 0.8);
+  }
+
+  /** Sparks where a blow lands. big: a critical hit. */
+  impact(pos: V3, color: Col, big = false) {
+    this.chunks(pos, big ? 10 : 5, [color, mix(color, 0xffffff, 0.6)], { speed: big ? 22 : 13, life: big ? 0.4 : 0.28, size: big ? 0.6 : 0.4, up: 6 });
+    if (big) this.burst(pos, 2.4, mix(color, 0xffffff, 0.5), 0.2);
+  }
+
+  /**
+   * The bright crescent a blade leaves in the air: an arc at radius r around at(), centred on angle and reaching
+   * half to each side. It is drawn in the direction of the cut and then thins out.
+   */
+  slash(at: At, r: number, angle: number, half: number, color: Col, dur = 0.28, height = 2.6) {
+    const n = 9;
+    const len = Math.abs((2 * half * r) / n) * 1.15;
+    this.run(dur, (q) => {
+      const c = at();
+      const head = Math.min(1, q / 0.45);
+      for (let i = 1; i <= n; i++) {
+        const u = (i - 0.5) / n;
+        if (u > head) continue;
+        const a = angle - half + 2 * half * u;
+        // thick in the middle, pointed at both ends
+        const w = 1.5 * Math.sin(Math.PI * u) + 0.15;
+        Q1.setFromAxisAngle(Y, -a);
+        this.b.add('box', T1.set(c.x + Math.cos(a) * r, c.y + height, c.z + Math.sin(a) * r), Q1, w * (1 - 0.6 * q), 0.25, len, color, 0.9 * (1 - Math.max(0, (q - 0.4) / 0.6)));
+      }
+    });
+  }
+
+  // ---------- stone (Pebble) ----------
+
+  /** Stone chips flying out of a point (a boulder landing, blocking or crumbling). spread: how far they fly. */
+  rubble(pos: V3, n: number, spread: number, size = 0.55) {
+    this.chunks(T4.set(pos.x, pos.y + 0.5, pos.z), n, STONE, { speed: Math.max(8, spread * 3.2), life: 0.6, size, up: 13, gravity: 46, lit: true });
+  }
+
+  /** A low cloud of dust kicked up at a point on the floor. */
+  dust(pos: V3, r: number, n = 5) {
+    this.smoke(pos, r, n, 0xc4b08e, 0.7);
+  }
+
+  /** Cracks split the floor: n jagged dark lines fanning out from pos around `angle`, each about len long. */
+  cracks(pos: V3, angle: number, len: number, n = 5, dur = 0.8) {
+    const segs = [] as { a: V3; b: V3; w: number; glow: boolean }[];
+    for (let i = 1; i <= n; i++) {
+      const a = angle + (i - (n + 1) / 2) * 0.42 + (rnd() - 0.5) * 0.2;
+      let at = pos.clone().setY(pos.y + 0.09);
+      const seg = (len / 3) * (0.8 + 0.5 * rnd());
+      for (let j = 1; j <= 3; j++) {
+        const aj = a + (rnd() - 0.5) * 0.7;
+        const nxt = v(at.x + Math.cos(aj) * seg, at.y, at.z + Math.sin(aj) * seg);
+        segs.push({ a: at, b: nxt, w: 0.75 - 0.17 * j, glow: j === 1 });
+        at = nxt;
+      }
+    }
+    this.run(dur, (q) => {
+      const op = 0.9 * (1 - Math.max(0, (q - 0.4) / 0.6));
+      for (const s of segs) {
+        this.b.beam(s.a, s.b, s.w, 0.06, 0x1c1712, op, true);
+        // a glowing seam inside the widest part of each crack
+        if (s.glow) this.b.beam(s.a, s.b, s.w * 0.35, 0.07, 0xfdba74, op * 0.9);
+      }
+    });
+  }
+
+  /**
+   * A ring of n stone shards that burst out of the floor around at() at radius r and sink back. Each is a chunky
+   * pointed slab that juts up and outward, so it reads as a spike from the fight camera above; every other one is longer.
+   */
+  spikes(at: At, r: number, n: number, o: SpikeOpts = {}) {
+    const height = o.height ?? 2.4, width = o.width ?? 1.1, dur = o.dur ?? 0.5;
+    const turn = o.turn ?? rnd() * 2 * Math.PI;
+    const set = o.colors ?? STONE;
+    const list = [] as { color: THREE.Color; dark: THREE.Color; ang: number; len: number; tilt: number; w: number }[];
+    for (let i = 1; i <= n; i++) {
+      const color = new THREE.Color(set[i % set.length]);
+      // two wedges back to back make one pointed slab; the second is a shade darker so the ridge shows
+      list.push({ color, dark: mix(color, 0x000000, 0.18), ang: turn + (i / n) * 2 * Math.PI + (rnd() - 0.5) * 0.25, len: height * (i % 2 === 0 ? 1 : 0.68), tilt: 0.75 + 0.3 * rnd(), w: width * (0.85 + 0.3 * rnd()) });
+    }
+    const play = () => this.run(dur, (q) => {
+      const c = at();
+      // out fast, hold, sink back
+      const up = q < 0.22 ? easeOut(q / 0.22) : q < 0.6 ? 1 : 1 - ((q - 0.6) / 0.4) ** 2;
+      const rr = r + (o.grow ?? 0) * q;
+      for (const k of list) {
+        const len = Math.max(0.1, k.len * up);
+        const out = T1.set(Math.cos(k.ang), 0, Math.sin(k.ang));
+        const dir = T2.set(out.x * Math.cos(k.tilt), Math.sin(k.tilt), out.z * Math.cos(k.tilt));
+        const side = T3.set(-out.z, 0, out.x);
+        // the slab's frame: -Z runs to the tip, Y across its width, X through its thickness
+        const zAxis = T4.copy(dir).negate();
+        M1.makeBasis(T5.crossVectors(side, zAxis), side, zAxis);
+        M1.setPosition(c.x + out.x * rr + dir.x * (len / 2 - 0.3), c.y + dir.y * (len / 2 - 0.3), c.z + out.z * rr + dir.z * (len / 2 - 0.3));
+        M3.makeScale(k.w * 0.6, k.w / 2, len);
+        M2.makeTranslation(0, k.w / 4, 0);
+        this.b.put('wedge', M2.premultiply(M1).multiply(M3), k.color, 1, true);
+        M2.makeRotationZ(Math.PI).setPosition(0, -k.w / 4, 0);
+        this.b.put('wedge', M2.premultiply(M1).multiply(M3), k.dark, 1, true);
+      }
+    });
+    if ((o.delay ?? 0) > 0) this.after(o.delay!, play);
+    else play();
+  }
+
+  /** Growth (Pebble): stone shards push up around him and a band of sand spreads as he gets bigger. */
+  growth(at: At, r: number) {
+    this.ring(at, r + 0.4, r + 2.4, SAND, 0.45);
+    this.spikes(at, r + 0.2, 8, { height: 2 + r * 0.6, width: 0.9 + r * 0.25, dur: 0.55, grow: 0.6 });
+  }
+
+  /**
+   * Rockfist (Pebble): a great stone fist drops out of the sky onto the enemy. to() is the enemy's ground position
+   * each frame (the fist follows them), from() the puncher's, size the fist's width. onLand(pos, angle) runs once
+   * when it hits: angle is the direction of the punch.
+   */
+  fist(from: At, to: At, size: number, onLand: (pos: V3, angle: number) => void) {
+    // Built pointing along -Z (the knuckles lead), 2.2 wide. The camera looks down on the back of the hand.
+    const blocks: [number, number, number, number, number, number, number][] = [
+      [2.2, 1.5, 2.0, 0, 0, 0, STONE[2]],
+      [1.6, 1.3, 1.1, 0, 0, 1.5, STONE[1]], // wrist
+      [1.9, 1.5, 0.35, 0, 0, 0.95, 0xd6a76c], // a bronze band round the wrist
+      [0.6, 0.7, 1.3, 1.35, -0.2, -0.45, STONE[2]], // thumb
+    ];
+    for (let i = 0; i < 4; i++) {
+      blocks.push([0.48, 0.62, 0.7, -0.81 + i * 0.54, 0.5, -1.15, 0xe2d8c6]); // knuckles
+      blocks.push([0.48, 0.8, 0.5, -0.81 + i * 0.54, -0.3, -1.2, STONE[1]]); // fingers curled under
+    }
+    const s = size / 2.2;
+    let landed = false;
+    const DROP = 0.3;
+    this.run(0.6, (q) => {
+      const a = from(), b = to();
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const k = Math.min(1, q / DROP);
+      const fall = (1 - k * k) * (7 + size * 2);
+      // squash as it lands
+      const bump = q >= DROP && q < 0.42 ? Math.sin(((q - DROP) / 0.12) * Math.PI) * 0.14 : 0;
+      if (Math.hypot(dx, dz) > 0.05) lookQuat(Q1, b, T1.set(b.x + dx, b.y, b.z + dz));
+      else Q1.identity();
+      // knuckles down and forward: a punch from above
+      M1.compose(b, Q1, T2.set(1, 1, 1));
+      M2.makeRotationX(-0.9).setPosition(0, 2.6 + size * 0.3 + fall - bump * size, -size * 0.15);
+      M1.multiply(M2);
+      const op = 1 - (q < 0.65 ? 0.35 * (1 - k) : (q - 0.65) / 0.35);
+      for (const bl of blocks) {
+        M2.makeScale(bl[0] * s, bl[1] * s, bl[2] * s).setPosition(bl[3] * s, bl[4] * s, bl[5] * s);
+        this.b.put('box', M3.multiplyMatrices(M1, M2), bl[6], op, true);
+      }
+      if (!landed && q >= DROP) {
+        landed = true;
+        onLand(b.clone(), Math.atan2(dz, dx));
+      }
+    });
+  }
+
+  /**
+   * Landslide (Pebble's ultimate): the ground heaves outward from him. A wave of earth spreads from r0 to R while
+   * two rings of stone shards erupt as it passes, with rubble and dust.
+   */
+  landslide(at: At, r0: number, R: number) {
+    const c = at().clone();
+    this.ring(at, r0, R, SAND, 0.6);
+    this.ring(at, r0 * 0.6, R * 0.82, 0x5c3a1a, 0.6);
+    this.burst(T1.set(c.x, c.y + 1, c.z), r0 + 1.5, 0xfbbf24, 0.35);
+    // the earth itself: a brown disc that swells under the wave and fades
+    this.run(0.6, (q) => {
+      const p = at();
+      this.b.disc(T1.set(p.x, p.y + 0.07, p.z), r0 + (R - r0) * easeOut(q), 0.1, 0xa16207, 0.5 * (1 - q), true);
+    });
+    const turn = rnd() * 2 * Math.PI;
+    this.spikes(at, r0 + (R - r0) * 0.45, 7, { height: 4.2, width: 2, dur: 0.7, delay: 0.05, turn });
+    this.spikes(at, r0 + (R - r0) * 0.85, 9, { height: 5.6, width: 2.5, dur: 0.75, delay: 0.2, turn: turn + 0.35 });
+    this.rubble(c, 12, R * 0.8, 0.7);
+    for (let i = 1; i <= 5; i++) {
+      const a = turn + (i / 5) * 2 * Math.PI;
+      this.dust(T1.set(c.x + Math.cos(a) * R * 0.6, c.y, c.z + Math.sin(a) * R * 0.6), 2.2, 2);
+    }
+  }
+
+  // ---------- iron (Brakka) ----------
+
+  /**
+   * Ironclad Challenge (Brakka's ultimate): a red war cry rolls out from him to radius R while iron thorns burst
+   * out of the floor around him (his Thorns) and a steel-blue flash marks the shield.
+   */
+  challenge(at: At, r0: number, R: number) {
+    const c = at().clone();
+    this.ring(at, r0, R, CHALLENGE_RED, 0.5);
+    this.ring(at, r0 * 0.5, R * 0.75, 0x7f1d1d, 0.5);
+    this.ring(at, r0 + 2.2, r0 + 0.2, 0x93c5fd, 0.4);
+    this.burst(T1.set(c.x, c.y + r0, c.z), r0 + 1.6, 0xfca5a5, 0.3);
+    this.spikes(at, r0 + 0.1, 10, { height: 2.6 + r0 * 0.4, width: 0.8, dur: 0.75, turn: rnd() * 2 * Math.PI, colors: IRON });
+    this.chunks(T1.set(c.x, c.y + 0.6, c.z), 10, [CHALLENGE_RED, 0xffffff], { speed: 20, life: 0.4, size: 0.45, flat: true });
+  }
+
+  /**
+   * The taunt's chain (Ironclad Challenge): Brakka throws a chain that flies to the enemy, whips around them and
+   * pulls tight, and holds them on it until alive() turns false; then it snaps into flying links.
+   * from() is the thrower's chest, to() the centre of the enemy's body and rad() its radius, all read every frame.
+   * onCatch() runs once, when the chain first reaches the enemy.
+   */
+  chain(from: At, to: At, rad: () => number, alive: () => boolean, onCatch?: () => void) {
+    const THROW = 0.2, WRAP = 0.26, TURNS = 2.25, GAP = 0.72, MAX_SPAN = 46;
+    const nWrap = clamp(Math.ceil((TURNS * 2 * Math.PI * (rad() + 0.3)) / GAP), 12, 44);
+    let s = 0, caught = false;
+    const a = v(), c = v(), b = v(), p0 = v(), p1 = v();
+    const link = (at: V3, toward: V3, i: number) => {
+      if (at.distanceTo(toward) < 0.01) return;
+      lookQuat(Q1, at, toward);
+      if (i % 2 === 0) Q1.multiply(Q2.setFromAxisAngle(T4.set(0, 0, 1), Math.PI / 2));
+      this.b.add('box', at, Q1, 0.5, 0.2, 0.82, IRON[i % 2 === 0 ? 0 : 1], 1, true);
+    };
+    this.loop((dt) => {
+      s += dt;
+      if (s > THROW && !alive()) {
+        // it lets go: the links fly apart
+        this.chunks(c, 10, IRON, { speed: 15, life: 0.45, size: 0.5, up: 9, lit: true });
+        this.chunks(T1.lerpVectors(a, c, 0.5), 5, IRON, { speed: 9, life: 0.4, size: 0.45, up: 7, lit: true });
+        return false;
+      }
+      a.copy(from());
+      c.copy(to());
+      const r = rad(), rr = r + 0.3;
+      const fx = a.x - c.x, fz = a.z - c.z;
+      const a0 = Math.hypot(fx, fz) > 0.05 ? Math.atan2(fz, fx) : 0;
+      // a point on the coil around the enemy: u 0..1 from where the chain arrives, winding down the body
+      const squeeze = s > THROW + WRAP ? 0.12 * Math.abs(Math.sin((s - THROW - WRAP) * 9)) : 0;
+      const coil = (out: V3, u: number) => {
+        const th = a0 + u * TURNS * 2 * Math.PI;
+        return out.set(c.x + Math.cos(th) * (rr - squeeze), c.y + r * (0.35 - 0.7 * u), c.z + Math.sin(th) * (rr - squeeze));
+      };
+      const hq = easeOut(Math.min(1, s / THROW));
+      const wq = clamp((s - THROW) / WRAP, 0, 1);
+      // thrown in an arc, pulled straight as it wraps, and it shivers a little while it holds
+      const arc = 2.6 * (1 - wq) + (wq >= 1 ? 0.12 * Math.sin(s * 22) : 0);
+      coil(b, 0);
+      const len = a.distanceTo(b);
+      const along = (out: V3, u: number) => out.lerpVectors(a, b, u).setY(out.y + Math.sin(Math.PI * u) * arc);
+      const n = Math.min(MAX_SPAN, Math.max(1, Math.ceil(len / GAP)));
+      if (len > 0.3) {
+        for (let i = 1; i <= n; i++) {
+          const u = (i - 0.5) / n;
+          if (u <= hq) link(along(p0, u), along(p1, u + 0.5 / n), i);
+        }
+      }
+      for (let i = 1; i <= nWrap; i++) {
+        const u = (i - 0.5) / nWrap;
+        if (u <= wq) link(coil(p0, u), coil(p1, u + 0.5 / nWrap), i);
+      }
+      // the weight on the end of the chain, and the red glow along it once it is tight
+      this.b.ball(wq > 0 ? coil(p0, wq) : along(p0, hq), 0.95, IRON[1], 1, true);
+      if (wq >= 1 && len > 0.3) {
+        const w = 0.3 + 0.12 * Math.sin(s * 14);
+        this.b.beam(a, b, w, w, CHALLENGE_RED, 0.45);
+      }
+      if (!caught && s >= THROW) {
+        caught = true;
+        this.chunks(b, 7, [IRON[2], CHALLENGE_RED], { speed: 15, life: 0.3, size: 0.4, up: 6 });
+        onCatch?.();
+      }
+      return true;
+    });
+  }
+}
