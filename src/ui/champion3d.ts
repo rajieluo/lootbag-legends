@@ -21,6 +21,10 @@ const renderer = () => (preview ??= import('../arena3d/preview').then((m) => m.P
 let showing = '';
 let jobs: Promise<void> = Promise.resolve();
 /** Runs one piece of work on the renderer after everything already asked of it. */
+export function previewJob(fn: (p: Preview) => Promise<void>) {
+  // Whatever this draws, the renderer no longer holds the menu's champion.
+  job(async (p) => { showing = ''; await fn(p); });
+}
 function job(fn: (p: Preview) => Promise<void>) {
   jobs = jobs.then(async () => {
     const p = await renderer();

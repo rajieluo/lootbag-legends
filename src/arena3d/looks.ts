@@ -122,18 +122,24 @@ interface Mote { t: number; life: number; pos: V3; vel: V3; ph: number; s: numbe
 const mote = (): Mote => ({ t: 0, life: 1, pos: v3(), vel: v3(), ph: 0, s: 1, a: 1 });
 
 /** Dresses a themed arena: its light, the parts that glow and breathe, and what drifts in its air. */
-function ambience(a: Arena3D, stage: Stage, id: string) {
-  const look = ARENA[id];
-  if (!look) return;
-  const kind = look.like ?? id;
-  const tone = (hex: number) => (look.tone ? look.tone(new THREE.Color(hex)) : new THREE.Color(hex));
-  const L = look.light;
+/** Lights a stage the way its arena is lit in a fight (a themed arena has its own sky, sun and haze). */
+export function lightArena(scene: THREE.Scene, stage: Stage, id: string | null | undefined) {
+  const L = id ? ARENA[id]?.light : undefined;
+  if (!L) return;
   stage.sky.color.set(L.sky);
   stage.sky.groundColor.set(L.floor);
   stage.sky.intensity = L.skyPower;
   stage.sun.color.set(L.sun);
   stage.sun.intensity = L.sunPower;
-  a.scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+  scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+}
+
+function ambience(a: Arena3D, stage: Stage, id: string) {
+  const look = ARENA[id];
+  if (!look) return;
+  const kind = look.like ?? id;
+  const tone = (hex: number) => (look.tone ? look.tone(new THREE.Color(hex)) : new THREE.Color(hex));
+  lightArena(a.scene, stage, id);
   const steps: ((b: Batches, clock: number, dt: number) => void)[] = [];
 
   // Everything in one of the model's groups glows between its own colour and a tint, slowly (breathe) or in jumps (flicker).

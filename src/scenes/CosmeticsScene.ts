@@ -11,6 +11,10 @@ import { glow, nightBackground, panel } from '../ui/paint';
 import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
+import { arena3dEnabled } from '../arena3d/settings';
+import type { Preview } from '../arena3d/preview';
+import { wornBy } from '../game/wardrobe';
+import { previewJob } from '../ui/champion3d';
 import { buyItem } from '../game/serverWallet';
 import { signInHint, spending } from '../ui/spendNote';
 
@@ -52,6 +56,14 @@ export class CosmeticsScene extends Phaser.Scene {
   private cards: { e: Entry; x: number; y: number }[] = [];
   private minY = 0;
   private demo?: { stop(): void };
+  /** 3D mode (Roger, Dec 21): the pictures show what a 3D fight shows, a ring for a frame and the arena for a floor. */
+  private three = false;
+  /** 3D pictures being made, by texture key. */
+  private making = new Map<string, Promise<boolean>>();
+  /** Floors found to have no 3D arena. */
+  private flatOnly = new Set<string>();
+  /** Counts up whenever something else takes the shared 3D renderer, so a turning hero picture stops drawing. */
+  private turn3d = 0;
 
   constructor() {
     super('cosmetics');
@@ -60,6 +72,9 @@ export class CosmeticsScene extends Phaser.Scene {
   create() {
     nightBackground(this);
     this.state = loadCosmetics();
+    this.three = arena3dEnabled();
+    this.making.clear();
+    this.events.once('shutdown', () => { this.turn3d++; });
     try {
       const c = localStorage.getItem(PICK_KEY);
       if (c && CHAMPION_LIST.some((x) => x.id === c)) this.champ = c;
@@ -182,8 +197,15 @@ export class CosmeticsScene extends Phaser.Scene {
     root.add(panel(this, EDGE, HERO_Y, FULL, HERO_H, { hi: true }));
     const px = EDGE + 130, py = HERO_Y + HERO_H / 2;
 
+    const flat: Phaser.GameObjects.GameObject[] = [];
+    // In 3D mode the 3D picture takes over once it is drawn; until then (and if it can't be) the flat one below shows.
+    if (this.three) this.hero3d(root, e, px, py, flat);
+    const from = root.list.length;
     if (e.type === 'floor') {
       root.add(this.floorPic(px, py, 150, def));
+    } else if (this.three) {
+      root.add(glow(this, px, py, 90, 0xe8c170, 0.25));
+      root.add(champIcon(this, px, py, this.champ, 104).root);
     } else if (e.type === 'frame') {
       root.add(glow(this, px, py, 90, 0xe8c170, 0.25));
       root.add(champIcon(this, px, py, this.champ, 104).root);
@@ -211,6 +233,7 @@ export class CosmeticsScene extends Phaser.Scene {
         this.demo = { stop: () => tok.destroy() };
       }
     }
+    flat.push(...root.list.slice(from));
 
     const tx = EDGE + 262, maxW = W - EDGE - 20 - tx;
     const owned = !def || this.state.owned.includes(def.id);
@@ -222,6 +245,8 @@ export class CosmeticsScene extends Phaser.Scene {
     const name = def?.name ?? NONE[e.type].name;
     root.add(fitText(text(this, tx, HERO_Y + 52, name, 32, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }), maxW));
     root.add(fitText(text(this, tx, HERO_Y + 96, def?.blurb ?? NONE[e.type].blurb, 18, INK.dim), maxW));
+    const only = this.viewNote(def);
+    if (only) root.add(fitText(text(this, tx, HERO_Y + 120, only, 16, '#fbbf24'), maxW));
     if (e.type === 'floor' && !def) {
       const mine = pooledFloors(this.state).length;
       root.add(fitText(text(this, tx, HERO_Y + 120, `${ARENA_IDS.length + 1 + mine} floors in rotation${mine ? `, ${mine} of them yours` : ''}`, 16, INK.dim), maxW));
@@ -266,6 +291,108 @@ export class CosmeticsScene extends Phaser.Scene {
     this.drawHero(false);
   }
 
+  // ---------- 3D mode ----------
+
+  /** A cosmetic that only one fight view shows says so. */
+  private viewNote(def: CosmeticDef | null): string | null {
+    if (!def || def.type !== 'floor' || !def.arena) return null;
+    if (this.three) return this.flatOnly.has(def.arena) ? 'Classic view only: 3D fights use a standard arena.' : null;
+    return isArenaId(def.arena) ? null : '3D view only: classic fights use a standard floor.';
+  }
+
+  private key3d(e: Entry): string | null {
+    if (e.type === 'floor') return e.def?.arena && !this.flatOnly.has(e.def.arena) ? `cosmetic3d-floor-${e.def.arena}` : null;
+    return `cosmetic3d-${this.champ}-${e.type}-${e.def?.id ?? 'none'}-${wornBy(this.champ, this.state).map((g) => g.id).join(',')}`;
+  }
+
+  /** Puts a champion in the 3D renderer as a fight shows this frame or trail (its own outfit on, its circling weapon left out). */
+  private show3d(p: Preview, e: Entry): Promise<boolean> {
+    const def = e.def ?? undefined;
+    return p.show(this.champ, wornBy(this.champ, this.state), false, e.type === 'frame' ? { frame: def } : { trail: def });
+  }
+
+  /**
+   * The still 3D picture of a cosmetic, as a texture key: a champion in the frame's ring, a champion leaving the
+   * trail, or the floor's arena. Made once and kept. Null if it has no 3D picture (or this device can't draw one).
+   */
+  private pic3d(e: Entry): Promise<string | null> {
+    const key = this.key3d(e);
+    if (!key) return Promise.resolve(null);
+    if (this.textures.exists(key)) return Promise.resolve(key);
+    let made = this.making.get(key);
+    if (!made) {
+      made = new Promise<boolean>((done) => {
+        let ok = false;
+        previewJob(async (p) => {
+          try {
+            this.turn3d++;
+            if (this.textures.exists(key)) { ok = true; return; }
+            if (e.type === 'floor') ok = await p.arena(e.def!.arena!);
+            else {
+              ok = await this.show3d(p, e);
+              // A trail is where the champion has been: walk a while before the picture is taken.
+              if (ok && e.type === 'trail' && e.def) for (let t = 0; t < 1.5; t += 1 / 30) p.step(t);
+              if (ok) p.render(e.type === 'trail' && e.def ? 1.5 : 0, 0);
+            }
+            if (!ok) return;
+            const tex = this.textures.createCanvas(key, 240, 240)!;
+            tex.context.drawImage(p.canvas, 0, 0, 240, 240);
+            tex.refresh();
+          } finally { done(ok); }
+        });
+      });
+      this.making.set(key, made);
+    }
+    return made.then((ok) => {
+      if (!ok && e.type === 'floor' && e.def?.arena && !this.flatOnly.has(e.def.arena)) {
+        this.flatOnly.add(e.def.arena);
+        // The note about it shows on the panel if this floor is the one selected.
+        if (this.sys.isActive() && this.sel.def?.id === e.def.id) this.drawHero(false);
+      }
+      return ok ? key : null;
+    });
+  }
+
+  /**
+   * The panel's 3D picture: a floor's arena, a champion turning in a frame's ring, or one walking with a trail.
+   * `flat` (the stand-in pictures) is hidden once it is drawn.
+   */
+  private hero3d(root: Phaser.GameObjects.Container, e: Entry, px: number, py: number, flat: Phaser.GameObjects.GameObject[]) {
+    const im = this.add.image(px, py, '__DEFAULT').setVisible(false).setDepth(1);
+    root.add(im);
+    const take = (key: string, d: number) => {
+      im.setTexture(key).setDisplaySize(d, d).setVisible(true);
+      for (const o of flat) (o as Phaser.GameObjects.Image).setVisible(false);
+      wakeRendering();
+    };
+    if (e.type === 'floor') {
+      void this.pic3d(e).then((key) => { if (key && im.active) take(key, 156); });
+      return;
+    }
+    const HERO = 'cosmetic3d-hero';
+    previewJob(async (p) => {
+      if (!im.active || !(await this.show3d(p, e)) || !im.active) return;
+      const mine = ++this.turn3d;
+      if (!this.textures.exists(HERO)) this.textures.createCanvas(HERO, 360, 360);
+      const tex = this.textures.get(HERO) as Phaser.Textures.CanvasTexture;
+      const walking = e.type === 'trail' && !!e.def;
+      const draw = (t: number) => {
+        if (mine !== this.turn3d || !im.active) return;
+        if (walking) p.render(t * 5, 0);
+        else p.render(t * 6, t * Math.PI * 2);
+        tex.context.clearRect(0, 0, 360, 360);
+        tex.context.drawImage(p.canvas, 0, 0, 360, 360);
+        tex.refresh();
+      };
+      draw(0);
+      take(HERO, 236);
+      // One slow turn (a frame) or a few laps (a trail), then it stands.
+      const at = { t: 0 };
+      const tw = this.tweens.add({ targets: at, t: 1, duration: walking ? 5000 : 6000, ease: walking ? 'Linear' : 'Sine.easeInOut', onUpdate: () => draw(at.t) });
+      im.once('destroy', () => tw.stop());
+    });
+  }
+
   /** An arena floor (or the random-floor tile) as a square picture centred on (x, y). */
   private floorPic(x: number, y: number, d: number, def: CosmeticDef | null): Phaser.GameObjects.GameObject {
     if (def && isArenaId(def.arena) && this.textures.exists(arenaKey(def.arena))) return this.add.image(x, y, arenaKey(def.arena)).setDisplaySize(d, d);
@@ -304,6 +431,7 @@ export class CosmeticsScene extends Phaser.Scene {
     list.add(panel(this, x, y, CARD_W, CARD_H, { hi: selected, radius: 16 }));
     if (eq || selected) list.add(this.add.graphics().lineStyle(eq ? 3 : 2, eq ? 0xe8c170 : 0x8f86c9, 1).strokeRoundedRect(x, y, CARD_W, CARD_H, 16));
 
+    const from = list.list.length;
     if (e.type === 'floor') list.add(this.floorPic(cx, py, 104, def));
     else if (e.type === 'frame') {
       list.add(champIcon(this, cx, py, this.champ, 84).root);
@@ -312,6 +440,19 @@ export class CosmeticsScene extends Phaser.Scene {
     } else {
       if (def) list.add(trailSketch(this, cx - 70, py + 6, 110, def));
       list.add(champIcon(this, cx + 46, py - 6, this.champ, 52).root);
+    }
+    if (this.three) {
+      // In 3D mode the flat picture is a stand-in until the 3D one is drawn.
+      const flat = list.list.slice(from);
+      const im = this.add.image(cx, py - (e.type === 'floor' ? 0 : 4), '__DEFAULT').setVisible(false);
+      list.add(im);
+      const d = e.type === 'floor' ? 108 : 156; // the champion stands in the middle of a wider picture
+      void this.pic3d(e).then((key) => {
+        if (!key || !im.active) return;
+        im.setTexture(key).setDisplaySize(d, d).setVisible(true);
+        for (const o of flat) (o as Phaser.GameObjects.Image).setVisible(false);
+        wakeRendering();
+      });
     }
     if (!owned) list.add(this.add.rectangle(cx, py, CARD_W - 16, 120, 0x120f26, 0.25));
 
