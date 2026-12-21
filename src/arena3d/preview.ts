@@ -38,8 +38,11 @@ export class Preview {
     this.camera.lookAt(0, 3.6, 0);
   }
 
-  /** Puts a champion on the turntable wearing `gear`. False if it has no model, or another show() overtook this one. */
-  async show(championId: string, gear: GearDef[]): Promise<boolean> {
+  /**
+   * Puts a champion on the turntable wearing `gear`. False if it has no model, or another show() overtook this one.
+   * `weapon` false leaves out the weapon that circles the champion in a fight (Brakka's sword, Pebble's boulder).
+   */
+  async show(championId: string, gear: GearDef[], weapon = true): Promise<boolean> {
     const token = ++this.token;
     const dressed = await dress(championId, gear);
     if (token !== this.token) return false;
@@ -52,6 +55,7 @@ export class Preview {
     for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) inst.groups[g].position.y += ANIM[championId]?.lift ?? 0;
     this.rig = Rig.from(inst, 1.7);
     dressed.opts.dress?.(inst, this.rig, mats);
+    if (!weapon) for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) inst.groups[g].visible = false;
     this.dressed = dressed;
     this.turn.add(inst.root);
     return true;
