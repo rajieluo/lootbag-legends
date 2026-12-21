@@ -76,6 +76,12 @@ class SfxEngine {
   private napping = false;
   private napTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSound = 0;
+  /** Music is playing: don't suspend the context when the effects go quiet. */
+  private awake = false;
+  /** Called when the volume changes and when the audio context opens (audio/music.ts follows both). */
+  onLevel?: () => void;
+  /** Called when a voice line starts, with its length in seconds (the music dips under it). */
+  onVoice?: (seconds: number) => void;
   volume = 0.7;
   muted = false;
 
@@ -102,6 +108,17 @@ class SfxEngine {
     return this.muted ? 0 : this.volume;
   }
 
+  /** The shared audio context, once a tap has opened it. */
+  get context() {
+    return this.ctx;
+  }
+
+  keepAwake(on: boolean) {
+    this.awake = on;
+    if (on) this.wake();
+    this.napLater();
+  }
+
   setVolume(v: number) {
     this.volume = Math.min(1, Math.max(0, v));
     if (this.volume > 0) this.muted = false;
@@ -117,9 +134,11 @@ class SfxEngine {
   private apply() {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.level * 0.5, this.ctx.currentTime, 0.02);
     try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, muted: this.muted })); } catch { /* ignore */ }
+    this.onLevel?.();
   }
 
   unlock() {
+    const opened = !this.ctx;
     if (!this.ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -142,6 +161,7 @@ class SfxEngine {
     this.preloadSamples();
     this.napping = false;
     this.napLater();
+    if (opened) this.onLevel?.();
   }
 
   /**
@@ -155,8 +175,8 @@ class SfxEngine {
     const check = () => {
       const ctx = this.ctx;
       const quiet = performance.now() - this.lastSound;
-      if (ctx?.state === 'running' && (this.live > 0 || quiet < NAP_MS)) {
-        this.napTimer = setTimeout(check, Math.max(250, NAP_MS - quiet));
+      if (ctx?.state === 'running' && (this.live > 0 || this.awake || quiet < NAP_MS)) {
+        this.napTimer = setTimeout(check, Math.max(this.awake ? NAP_MS : 250, NAP_MS - quiet));
         return;
       }
       this.napTimer = undefined;
@@ -925,7 +945,7 @@ class Voice {
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
-      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return dur; }
+      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; sfx.onVoice?.(dur); return dur; }
     }
     if (!this.supported) return null;
     try {
@@ -939,6 +959,7 @@ class Voice {
       speechSynthesis.speak(u);
       const est = (300 + line.length * 70 / (opts.rate ?? 1)) / 1000;
       this.busyUntil = now + est * 1000;
+      sfx.onVoice?.(est);
       return est;
     } catch { return null; }
   }

@@ -14,6 +14,7 @@ import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
+import { music } from '../audio/music';
 import { searraBattle, searraDue, searraTier } from '../game/searraEvent';
 import { searraArrival } from '../ui/searraArrival';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
@@ -150,6 +151,7 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
+    music.play(this.loadingId || this.past ? 'menu' : null);
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {
