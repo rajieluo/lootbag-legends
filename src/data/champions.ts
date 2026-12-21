@@ -415,6 +415,7 @@ export const HEKTOR: ChampionDef = {
  * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
  * Roger (Dec 16): a Flame Wave still rolling when Dragonborn fires travels 360 farther (the drive used to carry the enemy out of
  * it). Waves cast just before the ult now land 59% (was 20%); bot sim 57% -> 61%.
+ * Roger (Dec 21): the burn stops as soon as the enemy leaves the fire (it lingered 1.5s). Bot sim N=30: 62% -> 54%.
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
@@ -429,7 +430,7 @@ export const SEARRA: ChampionDef = {
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: '🐉',
   auto: { look: 'claw' },
-  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
+  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies burn only while standing in it. She heals while standing in it, but moves at half speed there.',
   ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
@@ -481,7 +482,8 @@ export const SEARRA: ChampionDef = {
     },
   ],
   // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
-  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  // Only while the target stands in the fire (Roger, Dec 21; it used to linger 1.5s after leaving).
+  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, breathDuration: 1.5, heal: 0.01, slow: 0.5 },
   ult: {
     kind: 'dragon', name: 'Dragonborn', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
     damage: { base: 8, ap: 0.3 }, duration: 10, size: 1.3, walkTrail: 28, healOnBurn: 0.5,
