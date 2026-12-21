@@ -812,7 +812,7 @@ var SEARRA = {
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: "\u{1F409}",
   auto: { look: "claw" },
-  passive: "Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.",
+  passive: "Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies burn only while standing in it. She heals while standing in it, but moves at half speed there.",
   ultimate: "Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.",
   armorMult: 1,
   apMult: 1,
@@ -864,7 +864,8 @@ var SEARRA = {
     }
   ],
   // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
-  scorch: { pctMaxHp: 0, pctPer100Ap: 75e-4, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  // Only while the target stands in the fire (Roger, Dec 21; it used to linger 1.5s after leaving).
+  scorch: { pctMaxHp: 0, pctPer100Ap: 75e-4, ap: 0, breathDuration: 1.5, heal: 0.01, slow: 0.5 },
   ult: {
     kind: "dragon",
     name: "Dragonborn",

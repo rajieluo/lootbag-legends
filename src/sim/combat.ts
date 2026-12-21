@@ -407,8 +407,7 @@ interface FighterRt extends FighterStats {
   dragonUntil: number;
   /** Bite (dragon A1): the next basic attack that lands is a bite. */
   biteReady: NonNullable<SkillDef['bite']> | null;
-  /** Burn stacks on this fighter from the enemy's fire: the first refreshes while it stands in fire, the second comes from the breath. */
-  fireUntil: number;
+  /** Second burn stack from the breath, until this time. Both stacks burn only while this fighter stands in the enemy's fire. */
   fireUntil2: number;
   /** Cleave knockback: slamming into a wall before the shove ends stuns for this long. */
   wallStun: number;
@@ -628,7 +627,6 @@ function buildFighter(f: FighterInput): FighterRt {
     orbitalHoldUntil: -1,
     dragonUntil: -1,
     biteReady: null,
-    fireUntil: -1,
     fireUntil2: -1,
     wallStun: 0,
     pinCleave: items.some((i) => !!i.def.pinCleave),
@@ -1140,12 +1138,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       events.push({ t, kind: 'fire', side, cells: lit });
     }
   };
-  /** The enemy standing in `side`'s fire burns (the first stack) for the scorch duration. */
-  const scorchNow = (side: Side, t: number) => {
-    const sc = F[side].champ.scorch, foe = F[1 - side];
-    if (sc && foe.hp > 0 && t > foe.itemStasisUntil && onFire(side, foe)) foe.fireUntil = Math.max(foe.fireUntil, t + sc.duration);
+  /** Burn stacks on `side` from the enemy's fire. It burns only while standing in it: stepping out stops every stack at once (Roger, Dec 21). */
+  const burnStacks = (side: Side, t: number) => {
+    const f = F[side], foeSide = (1 - side) as Side;
+    if (!F[foeSide].champ.scorch || f.hp <= 0 || t <= f.itemStasisUntil || !onFire(foeSide, f)) return 0;
+    return t <= f.fireUntil2 ? 2 : 1;
   };
-  const burnStacks = (f: FighterRt, t: number) => (t <= f.fireUntil ? 1 : 0) + (t <= f.fireUntil2 ? 1 : 0);
   /** Flame Waves rolling out: a wall of fire moving straight ahead. */
   interface Wave { side: Side; x: number; y: number; ux: number; uy: number; half: number; depth: number; speed: number; left: number; hit: boolean; land: (t: number) => void }
   let waves: Wave[] = [];
@@ -1194,10 +1192,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           f.dragonUntil = -1;
           f.radius = f.champ.body.radius;
         }
-        // Every `tick` s: an enemy standing in her fire (re)starts burning.
-        if (tickN % Math.max(1, Math.round(sc.tick / TICK)) === 0) scorchNow(side, t);
-        const stacks = burnStacks(foe, t);
-        if (stacks > 0 && foe.hp > 0 && f.hp > 0 && t > foe.itemStasisUntil) {
+        const stacks = burnStacks((1 - side) as Side, t);
+        if (stacks > 0 && f.hp > 0) {
           const raw = ((sc.pctMaxHp + ((sc.pctPer100Ap ?? 0) * f.ap) / 100) * foe.maxHp + sc.ap * f.ap) * stacks * TICK * magicMult(f, foe);
           const { dealt, blocked } = takeDamage(foe, raw, t, true, 'skill', true);
           acc.burn += raw;
@@ -1221,7 +1217,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       if (tickN % 10 === 0) {
         // Every burn tick deals at least 1 damage (Roger): low-HP, high-MR targets like Varrie otherwise took under 0.5 and showed 0.
-        if (sc && acc.landed > 0 && acc.landed < 1 && foe.hp > 0) {
+        // Only in the fire: under 1 damage from a quick crossing waits here until the enemy burns again.
+        const small = !!sc && acc.landed > 0 && acc.landed < 1 && foe.hp > 0;
+        const inFire = burnStacks((1 - side) as Side, t) > 0;
+        if (small && inFire) {
           const top = ((1 - acc.landed) * acc.burn) / acc.landed;
           const { dealt, blocked } = takeDamage(foe, top, t, true, 'skill', true);
           acc.burn += top;
@@ -1230,10 +1229,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
           checkSaves((1 - side) as Side, t);
         }
-        if (acc.burn > 0) events.push({ t, kind: 'hit', side, uid: -1, amount: round1(acc.burn), blocked: round1(acc.blocked), crit: false, magic: true, skill: 'Scorched Earth' });
+        const wait = small && !inFire;
+        if (acc.burn > 0 && !wait) events.push({ t, kind: 'hit', side, uid: -1, amount: round1(acc.burn), blocked: round1(acc.blocked), crit: false, magic: true, skill: 'Scorched Earth' });
         const healed = acc.burnHeal + acc.standHeal;
         if (healed >= 0.5) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
-        scorchAcc[side] = { burn: 0, blocked: 0, landed: 0, burnHeal: 0, standHeal: 0 };
+        scorchAcc[side] = { burn: wait ? acc.burn : 0, blocked: wait ? acc.blocked : 0, landed: wait ? acc.landed : 0, burnHeal: 0, standHeal: 0 };
       }
     }
   };
@@ -1560,7 +1560,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         ? {
             scorch: {
               cells: [fireCount[0], fireCount[1]] as [number, number],
-              burn: [burnStacks(F[0], t), burnStacks(F[1], t)] as [number, number],
+              burn: [burnStacks(0, t), burnStacks(1, t)] as [number, number],
               dragon: [t <= F[0].dragonUntil ? 1 : 0, t <= F[1].dragonUntil ? 1 : 0] as [0 | 1, 0 | 1],
               ...(waves.length ? { waves: waves.map((w) => [Math.round(w.x - w.uy * w.half), Math.round(w.y + w.ux * w.half), Math.round(w.x + w.uy * w.half), Math.round(w.y - w.ux * w.half), w.side] as [number, number, number, number, Side]) } : {}),
             },
@@ -1727,14 +1727,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (f.biteReady && foe.hp > 0) {
       const b = f.biteReady;
       f.biteReady = null;
-      const burning = burnStacks(foe, t) > 0;
+      const burning = burnStacks((1 - side) as Side, t) > 0;
       const extra = Math.round((b.base + b.ap * f.ap) * magicMult(f, foe) * (burning ? b.burningDamage : 1));
       const r = takeDamage(foe, extra, t, true, 'skill');
       events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Gorge' });
       const healed = heal(f, (b.heal.base + b.heal.ap * f.ap) * (burning ? b.burningHeal : 1));
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
       ignite(side, t, foe.x, foe.y, b.ignite);
-      scorchNow(side, t);
     }
     // Berserker's Heart: hits while Berserk don't charge the ultimate (Roger).
     if (t > f.berserkUntil && ultCharging(f, t)) f.ultCharge += f.champ.ult.chargePerAuto + (crit ? f.champ.critCharge ?? 0 : 0);
@@ -2014,18 +2013,16 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         foe.slowUntil = t + sk.slow.duration;
         events.push({ t, kind: 'slow', side, duration: sk.slow.duration });
       }
-      // Scorch (Searra): the skill sets the ground around the enemy on fire, and it starts burning at once.
+      // Scorch (Searra): the skill sets the ground around the enemy on fire, and it burns while it stands there.
       if (sk.ignite && foe.hp > 0) {
         ignite(side, t, foe.x, foe.y, sk.ignite);
-        scorchNow(side, t);
       }
       // Fury Wing: fire breath on a half circle in front of her; an enemy already burning gets a second stack.
       if (sk.cleave && f.champ.scorch) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
         const d = Math.hypot(dx, dy) || 1;
-        if (t > guardUntil && burnStacks(foe, t) > 0) foe.fireUntil2 = t + f.champ.scorch.duration;
+        if (t > guardUntil && burnStacks((1 - side) as Side, t) > 0) foe.fireUntil2 = t + f.champ.scorch.breathDuration;
         ignite(side, t, f.x, f.y, f.radius + sk.cleave.breath, { nx: dx / d, ny: dy / d });
-        scorchNow(side, t);
       }
       const knock = sk.knockback ?? sk.cleave?.knock;
       if (knock && t > guardUntil) {
