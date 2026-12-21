@@ -1,26 +1,29 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { cosmeticById } from '../data/cosmetics';
+import { ARENAS_3D, cosmeticById } from '../data/cosmetics';
+import { isArenaId } from '../art/arenaArt';
 import { gearById, gearLabel } from '../data/gear';
 import { DAY, PER_TIER, TIERS, type Reward, type Season } from '../data/seasons';
 import { seasonView, seeSeason, takeSeasonEnded, type Got, type SeasonView } from '../game/seasonPass';
-import { icon } from '../ui/icons';
 import { nightBackground, panel } from '../ui/paint';
 import { FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
 import { claimPass } from '../game/serverWallet';
 import { spending } from '../ui/spendNote';
+import { rewardPic } from '../ui/rewardPic';
+import { arena3dEnabled } from '../arena3d/settings';
 
 /**
  * The season (from the Roblox version): the pass with its free and premium tracks, and the weekly missions that
- * earn most of its points. Rewards are looks only. The premium track is shown but cannot be bought on the web yet.
+ * earn most of its points. Rewards are looks only. Every reward on the pass has a picture; tap one to open it up
+ * (Roger, Dec 21), and claim it from there once its tier is reached. The premium track is shown but cannot be bought on the web yet.
  */
 
 const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
 const TAB_Y = 262, TAB_H = 52;
 const LIST_Y = 356, VIEW_BOTTOM = H - 108;
-const ROW_H = 92, NUM_W = 64;
+const ROW_H = 104, NUM_W = 56, PIC = 78;
 const CELL_W = (FULL - NUM_W - GAP * 2) / 2;
 const TYPE_NAME: Record<string, string> = { frame: 'Frame', trail: 'Trail', floor: 'Arena' };
 
@@ -45,6 +48,8 @@ export class SeasonScene extends Phaser.Scene {
   private minY = 0;
   private cells: { x: number; y: number; w: number; h: number; tier: number; track: 'free' | 'prem' }[] = [];
   private toast?: Phaser.GameObjects.Container;
+  private overlay?: Phaser.GameObjects.Container;
+  private three = false;
 
   constructor() {
     super('season');
@@ -55,6 +60,8 @@ export class SeasonScene extends Phaser.Scene {
     const ended = takeSeasonEnded();
     seeSeason();
     this.view = seasonView();
+    this.three = arena3dEnabled();
+    this.overlay = undefined;
     const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(0, LIST_Y - 6, W, VIEW_BOTTOM - LIST_Y + 6);
     this.mask = clip.createGeometryMask();
     button(this, W / 2, H - 56, FULL, 76, '← Back to menu', () => this.scene.start('menu'), { size: 28 });
@@ -67,7 +74,7 @@ export class SeasonScene extends Phaser.Scene {
 
     let dragFrom: number | null = null, listFrom = 0, moved = 0;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.y >= LIST_Y - 6 && p.y <= VIEW_BOTTOM && this.list) { dragFrom = p.y; listFrom = this.list.y; moved = 0; }
+      if (!this.overlay && p.y >= LIST_Y - 6 && p.y <= VIEW_BOTTOM && this.list) { dragFrom = p.y; listFrom = this.list.y; moved = 0; }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (dragFrom === null || !p.isDown || !this.list) return;
@@ -77,12 +84,12 @@ export class SeasonScene extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       const was = dragFrom;
       dragFrom = null;
-      if (was === null || moved > 12 || !this.list || this.tab !== 'pass') return;
+      if (was === null || moved > 12 || !this.list || this.tab !== 'pass' || this.overlay) return;
       const y = p.y - this.list.y;
       const c = this.cells.find((q) => p.x >= q.x && p.x < q.x + q.w && y >= q.y && y < q.y + q.h);
-      if (c) this.claim(c.tier, c.track);
+      if (c) { sfx.play('click'); this.open(c.tier, c.track); }
     });
-    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.list && this.scrollTo(this.list.y - dy));
+    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.list && !this.overlay && this.scrollTo(this.list.y - dy));
     if (ended) this.say(`Season ${ended.n} is over. ${ended.got.map(gotText).join(', ')}`);
   }
 
@@ -191,14 +198,60 @@ export class SeasonScene extends Phaser.Scene {
     g.lineStyle(ready ? 2.5 : 1.2, ready ? 0xe8c170 : claimed ? 0x2f6b4a : 0x453c7a, 1).strokeRoundedRect(x, y + 4, CELL_W, h, 12);
     list.add(g);
     const d = describe(r);
-    const tx = x + 14, maxW = CELL_W - 28 - (ready || claimed ? 34 : 0);
-    if (r.dust) list.add(icon(this, tx + 12, y + 4 + h / 2, 'stardust', 26, 0xbfa8ff));
-    const off = r.dust ? 34 : 0;
-    list.add(fitText(text(this, tx + off, d.kind ? y + 18 : y + 4 + h / 2 - 12, d.name, 19, locked ? INK.dim : INK.main, { fontStyle: 'bold' }), maxW - off));
-    if (d.kind) list.add(fitText(text(this, tx, y + 46, d.kind, 15, INK.dim), maxW));
-    if (claimed) list.add(text(this, x + CELL_W - 24, y + 4 + h / 2, '✓', 26, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
-    else if (ready) list.add(text(this, x + CELL_W - 24, y + 4 + h / 2, '🎁', 24, INK.gold).setOrigin(0.5));
-    if (ready) this.cells.push({ x, y: y + 4, w: CELL_W, h, tier, track });
+    const cy = y + 4 + h / 2;
+    const pic = rewardPic(this, x + 8 + PIC / 2, cy, PIC, r, this.three);
+    if (locked) pic.setAlpha(0.8);
+    list.add(pic);
+    const tx = x + 8 + PIC + 12, maxW = x + CELL_W - 12 - tx;
+    list.add(fitText(text(this, tx, d.kind ? cy - 30 : cy - 12, d.name, 19, locked ? INK.dim : INK.main, { fontStyle: 'bold' }), maxW));
+    if (d.kind) list.add(fitText(text(this, tx, cy - 4, d.kind, 14, INK.dim), maxW));
+    // its state, on the picture's corner
+    if (claimed || ready) {
+      const bx = x + 8 + PIC - 8, by = cy + PIC / 2 - 8;
+      list.add(this.add.graphics().fillStyle(claimed ? 0x1f3b2d : 0x3b2f12, 1).fillCircle(bx, by, 15).lineStyle(1.5, claimed ? 0x2f6b4a : 0xe8c170, 1).strokeCircle(bx, by, 15));
+      list.add(text(this, bx, by, claimed ? '✓' : '🎁', claimed ? 20 : 16, claimed ? INK.good : INK.gold, { fontStyle: 'bold' }).setOrigin(0.5));
+    }
+    if (ready) list.add(text(this, tx, cy + 18, 'Tap to claim', 14, INK.gold, { fontStyle: 'bold' }));
+    this.cells.push({ x, y: y + 4, w: CELL_W, h, tier, track });
+  }
+
+  /** A reward opened up: its picture large (and moving), what it is, and the button to claim it once it is reached. */
+  private open(tier: number, track: 'free' | 'prem') {
+    const v = this.view, s = v.season;
+    const r = s && (track === 'free' ? s.free[tier] : s.premium[tier]);
+    if (!s || !r) return;
+    this.overlay?.destroy();
+    const root = (this.overlay = this.add.container(0, 0).setDepth(50));
+    const close = () => { root.destroy(); if (this.overlay === root) this.overlay = undefined; wakeRendering(); };
+    const BIG = 440, ph = BIG + 300, y0 = (H - ph) / 2;
+    const dim = this.add.rectangle(0, 0, W, H, 0x07060f, 0.8).setOrigin(0).setInteractive();
+    dim.on('pointerup', close);
+    const block = this.add.zone(EDGE, y0, FULL, ph).setOrigin(0).setInteractive();
+    root.add([dim, panel(this, EDGE, y0, FULL, ph, { hi: true }), block]);
+    root.add(text(this, W / 2, y0 + 30, `TIER ${tier} · ${track === 'free' ? 'FREE' : 'PREMIUM'}`, 16, track === 'free' ? INK.good : hex(s.color2), { fontStyle: 'bold', letterSpacing: 2 }).setOrigin(0.5));
+    root.add(rewardPic(this, W / 2, y0 + 56 + BIG / 2, BIG, r, this.three, true));
+    const d = describe(r);
+    let y = y0 + 56 + BIG + 34;
+    root.add(fitText(text(this, W / 2, y, d.name, 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }).setOrigin(0.5), FULL - 60));
+    y += 36;
+    const c = r.dust ? undefined : cosmeticById(r.id);
+    const line = [d.kind, c?.blurb].filter(Boolean).join(' · ');
+    if (line) root.add(fitText(text(this, W / 2, y, line, 18, INK.dim).setOrigin(0.5), FULL - 60));
+    const only = c?.type !== 'floor' ? null
+      : this.three ? (ARENAS_3D.includes(c.arena ?? '') ? null : 'Classic view only: 3D fights use a standard arena.')
+      : isArenaId(c.arena) ? null : '3D view only: classic fights use a standard floor.';
+    if (only) root.add(text(this, W / 2, y + 26, only, 15, '#fbbf24').setOrigin(0.5));
+
+    const claimed = (track === 'free' ? v.free : v.prem).includes(tier);
+    const locked = track === 'prem' && !v.premium;
+    const by = y0 + ph - 54, bw = (FULL - 60 - GAP) / 2;
+    root.add(button(this, EDGE + 30 + bw / 2, by, bw, 64, 'Close', close, { size: 22 }));
+    const bx = W - EDGE - 30 - bw / 2;
+    if (claimed) root.add(text(this, bx, by, '✓ Claimed', 22, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
+    else if (locked) root.add(fitText(text(this, bx, by, '🔒 Premium pass', 20, INK.dim, { fontStyle: 'bold' }).setOrigin(0.5), bw));
+    else if (tier > v.tier) root.add(text(this, bx, by, `Reach tier ${tier}`, 20, INK.dim, { fontStyle: 'bold' }).setOrigin(0.5));
+    else root.add(button(this, bx, by, bw, 64, 'Claim', () => { close(); this.claim(tier, track); }, { size: 22, primary: true }));
+    wakeRendering();
   }
 
   /** The missions open so far, newest week first. Returns the height. */
