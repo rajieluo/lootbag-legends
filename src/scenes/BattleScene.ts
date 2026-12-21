@@ -12,6 +12,7 @@ import { isSaved, replayId, saveReplay } from '../game/savedReplays';
 import { getPlayerName } from '../game/playerName';
 import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { bigItemCount, markDoomEarned } from '../game/doomEvent';
+import { markSearraEarned } from '../game/searraEvent';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
@@ -232,7 +233,7 @@ export class BattleScene extends Phaser.Scene {
       text(this, AX + 12, AY + 10, 'REPLAY', 22, '#fde68a', { fontStyle: 'bold' }).setAlpha(0.55).setDepth(20);
     } else if (battle.doom) {
       // Doom's arrival (game/doomEvent.ts): outside the run, so no round or streak.
-      text(this, W / 2, 26, `☄️ DOOM · ${battle.doom.tier} Epic/Legendary items`, 24, '#f87171', { fontStyle: 'bold' }).setOrigin(0.5);
+      text(this, W / 2, 26, `${battle.doom.boss ? '🔥 SEARRA' : '☄️ DOOM'} · ${battle.doom.tier} Epic/Legendary items`, 24, battle.doom.boss ? '#fb923c' : '#f87171', { fontStyle: 'bold' }).setOrigin(0.5);
     } else {
       const roundT = text(this, W / 2, 26, `Round ${this.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
       // Win streak going into this fight (Roger: fights won in a row this run).
@@ -2758,7 +2759,9 @@ export class BattleScene extends Phaser.Scene {
     const won = battle.result.winner === 0;
     // Doom's fight (game/doomEvent.ts) is outside the run: nothing is recorded, and Hektor unlocks win or lose.
     const doom = replay ? undefined : battle.doom;
-    if (doom) markDoomEarned();
+    // Searra's arrival is the same kind of fight (game/searraEvent.ts).
+    if (doom?.boss) markSearraEarned();
+    else if (doom) markDoomEarned();
     // A replay is only watched: no gold, trophies, lives, ghost recording, match log or stats.
     else if (!replay) {
       applyResult(run, battle);
@@ -2785,10 +2788,11 @@ export class BattleScene extends Phaser.Scene {
     box.add(text(this, 0, top + 56, `${replay ? '🔁 ' : ''}${replay && this.names[0] !== 'You' ? `${this.names[0]} ${won ? 'won' : 'lost'}` : won ? 'Victory' : 'Defeat'}`, 52, won ? hex(C.good) : hex(C.bad), { fontStyle: 'bold' }).setOrigin(0.5));
     let y = top + 150;
     if (doom) {
-      box.add(text(this, 0, top + 112, won ? 'You beat Doom!' : 'Doom wins… this time.', 24, '#e7e2f7').setOrigin(0.5));
-      box.add(text(this, 0, y, '🔓 Hektor Van Doom unlocked!', 26, '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5, 0));
+      const her = !!doom.boss;
+      box.add(text(this, 0, top + 112, her ? (won ? 'You beat Searra!' : 'Searra wins… this time.') : won ? 'You beat Doom!' : 'Doom wins… this time.', 24, '#e7e2f7').setOrigin(0.5));
+      box.add(text(this, 0, y, her ? '🔓 Searra unlocked!' : '🔓 Hektor Van Doom unlocked!', 26, her ? '#fdba74' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0.5, 0));
       y += 40;
-      box.add(text(this, 0, y, `☄️ Doom brought ${doom.tier} Epic/Legendary items (your final board had ${bigItemCount(battle.playerBoard)})`, 16, '#a59fc0', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
+      box.add(text(this, 0, y, `${her ? '🔥 Searra' : '☄️ Doom'} brought ${doom.tier} Epic/Legendary items (your final board had ${bigItemCount(battle.playerBoard)})`, 16, '#a59fc0', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
       y += 28;
     } else if (replay) {
       box.add(text(this, 0, top + 112, `Replay of round ${this.round}`, 24, '#fde68a').setOrigin(0.5));

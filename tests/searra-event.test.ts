@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SEARRA_PRESETS, searraArrives, searraBoard } from '../src/game/searraEvent';
+import { SEARRA_PRESETS, markSearraEarned, searraArrives, searraBattle, searraBoard, searraDue } from '../src/game/searraEvent';
+import { isPlayable, lockedChampions } from '../src/game/devUnlock';
+import { markDoomEarned } from '../src/game/doomEvent';
+import { recordRunStats } from '../src/game/playerStats';
+import { newRun } from '../src/game/run';
 import { bigItemCount } from '../src/game/doomEvent';
 import { ITEM_BY_ID } from '../src/data';
 import { cellsOf } from '../src/game/grid';
@@ -35,5 +39,38 @@ describe("Searra's arrival", () => {
       }
     }
     expect(SEARRA_PRESETS[6]).toContain('emberheart_crest');
+  });
+  it('in the game: locked until her fight, which comes on the third run, after Doom, and leaves the run alone', () => {
+    const store = new Map<string, string>();
+    const g = globalThis as { localStorage?: unknown };
+    const had = g.localStorage;
+    g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    try {
+      const run = newRun(7, 'brakka');
+      const finish = (n: number) => recordRunStats({ runId: `r${n}`, championId: 'brakka', wins: 3, lives: 0, endedAt: n, history: [] });
+      expect(isPlayable('searra')).toBe(false);
+      expect(lockedChampions().map((c) => c.id)).toContain('searra');
+      finish(1);
+      // run 1 is Doom's; she is not due on it or on run 2
+      expect(searraDue(run)).toBe(false);
+      markDoomEarned();
+      expect(searraDue(run)).toBe(false);
+      finish(2);
+      expect(searraDue(run)).toBe(false);
+      finish(3);
+      expect(searraDue(run)).toBe(true);
+      const before = JSON.stringify(run);
+      const b = searraBattle(run);
+      expect(b.champions).toEqual(['brakka', 'searra']);
+      expect(b.doom).toMatchObject({ tier: 4, boss: 'searra' });
+      expect(JSON.stringify(run)).toBe(before);
+      // the fight (win or lose) unlocks her for good
+      markSearraEarned();
+      expect(isPlayable('searra')).toBe(true);
+      finish(4);
+      expect(searraDue(run)).toBe(false);
+    } finally {
+      g.localStorage = had;
+    }
   });
 });

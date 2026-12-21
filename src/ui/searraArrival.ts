@@ -1,13 +1,15 @@
 /**
- * Searra's arrival, prototype 2: "Dragonfall". A dragon's shadow crosses the results, comes back breathing a line of
- * fire across them, then the dragon drops out of the sky, roars, and in a burst of flame is Searra herself.
+ * Searra's arrival, "Dragonfall" (Roger, Dec 21; picked from four prototypes): how the player first meets her, on the
+ * results of the run that unlocks her (game/searraEvent.ts). A dragon's shadow crosses the results, comes back
+ * breathing a line of fire across them, then the dragon drops out of the sky, roars, and in a burst of flame is
+ * Searra herself. Her page follows, and the only way on is her fight.
+ * With 3D fights she and the dragon are their 3D models; with 2D fights, their portraits (ui/searraModel.ts).
  */
 import type Phaser from 'phaser';
-import type { IntroVariant } from './types';
-import { searraModel } from './model3d';
-import { champIcon } from '../championView';
-import { FONT_DISPLAY, H, W, button, text } from '../theme';
-import { sfx, voice } from '../../audio/sfx';
+import { searraModel } from './searraModel';
+import { champIcon } from './championView';
+import { FONT_DISPLAY, H, W, button, text } from './theme';
+import { sfx, voice } from '../audio/sfx';
 
 const ORANGE = 0xfb923c, GOLD = 0xffd84d, RED = 0xef4444;
 
@@ -54,10 +56,18 @@ function shadow(scene: Phaser.Scene) {
   return root;
 }
 
-const v: IntroVariant = {
-  name: 'Dragonfall',
-  blurb: 'A dragon shadow crosses your results, strafes them with fire, lands, roars, and becomes Searra.',
-  play({ scene, layer, onFight }) {
+export interface ArrivalOpts {
+  /** Draw at this depth and above (the results are below it). */
+  depth: number;
+  /** A line for her page about this fight (how many items she brings). */
+  detail?: string;
+  /** The player pressed "Face Searra". */
+  onFight(): void;
+}
+
+export function searraArrival(scene: Phaser.Scene, { depth, detail, onFight }: ArrivalOpts) {
+  {
+    const layer = scene.add.container(0, 0).setDepth(depth);
     const cam = scene.cameras.main;
     const later = (ms: number, fn: () => void) => scene.time.delayedCall(ms, () => { if (layer.scene) fn(); });
     const block = scene.add.rectangle(0, 0, W, H, 0x000000, 0.001).setOrigin(0).setInteractive();
@@ -271,7 +281,8 @@ const v: IntroVariant = {
       card(40, '🔥 Scorched Earth', 'Her skills set the ground on fire. You burn in it. She heals in it.', '#fdba74');
       card(W - 40 - 306, '🐉 Dragonborn', 'She pins you down and fights as a dragon for 10 seconds.', '#fca5a5');
       add(text(scene, W / 2, ny + 292, 'She fights you now, against your final board.', 22, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5));
-      add(text(scene, W / 2, ny + 326, 'Win or lose, she joins your champions after the fight.', 19, '#b9a99a').setOrigin(0.5));
+      if (detail) add(text(scene, W / 2, ny + 326, detail, 20, '#e9dccb', { align: 'center', wordWrap: { width: W - 100 } }).setOrigin(0.5));
+      add(text(scene, W / 2, ny + (detail ? 362 : 326), 'Win or lose, she joins your champions after the fight.', 19, '#b9a99a').setOrigin(0.5));
       add(button(scene, W / 2, H - 150, 460, 100, '🔥 Face Searra', () => { block.destroy(); onFight(); }, { size: 36, fill: 0x9a3412 }));
       items.forEach((o, k) => {
         const t = o as unknown as Phaser.GameObjects.Components.Alpha & Phaser.GameObjects.Components.Transform;
@@ -280,6 +291,5 @@ const v: IntroVariant = {
         scene.tweens.add({ targets: t, alpha: 1, y, delay: 250 + k * 55, duration: 420, ease: 'Cubic.easeOut' });
       });
     });
-  },
-};
-export default v;
+  }
+}

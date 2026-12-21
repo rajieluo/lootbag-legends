@@ -1,22 +1,21 @@
 /**
- * Searra's 3D model (or her dragon form) as a live Phaser image, for the arrival prototypes. It has a small renderer
+ * Searra's 3D model (or her dragon form) as a live Phaser image, for her arrival (ui/searraArrival.ts). It has a small renderer
  * of its own, so it can be animated every frame without borrowing the roster's (ui/champion3d.ts).
  * With 2D fights, or on a device that cannot draw 3D, the same picture is made from her portrait instead (below).
  * Null only if even the portrait is missing.
  */
 import * as THREE from 'three';
 import type Phaser from 'phaser';
-import { canLoad, instance, loadPack } from '../../arena3d/assets';
-import { ANIM, CHAMP_MODEL } from '../../arena3d/fighter';
-import { Rig } from '../../arena3d/rig';
-import { wakeRendering } from '../frameRate';
-import { championSvg } from '../../art/championArt';
-import { arena3dEnabled } from '../../arena3d/settings';
+import { canLoad, instance, loadPack } from '../arena3d/assets';
+import { ANIM, CHAMP_MODEL } from '../arena3d/fighter';
+import { Rig } from '../arena3d/rig';
+import { wakeRendering } from './frameRate';
+import { championSvg } from '../art/championArt';
+import { arena3dEnabled } from '../arena3d/settings';
 
-/** The lab's 2D switch: true or false overrides the player's fight view (2D fights get the 2D arrival). */
-export const flatMode: { force: boolean | null } = { force: null };
+/** With 2D fights her arrival is 2D too. */
 let n = 0;
-const flat = () => flatMode.force ?? !arena3dEnabled();
+const flat = () => !arena3dEnabled();
 
 /**
  * The 2D version: her round portrait (or the dragon's) in a ring of fire, as the same kind of picture the 3D model

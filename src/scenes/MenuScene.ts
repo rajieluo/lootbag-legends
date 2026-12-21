@@ -3,6 +3,7 @@ import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } fr
 import { TWIST_BY_ID, dailyFor, untilNext } from '../game/daily';
 import { dailyStreak, loadDailyRun, resultFor } from '../game/dailyStore';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
+import { SEARRA_ID, searraRunsLeft } from '../game/searraEvent';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
@@ -242,10 +243,10 @@ export class MenuScene extends Phaser.Scene {
           voice.moment(c.id, 'pick', { interrupt: true });
         });
     });
-    locked.forEach((_c, j) => {
+    locked.forEach((c, j) => {
       const i = this.champs.length + j;
       const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
-      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step);
+      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step, c.id);
     });
     // A second row pushes the buttons below it down.
     this.below = (rows - 1) * ROSTER_PITCH;
@@ -513,19 +514,24 @@ export class MenuScene extends Phaser.Scene {
   /**
    * A champion this player hasn't unlocked (Roger, Dec 5): Hektor waits behind a lock until Doom arrives at the end of
    * any finished run. No portrait, so who it is stays a surprise until the reveal; tapping it gives the hint.
+   * Searra (Roger, Dec 21) waits the same way until her arrival after the third run; her slot glows like embers.
    */
-  private lockedSlot(x: number, y: number, d: number, step: number) {
+  private lockedSlot(x: number, y: number, d: number, step: number, id: string) {
+    const her = id === SEARRA_ID, left = her ? searraRunsLeft() : 0;
+    const hint = !her ? 'Someone is watching your runs… finish one to find out who.'
+      : left > 1 ? `Something stirs in the embers… finish ${left} more runs to wake it.` : 'Something stirs in the embers… finish a run to wake it.';
+    const ink = her ? '#fdba74' : '#fca5a5';
     const g = this.add.graphics();
-    g.fillStyle(0x1a0c14, 1).fillCircle(x, y, d / 2);
-    g.lineStyle(2, 0xef4444, 0.75).strokeCircle(x, y, d / 2);
+    g.fillStyle(her ? 0x1c0f08 : 0x1a0c14, 1).fillCircle(x, y, d / 2);
+    g.lineStyle(2, her ? 0xfb923c : 0xef4444, 0.75).strokeCircle(x, y, d / 2);
     text(this, x, y - 2, '🔒', Math.round(d * 0.36)).setOrigin(0.5);
-    text(this, x, y + d / 2 - 6, '???', 13, '#fca5a5', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+    text(this, x, y + d / 2 - 6, '???', 13, ink, { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
     let tip: Phaser.GameObjects.Text | undefined;
     this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true }).on('pointerup', () => {
       sfx.play('deny');
       tip?.destroy();
-      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, 'Someone is watching your runs… finish one to find out who.', 19, '#fca5a5',
-        { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
+      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, hint, 19, ink,
+        { fontStyle: 'bold', backgroundColor: her ? '#2a1608' : '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
       tip = t;
       this.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
       wakeRendering();

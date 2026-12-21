@@ -987,10 +987,10 @@ var BURDOCK = {
   starter: ["warded_bracer", "thornbush"]
 };
 var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
+var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
 
 // src/data/release.ts
 var UNRELEASED = {
-  searra: "82413835",
   rex: "60c189b5",
   burdock: "d62efbb6"
 };
@@ -1085,32 +1085,32 @@ function save(s) {
   }
   for (const fn of listeners) fn(s);
 }
-function claim(s, key) {
-  if (!key) return true;
-  if (s.keys.includes(key)) return false;
-  s.keys.push(key);
+function claim(s, key2) {
+  if (!key2) return true;
+  if (s.keys.includes(key2)) return false;
+  s.keys.push(key2);
   return true;
 }
 var grantHook = null;
-function addStardust(n, reason, key) {
+function addStardust(n, reason, key2) {
   const s = loadCosmetics();
   const amount = Math.floor(n);
-  if (amount <= 0 || !claim(s, key)) return s.stardust;
+  if (amount <= 0 || !claim(s, key2)) return s.stardust;
   const dev = deviceId();
   s.earnedBy[dev] = (s.earnedBy[dev] ?? 0) + amount;
   save(settle(s));
-  grantHook?.({ t: "earn", key, n: amount, reason });
+  grantHook?.({ t: "earn", key: key2, n: amount, reason });
   if (typeof console !== "undefined" && define_import_meta_env_default?.DEV) console.debug(`[stardust] +${amount} ${reason}`);
   return s.stardust;
 }
-function grantCosmetic(id, key) {
+function grantCosmetic(id, key2) {
   if (!cosmeticById(id)) return false;
   const s = loadCosmetics();
-  if (s.owned.includes(id) || !claim(s, key)) return false;
+  if (s.owned.includes(id) || !claim(s, key2)) return false;
   s.owned.push(id);
   s.unseen.push(id);
   save(s);
-  grantHook?.({ t: "grant", id, key });
+  grantHook?.({ t: "grant", id, key: key2 });
   return true;
 }
 function buy(id) {
@@ -1164,7 +1164,7 @@ function bagPick(odds, r) {
   }
   return odds.items[odds.items.length - 1];
 }
-var bagAllOwned = (odds, owned) => odds.items.every((it) => owned.includes(it.def.id));
+var bagAllOwned = (odds, owned2) => odds.items.every((it) => owned2.includes(it.def.id));
 function rollBag(wallet, bagId, canUse, r) {
   const bag = bagById(bagId);
   if (!bag || !(r >= 0 && r <= 1)) return "unknown";
@@ -1178,7 +1178,9 @@ function rollBag(wallet, bagId, canUse, r) {
 }
 
 // src/data/types.ts
+var PRICE = { Common: 3, Rare: 6, Epic: 10, Legendary: 15 };
 var SEED_PRICE = { Common: 2, Rare: 4, Epic: 7, Legendary: 15 };
+var RARITY_MIN_ROUND = { Common: 1, Rare: 3, Epic: 6, Legendary: 9 };
 
 // src/data/plants.ts
 var SEED_CHAMPION = "burdock";
@@ -2240,6 +2242,45 @@ var ITEMS = [
   // Burdock's seeds, sprouts and plants (src/data/plants.ts).
   ...PLANT_ITEMS
 ];
+var RECIPES = [
+  // Blue (Rare) parts from tier-1 items
+  { a: "wooden_sword", b: "quill_dagger", result: "twinquiver" },
+  { a: "quill_dagger", b: "agility_cloak", result: "zephyr_charm" },
+  { a: "garnet_shard", b: "wooden_sword", result: "war_hammer" },
+  { a: "iron_plate", b: "glimmer_mote", result: "rimeguard_buckler" },
+  { a: "null_mantle", b: "glimmer_mote", result: "wraith_cowl" },
+  { a: "wooden_sword", b: "leech_fang", result: "leech_blade" },
+  { a: "recurve_bow", b: "quill_dagger", result: "hunters_recurve" },
+  { a: "iron_plate", b: "warded_bracer", result: "chain_hauberk" },
+  { a: "sparkcaster_wand", b: "primer_tome", result: "runic_codex" },
+  { a: "sparkcaster_wand", b: "garnet_shard", result: "wailing_mask" },
+  // Purple (Epic) items: always two blues (Roger, Dec 1)
+  { a: "ga_sword", b: "zephyr_charm", result: "boundless_edge" },
+  { a: "ga_sword", b: "leech_blade", result: "crimson_drinker" },
+  { a: "ga_sword", b: "chain_hauberk", result: "angels_bargain" },
+  { a: "ga_sword", b: "hunters_recurve", result: "galeshot_longbow" },
+  { a: "zephyr_charm", b: "twinquiver", result: "specter_waltz" },
+  { a: "zephyr_charm", b: "hunters_recurve", result: "tempest_bow" },
+  { a: "twinquiver", b: "hunters_recurve", result: "leviathan_slayer" },
+  { a: "twinquiver", b: "leech_blade", result: "fallen_kings_edge" },
+  { a: "big_staff", b: "runic_codex", result: "wizards_overhat" },
+  { a: "big_staff", b: "wailing_mask", result: "gloomfire_staff" },
+  { a: "big_staff", b: "chain_hauberk", result: "stillstone_hourglass" },
+  { a: "big_staff", b: "wraith_cowl", result: "wardveil_scepter" },
+  { a: "big_staff", b: "zephyr_charm", result: "boundless_orb" },
+  { a: "zephyr_charm", b: "rimeguard_buckler", result: "frostwaltz_fan" },
+  { a: "runic_codex", b: "wraith_cowl", result: "echoing_lantern" },
+  { a: "runic_codex", b: "wailing_mask", result: "hollowvoid_rod" },
+  { a: "wailing_mask", b: "ogre_sash", result: "sorrowveil" },
+  { a: "spiked_shield", b: "chain_hauberk", result: "bramble_mail" },
+  { a: "rimeguard_buckler", b: "spiked_shield", result: "frostcore_aegis" },
+  { a: "spiked_shield", b: "troll_hide", result: "titans_girdle" },
+  { a: "ogre_sash", b: "troll_hide", result: "mountainheart_v2" },
+  // was Mountainheart until Dec 7 (Roger)
+  { a: "ogre_sash", b: "war_hammer", result: "colossus_maul" },
+  { a: "warding_cloak", b: "troll_hide", result: "spirit_mantle" },
+  { a: "warding_cloak", b: "wraith_cowl", result: "natures_bulwark" }
+];
 var ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
 // src/data/bags.ts
@@ -2250,6 +2291,215 @@ var BAGS2 = [
   { kind: "bag", id: "satchel", name: "Satchel", rarity: "Common", w: 2, h: 2, icon: "\u{1F4BC}", desc: "Adds 4 backpack cells. Place it next to your backpack.", price: 4, sellable: true }
 ];
 var BAG_BY_ID = Object.fromEntries(BAGS2.map((b) => [b.id, b]));
+
+// src/data/shapes.ts
+var SHAPES = {
+  // 8 cells (were 2x4)
+  boundless_edge: ["####..", "..####"],
+  // long blade: two 4-cell rows offset by two (Roger)
+  crimson_drinker: [".#.", ".#.", ".#.", ".#.", "###", ".#."],
+  // sword with crossguard, blade up (hilt at the bottom, so My Best Weapon swings it hilt-first; Roger)
+  angels_bargain: [".##.", "####", ".##."],
+  // cross
+  galeshot_longbow: ["#.#.#", "#####"],
+  // W: three prongs (Roger: W for bows)
+  wizards_overhat: [".##.", ".##.", "####"],
+  // hat
+  gloomfire_staff: ["#.", "##", "##", "##", ".#"],
+  // crooked staff
+  boundless_orb: ["###", "#.#", "###"],
+  // ring: something small can sit in the hole (Roger)
+  stillstone_hourglass: ["###", ".#.", ".#.", "###"],
+  // hourglass
+  echoing_lantern: [".#.", "###", "###", ".#."],
+  // lantern
+  wardveil_scepter: ["#####", "..#..", "..#..", "..#.."],
+  // T
+  hollowvoid_rod: ["###.", ".##.", ".###"],
+  // Z
+  colossus_maul: ["###", "###", ".#.", ".#."],
+  // maul: big head on a short haft
+  mountainheart_v2: ["##.", "###", "###"],
+  // heart tilted 45°: 3x3 minus its top-right corner (Roger Dec 7)
+  // 7 cells (stronger Epics, were 2x3; stats raised ~12% for the extra cell, Roger Nov 30)
+  tempest_bow: ["#...#", "#####"],
+  // wide bow
+  fallen_kings_edge: [".#.", "###", ".#.", ".#.", ".#."],
+  // sword with crossguard
+  specter_waltz: ["###", ".#.", ".#.", ".#.", ".#."],
+  // T
+  frostwaltz_fan: ["#.#", "###", ".#.", ".#."],
+  // open fan: two rib tips, the spread, a long handle
+  frostcore_aegis: [".#.", "###", "###"],
+  // pointed shield
+  leviathan_slayer: ["#...", "##..", ".##.", "..##"],
+  // zigzag bow (Roger Dec 1: art is a bow), symmetric (Roger: 7th cell bottom right, same stats)
+  // 6 cells (were 2x3)
+  natures_bulwark: ["#...", "#...", "####"],
+  // L
+  // 5 cells (2x3 with a gap; Roger Dec 1)
+  hunters_recurve: ["##", "#.", "##"],
+  // C-shaped bow
+  // 4-cell L blues (Roger Dec 1)
+  leech_blade: ["#.", "#.", "##"],
+  // blade up, hooked hilt
+  zephyr_charm: ["#.", "#.", "##"],
+  // sabre up, swept guard
+  // 5 cells (was 2x3; Roger Nov 30: T shape, stats nerfed a little)
+  war_hammer: ["###", ".#.", ".#."]
+  // T: hammer head on a haft
+};
+
+// src/data/index.ts
+function getDef(id) {
+  const d = ITEM_BY_ID[id] ?? BAG_BY_ID[id];
+  if (!d) throw new Error(`Unknown def ${id}`);
+  return d;
+}
+var BUILT_PREMIUM = 1.25;
+var basePrice = (id) => {
+  const d = getDef(id);
+  return d.kind === "bag" ? d.price : d.price ?? PRICE[d.rarity];
+};
+var priceMemo = /* @__PURE__ */ new Map();
+var craftMemo = /* @__PURE__ */ new Map();
+function craftCost(id) {
+  if (craftMemo.has(id)) return craftMemo.get(id);
+  const r = RECIPES.find((x) => x.result === id);
+  const v = r ? cheapest(r.a) + cheapest(r.b) : null;
+  craftMemo.set(id, v);
+  return v;
+}
+function cheapest(id) {
+  const c = craftCost(id);
+  return c === null ? priceOf(id) : Math.min(priceOf(id), c);
+}
+function priceOf(id) {
+  const m = priceMemo.get(id);
+  if (m !== void 0) return m;
+  const base = basePrice(id);
+  const parts = getDef(id).kind === "item" ? craftCost(id) : null;
+  const v = parts !== null ? Math.max(base, Math.round(parts * BUILT_PREMIUM)) : base;
+  priceMemo.set(id, v);
+  return v;
+}
+var RENAMED_IDS = {
+  seedstone: "garnet_shard",
+  leather_buckler: "iron_plate",
+  torn_chapter: "primer_tome",
+  heart_of_stone: "berserkers_heart",
+  // Renamed Dec 6 to match their in-game names (Titan's Girdle, Sparkcaster Wand).
+  giants_belt: "titans_girdle",
+  blasting_wand: "sparkcaster_wand"
+};
+var migrateId = (id) => RENAMED_IDS[id] ?? id;
+
+// src/game/grid.ts
+var BOARD_W = 9;
+var BOARD_H = 6;
+var ROTS = [0, 1, 2, 3];
+var normRot = (v) => (Number(v) | 0) & 3;
+var key = (x, y) => `${x},${y}`;
+function size(defId, rot) {
+  const shape = SHAPES[defId];
+  const d = getDef(defId);
+  const w0 = shape ? Math.max(...shape.map((r) => r.length)) : d.w;
+  const h0 = shape ? shape.length : d.h;
+  return rot % 2 ? { w: h0, h: w0 } : { w: w0, h: h0 };
+}
+var shapeCache = /* @__PURE__ */ new Map();
+function shapeCells(defId, rot) {
+  const k = `${defId}:${rot}`;
+  const hit = shapeCache.get(k);
+  if (hit) return hit;
+  const shape = SHAPES[defId];
+  const out = [];
+  if (shape) {
+    let cells = [];
+    shape.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && cells.push([x, y])));
+    let h = shape.length;
+    let w = Math.max(...shape.map((r) => r.length));
+    for (let i = 0; i < rot; i++) {
+      const hh = h;
+      cells = cells.map(([x, y]) => [hh - 1 - y, x]);
+      [w, h] = [h, w];
+    }
+    out.push(...cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]));
+  } else {
+    const { w, h } = size(defId, rot);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.push([x, y]);
+  }
+  shapeCache.set(k, out);
+  return out;
+}
+function cellsOf(p) {
+  return shapeCells(p.defId, p.rot).map(([dx, dy]) => [p.x + dx, p.y + dy]);
+}
+var inBounds = ([x, y]) => x >= 0 && y >= 0 && x < BOARD_W && y < BOARD_H;
+function bagCellSet(board, ignoreBagUid) {
+  const s = /* @__PURE__ */ new Set();
+  for (const b of board.bags) if (b.uid !== ignoreBagUid) for (const [x, y] of cellsOf(b)) s.add(key(x, y));
+  return s;
+}
+function itemCellSet(board, ignoreUid) {
+  const s = /* @__PURE__ */ new Set();
+  for (const it of board.items) if (it.uid !== ignoreUid) for (const [x, y] of cellsOf(it)) s.add(key(x, y));
+  return s;
+}
+function canPlaceItem(board, p, ignoreUid) {
+  const bags = bagCellSet(board);
+  const used = itemCellSet(board, ignoreUid);
+  return cellsOf(p).every((c) => inBounds(c) && bags.has(key(...c)) && !used.has(key(...c)));
+}
+function canPlaceBag(board, p, ignoreUid) {
+  const bags = bagCellSet(board, ignoreUid);
+  const cells = cellsOf(p);
+  if (!cells.every((c) => inBounds(c) && !bags.has(key(...c)))) return false;
+  if (bags.size === 0) return true;
+  return cells.some(
+    ([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => bags.has(key(x + dx, y + dy)))
+  );
+}
+function findSpot(board, defId) {
+  for (const rot of ROTS)
+    for (let y = 0; y < BOARD_H; y++)
+      for (let x = 0; x < BOARD_W; x++) {
+        const p = { defId, x, y, rot };
+        if (canPlaceItem(board, p)) return p;
+      }
+  return null;
+}
+
+// src/sim/rng.ts
+var Rng = class {
+  constructor(seed) {
+    this.s = seed >>> 0;
+  }
+  next() {
+    this.s = this.s + 1831565813 >>> 0;
+    let t = this.s;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  int(min, max) {
+    return min + Math.floor(this.next() * (max - min + 1));
+  }
+  pick(arr2) {
+    return arr2[Math.floor(this.next() * arr2.length)];
+  }
+  get state() {
+    return this.s;
+  }
+};
+function hashSeed(...parts) {
+  let h = 2166136261;
+  for (const ch of parts.join("|")) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
 
 // src/sim/combat.ts
 var ARENA = { w: 600, h: 600 };
@@ -2307,17 +2557,970 @@ function doomEarned() {
 }
 var doomLocked = () => isReleased(DOOM_ID) && !doomEarned();
 
+// src/game/upgrades.ts
+function pickRounds(championId) {
+  const u = CHAMPIONS[championId]?.upgrades;
+  return u ? [u.first, u.second, u.ult] : [];
+}
+function picksDue(championId, round) {
+  return pickRounds(championId).filter((r) => round >= r).length;
+}
+
+// src/game/bot.ts
+var BOT_CHAMPIONS = CHAMPION_LIST.filter((c) => isReleased(c.id));
+var RECIPE_OF = new Map(RECIPES.map((r) => [r.result, r]));
+
+// src/game/nameFilter.ts
+var LEET = {
+  "0": "o",
+  "1": "i",
+  "!": "i",
+  "|": "i",
+  "3": "e",
+  "4": "a",
+  "@": "a",
+  "5": "s",
+  "$": "s",
+  "7": "t",
+  "+": "t",
+  "8": "b",
+  "9": "g",
+  "6": "g",
+  "2": "z",
+  "\u20AC": "e",
+  "\xA1": "i"
+};
+var ROOTS = [
+  "fuck",
+  "fuk",
+  "fck",
+  "phuck",
+  "fvck",
+  "shit",
+  "cunt",
+  "bitch",
+  "biatch",
+  "whore",
+  "slut",
+  "nigger",
+  "nigga",
+  "faggot",
+  "fagot",
+  "retard",
+  "dickhead",
+  "asshole",
+  "arsehole",
+  "motherf",
+  "wank",
+  "twat",
+  "pussy",
+  "penis",
+  "vagina",
+  "dildo",
+  "blowjob",
+  "handjob",
+  "molest",
+  "pedo",
+  "paedo",
+  "nazi",
+  "hitler",
+  "tranny",
+  "bastard",
+  "jizz",
+  "cocksuck",
+  "porn",
+  "hentai",
+  "killyourself"
+];
+var WORDS = /* @__PURE__ */ new Set([
+  "ass",
+  "arse",
+  "fag",
+  "fags",
+  "cum",
+  "cock",
+  "cocks",
+  "dick",
+  "dicks",
+  "tit",
+  "tits",
+  "titty",
+  "piss",
+  "rape",
+  "raped",
+  "sex",
+  "sexy",
+  "nude",
+  "nudes",
+  "hoe",
+  "hoes",
+  "coon",
+  "gook",
+  "homo",
+  "dyke",
+  "anal",
+  "anus",
+  "semen",
+  "boob",
+  "boobs",
+  "rapist",
+  "rapists",
+  "butthole",
+  "prick",
+  "skank",
+  "thot",
+  "negro",
+  "wtf",
+  "stfu",
+  "gtfo",
+  "milf",
+  "spunk",
+  "bollocks",
+  "bellend",
+  "nonce",
+  "slag",
+  "kike",
+  "spic",
+  "chink",
+  "boner",
+  "kys",
+  "niga",
+  "jew",
+  "jews"
+]);
+var SAFE = [
+  "scunthorpe",
+  "snigger",
+  "matsushita",
+  "yamashita",
+  "kinoshita",
+  "morishita",
+  "shitake",
+  "shiitake",
+  "penistone",
+  "retardant",
+  "torpedo",
+  "speedo",
+  "pedometer",
+  "encyclopedia",
+  "centipede",
+  "millipede",
+  "stampede",
+  "orthopedic",
+  "expedition",
+  "expedite",
+  "impede",
+  "pedal",
+  "pedant",
+  "pedest",
+  "pediatric",
+  "pedigree",
+  "swank",
+  "pussycat",
+  "pussywillow",
+  "wankel",
+  "nazir"
+];
+var squash = (s) => s.replace(/(.)\1+/g, "$1");
+var deleet = (s) => [...s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")].map((c) => LEET[c] ?? c).join("");
+function words(name) {
+  const parts = deleet(name).split(/[^a-z]+/).filter(Boolean);
+  const out = [];
+  let run = "";
+  for (const p of parts) {
+    if (p.length <= 2) {
+      run += p;
+      continue;
+    }
+    if (run) {
+      out.push(run);
+      run = "";
+    }
+    out.push(p);
+  }
+  if (run) out.push(run);
+  return out;
+}
+function isOffensiveName(name) {
+  if (!name) return false;
+  for (const w of words(name)) {
+    if (WORDS.has(w) || WORDS.has(squash(w))) return true;
+    let hay = w;
+    for (const safe of SAFE) hay = hay.split(safe).join("|");
+    if (ROOTS.some((r) => hay.includes(r) || squash(hay).includes(r))) return true;
+  }
+  return false;
+}
+
+// src/game/playerName.ts
+var NAME_MAX = 18;
+var KEY3 = "backpack-battler:player-name";
+function cleanName(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[^A-Za-z0-9 ]+/g, "").replace(/ +/g, " ").trim().slice(0, NAME_MAX).trim();
+}
+function safeName(raw) {
+  const n = cleanName(raw);
+  return n && !isOffensiveName(n) ? n : "";
+}
+function getPlayerName() {
+  try {
+    return safeName(localStorage.getItem(KEY3));
+  } catch {
+    return "";
+  }
+}
+
+// src/game/ghostCheck.ts
+var cheapest2 = (id) => {
+  const c = craftCost(id);
+  return c === null ? priceOf(id) : Math.min(priceOf(id), c);
+};
+function maxGoldBy(round) {
+  let g = START_GOLD;
+  for (let r = 2; r <= round; r++) g += incomeFor(r) + 1;
+  return g;
+}
+function boardCost(board) {
+  let c = 0;
+  for (const b of board?.bags ?? []) if (BAG_BY_ID[b.defId]) c += priceOf(b.defId);
+  for (const i of board?.items ?? []) {
+    const id = migrateId(i.defId);
+    if (ITEM_BY_ID[id]) c += cheapest2(id);
+  }
+  return c;
+}
+function ghostRoundProblem(championId, round, wins, lives, board, opts = {}) {
+  const champ = CHAMPIONS[championId];
+  if (!champ) return "unknown champion";
+  if (!Number.isInteger(round) || round < 1 || round > 40) return "bad round";
+  if (!Number.isInteger(wins) || wins < 0 || wins >= WINS_TO_WIN || wins > round - 1) return "bad wins";
+  if (!Number.isInteger(lives) || lives < 1 || lives > START_LIVES) return "bad lives";
+  const items = board?.items ?? [];
+  let coins = 0;
+  for (const raw of items) {
+    const def = ITEM_BY_ID[migrateId(raw.defId)];
+    if (!def) continue;
+    if (def.champion && def.champion !== championId) return `${def.name} belongs to another champion`;
+    if (craftCost(def.id) === null && RARITY_MIN_ROUND[def.rarity] > round + (opts.shopShift ?? 0) && !champ.starter.includes(def.id) && !opts.starters?.includes(def.id)) return `${def.name} before round ${RARITY_MIN_ROUND[def.rarity]}`;
+    coins += def.goldPerRound ?? 0;
+  }
+  if ((board?.upgrades?.length ?? 0) > picksDue(championId, round)) return "upgrades picked early";
+  const starterWorth = champ.starter.reduce((s, id) => s + (ITEM_BY_ID[id] ? cheapest2(id) : 0), 0);
+  const debt = champ.debt ? 15 + 8 * (round - 1) : 0;
+  const budget = maxGoldBy(round) + coins * (round - 1) + starterWorth + debt + (opts.extraGold ?? 0);
+  const cost = boardCost(board);
+  if (cost > budget) return `board worth ${cost} gold, at most ${budget} possible`;
+  return null;
+}
+
+// src/game/ghosts.ts
+var GHOST_VERSION = 1;
+var GAME_BUILD = "2026-12-01.2";
+var POOL_MIN_BUILD = "2026-12-01.2";
+var isCurrentBuild = (build) => typeof build === "string" && build >= POOL_MIN_BUILD;
+var MAX_PIECES = 120;
+var isNum = (v) => typeof v === "number" && Number.isFinite(v);
+var cleanPiece = (p) => {
+  const o = p;
+  if (!o || typeof o !== "object" || typeof o.defId !== "string" || o.defId.length > 60 || !isNum(o.x) || !isNum(o.y)) return null;
+  return { defId: o.defId, x: o.x | 0, y: o.y | 0, rot: normRot(isNum(o.rot) ? o.rot : 0), uid: isNum(o.uid) ? o.uid : 0 };
+};
+function cleanBoard(raw) {
+  const b = raw;
+  if (!b || typeof b !== "object" || !Array.isArray(b.bags) || !Array.isArray(b.items)) return null;
+  if (b.bags.length + b.items.length > MAX_PIECES) return null;
+  const bags = b.bags.map(cleanPiece).filter((p) => !!p);
+  const items = b.items.map(cleanPiece).filter((p) => !!p);
+  const ups = Array.isArray(b.upgrades) ? b.upgrades.filter((u) => u === "a1" || u === "a2" || u === "ult") : [];
+  return { bags, items, ...ups.length ? { upgrades: ups } : {} };
+}
+function restoreBoard(raw) {
+  const board = { bags: [], items: [] };
+  const stored = cleanBoard(raw);
+  if (!stored) return { board, dropped: [] };
+  const dropped = [];
+  let uid = 1;
+  for (const b of stored.bags) {
+    if (!BAG_BY_ID[b.defId]) {
+      dropped.push(b.defId);
+      continue;
+    }
+    const p = { defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) };
+    if (canPlaceBag(board, p)) board.bags.push({ ...p, uid: uid++ });
+    else dropped.push(b.defId);
+  }
+  const moved = [];
+  for (const raw2 of stored.items) {
+    const it = { ...raw2, defId: migrateId(raw2.defId) };
+    if (!ITEM_BY_ID[it.defId]) {
+      dropped.push(it.defId);
+      continue;
+    }
+    const p = { defId: it.defId, x: it.x | 0, y: it.y | 0, rot: normRot(it.rot) };
+    if (canPlaceItem(board, p)) board.items.push({ ...p, uid: uid++ });
+    else moved.push(it.defId);
+  }
+  for (const id of moved) {
+    const spot = findSpot(board, id);
+    if (spot) board.items.push({ ...spot, uid: uid++ });
+    else dropped.push(id);
+  }
+  if (stored.upgrades?.length) board.upgrades = [...stored.upgrades];
+  return { board, dropped: dropped.map((id) => ITEM_BY_ID[id]?.name ?? BAG_BY_ID[id]?.name ?? id) };
+}
+var strip = (p) => ({ defId: p.defId, x: p.x, y: p.y, rot: p.rot });
+var snapshotBoard = (b) => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...b.upgrades?.length ? { upgrades: [...b.upgrades] } : {} });
+var NAME_FALLBACK = "A player";
+var POOL_SIZE = 6;
+var GhostPool = class {
+  constructor() {
+    this.runs = /* @__PURE__ */ new Map();
+    this.names = /* @__PURE__ */ new Map();
+    /** Name saved with runs recorded from now on (the menu's name; tests swap it). */
+    this.playerName = getPlayerName;
+    this.backend = memoryBackend();
+    this.saving = /* @__PURE__ */ new Map();
+    this.dirty = /* @__PURE__ */ new Set();
+    /** Runs first recorded this session that may already be stored (continued after a reload): merged before the first save. */
+    this.unmerged = /* @__PURE__ */ new Set();
+    this.loaded = false;
+    /** Resolves once the game's backend (Supabase, shared db or this device) is chosen and first loaded. */
+    this.ready = new Promise((res) => {
+      this.markReady = res;
+    });
+  }
+  get kind() {
+    return this.backend.kind;
+  }
+  /** Ghosts in the pool (this device's own daily runs are kept in memory for sharing, but aren't ghosts). */
+  get size() {
+    let n = 0;
+    for (const r of this.runs.values()) if (!r.daily) n++;
+    return n;
+  }
+  /** Number of runs that have a snapshot for this round. */
+  countForRound(round) {
+    let n = 0;
+    for (const r of this.runs.values()) if (!r.daily && r.rounds[String(round)]) n++;
+    return n;
+  }
+  all() {
+    return [...this.runs.values()];
+  }
+  async use(backend) {
+    this.backend = backend;
+    await this.refresh();
+    this.markReady();
+  }
+  /** `ready`, but gives up after `ms` (offline, slow sign-in): screens go on with what they have. */
+  readyWithin(ms) {
+    return Promise.race([this.ready, new Promise((res) => setTimeout(res, ms))]);
+  }
+  async refresh() {
+    try {
+      const list = await this.backend.load();
+      let rejected = 0;
+      for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build) && !r.daily) {
+        const mine = this.runs.get(r.runId);
+        if (mine && mine.updatedAt > r.updatedAt) continue;
+        rejected += dropImpossibleRounds(r);
+        if (Object.keys(r.rounds).length) this.runs.set(r.runId, r);
+        else this.runs.delete(r.runId);
+      }
+      if (rejected) console.info(`[ghosts] skipped ${rejected} impossible ghost round(s)`);
+      this.loaded = true;
+      await this.resolveNames();
+    } catch (e) {
+      console.warn("[ghosts] load failed", e);
+    }
+  }
+  async resolveNames() {
+    if (!this.backend.names) return;
+    const ids = [...new Set(this.all().map((r) => r.ownerId).filter((x) => !!x && !this.names.has(x)))];
+    if (!ids.length) return;
+    try {
+      const got = await this.backend.names(ids);
+      for (const id of ids) if (got[id]) this.names.set(id, got[id]);
+    } catch {
+    }
+  }
+  /** The ghost's chosen name (offensive names are hidden), else the player's profile name (prototype), else "A player". */
+  nameOf(r) {
+    if (r.source === "seed") return "Seeded run";
+    return safeName(r.playerName) || safeName(r.ownerId && this.names.get(r.ownerId)) || NAME_FALLBACK;
+  }
+  /** A recorded run by id (this session's own runs and loaded ghosts). */
+  get(runId) {
+    return this.runs.get(runId);
+  }
+  /**
+   * Short share links (Roger, Dec 4): makes sure the run is stored with its last fight's enemy
+   * board. Resolves true once saved to Supabase; false if the run isn't here, isn't on Supabase,
+   * or the save fails (the caller then falls back to a link that carries everything).
+   */
+  async storeForShare(runId, enemyBoard, history) {
+    if (this.backend.kind !== "supabase") return false;
+    let g = this.runs.get(runId);
+    if (!g && this.backend.fetchOne) {
+      try {
+        const got = await this.backend.fetchOne(runId);
+        if (got && isGhostRun(got) && (!got.ownerId || !this.backend.ownerId || got.ownerId === this.backend.ownerId)) g = got;
+      } catch (e) {
+        console.warn("[ghosts] share fetch failed", e);
+      }
+    }
+    if (!g) return false;
+    if (history) fillFromHistory(g, history);
+    if (enemyBoard && !g.final) g.final = { enemyBoard: snapshotBoard(enemyBoard) };
+    await this.saving.get(runId);
+    try {
+      await this.backend.save(structuredClone(g));
+      return true;
+    } catch (e) {
+      console.warn("[ghosts] share save failed", e);
+      return false;
+    }
+  }
+  /**
+   * Replay links (Roger, Dec 5): stores the opponent's board of one fight with the run, so a short
+   * link can replay it. Resolves true once saved to Supabase; false otherwise (the caller then makes
+   * a link that carries everything). Runs from earlier visits are fetched first.
+   */
+  async storeReplay(runId, round, enemyBoard, names) {
+    if (this.backend.kind !== "supabase") return false;
+    let g = this.runs.get(runId);
+    try {
+      if (!g && this.backend.fetchOne) {
+        const got = await this.backend.fetchOne(runId);
+        if (got && isGhostRun(got)) g = got;
+      }
+      if (!g || !g.rounds[String(round)]) return false;
+      if (g.ownerId && this.backend.ownerId && g.ownerId !== this.backend.ownerId) return false;
+      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...names ? { names } : {} };
+      await this.saving.get(runId);
+      await this.backend.save(structuredClone(g));
+      return true;
+    } catch (e) {
+      console.warn("[ghosts] replay save failed", e);
+      return false;
+    }
+  }
+  /**
+   * The day's daily challenge entries for the leaderboard: from the backend when it can list them
+   * (Supabase, localStorage), plus this session's own daily runs, which may not have reached it yet.
+   */
+  async dailyEntries(day) {
+    let list = [];
+    try {
+      list = await this.backend.dailyEntries?.(day) ?? [];
+    } catch (e) {
+      console.warn("[ghosts] daily entries failed", e);
+    }
+    const seen = new Set(list.map((e) => e.runId));
+    for (const r of this.runs.values()) if (r.daily?.day === day && !seen.has(r.runId)) list.push(entryOf(r));
+    return list.map((e) => this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)) : e);
+  }
+  /**
+   * Candidate runs for a day's daily opponents (dailyFoes.ts), or null if they can't be read right now.
+   * Backends that can't query by time (the artifact's shared db) offer the loaded pool instead.
+   */
+  async dailyFoeRuns(before, limit) {
+    try {
+      if (this.backend.foeRuns) return await this.backend.foeRuns(before, limit);
+      if (this.backend.kind === "memory" && !this.loaded) return null;
+      return this.backend.kind === "local" ? await this.backend.load() : this.all();
+    } catch (e) {
+      console.warn("[ghosts] daily opponents failed", e);
+      return null;
+    }
+  }
+  /** A run with its boards: this session's copy, else the backend's (leaderboard checks, build views). */
+  async fullRun(runId) {
+    const mine = this.runs.get(runId);
+    if (mine) return mine;
+    try {
+      const got = await this.backend.fetchOne?.(runId);
+      if (got && isGhostRun(got)) return got;
+      if (this.backend.kind === "local") return (await this.backend.load()).find((r) => r.runId === runId) ?? null;
+    } catch (e) {
+      console.warn("[ghosts] fetch run failed", e);
+    }
+    return null;
+  }
+  get ownerId() {
+    return this.backend.ownerId ?? null;
+  }
+  /** Adds runs directly (seeding, tests). */
+  add(...runs) {
+    for (const r of runs) if (isGhostRun(r)) this.runs.set(r.runId, r);
+  }
+  /**
+   * Records the board a player took into this round's fight, with the result.
+   * Called once per fight, after the result is known.
+   */
+  record(run, round, board, won, before, fight) {
+    if (!run.runId) return;
+    const now = Date.now();
+    let g = this.runs.get(run.runId);
+    if (!g) {
+      g = {
+        v: GHOST_VERSION,
+        runId: run.runId,
+        championId: run.championId,
+        ownerId: this.backend.ownerId ?? null,
+        source: "player",
+        build: GAME_BUILD,
+        createdAt: now,
+        updatedAt: now,
+        rounds: {},
+        ...run.daily ? { daily: { day: run.daily.day, twist: run.daily.twist } } : {}
+      };
+      this.runs.set(run.runId, g);
+      if (run.history.some((h) => h.round < round)) {
+        fillFromHistory(g, run.history.filter((h) => h.round < round));
+        this.unmerged.add(run.runId);
+      }
+    }
+    g.rounds[String(round)] = { round, wins: before.wins, lives: before.lives, board: snapshotBoard(board), won, ...fight ? { fight } : {}, at: now };
+    g.updatedAt = now;
+    g.build = GAME_BUILD;
+    const name = safeName(this.playerName());
+    if (name) g.playerName = name;
+    else delete g.playerName;
+    if (run.wins >= 10 || run.lives <= 0) {
+      g.done = true;
+      g.finalWins = run.wins;
+    }
+    void this.flush(g.runId);
+  }
+  /** Writes a run, one write at a time per run; a write that lands mid-save is queued. */
+  async flush(runId) {
+    if (this.saving.has(runId)) {
+      this.dirty.add(runId);
+      return;
+    }
+    const g = this.runs.get(runId);
+    if (!g) return;
+    if (this.unmerged.delete(runId)) {
+      this.saving.set(runId, this.mergeStored(g));
+      await this.saving.get(runId);
+    }
+    const p = this.backend.save(structuredClone(g)).catch((e) => console.warn("[ghosts] save failed", e));
+    this.saving.set(runId, p);
+    await p;
+    this.saving.delete(runId);
+    if (this.dirty.delete(runId)) await this.flush(runId);
+  }
+  /** Adds what this device's stored copy of a run has and the in-memory one lacks (rounds, fight logs, share/replay boards). */
+  async mergeStored(g) {
+    let stored;
+    try {
+      stored = this.backend.fetchOne ? await this.backend.fetchOne(g.runId) : (await this.backend.load()).find((r) => r.runId === g.runId);
+    } catch (e) {
+      console.warn("[ghosts] merge fetch failed", e);
+      return;
+    }
+    if (!stored || !isGhostRun(stored)) return;
+    if (stored.ownerId && g.ownerId && stored.ownerId !== g.ownerId) return;
+    mergeRuns(g, stored);
+  }
+  /** Waits for pending saves (tests, scripts). */
+  async settle() {
+    while (this.saving.size) await Promise.all(this.saving.values());
+  }
+  /**
+   * This round's opponent pool: up to POOL_SIZE ghosts at this round with the closest record (never
+   * the current run, never the previous round's ghost), plus which of the POOL_SIZE slots the fight
+   * will use. Slots past the ghosts are bots. Ghosts of unreleased champions only count on devices
+   * that unlocked that champion (Roger, Dec 4). Seeded by the run, so the shop can show the same pool
+   * the fight draws from (as long as no new ghosts arrive in between).
+   */
+  matchup(run) {
+    const key2 = String(run.round);
+    const rng = new Rng(hashSeed(run.seed, "ghost", run.round, run.history.length));
+    const recDiff = (r) => {
+      const s = r.rounds[key2];
+      return Math.abs(s.wins - run.wins) + 0.5 * Math.abs(s.lives - run.lives);
+    };
+    const lastGhost = run.history[run.history.length - 1]?.ghost;
+    const pool = this.all().filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key2] && CHAMPIONS[r.championId] && canFace(r.championId)).map((r) => ({ r, d: recDiff(r), tie: rng.next() })).sort((x, y) => x.d - y.d || x.tie - y.tie).slice(0, POOL_SIZE).map((x) => x.r);
+    return { ghosts: pool, slot: Math.floor(rng.next() * POOL_SIZE) };
+  }
+  /** The opponent a pool ghost plays at the run's round, or null if its board is empty after repair. */
+  opponent(run, chosen) {
+    const snap = chosen.rounds[String(run.round)];
+    let restored;
+    try {
+      restored = restoreBoard(snap.board);
+    } catch (e) {
+      console.warn("[ghosts] unusable ghost", chosen.runId, e);
+      return null;
+    }
+    const { board, dropped } = restored;
+    if (!board.bags.length) return null;
+    return {
+      runId: chosen.runId,
+      championId: chosen.championId,
+      board,
+      dropped,
+      name: this.nameOf(chosen),
+      wins: snap.wins,
+      lives: snap.lives
+    };
+  }
+  /**
+   * Picks this round's opponent from the pool (see matchup). Each slot is equally likely, so with
+   * 1 ghost you meet it about 1 round in 6: repeats happen, just not every time. Returns null for a bot.
+   */
+  pick(run) {
+    const { ghosts: pool, slot } = this.matchup(run);
+    if (slot >= pool.length) return null;
+    return this.opponent(run, pool[slot]);
+  }
+};
+function fillFromHistory(g, history) {
+  for (const h of history) {
+    const key2 = String(h.round);
+    if (g.rounds[key2] || !h.board || typeof h.wins !== "number" || typeof h.lives !== "number") continue;
+    g.rounds[key2] = {
+      round: h.round,
+      wins: h.wins - (h.won ? 1 : 0),
+      lives: h.lives + (h.won ? 0 : 1),
+      board: snapshotBoard(h.board),
+      won: h.won
+    };
+  }
+}
+function mergeRuns(into, from) {
+  for (const [key2, r] of Object.entries(from.rounds ?? {})) {
+    const mine = into.rounds[key2];
+    if (!mine || !mine.fight && r.fight && mine.won === r.won) into.rounds[key2] = r;
+  }
+  into.createdAt = Math.min(into.createdAt, from.createdAt ?? into.createdAt);
+  if (from.final && !into.final) into.final = from.final;
+  if (from.replays) into.replays = { ...from.replays, ...into.replays };
+}
+function dropImpossibleRounds(r) {
+  let n = 0;
+  for (const [key2, g] of Object.entries(r.rounds)) {
+    const board = g && typeof g === "object" ? cleanBoard(g.board) : null;
+    let ok = !!board && board.bags.length > 0 && Number(key2) === g.round && isNum(g.wins) && isNum(g.lives);
+    if (ok) {
+      g.board = board;
+      try {
+        ok = ghostRoundProblem(r.championId, g.round, g.wins, g.lives, board) === null;
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) {
+      delete r.rounds[key2];
+      n++;
+    }
+  }
+  return n;
+}
+function isGhostRun(r) {
+  const g = r;
+  return !!g && typeof g === "object" && typeof g.runId === "string" && g.runId.length <= 80 && typeof g.championId === "string" && !!g.rounds && typeof g.rounds === "object" && !Array.isArray(g.rounds) && isNum(g.updatedAt);
+}
+function entryOf(r) {
+  const rounds = Object.values(r.rounds).sort((a, b) => a.round - b.round);
+  const last = rounds[rounds.length - 1];
+  const wins = last ? last.wins + (last.won ? 1 : 0) : 0;
+  const lives = last ? last.lives - (last.won === false ? 1 : 0) : 5;
+  return {
+    runId: r.runId,
+    ownerId: r.ownerId ?? null,
+    name: safeName(r.playerName) || NAME_FALLBACK,
+    championId: r.championId,
+    wins,
+    lives,
+    done: !!r.done,
+    createdAt: r.createdAt
+  };
+}
+function memoryBackend() {
+  return { kind: "memory", load: async () => [], save: async () => {
+  } };
+}
+var ghosts = new GhostPool();
+
+// src/game/tutorial.ts
+var TUTORIAL_TARGET = "angels_bargain";
+var owned = (run, defId) => [...run.board.items, ...run.bench].some((i) => i.defId === defId);
+var inBench = (run, defId) => run.bench.find((i) => i.defId === defId);
+var bagAt = (run, defId, x, y, odd) => run.board.bags.some((b) => b.defId === defId && b.x === x && b.y === y && (odd === void 0 || b.rot % 2 === (odd ? 1 : 0)));
+var itemAt = (run, defId, x, y) => run.board.items.some((i) => i.defId === defId && i.x === x && i.y === y);
+var acked = (run, id) => !!run.tutorial?.acked.includes(id);
+var sameRot = (a, b) => a % 2 === b % 2;
+var BRACER = { defId: "warded_bracer", x: 5, y: 1, rot: 0 };
+var SATCHEL = { defId: "satchel", x: 6, y: 1, rot: 0 };
+var POUCH = { defId: "pouch", x: 6, y: 3, rot: 1 };
+var SWORD_SPOT = { defId: "wooden_sword", x: 6, y: 3, rot: 1 };
+var swordTurned = (r) => r.board.items.some((i) => i.defId === "wooden_sword" && i.rot % 2 === 1);
+var STEPS = [
+  // ---- round 1: buy, combine, build target, fight ----
+  {
+    id: "buy",
+    round: 1,
+    text: "Drag the Warded Bracer into your backpack.",
+    tip: "Buying is just dragging a card. \u{1FA99} is your gold.",
+    from: { at: "card", defId: "warded_bracer" },
+    to: { at: "spot", ...BRACER },
+    done: (r) => owned(r, "warded_bracer") || owned(r, "chain_hauberk"),
+    allows: (a) => a.kind === "buy" && a.defId === "warded_bracer" && (a.to === "board" && a.x === BRACER.x && a.y === BRACER.y && sameRot(a.rot, BRACER.rot) || a.to === "combine" && a.onto === "iron_plate")
+  },
+  {
+    id: "combine",
+    round: 1,
+    text: "Drop the Bracer onto the Iron Plate.",
+    tip: "Two parts make a stronger item.",
+    from: { at: "item", defId: "warded_bracer" },
+    to: { at: "item", defId: "iron_plate" },
+    done: (r) => owned(r, "chain_hauberk"),
+    allows: (a) => a.kind === "combine" && a.defId === "warded_bracer" && a.onto === "iron_plate"
+  },
+  {
+    id: "target",
+    round: 1,
+    text: "\u{1F3AF} Your goal: Angel's Bargain, Brakka's best item.",
+    tip: "Tap it to see its recipe. Shop cards it needs get a \u{1F3AF}.",
+    tap: { at: "target" },
+    done: (r) => acked(r, "target"),
+    allows: (a) => a.kind === "openTarget"
+  },
+  {
+    id: "target-close",
+    round: 1,
+    overPopup: true,
+    text: "Tap outside to close it.",
+    tip: "One part to go: an H.A. Sword.",
+    tap: { at: "outside" },
+    done: (r) => acked(r, "target-close"),
+    allows: () => false
+  },
+  {
+    id: "fight1",
+    round: 1,
+    text: "Ready? Fight!",
+    tip: "Fights play out on their own.",
+    tap: { at: "fight" },
+    done: () => false,
+    allows: (a) => a.kind === "fight"
+  },
+  // ---- round 2: bags, storage, rotating, lock, reroll ----
+  {
+    id: "satchel",
+    round: 2,
+    text: "Bags add room. Drag the Satchel to the glow.",
+    tip: "Bags go next to your backpack.",
+    from: { at: "card", defId: "satchel" },
+    to: { at: "spot", ...SATCHEL },
+    done: (r) => bagAt(r, "satchel", SATCHEL.x, SATCHEL.y),
+    allows: (a) => a.kind === "buy" && a.defId === "satchel" && a.to === "board" && a.x === SATCHEL.x && a.y === SATCHEL.y
+  },
+  {
+    id: "pouch",
+    round: 2,
+    text: "Now drag the Pouch into storage.",
+    tip: "Storage holds items and bags for later. It is not used in fights.",
+    from: { at: "card", defId: "pouch" },
+    to: { at: "benchFree" },
+    done: (r) => owned(r, "pouch") || r.board.bags.some((b) => b.defId === "pouch"),
+    allows: (a) => a.kind === "buy" && a.defId === "pouch" && a.to === "bench"
+  },
+  {
+    id: "turn",
+    round: 2,
+    text: "Tap the Pouch twice to turn it.",
+    tip: "While dragging, a second-finger tap turns it too.",
+    tap: { at: "bench", defId: "pouch" },
+    done: (r) => (inBench(r, "pouch")?.rot ?? 0) % 2 === 1 || r.board.bags.some((b) => b.defId === "pouch"),
+    allows: (a) => a.kind === "rotate" && a.defId === "pouch"
+  },
+  {
+    id: "place-pouch",
+    round: 2,
+    text: "Drag the Pouch to the glow.",
+    from: { at: "bench", defId: "pouch" },
+    to: { at: "spot", ...POUCH },
+    done: (r) => bagAt(r, "pouch", POUCH.x, POUCH.y, true),
+    allows: (a) => a.kind === "move" && a.defId === "pouch" && a.to === "board" && a.x === POUCH.x && a.y === POUCH.y && sameRot(a.rot, POUCH.rot) || a.kind === "rotate" && a.defId === "pouch"
+  },
+  {
+    id: "lock",
+    round: 2,
+    text: "Short on \u{1FA99} for the H.A. Sword? Lock it.",
+    tip: "Locked cards stay through rerolls and into next round.",
+    tap: { at: "lock", defId: "ga_sword" },
+    done: (r) => r.shop.some((o) => o.defId === "ga_sword" && o.locked) || owned(r, "ga_sword") || owned(r, TUTORIAL_TARGET),
+    allows: (a) => a.kind === "lock" && a.defId === "ga_sword"
+  },
+  {
+    id: "reroll",
+    round: 2,
+    text: "Reroll for new cards.",
+    tip: "See? The locked sword stays.",
+    tap: { at: "reroll" },
+    done: (r) => r.rerolls > 0,
+    allows: (a) => a.kind === "reroll"
+  },
+  {
+    id: "fight2",
+    round: 2,
+    text: "Fight!",
+    tip: "Opponents get tougher each round.",
+    tap: { at: "fight" },
+    done: () => false,
+    allows: (a) => a.kind === "fight"
+  },
+  // ---- round 3: turn a weapon, move it, finish the build, fight ----
+  {
+    id: "turn-sword",
+    round: 3,
+    text: "Tap an item in your bag to turn it. Tap the Wooden Sword twice.",
+    tip: "First tap picks it, the next ones turn it. While dragging, a second-finger tap turns it too.",
+    tap: { at: "item", defId: "wooden_sword" },
+    done: (r) => swordTurned(r) || owned(r, TUTORIAL_TARGET),
+    allows: (a) => a.kind === "rotate" && a.defId === "wooden_sword" || a.kind === "move" && a.defId === "wooden_sword" && a.to === "board" && a.x === SWORD_SPOT.x && a.y === SWORD_SPOT.y && sameRot(a.rot, SWORD_SPOT.rot)
+  },
+  {
+    id: "move",
+    round: 3,
+    text: "Make room: drag it sideways into the Pouch.",
+    from: { at: "item", defId: "wooden_sword" },
+    to: { at: "spot", ...SWORD_SPOT },
+    done: (r) => itemAt(r, "wooden_sword", SWORD_SPOT.x, SWORD_SPOT.y) && swordTurned(r) || owned(r, TUTORIAL_TARGET),
+    allows: (a) => a.kind === "move" && a.defId === "wooden_sword" && a.to === "board" && a.x === SWORD_SPOT.x && a.y === SWORD_SPOT.y && sameRot(a.rot, SWORD_SPOT.rot) || a.kind === "rotate" && a.defId === "wooden_sword"
+  },
+  {
+    id: "build",
+    round: 3,
+    text: "Drop the H.A. Sword onto your Chain Hauberk.",
+    tip: "Buy and combine in one drag.",
+    from: { at: "card", defId: "ga_sword" },
+    to: { at: "item", defId: "chain_hauberk" },
+    done: (r) => owned(r, TUTORIAL_TARGET),
+    allows: (a) => a.kind === "buy" && a.defId === "ga_sword" && a.to === "combine" && a.onto === "chain_hauberk"
+  },
+  {
+    id: "fight3",
+    round: 3,
+    text: "Angel's Bargain built! Fight!",
+    tip: "It revives Brakka once per fight.",
+    tap: { at: "fight" },
+    done: () => false,
+    allows: (a) => a.kind === "fight"
+  }
+];
+
+// src/game/matchLog.ts
+var MATCH_COLUMNS = [
+  "run_id",
+  "build",
+  "champion",
+  "round",
+  "wins_before",
+  "lives_before",
+  "fight_won",
+  "run_done",
+  "run_won",
+  "run_wins",
+  "opp_kind",
+  "opp_champion",
+  "opp_run_id",
+  "opp_wins",
+  "opp_lives",
+  "duration",
+  ...["me", "opp"].flatMap((p) => [
+    "hp",
+    "max_hp",
+    "dealt",
+    "auto",
+    "skill",
+    "ult",
+    "thorns",
+    "physical",
+    "magic",
+    "biggest",
+    "taken",
+    "fatigue",
+    "mitigated",
+    "absorbed",
+    "invulnerable",
+    "healed",
+    "regen",
+    "lifesteal",
+    "potions",
+    "revive",
+    "shield_gained",
+    "autos",
+    "crits",
+    "casts",
+    "stuns",
+    "ults",
+    "first_ult"
+  ].map((c) => `${p}_${c}`)),
+  "items",
+  "opp_items",
+  "fought_at"
+];
+
+// src/game/daily.ts
+var TWISTS = [
+  { id: "rich", icon: "\u{1F4B0}", name: "Rich Start", text: "Start with 12 gold instead of 6." },
+  { id: "bags", icon: "\u{1F392}", name: "Bag Day", text: "Start with a free Satchel in storage." },
+  { id: "ahead", icon: "\u23E9", name: "Fast Forward", text: "Shops roll as if it were 2 rounds later." },
+  { id: "bounty", icon: "\u{1FA99}", name: "Bounty", text: "Each win pays 3 gold instead of 1." },
+  { id: "reroll", icon: "\u{1F504}", name: "Free Reroll", text: "The first reroll each round is free." },
+  // Added Dec 15 (Roger); in the rotation from TWISTS_V2_FROM.
+  { id: "headstart", icon: "\u{1F6E1}\uFE0F", name: "Head Start", text: "Start with a finished item instead of your 2 starter parts." },
+  { id: "savings", icon: "\u{1F3E6}", name: "Savings", text: "Each round, every 5 unspent gold earns 1 more, up to 3." },
+  { id: "refund", icon: "\u{1F4B8}", name: "Full Refund", text: "Items sell back for what they cost." },
+  { id: "lucky", icon: "\u2728", name: "Lucky Shop", text: "Rare and Epic items show up twice as often." },
+  { id: "orchard", icon: "\u{1F34E}", name: "Orchard", text: "Start with 3 Apples in storage." },
+  { id: "slam", icon: "\u{1F528}", name: "Slamming", text: "Every second item you combine gives a free random part." },
+  { id: "sale", icon: "\u{1F3F7}\uFE0F", name: "Sale Day", text: "Shop items that cost 4 gold or more cost 1 less." }
+];
+var TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t]));
+
+// src/game/dailyFoes.ts
+var BOTS_ONLY = Object.freeze({});
+
+// src/game/run.ts
+var WINS_TO_WIN = 10;
+var START_LIVES = 5;
+var START_GOLD = 6;
+var incomeFor = (round) => Math.min(12, 5 + round);
+
+// src/game/searraEvent.ts
+var SEARRA_ID = "searra";
+var KEY4 = "backpack-battler:searra-unlocked";
+var SEARRA_TEST = define_import_meta_env_default.VITE_SEARRA_TEST === "1" || typeof location !== "undefined" && new URLSearchParams(location.search).has("searra");
+function searraEarned() {
+  try {
+    return localStorage.getItem(KEY4) === "1";
+  } catch {
+    return false;
+  }
+}
+var searraLocked = () => isReleased(SEARRA_ID) && !searraEarned();
+
 // src/game/devUnlock.ts
-var KEY3 = "backpack-battler:dev-unlocks";
+var eventLocked = (championId) => championId === DOOM_ID && doomLocked() || championId === SEARRA_ID && searraLocked();
+var KEY5 = "backpack-battler:dev-unlocks";
 function load() {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY3) ?? "[]");
+    const v = JSON.parse(localStorage.getItem(KEY5) ?? "[]");
     return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
   } catch {
     return [];
   }
 }
-var isPlayable = (championId) => isReleased(championId) && !(championId === DOOM_ID && doomLocked()) || load().includes(championId);
+var isPlayable = (championId) => isReleased(championId) && !eventLocked(championId) || load().includes(championId);
+var canFace = (championId) => isPlayable(championId);
 
 // src/game/wardrobe.ts
 var gearPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
@@ -2370,7 +3573,7 @@ function openBag(bagId, r = Math.random(), canUse = isPlayable) {
 
 // src/game/seasonPass.ts
 var SEASON_KEY = "backpack-battler:season";
-var KEY4 = SEASON_KEY;
+var KEY6 = SEASON_KEY;
 var MAX_RUN_KEYS = 40;
 var offset = 0;
 var seasonNow = () => Math.floor(Date.now() / 1e3) + offset;
@@ -2384,15 +3587,15 @@ function parsePass(data) {
   st.runs = whole(d.runs);
   st.bonus = whole(d.bonus);
   st.seen = d.seen === true;
-  for (const key of ["free", "prem"]) {
-    for (const tier of Array.isArray(d[key]) ? d[key] : []) {
+  for (const key2 of ["free", "prem"]) {
+    for (const tier of Array.isArray(d[key2]) ? d[key2] : []) {
       const t = whole(tier);
-      if (t >= 1 && t <= TIERS && !st[key].includes(t)) st[key].push(t);
+      if (t >= 1 && t <= TIERS && !st[key2].includes(t)) st[key2].push(t);
     }
   }
   for (const [id, v] of Object.entries(d.m && typeof d.m === "object" ? d.m : {})) if (whole(v) > 0) st.m[id] = whole(v);
-  for (const key of ["done", "champs"]) {
-    for (const [id, v] of Object.entries(d[key] && typeof d[key] === "object" ? d[key] : {})) if (v === true) st[key][id] = true;
+  for (const key2 of ["done", "champs"]) {
+    for (const [id, v] of Object.entries(d[key2] && typeof d[key2] === "object" ? d[key2] : {})) if (v === true) st[key2][id] = true;
   }
   if (!d.ptsBy && whole(d.pts) > missionPts(st)) st.ptsBy[deviceId()] = whole(d.pts) - missionPts(st);
   st.pts = total(st);
@@ -2423,7 +3626,7 @@ function mergeSeason(local, remote) {
     season2 = fresh(a.n);
     for (const side of [a, b]) {
       for (const [dev, v] of Object.entries(side.ptsBy)) season2.ptsBy[dev] = Math.max(season2.ptsBy[dev] ?? 0, v);
-      for (const key of ["free", "prem"]) for (const t of side[key]) if (!season2[key].includes(t)) season2[key].push(t);
+      for (const key2 of ["free", "prem"]) for (const t of side[key2]) if (!season2[key2].includes(t)) season2[key2].push(t);
       Object.assign(season2.done, side.done);
       Object.assign(season2.champs, side.champs);
       season2.runs = Math.max(season2.runs, side.runs);
@@ -2456,7 +3659,7 @@ function storeSeasonSave(s, keepPopup = true, ended) {
 }
 function load2() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY4) ?? "null");
+    const raw = JSON.parse(localStorage.getItem(KEY6) ?? "null");
     if (raw && raw.v === 1) {
       const parsed = parseSeasonSave(raw);
       if (parsed) {
@@ -2471,15 +3674,15 @@ function load2() {
 function save2(s) {
   s.runKeys = s.runKeys.slice(-MAX_RUN_KEYS);
   try {
-    localStorage.setItem(KEY4, JSON.stringify(s));
+    localStorage.setItem(KEY6, JSON.stringify(s));
   } catch {
   }
   for (const fn of listeners2) fn();
 }
 var premium = (s, n) => s.passes.includes(n);
-function grant(reward, got, key) {
+function grant(reward, got, key2) {
   if (reward.dust) {
-    addStardust(reward.dust, "season pass", key);
+    addStardust(reward.dust, "season pass", key2);
     got.push({ dust: reward.dust });
   } else if (reward.id && grantPiece(reward.id)) got.push({ id: reward.id });
 }
@@ -2846,8 +4049,8 @@ function secretKey(get) {
   if (keys) {
     try {
       const all = JSON.parse(keys);
-      const key = all.default ?? Object.values(all)[0];
-      if (typeof key === "string" && key) return key;
+      const key2 = all.default ?? Object.values(all)[0];
+      if (typeof key2 === "string" && key2) return key2;
     } catch {
     }
   }
