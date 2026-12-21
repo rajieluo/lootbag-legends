@@ -245,6 +245,8 @@ export class Rig {
   attackClip = 'attack';
   /** The weapon arm is held straight out to the side (a champion who whirls with an orbiting weapon). */
   hold = false;
+  /** How far the weapon arm is raised forward to carry a weapon in its hand, in radians (a portrait; 0 lets it hang). */
+  carry = 0;
 
   /** Takes the rig groups out of a model copy; returns null for a model with no Torso. */
   static from(inst: Inst, seed: number): Rig | null {
@@ -351,6 +353,7 @@ export class Rig {
         p[off].rx = 0.35;
         p.Torso.rz += -out * 0.12;
       }
+      if (this.carry) p[main].rx = p[main].rx * 0.35 - this.carry;
       if (now < this.stunUntil) {
         p.Head.rz += sin(clock * 14) * 0.28;
         p.Head.rx += 0.2;
