@@ -5,6 +5,7 @@
  * textures, so nothing here keeps the game loop awake once a picture is made.
  *
  * A champion without a model, or a device that cannot draw 3D, simply keeps its portrait.
+ * The weapons that circle a champion in a fight (Brakka's sword, Pebble's boulder) are left out here (Roger, Dec 21).
  */
 import type Phaser from 'phaser';
 import type { Preview } from '../arena3d/preview';
@@ -53,7 +54,7 @@ export function champion3dStill(scene: Phaser.Scene, root: Phaser.GameObjects.Co
   job(async (p) => {
     if (!scene.textures.exists(key)) {
       showing = '';
-      if (!(await p.show(championId, gear))) return;
+      if (!(await p.show(championId, gear, false))) return;
       showing = look;
       p.render(0, 0);
       const tex = scene.textures.createCanvas(key, SIZE / 2, SIZE / 2)!;
@@ -74,7 +75,7 @@ export function champion3dHero(scene: Phaser.Scene, root: Phaser.GameObjects.Con
   job(async (p) => {
     if (turnId !== heroTurn || !root.scene || !scene.sys.isActive()) return;
     showing = '';
-    if (!(await p.show(championId, gear))) return;
+    if (!(await p.show(championId, gear, false))) return;
     showing = look;
     if (turnId !== heroTurn || !root.scene || !scene.sys.isActive()) return;
     if (!scene.textures.exists(HERO_KEY)) scene.textures.createCanvas(HERO_KEY, SIZE, SIZE);
