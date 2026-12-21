@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
-import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, cosmeticPrice, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { ARENAS_3D, COSMETICS, STARDUST, cosmeticPrice, shownInShop, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 import { equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
 import { ARENA_IDS, isArenaId } from '../art/arenaArt';
 import { arenaKey } from '../ui/arenaView';
 import { champIcon } from '../ui/championView';
 import { frameImage, makeTrail, trailSketch } from '../ui/cosmeticFx';
+import { NAV_BOTTOM, cosmeticsTop, saveTab, savedTab, sectionOf, type CosmeticsTop } from '../ui/cosmeticsNav';
 import { icon } from '../ui/icons';
 import { glow, nightBackground, panel } from '../ui/paint';
-import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
+import { C, FONT_DISPLAY, H, INK, W, button, fitText, text } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
 import { arena3dEnabled } from '../arena3d/settings';
@@ -16,22 +17,21 @@ import type { Preview } from '../arena3d/preview';
 import { wornBy } from '../game/wardrobe';
 import { previewJob } from '../ui/champion3d';
 import { buyItem } from '../game/serverWallet';
-import { signInHint, spending } from '../ui/spendNote';
+import { spending } from '../ui/spendNote';
 
 /**
  * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
  * Tap a card to look at it in the panel up top; the panel's button buys, equips or takes it off.
  * An owned floor can also be added to the random floor rotation instead of (or as well as) being equipped (Roger, Dec 15).
+ * Champion outfits, the first section, are a scene of their own (OutfitsScene); ui/cosmeticsNav.ts draws the row that joins them.
  * Looks only: nothing here changes a fight.
  */
 
 const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
-const TAB_Y = 176, TAB_H = 54;
-const HERO_Y = 248, HERO_H = 196;
-const GRID_Y = 464, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 200;
+const HERO_Y = NAV_BOTTOM + 44, HERO_H = 196;
+const GRID_Y = HERO_Y + HERO_H + 16, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 200;
 const VIEW_BOTTOM = H - 108;
 const PICK_KEY = 'backpack-battler:champion';
-const TAB_KEY = 'backpack-battler:cosmetics-tab';
 
 /** The first card of every tab: no frame, no trail, or the usual random floor. Always owned. */
 const NONE: Record<CosmeticType, { name: string; blurb: string }> = {
@@ -47,9 +47,7 @@ export class CosmeticsScene extends Phaser.Scene {
   private sel: Entry = { def: null, type: 'frame' };
   private state!: CosmeticState;
   private champ = CHAMPION_LIST[0].id;
-  private balance!: Phaser.GameObjects.Text;
-  private balanceStar!: Phaser.GameObjects.Image;
-  private tabs: { type: CosmeticType; b: Button }[] = [];
+  private top!: CosmeticsTop;
   private hero?: Phaser.GameObjects.Container;
   private list?: Phaser.GameObjects.Container;
   private mask?: Phaser.Display.Masks.GeometryMask;
@@ -60,8 +58,6 @@ export class CosmeticsScene extends Phaser.Scene {
   private three = false;
   /** 3D pictures being made, by texture key. */
   private making = new Map<string, Promise<boolean>>();
-  /** Floors found to have no 3D arena. */
-  private flatOnly = new Set<string>();
   /** Counts up whenever something else takes the shared 3D renderer, so a turning hero picture stops drawing. */
   private turn3d = 0;
 
@@ -78,32 +74,12 @@ export class CosmeticsScene extends Phaser.Scene {
     try {
       const c = localStorage.getItem(PICK_KEY);
       if (c && CHAMPION_LIST.some((x) => x.id === c)) this.champ = c;
-      const t = localStorage.getItem(TAB_KEY) as CosmeticType | null;
-      if (t && COSMETIC_TYPES.includes(t)) this.tab = t;
     } catch { /* storage blocked */ }
+    this.tab = savedTab();
 
-    text(this, W / 2, 52, 'COSMETICS', 42, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5);
-    // Balance pill.
-    const pill = this.add.graphics();
-    this.balanceStar = icon(this, 0, 108, 'stardust', 28, 0xbfa8ff);
-    this.balance = text(this, 0, 108, '', 26, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
-    const drawPill = () => {
-      this.balance.setText(`${this.state.stardust} Stardust`);
-      const w = this.balance.width + 70, x0 = W / 2 - w / 2;
-      pill.clear().fillStyle(0x241e4a, 1).fillRoundedRect(x0, 86, w, 44, 22).lineStyle(1.5, 0xe8c170, 0.6).strokeRoundedRect(x0, 86, w, 44, 22);
-      this.balanceStar.setX(x0 + 30);
-      this.balance.setX(x0 + 50);
-    };
-    this.events.on('balance', drawPill);
-    drawPill();
-    const how = text(this, W / 2, 148, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
-    signInHint(this, W / 2, 148, how);
-
-    const tw = (FULL - GAP * 2) / 3;
-    this.tabs = COSMETIC_TYPES.map((type, i) => ({
-      type,
-      b: button(this, EDGE + tw / 2 + i * (tw + GAP), TAB_Y + TAB_H / 2, tw, TAB_H, TYPE_LABEL[type], () => this.setTab(type), { display: true, size: 22 }),
-    }));
+    this.top = cosmeticsTop(this, (id) => (id === 'outfit' ? this.scene.start('outfits') : this.setTab(id)));
+    this.top.setBalance(this.state.stardust);
+    text(this, W / 2, NAV_BOTTOM + 22, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
 
     const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(0, GRID_Y - 8, W, VIEW_BOTTOM - GRID_Y + 8);
     this.mask = clip.createGeometryMask();
@@ -132,12 +108,7 @@ export class CosmeticsScene extends Phaser.Scene {
     });
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.list && this.scrollTo(this.list.y - dy));
 
-    // Outfits (champion gear for 3D fights, with the lootbags) have a screen of their own.
-    const half = (FULL - GAP) / 2;
-    button(this, EDGE + half / 2, H - 56, half, 76, '← Back to menu', () => this.scene.start('menu'), { size: 24 });
-    button(this, W - EDGE - half / 2, H - 56, half, 76, '👕 Champion outfits', () => this.scene.start('outfits'), { size: 24, primary: true });
-    // The "new" dot on the menu button goes once the player has been here.
-    markSeen();
+    button(this, W / 2, H - 56, FULL, 76, '← Back', () => this.scene.start('menu'), { size: 24 });
   }
 
   private scrollTo(y: number) {
@@ -148,36 +119,36 @@ export class CosmeticsScene extends Phaser.Scene {
   private entries(type: CosmeticType): Entry[] {
     const owned = (d: CosmeticDef) => this.state.owned.includes(d.id);
     // Owned first, then for sale by price, then granted-only ones.
-    const defs = COSMETICS.filter((d) => d.type === type).sort((a, b) => {
+    const defs = COSMETICS.filter((d) => d.type === type && shownInShop(d, this.three)).sort((a, b) => {
       const rank = (d: CosmeticDef) => (owned(d) ? 0 : cosmeticPrice(d) !== undefined ? 1 : 2);
       return rank(a) - rank(b) || (cosmeticPrice(a) ?? 0) - (cosmeticPrice(b) ?? 0);
     });
     return [{ def: null, type }, ...defs.map((def) => ({ def, type }))];
   }
 
+  /** What is equipped, as this fight view shows it: a floor left out of the shop counts as none. */
+  private current(type: CosmeticType) {
+    const cur = equipped(type, this.state);
+    return cur && shownInShop(cur, this.three) ? cur : undefined;
+  }
+
   private isEquipped(e: Entry) {
-    const cur = equipped(e.type, this.state);
+    const cur = this.current(e.type);
     return e.def ? cur?.id === e.def.id : !cur;
   }
 
   private setTab(type: CosmeticType, first = false) {
     this.tab = type;
-    try { localStorage.setItem(TAB_KEY, type); } catch { /* ignore */ }
-    for (const t of this.tabs) {
-      const on = t.type === type;
-      t.b.label.setColor(on ? INK.gold : INK.dim);
-    }
-    this.tabMark?.destroy();
-    const t = this.tabs.find((x) => x.type === type)!;
-    const tw = (FULL - GAP * 2) / 3;
-    this.tabMark = this.add.graphics().lineStyle(2.5, 0xe8c170, 1).strokeRoundedRect(t.b.x - tw / 2, TAB_Y, tw, TAB_H, 12);
+    saveTab(type);
+    // This section's "new" dots go once the player has been here; its cards keep theirs until the screen is drawn afresh.
+    markSeen((id) => sectionOf(id) === type);
+    this.top.setSection(type);
     // Start on whatever is equipped in this tab.
-    const cur = equipped(type, this.state);
-    this.sel = { def: cur ?? null, type };
+    this.sel = { def: this.current(type) ?? null, type };
+    if (this.list) this.list.y = 0;
     this.drawCards();
     this.drawHero(!first);
   }
-  private tabMark?: Phaser.GameObjects.Graphics;
 
   private select(e: Entry) {
     this.sel = e;
@@ -248,8 +219,10 @@ export class CosmeticsScene extends Phaser.Scene {
     const only = this.viewNote(def);
     if (only) root.add(fitText(text(this, tx, HERO_Y + 120, only, 16, '#fbbf24'), maxW));
     if (e.type === 'floor' && !def) {
-      const mine = pooledFloors(this.state).length;
-      root.add(fitText(text(this, tx, HERO_Y + 120, `${ARENA_IDS.length + 1 + mine} floors in rotation${mine ? `, ${mine} of them yours` : ''}`, 16, INK.dim), maxW));
+      const mine = pooledFloors(this.state).filter((d) => shownInShop(d, this.three)).length;
+      // The plain blue floor is only in the classic rotation.
+      const free = ARENA_IDS.length + (this.three ? 0 : 1);
+      root.add(fitText(text(this, tx, HERO_Y + 120, `${free + mine} floors in rotation${mine ? `, ${mine} of them yours` : ''}`, 16, INK.dim), maxW));
     }
 
     const by = HERO_Y + HERO_H - 42, bw = maxW;
@@ -286,22 +259,20 @@ export class CosmeticsScene extends Phaser.Scene {
 
   private refresh() {
     this.state = loadCosmetics();
-    this.events.emit('balance');
+    this.top.setBalance(this.state.stardust);
     this.drawCards();
     this.drawHero(false);
   }
 
   // ---------- 3D mode ----------
 
-  /** A cosmetic that only one fight view shows says so. */
+  /** A floor that only 3D fights show says so in the classic view. */
   private viewNote(def: CosmeticDef | null): string | null {
-    if (!def || def.type !== 'floor' || !def.arena) return null;
-    if (this.three) return this.flatOnly.has(def.arena) ? 'Classic view only: 3D fights use a standard arena.' : null;
-    return isArenaId(def.arena) ? null : '3D view only: classic fights use a standard floor.';
+    return this.three || !def?.arena || isArenaId(def.arena) ? null : '3D view only: classic fights use a standard floor.';
   }
 
   private key3d(e: Entry): string | null {
-    if (e.type === 'floor') return e.def?.arena && !this.flatOnly.has(e.def.arena) ? `cosmetic3d-floor-${e.def.arena}` : null;
+    if (e.type === 'floor') return e.def?.arena && ARENAS_3D.includes(e.def.arena) ? `cosmetic3d-floor-${e.def.arena}` : null;
     return `cosmetic3d-${this.champ}-${e.type}-${e.def?.id ?? 'none'}-${wornBy(this.champ, this.state).map((g) => g.id).join(',')}`;
   }
 
@@ -343,14 +314,7 @@ export class CosmeticsScene extends Phaser.Scene {
       });
       this.making.set(key, made);
     }
-    return made.then((ok) => {
-      if (!ok && e.type === 'floor' && e.def?.arena && !this.flatOnly.has(e.def.arena)) {
-        this.flatOnly.add(e.def.arena);
-        // The note about it shows on the panel if this floor is the one selected.
-        if (this.sys.isActive() && this.sel.def?.id === e.def.id) this.drawHero(false);
-      }
-      return ok ? key : null;
-    });
+    return made.then((ok) => (ok ? key : null));
   }
 
   /**

@@ -18,6 +18,7 @@ import { arena3dEnabled, setArena3d } from '../arena3d/settings';
 import { wornBy } from '../game/wardrobe';
 import { champion3dHero, champion3dStill } from '../ui/champion3d';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
+import { openCosmetics } from '../ui/cosmeticsNav';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
@@ -349,7 +350,7 @@ export class MenuScene extends Phaser.Scene {
     nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
     const cs = loadCosmetics();
-    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 15 });
+    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => openCosmetics(this, this.picked), { size: 15 });
     b.label.setFontStyle('bold').setY(22);
     const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
     const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);

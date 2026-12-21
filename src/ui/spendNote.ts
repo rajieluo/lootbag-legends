@@ -4,10 +4,9 @@
  */
 import type Phaser from 'phaser';
 import { syncNow } from '../game/cloudSave';
-import { needsSignIn, type NoSpend } from '../game/serverWallet';
+import type { NoSpend } from '../game/serverWallet';
 import { openAccountPanel } from './accountPanel';
 import { startChallenge } from './challengeFlow';
-import { wakeRendering } from './frameRate';
 import { INK, W, H, fitText, text } from './theme';
 
 const LINE: Record<NoSpend, string> = {
@@ -30,21 +29,6 @@ export function signInPanel(scene: Phaser.Scene) {
     onPlay: (id) => void startChallenge(scene, id),
     // Signing in brings the account's wallet down before the screen draws again.
     onClose: () => void syncNow().finally(() => { if (scene.scene.isActive()) scene.scene.restart(); }),
-  });
-}
-
-/**
- * For a player who is not signed in (where the game has accounts): a line at (x, y) saying cosmetics need an
- * account, which opens the account screen. `instead` is hidden while it shows.
- */
-export function signInHint(scene: Phaser.Scene, x: number, y: number, instead?: Phaser.GameObjects.Text) {
-  void needsSignIn().then((need) => {
-    if (!need || !scene.scene.isActive()) return;
-    instead?.setVisible(false);
-    const t = text(scene, x, y, '🔒 Sign in or create an account to buy cosmetics', 19, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5);
-    const zone = scene.add.zone(x, y, t.width + 40, 40).setInteractive({ useHandCursor: true });
-    zone.on('pointerup', () => signInPanel(scene));
-    wakeRendering();
   });
 }
 
