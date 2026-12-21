@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CosmeticDef } from '../data/cosmetics';
+import type { Emblem, MasteryFrame } from '../data/masteryCosmetics';
 import type { GearDef } from '../data/gear';
 import type { Arena3D } from './arena3d';
 import { instance, loadPack, model, type Inst, type SkinMap } from './assets';
@@ -261,6 +262,25 @@ function ambience(a: Arena3D, stage: Stage, id: string) {
 interface Piece { a: number; rf: number; h: number; sx: number; sy: number; sz: number; color: THREE.Color; lit: boolean; tilt: THREE.Quaternion | null; spins: boolean; bob: number; ball: boolean }
 type Finish = 'neon' | 'metal' | 'plain';
 
+/**
+ * The mastery emblems (data/masteryCosmetics.ts) as little standing figures. Each part: sideways along the ring, height
+ * of its middle, width, height, turn, whether it is the frame's metal (else the champion's colour) and whether it is a ball.
+ */
+const EMBLEM_3D: Record<Emblem, [number, number, number, number, number, (0 | 1)?, (0 | 1)?][]> = {
+  shield: [[0, 0.24, 0.3, 0.26, 0], [0, 0.09, 0.2, 0.12, 0], [0, 0.24, 0.07, 0.3, 0, 1]],
+  star: [[0, 0.24, 0.2, 0.1, Math.PI / 4], [0, 0.24, 0.08, 0.44, 0], [0, 0.24, 0.4, 0.045, 0]],
+  rock: [[0, 0.12, 0.17, 0, 0, 0, 1], [0.14, 0.07, 0.11, 0, 0, 1, 1], [-0.13, 0.06, 0.09, 0, 0, 0, 1]],
+  arrow: [[0, 0.16, 0.05, 0.32, 0, 1], [0.06, 0.34, 0.07, 0.17, 0.6], [-0.06, 0.34, 0.07, 0.17, -0.6]],
+  fangs: [[0.09, 0.17, 0.09, 0.34, 0.22], [-0.09, 0.17, 0.09, 0.34, -0.22]],
+  bomb: [[0, 0.13, 0.17, 0, 0, 0, 1], [0.04, 0.36, 0.04, 0.12, -0.4, 1]],
+  sword: [[0, 0.32, 0.09, 0.34, 0], [0, 0.13, 0.28, 0.05, 0, 1], [0, 0.06, 0.05, 0.12, 0, 1]],
+  reticle: [[0, 0.4, 0.2, 0.045, 0], [0, 0.08, 0.2, 0.045, 0], [0.14, 0.24, 0.05, 0.24, 0], [-0.14, 0.24, 0.05, 0.24, 0], [0, 0.24, 0.08, 0.05, 0, 1]],
+  flame: [[0, 0.2, 0.15, 0.36, 0], [0.12, 0.12, 0.1, 0.22, 0.25], [-0.12, 0.14, 0.1, 0.26, -0.25]],
+  coin: [[0, 0.2, 0.3, 0.16, 0, 1], [0, 0.2, 0.19, 0.25, 0, 1], [0, 0.2, 0.08, 0.3, 0]],
+  leaf: [[0, 0.1, 0.04, 0.2, 0, 1], [0.12, 0.24, 0.13, 0.2, -0.8], [-0.12, 0.24, 0.13, 0.2, 0.8]],
+  gem: [[0, 0.2, 0.2, 0.12, Math.PI / 4]],
+};
+
 /** Returns draw(b, ground, rs, clock, dead): call it every frame with the champion's floor position and radius. */
 export function makeRing(def: CosmeticDef) {
   const c1 = new THREE.Color(def.color ?? 0xe8c170), c2 = new THREE.Color(def.color2 ?? 0x8a6420);
@@ -282,6 +302,22 @@ export function makeRing(def: CosmeticDef) {
     // rune stones standing on the band, turning slowly and bobbing
     for (let i = 0; i < 8; i++) add((i / 8) * 2 * Math.PI, 1, 0.55, [0.22, i % 2 === 0 ? 0.5 : 0.34, 0.07], c1, 'neon', angles(0, 0, i % 2 === 0 ? 0.2 : -0.2), true, 0.12);
     spin = 0.5;
+  } else if (style === 'mastery') {
+    // a champion's own frame: a metal band inlaid with its colour, its emblem standing on it (one, four or eight)
+    const { emblem, tier } = def as MasteryFrame;
+    const gold = tier === 'gold';
+    band(24, 1, 0.12, gold ? 0.3 : 0.24, 0.18, (i) => (i % 3 === 0 ? mix(c2, 0xffffff, 0.35) : c2), 'metal');
+    band(24, 1, 0.2, 0.09, 0.08, () => c1, tier === 'bronze' ? 'plain' : 'neon');
+    if (gold) band(24, 1.2, 0.08, 0.07, 0.08, () => c1, 'neon');
+    const n = gold ? 8 : tier === 'silver' ? 4 : 1;
+    // the first faces the viewer
+    for (let i = 0; i < n; i++) {
+      const k = gold && i % 2 === 1 ? 0.7 : 1, a = Math.PI / 2 + (i / n) * 2 * Math.PI;
+      for (const [dx, h, w, tall, turn, metal, ball] of EMBLEM_3D[emblem]) {
+        add(a - dx * k, 1.05, 0.24 + h * 1.9 * k, [w * k, tall * (ball ? 1 : 1.9) * k, ball ? w * k : 0.09], metal ? mix(c2, 0xffffff, 0.2) : c1, metal ? 'metal' : 'neon', turn ? angles(0, 0, turn) : null, gold, 0, !!ball);
+      }
+    }
+    spin = gold ? 0.35 : 0;
   } else if (style === 'halo') {
     // a thin glowing band hung with little stars that turn the other way
     band(24, 1, 0.5, 0.1, 0.08, () => c1, 'neon');

@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
 import { ARENAS_3D, COSMETICS, STARDUST, cosmeticPrice, shownInShop, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 import { equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
+import { masteryFramesOf } from '../data/masteryCosmetics';
+import { playableChampions } from '../game/devUnlock';
+import { frameEarned, loadMastery, portraitFrame, wearFrame, type MasteryState } from '../game/mastery';
 import { ARENA_IDS, isArenaId } from '../art/arenaArt';
 import { arenaKey } from '../ui/arenaView';
 import { champIcon } from '../ui/championView';
@@ -23,6 +26,8 @@ import { spending } from '../ui/spendNote';
  * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
  * Tap a card to look at it in the panel up top; the panel's button buys, equips or takes it off.
  * An owned floor can also be added to the random floor rotation instead of (or as well as) being equipped (Roger, Dec 15).
+ * Frames are looked at on one champion, picked in the row under the panel: its own mastery frames (Roger, Dec 21) come
+ * first and go on that champion only.
  * Champion outfits, the first section, are a scene of their own (OutfitsScene); ui/cosmeticsNav.ts draws the row that joins them.
  * Looks only: nothing here changes a fight.
  */
@@ -31,6 +36,8 @@ const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
 const HERO_Y = NAV_BOTTOM + 44, HERO_H = 196;
 const GRID_Y = HERO_Y + HERO_H + 16, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 200;
 const VIEW_BOTTOM = H - 108;
+/** The frames' champion row, between the panel and the cards. */
+const CHAMP_D = 58, CHAMP_H = CHAMP_D + 22;
 const PICK_KEY = 'backpack-battler:champion';
 
 /** The first card of every tab: no frame, no trail, or the usual random floor. Always owned. */
@@ -46,11 +53,16 @@ export class CosmeticsScene extends Phaser.Scene {
   private tab: CosmeticType = 'frame';
   private sel: Entry = { def: null, type: 'frame' };
   private state!: CosmeticState;
+  private mastery!: MasteryState;
   private champ = CHAMPION_LIST[0].id;
   private top!: CosmeticsTop;
   private hero?: Phaser.GameObjects.Container;
   private list?: Phaser.GameObjects.Container;
   private mask?: Phaser.Display.Masks.GeometryMask;
+  private clip?: Phaser.GameObjects.Graphics;
+  private champRow?: Phaser.GameObjects.Container;
+  /** Where the cards start: lower on frames, under the champion row. */
+  private gridY = GRID_Y;
   private cards: { e: Entry; x: number; y: number }[] = [];
   private minY = 0;
   private demo?: { stop(): void };
@@ -68,6 +80,7 @@ export class CosmeticsScene extends Phaser.Scene {
   create() {
     nightBackground(this);
     this.state = loadCosmetics();
+    this.mastery = loadMastery();
     this.three = arena3dEnabled();
     this.making.clear();
     this.events.once('shutdown', () => { this.turn3d++; });
@@ -81,14 +94,14 @@ export class CosmeticsScene extends Phaser.Scene {
     this.top.setBalance(this.state.stardust);
     text(this, W / 2, NAV_BOTTOM + 22, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
 
-    const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(0, GRID_Y - 8, W, VIEW_BOTTOM - GRID_Y + 8);
-    this.mask = clip.createGeometryMask();
+    this.clip = this.make.graphics({}, false);
+    this.mask = this.clip.createGeometryMask();
     this.setTab(this.tab, true);
 
     // Drag / wheel scrolling of the cards; a tap (little movement) selects one.
     let dragFrom: number | null = null, listFrom = 0, moved = 0;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.y >= GRID_Y - 8 && p.y <= VIEW_BOTTOM && this.list) { dragFrom = p.y; listFrom = this.list.y; moved = 0; }
+      if (p.y >= this.gridY - 8 && p.y <= VIEW_BOTTOM && this.list) { dragFrom = p.y; listFrom = this.list.y; moved = 0; }
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (dragFrom === null || !p.isDown || !this.list) return;
@@ -116,18 +129,26 @@ export class CosmeticsScene extends Phaser.Scene {
     this.list.y = Phaser.Math.Clamp(y, this.minY, 0);
   }
 
+  /** Owned, or for a mastery frame, earned. */
+  private has(def: CosmeticDef): boolean {
+    const own = masteryFramesOf(this.champ).find((f) => f.id === def.id);
+    return own ? frameEarned(own, this.mastery) : this.state.owned.includes(def.id);
+  }
+
   private entries(type: CosmeticType): Entry[] {
-    const owned = (d: CosmeticDef) => this.state.owned.includes(d.id);
+    const owned = (d: CosmeticDef) => this.has(d);
     // Owned first, then for sale by price, then granted-only ones.
     const defs = COSMETICS.filter((d) => d.type === type && shownInShop(d, this.three)).sort((a, b) => {
       const rank = (d: CosmeticDef) => (owned(d) ? 0 : cosmeticPrice(d) !== undefined ? 1 : 2);
       return rank(a) - rank(b) || (cosmeticPrice(a) ?? 0) - (cosmeticPrice(b) ?? 0);
     });
-    return [{ def: null, type }, ...defs.map((def) => ({ def, type }))];
+    const own = type === 'frame' ? masteryFramesOf(this.champ) : [];
+    return [{ def: null, type }, ...[...own, ...defs].map((def) => ({ def, type }))];
   }
 
   /** What is equipped, as this fight view shows it: a floor left out of the shop counts as none. */
   private current(type: CosmeticType) {
+    if (type === 'frame') return portraitFrame(this.champ, this.mastery, this.state);
     const cur = equipped(type, this.state);
     return cur && shownInShop(cur, this.three) ? cur : undefined;
   }
@@ -139,15 +160,41 @@ export class CosmeticsScene extends Phaser.Scene {
 
   private setTab(type: CosmeticType, first = false) {
     this.tab = type;
+    this.gridY = GRID_Y + (type === 'frame' ? CHAMP_H : 0);
+    this.clip?.clear().fillStyle(0xffffff).fillRect(0, this.gridY - 8, W, VIEW_BOTTOM - this.gridY + 8);
     saveTab(type);
     // This section's "new" dots go once the player has been here; its cards keep theirs until the screen is drawn afresh.
     markSeen((id) => sectionOf(id) === type);
     this.top.setSection(type);
+    this.drawChamps();
     // Start on whatever is equipped in this tab.
     this.sel = { def: this.current(type) ?? null, type };
     if (this.list) this.list.y = 0;
     this.drawCards();
     this.drawHero(!first);
+  }
+
+  /** Frames: whose frames these are. Every champion you can play; tap one to see and set its frames. */
+  private drawChamps() {
+    this.champRow?.destroy();
+    this.champRow = undefined;
+    if (this.tab !== 'frame') return;
+    const root = (this.champRow = this.add.container(0, 0));
+    const champs = playableChampions(), step = Math.min(FULL / champs.length, CHAMP_D + 24), y = GRID_Y + CHAMP_D / 2 + 2;
+    champs.forEach((c, i) => {
+      const x = W / 2 + (i - (champs.length - 1) / 2) * step, on = c.id === this.champ, d = Math.min(step - 6, on ? CHAMP_D : CHAMP_D - 12);
+      if (on) root.add(glow(this, x, y, CHAMP_D * 0.8, 0xe8c170, 0.5));
+      const face = champIcon(this, x, y, c.id, d).root;
+      if (!on) face.setAlpha(0.7);
+      const hit = this.add.zone(x, y, step, CHAMP_H - 6).setInteractive({ useHandCursor: true });
+      hit.on('pointerup', () => {
+        if (c.id === this.champ) return;
+        sfx.play('click');
+        this.champ = c.id;
+        this.setTab('frame');
+      });
+      root.add([face, hit]);
+    });
   }
 
   private select(e: Entry) {
@@ -186,7 +233,7 @@ export class CosmeticsScene extends Phaser.Scene {
       // Trail: a sketch of it behind your token; right after a tap the token runs a loop so the real trail shows.
       const tok = this.add.container(px + 40, py).setDepth(2);
       tok.add(champIcon(this, 0, 0, this.champ, 56).root);
-      const ef = frameImage(this, 0, 0, 56, equipped('frame', this.state));
+      const ef = frameImage(this, 0, 0, 56, portraitFrame(this.champ, this.mastery, this.state));
       if (ef) tok.add(ef);
       const tr = animate ? makeTrail(this, def ?? undefined, 1) : null;
       if (tr) {
@@ -207,7 +254,7 @@ export class CosmeticsScene extends Phaser.Scene {
     flat.push(...root.list.slice(from));
 
     const tx = EDGE + 262, maxW = W - EDGE - 20 - tx;
-    const owned = !def || this.state.owned.includes(def.id);
+    const owned = !def || this.has(def);
     const eq = this.isEquipped(e);
     const price = def ? cosmeticPrice(def) : undefined;
     const pooled = !!def && e.type === 'floor' && inFloorPool(def.id, this.state);
@@ -232,14 +279,14 @@ export class CosmeticsScene extends Phaser.Scene {
       root.add(button(this, tx + half / 2, by, half, 50, eq ? 'Take off' : 'Equip', () => this.act(() => equip(eq ? null : def.id, 'floor')), { size: 21, primary: !eq }));
       root.add(button(this, tx + bw - half / 2, by, half, 50, pooled ? '✓ In random' : '+ Random', () => this.act(() => setInFloorPool(def.id, !pooled)), { size: 21 }));
     } else if (eq) {
-      if (def) root.add(button(this, tx + bw / 2, by, bw, 50, 'Take off', () => this.act(() => equip(null, e.type)), { size: 22 }));
+      if (def) root.add(button(this, tx + bw / 2, by, bw, 50, 'Take off', () => this.act(() => this.wear(null, e.type)), { size: 22 }));
       else root.add(text(this, tx, by, '✓ In use', 22, INK.good, { fontStyle: 'bold' }).setOrigin(0, 0.5));
     } else if (owned) {
-      root.add(button(this, tx + bw / 2, by, bw, 50, 'Equip', () => this.act(() => def ? equip(def.id) : equip(null, e.type)), { size: 22, primary: true }));
+      root.add(button(this, tx + bw / 2, by, bw, 50, 'Equip', () => this.act(() => this.wear(def, e.type)), { size: 22, primary: true }));
     } else if (def && price !== undefined) {
       const can = this.state.stardust >= price;
       const b = button(this, tx + bw / 2, by, bw, 50, `Buy for ${price}`, () => {
-        void spending(this, () => buyItem(def.id), (res) => { if (res === 'ok') sfx.play('buy'); this.refresh(); });
+        void spending(this, () => buyItem(def.id), (res) => { if (res === 'ok') { sfx.play('buy'); if (e.type === 'frame') wearFrame(this.champ, def); } this.refresh(); });
       }, { size: 22, primary: can });
       b.label.setX(14);
       b.add(icon(this, 14 - b.label.width / 2 - 18, 0, 'stardust', 22, can ? 0x2a1c05 : 0xbfa8ff));
@@ -250,6 +297,11 @@ export class CosmeticsScene extends Phaser.Scene {
       root.add(text(this, tx, by, `🔒 ${def?.unlock ?? 'Earned, not sold'}`, 20, INK.dim, { fontStyle: 'bold' }).setOrigin(0, 0.5));
     }
     wakeRendering();
+  }
+
+  /** Puts a cosmetic on (null: takes it off). Frames go through the champion shown. */
+  private wear(def: CosmeticDef | null, type: CosmeticType) {
+    return type === 'frame' ? wearFrame(this.champ, def) : def ? equip(def.id) : equip(null, type);
   }
 
   private act(fn: () => unknown) {
@@ -377,12 +429,12 @@ export class CosmeticsScene extends Phaser.Scene {
     this.cards = [];
     const entries = this.entries(this.tab);
     entries.forEach((e, i) => {
-      const x = EDGE + (i % COLS) * (CARD_W + GAP), y = GRID_Y + Math.floor(i / COLS) * (CARD_H + GAP);
+      const x = EDGE + (i % COLS) * (CARD_W + GAP), y = this.gridY + Math.floor(i / COLS) * (CARD_H + GAP);
       this.cards.push({ e, x, y });
       this.drawCard(list, e, x, y);
     });
     const rows = Math.ceil(entries.length / COLS);
-    this.minY = Math.min(0, VIEW_BOTTOM - GRID_Y - rows * (CARD_H + GAP) + GAP);
+    this.minY = Math.min(0, VIEW_BOTTOM - this.gridY - rows * (CARD_H + GAP) + GAP);
     this.scrollTo(keepY);
   }
 
@@ -390,7 +442,7 @@ export class CosmeticsScene extends Phaser.Scene {
     const def = e.def;
     const selected = (this.sel.def?.id ?? null) === (def?.id ?? null);
     const eq = this.isEquipped(e);
-    const owned = !def || this.state.owned.includes(def.id);
+    const owned = !def || this.has(def);
     const cx = x + CARD_W / 2, py = y + 66;
     list.add(panel(this, x, y, CARD_W, CARD_H, { hi: selected, radius: 16 }));
     if (eq || selected) list.add(this.add.graphics().lineStyle(eq ? 3 : 2, eq ? 0xe8c170 : 0x8f86c9, 1).strokeRoundedRect(x, y, CARD_W, CARD_H, 16));
