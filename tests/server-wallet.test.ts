@@ -7,7 +7,7 @@ import { SEASONS } from '../src/data/seasons';
 import { addStardust, loadCosmetics, owns, payRun, stardust, storeCosmetics, equipped } from '../src/game/cosmetics';
 import { setCloudBackendForTests, syncNow, type CloudBackend, type CloudDoc } from '../src/game/cloudSave';
 import { seasonFinished, seasonView, setPremiumForTest, setSeasonClock } from '../src/game/seasonPass';
-import { WalletUnavailable, buyItem, claimPass, openLootbag, setWalletBackendForTests, walletTied, type WalletBackend } from '../src/game/serverWallet';
+import { WalletUnavailable, buyItem, claimPass, needsSignIn, openLootbag, setWalletBackendForTests, walletTied, type WalletBackend } from '../src/game/serverWallet';
 import type { Action, Reply, ServerDoc } from '../src/game/walletActions';
 import { handle } from '../src/server/walletFunction';
 import { applyActions } from '../src/server/walletRules';
@@ -91,6 +91,27 @@ describe('server wallet', () => {
     expect(await sync('A')).toBe('signed-out');
     expect(walletTied()).toBe(false);
     expect(wallets.size).toBe(0);
+  });
+
+  it('cosmetics need an account: no buying, lootbags or pass claims until the player signs in', async () => {
+    use('A');
+    addStardust(cheapest.price! + 5, 'test', 'gift');
+    for (let i = 0; i < 6; i++) seasonFinished(run(`a${i}`, 10));
+    expect(await needsSignIn()).toBe(true);
+    expect(await buyItem(cheapest.id)).toBe('sign-in');
+    expect(await buyItem(gear.id)).toBe('sign-in');
+    expect(await openLootbag(BAGS[0].id)).toBe('sign-in');
+    expect(await claimPass()).toBe('sign-in');
+    expect(owns(cheapest.id)).toBe(false);
+    expect(stardust()).toBe(cheapest.price! + 5);
+
+    // Signing in is enough: the first spend syncs, and what the device earned comes along.
+    signedIn.A = 'roger';
+    expect(await needsSignIn()).toBe(false);
+    expect(await buyItem(cheapest.id)).toBe('ok');
+    expect(walletTied('roger')).toBe(true);
+    expect(balance('roger')).toBe(5);
+    expect(Array.isArray(await claimPass())).toBe(true);
   });
 
   it("takes in a device's progress once, then keeps the wallet on the server", async () => {

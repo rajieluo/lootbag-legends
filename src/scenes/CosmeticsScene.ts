@@ -12,7 +12,7 @@ import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
 import { buyItem } from '../game/serverWallet';
-import { spending } from '../ui/spendNote';
+import { signInHint, spending } from '../ui/spendNote';
 
 /**
  * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
@@ -81,7 +81,8 @@ export class CosmeticsScene extends Phaser.Scene {
     };
     this.events.on('balance', drawPill);
     drawPill();
-    text(this, W / 2, 148, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
+    const how = text(this, W / 2, 148, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
+    signInHint(this, W / 2, 148, how);
 
     const tw = (FULL - GAP * 2) / 3;
     this.tabs = COSMETIC_TYPES.map((type, i) => ({

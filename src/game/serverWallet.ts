@@ -7,12 +7,17 @@
  *   with the next sync, and the server's answer then replaces the device's copy.
  *
  * A device belongs to the account it last synced a wallet with ("tied"), signed in or not, so play while signed out
- * still queues. Players without an account, and projects without the function, keep the wallet on the device as
- * before (cosmetics.ts, cloudSave.ts).
+ * still queues.
+ *
+ * Cosmetics need an account (Roger, Dec 21): where the game has accounts, a player who is not signed in can look
+ * and can wear what they own, and still earns Stardust on the device, but cannot buy, open lootbags or claim pass
+ * rewards until they sign in. Their device's Stardust joins the account then. Builds without accounts (the test
+ * build, local play) and projects without the function keep the wallet on the device (cosmetics.ts, cloudSave.ts).
  */
 import { cosmeticById } from '../data/cosmetics';
 import type { BagRefusal, BagResult } from '../data/lootbags';
 import { accounts } from './accounts';
+import { syncNow } from './cloudSave';
 import { buy, deviceId, equip, loadCosmetics, setGrantHook, setInFloorPool, storeCosmetics, updateCosmetics, type BuyResult } from './cosmetics';
 import { isPlayable } from './devUnlock';
 import { CHAMPION_LIST } from '../data/champions';
@@ -174,6 +179,27 @@ export function walletSync(account: string): Promise<WalletSync> {
 }
 
 export type NoSpend = 'sign-in' | 'offline';
+
+/** Where a spend goes right now: the server, this device (a build or project with no server wallet), or nowhere. */
+async function spendVia(): Promise<'server' | 'device' | NoSpend> {
+  const b = getBackend();
+  if (!b) return 'device';
+  let account: string | null;
+  try { account = await b.account(); } catch { return 'offline'; }
+  if (!account) return 'sign-in';
+  if (walletTied(account)) return 'server';
+  // Signed in but not synced yet (just signed in, or the first visit since the wallet moved): sync first.
+  const synced = await syncNow();
+  if (walletTied(account)) return 'server';
+  return synced === 'synced' ? 'device' : 'offline';
+}
+
+/** Is there an account to sign in to that nobody is signed in to? (The screens then say cosmetics need one.) */
+export async function needsSignIn(): Promise<boolean> {
+  const b = getBackend();
+  if (!b) return false;
+  try { return !(await b.account()); } catch { return false; }
+}
 /** Runs one spending action on the server. */
 function spend<T>(body: ActionBody): Promise<T | NoSpend> {
   return inTurn(async () => {
@@ -194,7 +220,9 @@ function spend<T>(body: ActionBody): Promise<T | NoSpend> {
 /** Buys a cosmetic or a piece of champion gear and puts it on. */
 export async function buyItem(id: string): Promise<BuyResult | NoSpend> {
   const def = cosmeticById(id);
-  if (!walletTied()) return def ? buy(id) : buyGear(id);
+  const via = await spendVia();
+  if (via === 'device') return def ? buy(id) : buyGear(id);
+  if (via !== 'server') return via;
   const res = await spend<BuyResult>({ t: 'buy', item: id });
   if (res === 'ok') {
     updateCosmetics((w) => { w.unseen = w.unseen.filter((x) => x !== id); }); // just bought: not news
@@ -210,13 +238,17 @@ export async function buyItem(id: string): Promise<BuyResult | NoSpend> {
 
 /** Buys and opens a lootbag. */
 export async function openLootbag(bagId: string): Promise<BagResult | BagRefusal | NoSpend> {
-  if (!walletTied()) return openBag(bagId);
+  const via = await spendVia();
+  if (via === 'device') return openBag(bagId);
+  if (via !== 'server') return via;
   return spend<BagResult | BagRefusal>({ t: 'bag', bag: bagId, champs: CHAMPION_LIST.filter((c) => isPlayable(c.id)).map((c) => c.id) });
 }
 
 /** Claims one tier of one track of the season pass, or everything waiting. */
 export async function claimPass(tier?: number, track?: 'free' | 'prem'): Promise<Got[] | ClaimRefusal | NoSpend> {
-  if (!walletTied()) return claimSeason(tier, track);
+  const via = await spendVia();
+  if (via === 'device') return claimSeason(tier, track);
+  if (via !== 'server') return via;
   return spend<Got[] | ClaimRefusal>({ t: 'claim', tier, track });
 }
 
