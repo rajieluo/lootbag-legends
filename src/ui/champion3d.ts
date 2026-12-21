@@ -6,7 +6,7 @@
  *
  * A champion without a model, or a device that cannot draw 3D, simply keeps its portrait.
  * Brakka holds his sword in his hand here; Pebble's boulder, which circles him in a fight, is left out (Roger, Dec 21).
- * A tall champion stands lower, its feet cut off by the ring, so its head stays inside (Roger, Dec 21; ui/portraitFit.ts).
+ * Each one stands at the bottom of its ring; a tall one lower still, its feet cut off, so its head stays inside (Roger, Dec 21; ui/portraitFit.ts).
  */
 import type Phaser from 'phaser';
 import type { Preview } from '../arena3d/preview';
@@ -79,7 +79,7 @@ function swap(scene: Phaser.Scene, root: Phaser.GameObjects.Container, d: number
   root.setData('hide2d', true);
   const disc = scene.add.graphics();
   disc.fillStyle(0x2a2256, 1).fillCircle(0, 0, d / 2);
-  disc.fillStyle(0x3b3174, 1).fillEllipse(0, d * 0.3, d * 0.7, d * 0.22);
+  disc.fillStyle(0x3b3174, 1).fillEllipse(0, d * 0.35, d * 0.56, d * 0.2);
   // Larger than the disc: the model stands in it and its weapon may reach a little past the rim.
   const im = scene.add.image(0, -d * LIFT, key).setDisplaySize(d * scale, d * scale);
   root.add([disc, im]);
