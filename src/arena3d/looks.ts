@@ -69,7 +69,7 @@ interface Light { sky: number; floor: number; skyPower: number; sun: number; sun
 interface ArenaLook extends ArenaDef { like?: string; tone?: Tone; light: Light }
 
 const FORGE_LIGHT: Light = { sky: 0xffc9a0, floor: 0x5a3a30, skyPower: 1.7, sun: 0xff9a5a, sunPower: 1.5, fog: 0x3a1c14, fogNear: 70, fogFar: 300 };
-const ARENA: Record<string, ArenaLook> = {
+export const ARENA: Record<string, ArenaLook> = {
   forge: { model: 'ArenaForge', ground: 0x1b181e, light: FORGE_LIGHT },
   frost: { model: 'ArenaFrost', ground: 0xe3eef6, light: { sky: 0xe6f1ff, floor: 0x9db4d0, skyPower: 2.0, sun: 0xcfe6ff, sunPower: 1.7, fog: 0xdcebf7, fogNear: 70, fogFar: 260 } },
   hall: { model: 'ArenaHall', ground: 0x2f2b38, light: { sky: 0xfff0d8, floor: 0x7a6652, skyPower: 1.7, sun: 0xffe2b0, sunPower: 1.6, fog: 0x6b5540, fogNear: 80, fogFar: 340 } },

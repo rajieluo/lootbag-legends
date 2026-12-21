@@ -11,6 +11,7 @@ import { buyItem, openLootbag } from '../game/serverWallet';
 import { equipGear, gearPrice, unequipGear, wornBy } from '../game/wardrobe';
 import { spending } from '../ui/spendNote';
 import { champIcon } from '../ui/championView';
+import { cosmeticsTop, saveOutfitChampion, saveTab, savedOutfitChampion, sectionOf, type CosmeticsTop } from '../ui/cosmeticsNav';
 import { icon } from '../ui/icons';
 import { glow, nightBackground, panel } from '../ui/paint';
 import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
@@ -18,19 +19,18 @@ import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
 
 /**
- * Outfits (from the Roblox version): champion gear for 3D fights. Pick a champion and a slot, tap a card to try the
- * piece on in the portrait up top, and buy, wear or take it off with the panel's button. Lootbags (one random skin
+ * Outfits (from the Roblox version): champion gear for 3D fights, and the first section of the cosmetics (Roger,
+ * Dec 21; ui/cosmeticsNav.ts draws the row of sections). Pick a champion and a slot, tap a card to try the piece on in the portrait up top, and buy, wear or take it off with the panel's button. Lootbags (one random skin
  * for Stardust) open from the button at the bottom, with their odds shown before every purchase.
  * Looks only: nothing here changes a fight.
  */
 
 const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
-const CHAMP_Y = 178, CHAMP_D = 66;
+const CHAMP_Y = 182, CHAMP_D = 66;
 const TAB_Y = 226, TAB_H = 50;
 const HERO_Y = 290, HERO_H = 250, HERO_D = 236;
 const GRID_Y = 556, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 204;
 const VIEW_BOTTOM = H - 108;
-const PICK_KEY = 'backpack-battler:outfit-champion';
 const THUMB = 144;
 const HERO_KEY = 'outfit-hero';
 
@@ -68,6 +68,7 @@ export class OutfitsScene extends Phaser.Scene {
   private mask?: Phaser.Display.Masks.GeometryMask;
   private cards: { e: Entry; x: number; y: number }[] = [];
   private minY = 0;
+  private head!: CosmeticsTop;
   private overlay?: Phaser.GameObjects.Container;
   // the 3D portrait: one renderer, used in turn for the portrait and for the cards' pictures
   private preview: Preview | null = null;
@@ -86,23 +87,14 @@ export class OutfitsScene extends Phaser.Scene {
     this.state = loadCosmetics();
     this.overlay = undefined;
     this.heroShown = '';
-    try {
-      const c = localStorage.getItem(PICK_KEY);
-      if (c && GEAR_CHAMPIONS.includes(c)) this.champ = c;
-    } catch { /* storage blocked */ }
-    text(this, W / 2, 48, 'OUTFITS', 42, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5);
-    const pill = this.add.graphics();
-    const star = icon(this, 0, 100, 'stardust', 26, 0xbfa8ff);
-    const bal = text(this, 0, 100, '', 24, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
-    const drawPill = () => {
-      bal.setText(`${this.state.stardust} Stardust`);
-      const w = bal.width + 66, x0 = W / 2 - w / 2;
-      pill.clear().fillStyle(0x241e4a, 1).fillRoundedRect(x0, 80, w, 40, 20).lineStyle(1.5, 0xe8c170, 0.6).strokeRoundedRect(x0, 80, w, 40, 20);
-      star.setX(x0 + 28);
-      bal.setX(x0 + 46);
-    };
-    this.events.on('balance', drawPill);
-    drawPill();
+    this.champ = savedOutfitChampion();
+    this.head = cosmeticsTop(this, (id) => {
+      if (this.overlay || id === 'outfit') return;
+      saveTab(id);
+      this.scene.start('cosmetics');
+    });
+    this.head.setSection('outfit');
+    this.head.setBalance(this.state.stardust);
 
     if (!this.textures.exists(HERO_KEY)) this.textures.createCanvas(HERO_KEY, 360, 360);
     const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(0, GRID_Y - 8, W, VIEW_BOTTOM - GRID_Y + 8);
@@ -136,13 +128,13 @@ export class OutfitsScene extends Phaser.Scene {
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => !this.overlay && this.list && this.scrollTo(this.list.y - dy));
 
     const third = (FULL - 2 * GAP) / 3, by = H - 56;
-    button(this, EDGE + third / 2, by, third, 76, '← Back', () => this.scene.start('cosmetics'), { size: 24 });
+    button(this, EDGE + third / 2, by, third, 76, '← Back', () => this.scene.start('menu'), { size: 24 });
     button(this, W / 2, by, third, 76, '🎁 Lootbags', () => this.showBags(), { size: 24, primary: true });
     button(this, W - EDGE - third / 2, by, third, 76, '⚙ 3D fights', () => this.showSettings(), { size: 22 });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       // the "new" dots go once the player has been here
-      markSeen();
+      markSeen((id) => sectionOf(id) === 'outfit');
       this.gen++;
       this.spin?.stop();
       this.preview?.dispose();
@@ -251,7 +243,7 @@ export class OutfitsScene extends Phaser.Scene {
         if (this.overlay || id === this.champ) return;
         sfx.play('click');
         this.champ = id;
-        try { localStorage.setItem(PICK_KEY, id); } catch { /* ignore */ }
+        saveOutfitChampion(id);
         this.drawTop();
         this.setTab(this.tab);
       });
@@ -358,7 +350,7 @@ export class OutfitsScene extends Phaser.Scene {
 
   private refresh() {
     this.state = loadCosmetics();
-    this.events.emit('balance');
+    this.head.setBalance(this.state.stardust);
     this.drawCards();
     this.drawHero();
   }
@@ -498,7 +490,7 @@ export class OutfitsScene extends Phaser.Scene {
   private showBagResult(res: BagResult) {
     const def = gearById(res.id)!;
     this.state = loadCosmetics();
-    this.events.emit('balance');
+    this.head.setBalance(this.state.stardust);
     const { root, y0 } = this.openOverlay(640);
     const tier = BAG_TIERS[res.tier];
     root.add(text(this, W / 2, y0 + 44, res.dup ? 'DUPLICATE' : 'NEW SKIN!', 34, res.dup ? INK.dim : INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
@@ -523,11 +515,11 @@ export class OutfitsScene extends Phaser.Scene {
   }
 
   private afterBag() {
-    try { localStorage.setItem(PICK_KEY, this.champ); } catch { /* ignore */ }
+    saveOutfitChampion(this.champ);
     this.overlay?.destroy();
     this.overlay = undefined;
     this.state = loadCosmetics();
-    this.events.emit('balance');
+    this.head.setBalance(this.state.stardust);
     this.setTab(0);
   }
 
