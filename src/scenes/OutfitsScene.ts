@@ -3,7 +3,6 @@ import { CHAMPIONS } from '../data';
 import { GEAR_CHAMPIONS, GEAR_LABEL, gearById, gearLabel, gearOf, type GearDef, type GearSlot } from '../data/gear';
 import { BAGS, BAG_TIERS, bagAllOwned, bagOdds, bagPercent, type BagDef, type BagResult } from '../data/lootbags';
 import { seasonNote, whereFrom } from '../data/seasons';
-import { arena3dEnabled, batterySaver, setArena3d, setBatterySaver } from '../arena3d/settings';
 import type { Preview } from '../arena3d/preview';
 import { loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
 import { isPlayable } from '../game/devUnlock';
@@ -14,7 +13,7 @@ import { champIcon } from '../ui/championView';
 import { cosmeticsTop, saveOutfitChampion, saveTab, savedOutfitChampion, sectionOf, type CosmeticsTop } from '../ui/cosmeticsNav';
 import { icon } from '../ui/icons';
 import { glow, nightBackground, panel } from '../ui/paint';
-import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
+import { C, FONT_DISPLAY, H, INK, W, button, fitText, text } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
 
@@ -129,8 +128,7 @@ export class OutfitsScene extends Phaser.Scene {
 
     const third = (FULL - 2 * GAP) / 3, by = H - 56;
     button(this, EDGE + third / 2, by, third, 76, '← Back', () => this.scene.start('menu'), { size: 24 });
-    button(this, W / 2, by, third, 76, '🎁 Lootbags', () => this.showBags(), { size: 24, primary: true });
-    button(this, W - EDGE - third / 2, by, third, 76, '⚙ 3D fights', () => this.showSettings(), { size: 22 });
+    button(this, W - EDGE - third - GAP / 2, by, 2 * third + GAP, 76, '🎁 Lootbags', () => this.showBags(), { size: 24, primary: true });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       // the "new" dots go once the player has been here
@@ -521,28 +519,5 @@ export class OutfitsScene extends Phaser.Scene {
     this.state = loadCosmetics();
     this.head.setBalance(this.state.stardust);
     this.setTab(0);
-  }
-
-  /** 3D fights and the battery saver. Turning 3D on or off reloads the page (the game's canvas is set up at start). */
-  private showSettings() {
-    if (this.overlay) return;
-    const { root, y0 } = this.openOverlay(470);
-    root.add(text(this, W / 2, y0 + 44, '3D FIGHTS', 34, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
-    const on = arena3dEnabled(), saver = batterySaver();
-    root.add(text(this, W / 2, y0 + 86, 'Fights in a 3D arena, where champions wear their outfits.\nTurn it off to go back to the flat arena.', 17, INK.dim, { align: 'center' }).setOrigin(0.5, 0));
-    root.add(button(this, W / 2, y0 + 190, FULL - 80, 64, on ? '3D fights: ON  (tap for the classic ball view)' : '3D fights: OFF  (tap to turn on)', () => {
-      setArena3d(!on);
-      location.reload();
-    }, { size: 22, primary: !on }));
-    root.add(text(this, W / 2, y0 + 246, 'Battery saver draws fights 30 times a second instead of 60.', 17, INK.dim, { align: 'center' }).setOrigin(0.5, 0));
-    let b: Button;
-    const label = (v: boolean) => `Battery saver: ${v ? 'ON' : 'OFF'}`;
-    b = button(this, W / 2, y0 + 316, FULL - 80, 64, label(saver), () => {
-      const v = !batterySaver();
-      setBatterySaver(v);
-      b.label.setText(label(v));
-    }, { size: 22 });
-    root.add(b);
-    root.add(button(this, W / 2, y0 + 470 - 52, 260, 60, 'Close', () => this.closeOverlay(), { size: 24 }));
   }
 }
