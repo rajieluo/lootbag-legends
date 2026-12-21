@@ -16,21 +16,30 @@ export const SIDE_COLOR = [0x3b82f6, 0xef4444] as const;
 export const toWorld = (out: THREE.Vector3, x: number, y: number, h = 0) => out.set((x - 300) / SCALE, h, (y - 300) / SCALE);
 
 /** Champion id -> model name. */
-export const CHAMP_MODEL: Record<string, string> = { brakka: 'Brakka', lyra: 'Lyra', pebble: 'Pebble', wren: 'Wren', kesh: 'Kesh', fizzwick: 'Fizzwick', varro: 'Varrie', hektor: 'Hektor' };
+export const CHAMP_MODEL: Record<string, string> = { brakka: 'Brakka', lyra: 'Lyra', pebble: 'Pebble', wren: 'Wren', kesh: 'Kesh', fizzwick: 'Fizzwick', varro: 'Varrie', hektor: 'Hektor', searra: 'Searra' };
 const WEAPON_GROUP = ['Sword', 'Boulder'];
 /**
  * How each champion's basic attack looks: a melee swing unless it says "shoot", with the right arm unless it names one.
  * spin: the champion holds its orbiting weapon out in its weapon hand and turns with it (Brakka whirls his sword).
  * lift raises the weapon model (studs at base size) from where it was modelled to the height of that hand.
  * slash: the champion cuts with the sword in its own hand, and each basic attack leaves a crescent in the air.
+ * claws: each basic attack rakes three claw marks across the enemy.
+ * cast: the clip a skill plays, by the skill's fx tag ('' plays none), in place of the plain "cast".
+ * form: a second model the champion turns into (Searra's dragon), with its own clips.
  */
-export const ANIM: Record<string, { spin?: boolean; clip?: string; lift?: number; slash?: boolean; main?: 'ArmL' | 'ArmR' }> = {
+export interface FormAnim { model: string; clip: string; alias: Record<string, string> }
+export const ANIM: Record<string, { spin?: boolean; clip?: string; lift?: number; slash?: boolean; claws?: boolean; main?: 'ArmL' | 'ArmR'; cast?: Record<string, string>; form?: FormAnim }> = {
   brakka: { spin: true, clip: 'whirl', lift: 1.9 },
   varro: { clip: 'slash', slash: true },
   lyra: { clip: 'shoot' },
   wren: { clip: 'shoot', main: 'ArmL' },
   fizzwick: { clip: 'shoot' },
   hektor: { clip: 'shoot' },
+  searra: {
+    clip: 'claw', claws: true,
+    cast: { fireball: 'hurl', flamewave: 'wave', bite: 'gape', cleave: 'cleave' },
+    form: { model: 'SearraDragon', clip: 'swipe', alias: { ult: 'roar', cast: '' } },
+  },
 };
 
 const lerpAngle = (a: number, b: number, k: number) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * k;
@@ -56,8 +65,12 @@ export class Fighter {
   readonly root = new THREE.Group();
   /** Tips over on a knockout, under root. */
   private tilt = new THREE.Group();
-  readonly rig: Rig | null = null;
+  /** The rig of the model that is showing (a champion with a second form has two). */
+  rig: Rig | null = null;
   readonly inst: Inst | null = null;
+  /** The champion's own model and rig, and its other form's (Searra's dragon). */
+  private forms: { inst: Inst; rig: Rig }[] = [];
+  private formOn = false;
   private ring: THREE.Object3D | null = null;
   private weapon: THREE.Object3D | null = null;
   private ball: THREE.Mesh | null = null;
@@ -116,6 +129,16 @@ export class Fighter {
       }
       o.dress?.(inst, this.rig, this.mats);
       this.tilt.add(inst.root);
+      // the other form waits out of sight, sharing the materials so it flashes and fades the same way
+      const alt = anim?.form && this.rig ? instance(anim.form.model, { materials: this.mats }) : null;
+      const altRig = alt && Rig.from(alt, (o.side + 1) * 1.7);
+      if (alt && altRig && anim?.form) {
+        altRig.attackClip = anim.form.clip;
+        altRig.alias = anim.form.alias;
+        alt.root.visible = false;
+        this.tilt.add(alt.root);
+        this.forms = [{ inst, rig: this.rig! }, { inst: alt, rig: altRig }];
+      }
     } else {
       this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshLambertMaterial({ color: SIDE_COLOR[o.side] }));
       this.root.add(this.ball);
@@ -133,6 +156,24 @@ export class Fighter {
   /** The weapon group's holder (gear swaps the orbiting weapon's parts). */
   get weaponHolder() {
     return this.weapon;
+  }
+
+  /** Whether the champion has a second form to turn into. */
+  get hasForm() {
+    return this.forms.length > 1;
+  }
+
+  /** Shows the champion's other form (or its own again). True when this changed what is showing. */
+  setForm(on: boolean): boolean {
+    if (on === this.formOn || !this.hasForm) return false;
+    this.formOn = on;
+    const from = this.forms[on ? 0 : 1], to = this.forms[on ? 1 : 0];
+    from.inst.root.visible = false;
+    to.inst.root.visible = true;
+    to.rig.stunUntil = from.rig.stunUntil;
+    to.rig.victory = from.rig.victory;
+    this.rig = to.rig;
+    return true;
   }
 
   private setGhost(on: boolean) {
