@@ -78,6 +78,11 @@ export const COSMETICS: CosmeticDef[] = [
 /** What a cosmetic costs right now, or undefined if it cannot be bought (granted only, or a season piece not on sale yet). */
 export const cosmeticPrice = (def: CosmeticDef, now = Date.now() / 1000): number | undefined => def.price ?? seasonCost(def, now);
 
+/** The arena ids that have a 3D model (arena3d/looks.ts). The other floors are paintings for the classic view only. */
+export const ARENAS_3D = ['forge', 'frost', 'hall', 'foundry'];
+/** Whether the shop shows a cosmetic: in 3D mode, floors without a 3D arena are left out (Roger, Dec 21). */
+export const shownInShop = (d: CosmeticDef, three: boolean): boolean => !three || d.type !== 'floor' || ARENAS_3D.includes(d.arena ?? '');
+
 export const COSMETIC_TYPES: CosmeticType[] = ['frame', 'trail', 'floor'];
 export const TYPE_LABEL: Record<CosmeticType, string> = { frame: 'Frames', trail: 'Trails', floor: 'Floors' };
 
