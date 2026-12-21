@@ -6,6 +6,7 @@ import { Batches } from './batch';
 import { ANIM, Fighter, SCALE, SIDE_COLOR, toWorld, type FighterOpts } from './fighter';
 import { FIRE_ORANGE, FIRE_VIOLET, FireFloor, type FirePalette } from './firefloor';
 import { Fx } from './fx';
+import { RuneRings } from './runes';
 import { arenaForSeed, buildStage, type ArenaDef, type Stage } from './stage';
 
 /**
@@ -121,6 +122,7 @@ export class Arena3D {
   private shots: [number, number] = [0, 0];
   private rockDrops = new Map<string, number>();
   private fire: FireFloor;
+  private runes = new RuneRings();
   private fireSeen = new Set<number>();
   /** Where the lit cells are (sim x, y, side), for the few flames that dance on them. */
   private fireAt: number[] = [];
@@ -179,6 +181,7 @@ export class Arena3D {
     this.mirror = o.champions[0] === o.champions[1];
     this.fire = new FireFloor([FIRE_ORANGE, this.mirror ? FIRE_VIOLET : FIRE_ORANGE]);
     this.scene.add(this.fire.mesh);
+    this.scene.add(this.runes.group);
 
     this.layout();
     o.onStage?.(this, stage);
@@ -517,10 +520,7 @@ export class Arena3D {
     }
     const doom = s.doom;
     if (doom) {
-      for (const z of doom.fields ?? []) {
-        this.zone('Prop_Field', z[0], z[1], z[2], undefined, clock * 0.4);
-        this.disc(z[0], z[1], z[2], 0x78c8ff, 0.1, 0.18);
-      }
+      for (const z of doom.fields ?? []) this.runes.show(z[0], z[1], z[2], clock);
       for (const z of doom.pools ?? []) this.firePool(z[0], z[1], z[2], clock);
       for (const r of doom.reticles ?? []) {
         // the reticle tightens and turns faster as it locks on
@@ -558,6 +558,7 @@ export class Arena3D {
       this.flame(this.fireAt[j * 3], this.fireAt[j * 3 + 1], j * 1.7, 0.7, clock, 0.25, this.mirror && this.fireAt[j * 3 + 2] === 1 ? FLAME_VIOLET : FLAME);
     }
     for (const pool of this.props.values()) pool.finish();
+    this.runes.finish();
   }
 
   /** Start a clip on a fighter. gentle: leave an attack alone while it is still in its first half. */
@@ -907,6 +908,7 @@ export class Arena3D {
     for (const f of this.fighters) f.dispose();
     this.batches.dispose();
     this.fire.dispose();
+    this.runes.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.el.remove();

@@ -17,6 +17,7 @@ import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
 import * as fx2d from '../ui/abilityFx';
+import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeRing';
 import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
@@ -192,6 +193,7 @@ export class BattleScene extends Phaser.Scene {
     this.a3wait = false;
     this.a3token = undefined;
     this.flat = [];
+    this.runes = [];
     this.loadingText = undefined;
     const replay = this.replay;
     if (replay) session.battle = replay.setup;
@@ -977,8 +979,20 @@ export class BattleScene extends Phaser.Scene {
     g.destroy();
   }
 
+  /** Each side's Runic Snare (at most one at a time): the band of runes and the star turning against it. */
+  private runes: { band: Phaser.GameObjects.Image; star: Phaser.GameObjects.Image; key: string; since: number }[] = [];
+
+  private makeRunes() {
+    const art = runeRing();
+    const image = (key: string, c: HTMLCanvasElement) => {
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, c);
+      return this.add.image(0, 0, key).setDepth(2.9);
+    };
+    return { band: image('rune-band', art.band), star: image('rune-star', art.star), key: '', since: 0 };
+  }
+
   /**
-   * Hektor's zones. Slow Fields: a violet disc with a slowly turning spiral. Fire walls and pools: flickering orange flame.
+   * Hektor's zones. Runic Snares: a turning ring of runes (ui/runeRing.ts). Fire walls and pools: flickering orange flame.
    * Doom Laser: a thin pulsing red warning line, then a thick red beam with a white-hot core. Orbital Laser: a red target
    * circle with crosshairs whose inner ring closes in as the countdown runs out.
    */
@@ -986,29 +1000,27 @@ export class BattleScene extends Phaser.Scene {
     const snaps = session.battle!.result.snapshots;
     const i = Math.min(snaps.length - 1, Math.floor(this.elapsed / TICK + 1e-6));
     const d = snaps[i].doom;
+    this.runes.forEach((ring, side) => {
+      if (d?.fields?.some((z) => z[3] === side)) return;
+      ring.band.setVisible(false);
+      ring.star.setVisible(false);
+      ring.key = '';
+    });
     if (!d) return;
     const g = this.rockG;
     const tt = this.elapsed;
     for (const [x, y, r, side] of d.fields ?? []) {
       const p = this.screen([x, y]);
-      const R = r * AS;
-      g.fillStyle(0x7c3aed, 0.18).fillCircle(p.x, p.y, R);
-      g.lineStyle(3, 0xa78bfa, 0.8).strokeCircle(p.x, p.y, R);
-      g.lineStyle(2, SIDE_COLOR[side as Side], 0.35).strokeCircle(p.x, p.y, R - 6);
-      // three spiral arms turning slowly
-      for (let k = 0; k < 3; k++) {
-        const a0 = tt * 1.6 + (k * 2 * Math.PI) / 3;
-        g.lineStyle(3, 0xc4b5fd, 0.45);
-        g.beginPath();
-        for (let s2 = 0; s2 <= 12; s2++) {
-          const f = s2 / 12;
-          const a = a0 + f * 2.2;
-          const rr = R * (0.15 + 0.8 * f);
-          if (s2 === 0) g.moveTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
-          else g.lineTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
-        }
-        g.strokePath();
+      const ring = (this.runes[side] ??= this.makeRunes());
+      if (ring.key !== `${x}:${y}`) {
+        ring.key = `${x}:${y}`;
+        ring.since = tt;
       }
+      const span = r * AS * RUNE_SPAN * ringOpen(tt - ring.since);
+      ring.band.setVisible(true).setPosition(p.x, p.y).setDisplaySize(span, span).setRotation(tt * RUNE_SPIN);
+      ring.star.setVisible(true).setPosition(p.x, p.y).setDisplaySize(span, span).setRotation(tt * STAR_SPIN);
+      // whose snare it is
+      g.lineStyle(2, SIDE_COLOR[side], 0.5).strokeCircle(p.x, p.y, r * AS + 3);
     }
     const flick = 0.75 + 0.25 * Math.sin(tt * 23);
     for (const [x0, y0, x1, y1] of d.walls ?? []) {
@@ -1899,7 +1911,7 @@ export class BattleScene extends Phaser.Scene {
       let ang = Math.atan2(foe.y - p.y, foe.x - p.x);
       if (Math.hypot(foe.x - p.x, foe.y - p.y) < 4 && same) ang = Math.atan2(nb[1] - q[1], nb[0] - q[0]);
       const tt = this.elapsed;
-      // Hektor's Field Shot (the charged basic attack after a Slow Field catches the enemy): a big cyan bolt with a pulsing halo (Roger).
+      // Hektor's Snare Shot (the charged basic attack after a Runic Snare catches the enemy): a big cyan bolt with a pulsing halo (Roger).
       if (q[3] === 3 && id === 'hektor') return fx2d.fieldShot(g, p.x, p.y, ang, tt);
       if (q[3] === 0 && id === 'lyra') return fx2d.starBolt(g, p.x, p.y, ang, tt, n);
       if (q[3] === 0 && id === 'hektor') return fx2d.plasmaBolt(g, p.x, p.y, ang, tt, n);

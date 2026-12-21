@@ -22,7 +22,7 @@ export const RECALL_SLASH_LEEWAY = 80;
 export const FIRE_CELL = 25;
 export const FIRE_COLS = ARENA.w / FIRE_CELL;
 export const FIRE_ROWS = ARENA.h / FIRE_CELL;
-/** Slow Field+ (Hektor): how long the tug toward the centre lasts each time the enemy enters the field. */
+/** Snare+ (Hektor): how long the tug toward the centre lasts each time the enemy enters the field. */
 export const FIELD_PULL_TIME = 0.5;
 /** Most extra physical damage giant slayer can give. */
 export const GIANT_SLAYER_CAP = 0.5;
@@ -142,7 +142,7 @@ export interface Snapshot {
   blades?: [number, number, Side, 0 | 1, number][];
   /**
    * Hektor's zones. beams: x0, y0, x1, y1, owner, 0 = warning line / 1 = firing. walls: fire walls x0, y0, x1, y1, owner.
-   * fields: Slow Fields x, y, r, owner. pools: fire pools x, y, r, owner. reticles: Orbital Laser circles x, y, r, owner, share of the countdown gone (0 to 1).
+   * fields: Runic Snares x, y, r, owner. pools: fire pools x, y, r, owner. reticles: Orbital Laser circles x, y, r, owner, share of the countdown gone (0 to 1).
    */
   doom?: {
     beams?: [number, number, number, number, Side, 0 | 1][];
@@ -381,15 +381,15 @@ interface FighterRt extends FighterStats {
   bladeSheath: { max: number; swing: number; slash?: number } | null;
   /** Hektor: upgrades taken this run (from the board). */
   up: Set<Upgrade>;
-  /** Slow Field: the next basic attack that lands deals this much more. */
-  /** Slow Field: the next basic attack that lands adds this skill hit (Roger: skill damage with an AP ratio). */
+  /** Runic Snare: the next basic attack that lands deals this much more. */
+  /** Runic Snare: the next basic attack that lands adds this skill hit (Roger: skill damage with an AP ratio). */
   fieldShot: { base: number; ap: number } | null;
   /** Doomsday Array: Orbital Laser leaves burning ground. */
-  /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Slow Field). */
+  /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Runic Snare). */
   instantOrbital: boolean;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
-  /** Orbital Laser: holding a full charge for the next Slow Field until this time (-1 = not holding). */
+  /** Orbital Laser: holding a full charge for the next Runic Snare until this time (-1 = not holding). */
   orbitalHoldUntil: number;
   /** Burdock: grown plants in the arena. */
   plants: PlantRt[];
@@ -987,7 +987,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     }
   };
 
-  /** Hektor's zones: Doom Laser beams (warning, then firing), fire walls and pools, Slow Fields. */
+  /** Hektor's zones: Doom Laser beams (warning, then firing), fire walls and pools, Runic Snares. */
   interface Beam { side: Side; x0: number; y0: number; x1: number; y1: number; fireAt: number; shots: number; firedAt: number; land: (t: number) => void; wall: boolean; dps: number; wallFor: number; width: number }
   interface Burner { side: Side; kind: 'wall' | 'pool'; x0: number; y0: number; x1: number; y1: number; r: number; until: number; dps: number; name: string }
   interface Field { side: Side; x: number; y: number; r: number; until: number; slow: number; pull: number; caught: boolean; inside: boolean; pullUntil: number; land: (t: number) => void }
@@ -996,7 +996,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   let fields: Field[] = [];
   /** How long a fired beam stays drawn. */
   const BEAM_FLASH = 0.2;
-  /** Is `side`'s enemy standing in one of `side`'s Slow Fields? */
+  /** Is `side`'s enemy standing in one of `side`'s Runic Snares? */
   const inField = (side: Side) => {
     const foe = F[1 - side];
     return fields.some((z) => z.side === side && Math.hypot(foe.x - z.x, foe.y - z.y) <= z.r);
@@ -1040,7 +1040,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       for (const z of fields.filter((q) => q.side === side)) {
         const d = Math.hypot(foe.x - z.x, foe.y - z.y);
         if (d > z.r) { z.inside = false; continue; }
-        // Field+ (Roger): only the enemy's first step into each field gets the tug.
+        // Snare+ (Roger): only the enemy's first step into each field gets the tug.
         if (!z.inside) { if (!z.caught) z.pullUntil = t + FIELD_PULL_TIME; z.inside = true; }
         // Inside: slowed (the slow lingers a moment after it steps out).
         foe.moveSlowPct = Math.max(t <= foe.moveSlowUntil ? foe.moveSlowPct : 0, z.slow);
@@ -1049,7 +1049,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           z.caught = true;
           z.land(t);
         }
-        // Field+: pulled toward the centre.
+        // Snare+: pulled toward the centre.
         if (z.pull > 0 && t <= z.pullUntil && d > 1 && t > foe.itemStasisUntil) {
           const step = Math.min(d, z.pull * TICK);
           foe.x += ((z.x - foe.x) / d) * step;
@@ -1676,7 +1676,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const pitch = f.pitchReady && f.pitchAmp > 0 ? f.pitchAmp : 1;
     f.pitchReady = false;
     const dmg = Math.round(((auto?.adRatio ?? 1) * f.ad + (auto?.apRatio ?? 0) * f.ap) * (crit ? f.critMult : 1) * pitch);
-    // Kind 3 on a non-Wren bolt: Hektor's charged Field Shot (drawn in its own colour, Roger).
+    // Kind 3 on a non-Wren bolt: Hektor's charged Snare Shot (drawn in its own colour, Roger).
     if (auto?.projectile) launch(side, auto.projectile.speed, f.fieldShot || pitch > 1 ? 3 : 0, (t2) => landAuto(side, t2, dmg, crit, !!auto.magic));
     else landAuto(side, t, dmg, crit, !!auto?.magic);
     // Tempest Bow: a second arrow for a share of the damage (no further on-hit effects).
@@ -1715,13 +1715,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     dmg = Math.round(dmg + bonus);
     const { blocked, dealt } = takeDamage(foe, dmg, t, magic);
     events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic });
-    // Slow Field: the next basic attack after the enemy is caught adds a skill hit (Roger: skill damage, AP ratio, Doom Mark applies).
+    // Runic Snare: the next basic attack after the enemy is caught adds a skill hit (Roger: skill damage, AP ratio, Doom Mark applies).
     if (f.fieldShot && foe.hp > 0) {
       const fs = f.fieldShot;
       f.fieldShot = null;
       const extra = Math.round((fs.base + fs.ap * f.ap) * magicMult(f, foe));
       const r = takeDamage(foe, extra, t, true, 'skill');
-      events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Field Shot' });
+      events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Snare Shot' });
     }
     // Bite (Searra): this basic attack bites, harder and healing double on a burning enemy, and sets a big patch of fire under it.
     if (f.biteReady && foe.hp > 0) {
@@ -2075,11 +2075,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       });
       return;
     }
-    // Slow Field (Hektor): lands on the enemy; catching it primes the next basic attack.
+    // Runic Snare (Hektor): lands on the enemy; catching it primes the next basic attack.
     if (sk.field) {
       const fd = sk.field;
       const upg = f.up.has(slot === 0 ? 'a1' : 'a2');
-      // Each Slow Field lasts until the next one replaces it (Roger).
+      // Each Runic Snare lasts until the next one replaces it (Roger).
       fields = fields.filter((z) => z.side !== side);
       // It lands a little ahead of the enemy along its path, so the enemy walks through more of it (Roger).
       const sp = Math.hypot(foe.vx, foe.vy);
@@ -2395,7 +2395,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Fills from mana spent on skills; fires every time it is full.
       // Ironclad Challenge (Brakka) waits, fully charged, until the enemy is within its range (Roger).
       // Blade Recall (Varrie) also waits for the enemy to come close, and never overlaps itself.
-      // Orbital Laser (Roger): with the enemy outside every Slow Field and the next Slow Field due soon, a full charge
+      // Orbital Laser (Roger): with the enemy outside every Runic Snare and the next Runic Snare due soon, a full charge
       // waits for that field (never longer than waitForField) so the strike lands on a slowed enemy.
       let ultHold = false;
       if (ult.kind === 'orbital' && ult.waitForField && !f.instantOrbital && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && !f.orbital) {
@@ -2482,7 +2482,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         }
         const o = f.orbital;
         if (o && f.hp > 0) {
-          // It always charges up and only ever drifts after the enemy (Roger: a Slow Field never re-centres it); slowed enemies just can't outrun it.
+          // It always charges up and only ever drifts after the enemy (Roger: a Runic Snare never re-centres it); slowed enemies just can't outrun it.
           const dx = foe.x - o.x, dy = foe.y - o.y;
           const d = Math.hypot(dx, dy);
           const step = Math.min(d, ult.follow * TICK);
