@@ -11,13 +11,15 @@
  * An entry with no `price` cannot be bought: it is granted (champion mastery, daily challenge) and `unlock`
  * says how, for the shop card.
  */
+import { SEASON_COSMETICS, type SeasonPiece } from './gear';
 import { MASTERY_COSMETICS } from './masteryCosmetics';
+import { seasonCost, seasonNote } from './seasons';
 
 export type CosmeticType = 'frame' | 'trail' | 'floor';
-export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo';
-export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts';
+export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo' | 'forge';
+export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts' | 'cinders';
 
-export interface CosmeticDef {
+export interface CosmeticDef extends SeasonPiece {
   id: string;
   type: CosmeticType;
   name: string;
@@ -69,7 +71,12 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'floor_astral', type: 'floor', name: 'Astral Rift', blurb: 'Fight among the stars and nebulae.', price: 500, arena: 'astral' },
   // Champion mastery rewards (game/mastery.ts): granted only
   ...MASTERY_COSMETICS,
+  // Season frames, trails and arenas (data/gear.ts): earned on the season pass, sold when data/seasons.ts says so.
+  ...SEASON_COSMETICS.map((d): CosmeticDef => ({ ...d, style: d.style as CosmeticDef['style'], unlock: seasonNote(d.id) })),
 ];
+
+/** What a cosmetic costs right now, or undefined if it cannot be bought (granted only, or a season piece not on sale yet). */
+export const cosmeticPrice = (def: CosmeticDef, now = Date.now() / 1000): number | undefined => def.price ?? seasonCost(def, now);
 
 export const COSMETIC_TYPES: CosmeticType[] = ['frame', 'trail', 'floor'];
 export const TYPE_LABEL: Record<CosmeticType, string> = { frame: 'Frames', trail: 'Trails', floor: 'Floors' };

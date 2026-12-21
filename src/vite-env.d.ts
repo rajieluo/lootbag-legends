@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_KEY?: string;
   /** '1' builds a Legendary test copy: every new run is a ?legendary test run (separate test artifact). */
   readonly VITE_LEGENDARY_TEST?: string;
+  /** '1' shows fights in the 3D arena by default (test builds). */
+  readonly VITE_ARENA3D?: string;
 }

@@ -14,6 +14,7 @@ import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
 import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
+import { arena3dEnabled, setArena3d } from '../arena3d/settings';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
@@ -33,6 +34,7 @@ import { replayCodeFromUrl } from '../game/replayLink';
 import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
+import { seasonView } from '../game/seasonPass';
 import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
@@ -139,6 +141,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Footer, from the bottom: Ko-fi link, ghost pool line, then the test-mode note if any.
     if (TEST_LEGENDARY) text(this, W / 2, H - 102, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    this.fightViewLink(TEST_LEGENDARY ? H - 132 : H - 106);
     this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
@@ -158,6 +161,28 @@ export class MenuScene extends Phaser.Scene {
     // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
     // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
     for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
+  }
+
+  /**
+   * Fight view (Roger, Dec 21): players choose between the 3D arena and the classic view, where champions are
+   * balls seen from above. Switching reloads the page, because the game's canvas is set up for one or the other.
+   */
+  private fightViewLink(y: number) {
+    const on = arena3dEnabled();
+    const t = text(this, W / 2, y, on ? '🎥 Fights: 3D arena · tap for the classic ball view' : '⚪ Fights: classic ball view · tap for the 3D arena', 18, '#c4b5fd', { fontStyle: 'bold' }).setOrigin(0.5);
+    const zone = this.add.zone(W / 2, y, t.width + 40, 40).setInteractive({ useHandCursor: true });
+    zone.on('pointerover', () => t.setColor('#ede9fe'));
+    zone.on('pointerout', () => t.setColor('#c4b5fd'));
+    zone.on('pointerup', () => {
+      sfx.play('click');
+      setArena3d(!on);
+      // A choice in the address (?arena=3d) would win over the one just made: drop it.
+      const url = new URL(location.href);
+      if (url.searchParams.has('arena')) {
+        url.searchParams.delete('arena');
+        location.replace(url.toString());
+      } else location.reload();
+    });
   }
 
   /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */
@@ -293,10 +318,11 @@ export class MenuScene extends Phaser.Scene {
    * Cosmetics with your Stardust (Roger, Dec 12).
    */
   private navRow() {
-    // How to play joined this row when the daily card took its place (Roger, Dec 12): five across.
-    const third = (FULL - 4 * GAP) / 5;
+    // How to play joined this row when the daily card took its place (Roger, Dec 12), and the season with the 3D
+    // port: six across.
+    const third = (FULL - 5 * GAP) / 6;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 17 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 15 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -320,7 +346,7 @@ export class MenuScene extends Phaser.Scene {
     nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
     const cs = loadCosmetics();
-    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 17 });
+    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 15 });
     b.label.setFontStyle('bold').setY(22);
     const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
     const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);
@@ -331,6 +357,13 @@ export class MenuScene extends Phaser.Scene {
       const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7);
       b.add(dot);
     }
+    // The season: its pass tier where the other buttons have their icon; a dot when a reward is waiting.
+    const sv = seasonView();
+    const sb = button(this, EDGE + third / 2 + 5 * (third + GAP), NAV_Y + this.below, third, 96, 'Season', () => this.scene.start('season'), { size: 15 });
+    sb.label.setFontStyle('bold').setY(22);
+    if (sv.season) sb.add(text(this, 0, -18, `Tier ${sv.tier}`, 19, `#${sv.season.color2.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
+    else sb.add(icon(this, 0, -18, 'chart', 30));
+    if (sv.waiting || (sv.season && !sv.seen)) sb.add(this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7));
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 

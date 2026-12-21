@@ -66,7 +66,8 @@ describe('cosmetics', () => {
 describe('cosmetic floors', () => {
   it('every sold floor is a drawable arena that is not in the free rotation', async () => {
     const { ALL_ARENA_IDS, ARENA_IDS, arenaSvg, isArenaId } = await import('../src/art/arenaArt');
-    const floors = COSMETICS.filter((c) => c.type === 'floor');
+    // (a season's arena has no price of its own and no 2D floor: it only exists in 3D fights)
+    const floors = COSMETICS.filter((c) => c.type === 'floor' && c.price !== undefined);
     expect(floors.length).toBe(6);
     for (const f of floors) {
       expect(isArenaId(f.arena)).toBe(true);
