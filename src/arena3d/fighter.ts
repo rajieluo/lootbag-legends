@@ -47,7 +47,7 @@ export interface FighterOpts {
   /** Portrait for a champion with no model. */
   portrait?: TexImageSource;
   /** Adds gear to the model copy before it is posed (looks.ts). */
-  dress?: (inst: Inst, rig: Rig | null) => void;
+  dress?: (inst: Inst, rig: Rig | null, materials: [THREE.Material, THREE.Material]) => void;
 }
 
 export class Fighter {
@@ -114,7 +114,7 @@ export class Fighter {
         this.lift = anim?.lift ?? 0;
         this.rig.hold = this.spin;
       }
-      o.dress?.(inst, this.rig);
+      o.dress?.(inst, this.rig, this.mats);
       this.tilt.add(inst.root);
     } else {
       this.ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshLambertMaterial({ color: SIDE_COLOR[o.side] }));

@@ -14,8 +14,8 @@
 import { MASTERY_COSMETICS } from './masteryCosmetics';
 
 export type CosmeticType = 'frame' | 'trail' | 'floor';
-export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo';
-export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts';
+export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo' | 'forge';
+export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts' | 'cinders';
 
 export interface CosmeticDef {
   id: string;

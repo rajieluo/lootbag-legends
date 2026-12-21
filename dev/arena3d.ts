@@ -4,8 +4,9 @@
 import { simulate } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';
 import { Arena3D } from '../src/arena3d/arena3d';
-import { ARENAS } from '../src/arena3d/stage';
-import { dressOpts, arenaById } from '../src/arena3d/looks';
+import { fightLooks, type SideLooks } from '../src/arena3d/looks';
+import { cosmeticById } from '../src/data/cosmetics';
+import { gearById } from '../src/data/gear';
 
 const q = new URLSearchParams(location.search);
 const champs: [string, string] = [q.get('a') ?? 'brakka', q.get('b') ?? 'lyra'];
@@ -30,14 +31,17 @@ fit();
 addEventListener('resize', fit);
 host.appendChild(canvas);
 
-const arenaName = q.get('arena');
-const worn = (side: 0 | 1) => (q.get(side === 0 ? 'wa' : 'wb') ?? '').split(',').filter(Boolean);
-const f0 = await dressOpts(champs[0], worn(0));
-const f1 = await dressOpts(champs[1], worn(1));
+// arena: a cosmetic arena id (forge, frost, hall, foundry, sands...). wa, wb: gear ids each side wears, and
+// frame / trail cosmetic ids, comma separated.
+const side = (i: 0 | 1): SideLooks => {
+  const ids = (q.get(i === 0 ? 'wa' : 'wb') ?? '').split(',').filter(Boolean);
+  const cos = ids.map(cosmeticById).filter((d) => !!d);
+  return { gear: ids.map(gearById).filter((d) => !!d), frame: cos.find((d) => d.type === 'frame'), trail: cos.find((d) => d.type === 'trail') };
+};
+const looks = await fightLooks(champs, seed, q.get('arena'), [side(0), side(1)]);
 const a3 = await Arena3D.create({
   canvas, size: { w: W, h: H }, rect: { x: 0, y: 218, w: W, h: 704 }, champions: champs, result, seed,
-  arena: arenaName ? arenaById(arenaName) ?? ARENAS.find((a) => a.model === arenaName) : undefined,
-  fighters: [f0, f1],
+  arena: looks.arena, fighters: looks.fighters, onStage: looks.onStage,
 });
 let t = Number(q.get('t') ?? -1);
 const hold = t >= 0;

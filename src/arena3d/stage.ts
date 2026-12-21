@@ -1,12 +1,18 @@
 import * as THREE from 'three';
-import { instance, loadPack } from './assets';
+import { instance, loadPack, type SkinMap } from './assets';
 
 /**
  * The stage a fight is played on: one of the arena models with the scenery that stands beside it, ground far beyond
  * the model's own edge, and the light. A fight's seed picks one of the three standard arenas (or one of the arena
  * cosmetics the player owns, see looks.ts).
  */
-export interface ArenaDef { model: string; ground: number }
+export interface ArenaDef {
+  model: string;
+  ground: number;
+  /** A recolour of the whole arena (an arena that is another one in a different light). */
+  skin?: SkinMap;
+  skinKey?: string;
+}
 
 export const ARENAS: ArenaDef[] = [
   { model: 'ArenaSands', ground: 0x7d6a4a },
@@ -32,13 +38,14 @@ export async function buildStage(scene: THREE.Scene, def: ArenaDef): Promise<Sta
   await loadPack(arenaPack(def.model));
   const root = new THREE.Group();
   root.name = 'Stage';
-  const arena = instance(def.model);
+  const look = { skin: def.skin, skinKey: def.skinKey };
+  const arena = instance(def.model, look);
   const groups: Record<string, THREE.Mesh> = {};
   if (arena) {
     root.add(arena.root);
     Object.assign(groups, arena.groups);
     // what stands on the open ground beside the arena, so a wide screen is not bare ground left and right
-    const scenery = instance(def.model.replace('Arena', 'Scenery'));
+    const scenery = instance(def.model.replace('Arena', 'Scenery'), look);
     if (scenery) root.add(scenery.root);
   } else {
     // no model: a plain floor and four walls, so a fight can always be shown

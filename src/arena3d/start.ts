@@ -1,7 +1,7 @@
 import type { BattleResult } from '../sim/combat';
 import { Arena3D } from './arena3d';
 import { canLoad, loadPack } from './assets';
-import { fightLooks } from './looks';
+import { fightLooks, type SideLooks } from './looks';
 
 /**
  * Builds the 3D arena for a fight on BattleScene's behalf: what the player has equipped (arena, gear), then the
@@ -14,14 +14,16 @@ export interface Start3D {
   champions: [string, string];
   result: BattleResult;
   seed?: number;
-  /** Cosmetics show on your own fighter in live fights; replays show none. */
-  cosmetics: boolean;
+  /** The arena cosmetic's id, if the fight is staged in one. */
+  arena?: string | null;
+  /** What each side shows: gear, frame, trail. */
+  looks: [SideLooks, SideLooks];
   portraits: [TexImageSource | undefined, TexImageSource | undefined];
 }
 
 export async function startArena3D(o: Start3D): Promise<Arena3D> {
   if (!canLoad()) throw new Error('this browser cannot unpack the models');
-  const looks = await fightLooks(o.champions, o.seed, o.cosmetics);
+  const looks = await fightLooks(o.champions, o.seed, o.arena, o.looks);
   return Arena3D.create({
     canvas: o.canvas, size: o.size, rect: o.rect, champions: o.champions, result: o.result, seed: o.seed,
     arena: looks.arena,

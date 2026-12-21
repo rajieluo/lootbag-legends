@@ -107,6 +107,7 @@ function framePaint(def: CosmeticDef) {
         band(inner - 1, inner + 3, rgba(c2));
         break;
       }
+      case 'forge':
       case 'flames': {
         // Tongues of fire licking outward from a hot band, long and short in turn.
         const heat = ctx.createRadialGradient(m, m, inner, m, m, m);

@@ -25,8 +25,9 @@ import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
 import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
-import { arenaFor, arenaKey } from '../ui/arenaView';
-import { equipped } from '../game/cosmetics';
+import { arena3dFor, arenaFor, arenaKey } from '../ui/arenaView';
+import { wornGear } from '../data/gear';
+import { equipped, loadCosmetics } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
 import { hitstopMs, hitstopRate } from '../ui/hitstop';
@@ -557,6 +558,13 @@ export class BattleScene extends Phaser.Scene {
   // ---------- 3D arena ----------
 
   /** Loads the 3D arena for this fight. The fight holds until it is there; if it cannot be shown, the 2D arena plays. */
+  /** What a side shows in the 3D arena: your own gear, frame and trail in live fights. */
+  private looks3d(side: Side) {
+    if (!this.cosmeticSide(side)) return {};
+    const st = loadCosmetics(), id = this.champs[side].id;
+    return { gear: wornGear(st.equipped, st.owned, id), frame: portraitFrame(id), trail: equipped('trail') };
+  }
+
   private start3d() {
     const battle = session.battle!;
     const token = (this.a3token = {});
@@ -569,7 +577,7 @@ export class BattleScene extends Phaser.Scene {
       .then((m) => m.startArena3D({
         canvas: this.game.canvas, size: { w: W, h: H }, rect: { x: 0, y: A3_TOP, w: W, h: A3_BOT - A3_TOP },
         champions: [this.champs[0].id, this.champs[1].id], result: battle.result, seed: battle.seed,
-        cosmetics: !this.replay, portraits: [portrait(this.champs[0].id), portrait(this.champs[1].id)],
+        arena: arena3dFor(battle.seed), looks: [this.looks3d(0), this.looks3d(1)], portraits: [portrait(this.champs[0].id), portrait(this.champs[1].id)],
       }))
       .then((a3) => {
         if (!mine()) return a3.dispose();
