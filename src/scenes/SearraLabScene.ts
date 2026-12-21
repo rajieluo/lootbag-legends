@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import { C, H, INK, W, button, text, FONT_DISPLAY } from '../ui/theme';
 import type { IntroVariant } from '../ui/searraIntro/types';
+import { flatMode } from '../ui/searraIntro/model3d';
 
 const mods = import.meta.glob<{ default: IntroVariant }>('../ui/searraIntro/v*.ts', { eager: true });
 const KEYS = Object.keys(mods).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -23,6 +24,7 @@ export class SearraLabScene extends Phaser.Scene {
   create(data: { play?: number }) {
     this.cameras.main.setBackgroundColor(C.bg);
     this.results();
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('flat') && flatMode.force === null) flatMode.force = true;
     const q = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('searra-lab')) : 0;
     const first = data?.play ?? (this.registry.get('searraLabAuto') ? -1 : NUMBER.indexOf(q || -1));
     this.registry.set('searraLabAuto', true);
@@ -52,9 +54,13 @@ export class SearraLabScene extends Phaser.Scene {
     void dim;
     text(this, W / 2, 110, "Searra's arrival", 44, '#fb923c', { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }).setOrigin(0.5).setDepth(D + 1);
     text(this, W / 2, 162, 'Prototypes. Tap one to play it.', 22, INK.dim).setOrigin(0.5).setDepth(D + 1);
-    const rowH = Math.min(150, (H - 260) / Math.max(1, VARIANTS.length));
+    // 3D model or the 2D game's portrait art
+    const flat = flatMode.force === true;
+    button(this, W / 2 - 130, 232, 240, 60, '3D model', () => { flatMode.force = false; this.scene.restart({ play: -1 }); }, { size: 22, fill: flat ? 0x2a2350 : 0xb45309 }).setDepth(D + 1);
+    button(this, W / 2 + 130, 232, 240, 60, '2D portrait', () => { flatMode.force = true; this.scene.restart({ play: -1 }); }, { size: 22, fill: flat ? 0xb45309 : 0x2a2350 }).setDepth(D + 1);
+    const rowH = Math.min(150, (H - 340) / Math.max(1, VARIANTS.length));
     VARIANTS.forEach((v, i) => {
-      const y = 230 + i * rowH + rowH / 2 - 10;
+      const y = 300 + i * rowH + rowH / 2 - 10;
       button(this, W / 2, y - 14, W - 100, Math.min(78, rowH - 56), `${NUMBER[i]}. ${v.name}`, () => this.scene.restart({ play: i }), { size: 28, fill: 0x7c2d12 }).setDepth(D + 1);
       text(this, W / 2, y + 44, v.blurb, 17, '#c9c3e0', { align: 'center', wordWrap: { width: W - 110 } }).setOrigin(0.5, 0.5).setDepth(D + 1);
     });
