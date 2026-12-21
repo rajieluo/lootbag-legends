@@ -280,11 +280,12 @@ export function pooledFloors(s = loadCosmetics()): CosmeticDef[] {
   return COSMETICS.filter((d) => d.type === 'floor' && s.floorPool.includes(d.id) && s.owned.includes(d.id));
 }
 
-/** Clears the "new" dots once the shop has been opened. */
-export function markSeen() {
+/** Clears the "new" dots of the cosmetics the player has been shown (`which`, by id). */
+export function markSeen(which: (id: string) => boolean = () => true) {
   const s = loadCosmetics();
-  if (!s.unseen.length) return;
-  s.unseen = [];
+  const left = s.unseen.filter((id) => !which(id));
+  if (left.length === s.unseen.length) return;
+  s.unseen = left;
   save(s);
 }
 
