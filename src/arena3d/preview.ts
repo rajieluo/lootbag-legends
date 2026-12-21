@@ -100,8 +100,16 @@ export class Preview {
     }
     this.camera.position.set(0, 10.5, 22.5);
     this.camera.lookAt(0, 3.6, 0);
+    this.lower(0);
     this.last = null;
     return true;
+  }
+
+  /** Moves the whole picture down by a share of its height, until the next show(): what was above its top edge comes into view. */
+  lower(drop: number) {
+    const { width, height } = this.canvas;
+    if (drop) this.camera.setViewOffset(width, height, 0, -drop * height, width, height);
+    else this.camera.clearViewOffset();
   }
 
   /** Puts the weapon in the champion's right hand: it hangs from the arm, so it moves with the hand. */

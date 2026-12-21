@@ -6,14 +6,20 @@
  *
  * A champion without a model, or a device that cannot draw 3D, simply keeps its portrait.
  * Brakka holds his sword in his hand here; Pebble's boulder, which circles him in a fight, is left out (Roger, Dec 21).
+ * A tall champion stands lower, its feet cut off by the ring, so its head stays inside (Roger, Dec 21; ui/portraitFit.ts).
  */
 import type Phaser from 'phaser';
 import type { Preview } from '../arena3d/preview';
 import type { GearDef } from '../data/gear';
 import { wakeRendering } from './frameRate';
+import { discIn, portraitDrop } from './portraitFit';
 
 const SIZE = 360;
 const HERO_KEY = 'champion3d-hero';
+/** Picture size against the portrait's: the roster's, and the big one's (a little smaller: the name sits right beside it). */
+const STILL_SCALE = 1.5, HERO_SCALE = 1.34;
+/** How far the picture's middle sits above the portrait's, as a share of the portrait's size. */
+const LIFT = 0.1;
 
 let preview: Promise<Preview | null> | null = null;
 const renderer = () => (preview ??= import('../arena3d/preview').then((m) => m.Preview.create(SIZE)).catch(() => null));
@@ -34,15 +40,48 @@ function job(fn: (p: Preview) => Promise<void>) {
 
 const lookKey = (championId: string, gear: GearDef[]) => `${championId}|${gear.map((g) => g.id).sort().join(',')}`;
 
+const FIT_N = 90;
+let fitCtx: CanvasRenderingContext2D | null = null;
+/** Lowers the champion the renderer holds so that it fits a portrait, looked at from each of `yaws`. */
+function fit(p: Preview, scale: number, yaws: number[]) {
+  if (!fitCtx) {
+    const c = document.createElement('canvas');
+    c.width = c.height = FIT_N;
+    fitCtx = c.getContext('2d', { willReadFrequently: true })!;
+  }
+  let drop = 0;
+  for (const yaw of yaws) {
+    p.render(0, yaw);
+    fitCtx.clearRect(0, 0, FIT_N, FIT_N);
+    fitCtx.drawImage(p.canvas, 0, 0, FIT_N, FIT_N);
+    drop = Math.max(drop, portraitDrop(fitCtx.getImageData(0, 0, FIT_N, FIT_N).data, FIT_N, discIn(scale, LIFT)));
+  }
+  p.lower(drop);
+}
+
+/** Copies the renderer's picture, cut off along the lower rim of the disc it will stand in. */
+function copy(p: Preview, tex: Phaser.Textures.CanvasTexture, size: number, scale: number) {
+  const { cx, cy, r } = discIn(scale, LIFT), ctx = tex.context;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, size, (cy + r * 0.36) * size); // from here up, wings and weapons may reach past the rim
+  ctx.arc(cx * size, cy * size, r * size, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(p.canvas, 0, 0, size, size);
+  ctx.restore();
+  tex.refresh();
+}
+
 /** Puts a 3D picture into a portrait's container in place of the flat art, on a dark disc of the portrait's size. */
-function swap(scene: Phaser.Scene, root: Phaser.GameObjects.Container, d: number, key: string, scale = 1.5): Phaser.GameObjects.Image {
+function swap(scene: Phaser.Scene, root: Phaser.GameObjects.Container, d: number, key: string, scale: number): Phaser.GameObjects.Image {
   for (const o of root.list) (o as Phaser.GameObjects.Image).setVisible(false);
   root.setData('hide2d', true);
   const disc = scene.add.graphics();
   disc.fillStyle(0x2a2256, 1).fillCircle(0, 0, d / 2);
   disc.fillStyle(0x3b3174, 1).fillEllipse(0, d * 0.3, d * 0.7, d * 0.22);
   // Larger than the disc: the model stands in it and its weapon may reach a little past the rim.
-  const im = scene.add.image(0, -d * 0.1, key).setDisplaySize(d * scale, d * scale);
+  const im = scene.add.image(0, -d * LIFT, key).setDisplaySize(d * scale, d * scale);
   root.add([disc, im]);
   wakeRendering();
   return im;
@@ -54,22 +93,23 @@ function swap(scene: Phaser.Scene, root: Phaser.GameObjects.Container, d: number
  */
 export function champion3dStill(scene: Phaser.Scene, root: Phaser.GameObjects.Container, d: number, championId: string, gear: GearDef[]) {
   const look = lookKey(championId, gear), key = `champion3d-${look}`;
-  if (scene.textures.exists(key)) return void swap(scene, root, d, key);
+  if (scene.textures.exists(key)) return void swap(scene, root, d, key, STILL_SCALE);
   job(async (p) => {
     if (!scene.textures.exists(key)) {
       showing = '';
       if (!(await p.show(championId, gear, 'held'))) return;
       showing = look;
+      fit(p, STILL_SCALE, [0]);
       p.render(0, 0);
-      const tex = scene.textures.createCanvas(key, SIZE / 2, SIZE / 2)!;
-      tex.context.drawImage(p.canvas, 0, 0, SIZE / 2, SIZE / 2);
-      tex.refresh();
+      copy(p, scene.textures.createCanvas(key, SIZE / 2, SIZE / 2)!, SIZE / 2, STILL_SCALE);
     }
-    if (root.scene && scene.sys.isActive()) swap(scene, root, d, key);
+    if (root.scene && scene.sys.isActive()) swap(scene, root, d, key, STILL_SCALE);
   });
 }
 
 let heroTurn = 0;
+/** The big picture turns: it is fitted from the front, back and sides, so it doesn't move up or down on the way. */
+const HERO_YAWS = [0, 1, 2, 3].map((i) => (i * Math.PI) / 2);
 /**
  * The picked champion in place of the big portrait: it turns once round, slowly, then stands. Picking another
  * champion (another call) takes the renderer over.
@@ -89,12 +129,11 @@ export function champion3dHero(scene: Phaser.Scene, root: Phaser.GameObjects.Con
       // Another picture may have borrowed the renderer since: then this one stays as it last was.
       if (showing !== look || turnId !== heroTurn) return;
       p.render((performance.now() - t0) / 1000, yaw);
-      tex.context.clearRect(0, 0, SIZE, SIZE);
-      tex.context.drawImage(p.canvas, 0, 0, SIZE, SIZE);
-      tex.refresh();
+      copy(p, tex, SIZE, HERO_SCALE);
     };
+    fit(p, HERO_SCALE, HERO_YAWS);
     draw(0);
-    swap(scene, root, d, HERO_KEY, 1.34); // a little smaller than the roster's: the name sits right beside it
+    swap(scene, root, d, HERO_KEY, HERO_SCALE);
     const turn = { t: 0 };
     const spin = scene.tweens.add({ targets: turn, t: 1, duration: 6000, ease: 'Sine.easeInOut', onUpdate: () => draw(turn.t * Math.PI * 2) });
     root.once('destroy', () => spin.stop());
