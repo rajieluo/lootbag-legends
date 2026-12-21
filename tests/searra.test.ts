@@ -37,7 +37,7 @@ describe('Searra, the Hearthwyrm', () => {
     for (const seed of [1, 2, 3, 4]) {
       const r = simulate(fighter('searra', ['big_staff']), fighter('brakka'), seed);
       burn += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Scorched Earth').length;
-      heal += r.totals[0].healed.items;
+      heal += r.totals[0].healed.abilities;
     }
     expect(burn).toBeGreaterThan(0);
     expect(heal).toBeGreaterThan(0);
