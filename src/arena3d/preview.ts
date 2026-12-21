@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CosmeticDef } from '../data/cosmetics';
 import type { GearDef } from '../data/gear';
 import { canLoad, instance, loadPack, tintMaterial } from './assets';
-import { ANIM, CHAMP_MODEL, SIDE_COLOR } from './fighter';
+import { CHAMP_MODEL, SIDE_COLOR } from './fighter';
 import { Batches } from './batch';
 import { arenaById, dress, lightArena, makeRing, makeTrail3D, type Dressed } from './looks';
 import { buildStage } from './stage';
@@ -15,6 +15,18 @@ export interface PreviewLooks { frame?: CosmeticDef; trail?: CosmeticDef }
 const BODY = 2.7;
 /** With a trail the champion walks a circle of this radius, at this many turns a second, so the trail has a path to follow. */
 const WALK_R = 5.5, WALK_TURNS = 0.42;
+
+/**
+ * How a champion holds its weapon while it stands in the preview: in a fight the weapon circles it, held straight out,
+ * which is too long for a portrait. arm: how far the weapon arm (the right one) is raised forward, in radians. fist: the
+ * middle of that hand, from the shoulder. grip: the middle of the weapon's handle, as modelled (it points along +X).
+ * blade: where the weapon points, and flat: where its flat side faces, both in the champion's own frame. scale: the
+ * weapon is modelled at its reach in a fight, which would run out of the picture, so it is drawn smaller here.
+ */
+interface Held { arm: number; fist: [number, number, number]; grip: [number, number, number]; blade: [number, number, number]; flat: [number, number, number]; scale: number }
+const HELD: Record<string, Held> = {
+  brakka: { arm: 0.5, fist: [0, -1.95, 1.15], grip: [4.7, 2.4, 0], blade: [-0.42, 0.88, 0.2], flat: [0, -0.2, 1], scale: 0.62 },
+};
 
 /**
  * A champion on its own, wearing what it is given: the Outfits screen's portrait and the pictures on its cards.
@@ -57,9 +69,10 @@ export class Preview {
 
   /**
    * Puts a champion on the turntable wearing `gear`. False if it has no model, or another show() overtook this one.
-   * `weapon` false leaves out the weapon that circles the champion in a fight (Brakka's sword, Pebble's boulder).
+   * `weapon` false leaves out the weapon that circles the champion in a fight (Brakka's sword, Pebble's boulder);
+   * 'held' leaves it out only if the champion has no hand on it (HELD): Brakka keeps his sword, Pebble's boulder goes.
    */
-  async show(championId: string, gear: GearDef[], weapon = true, looks: PreviewLooks = {}): Promise<boolean> {
+  async show(championId: string, gear: GearDef[], weapon: boolean | 'held' = true, looks: PreviewLooks = {}): Promise<boolean> {
     const token = ++this.token;
     const dressed = await dress(championId, gear);
     if (token !== this.token) return false;
@@ -68,11 +81,15 @@ export class Preview {
     const inst = instance(CHAMP_MODEL[championId] ?? '', { materials: mats, skin: dressed.opts.skin, skinKey: dressed.opts.skinKey, tint: { Ring: tintMaterial(SIDE_COLOR[0], true) } });
     if (!inst) return false;
     this.mats = mats;
-    // the orbiting weapon is held out at the height of the champion's hand, as in a fight
-    for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) inst.groups[g].position.y += ANIM[championId]?.lift ?? 0;
+    // The orbiting weapon gets a holder, so a weapon from its gear goes where the champion's own was.
+    const holder = new THREE.Group();
+    for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) holder.add(inst.groups[g]);
+    inst.root.add(holder);
     this.rig = Rig.from(inst, 1.7);
+    const held = HELD[championId];
+    holder.visible = weapon === 'held' ? !!held : weapon;
+    if (holder.visible && held && this.rig) this.hold(holder, held, this.rig);
     dressed.opts.dress?.(inst, this.rig, mats);
-    if (!weapon) for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) inst.groups[g].visible = false;
     this.dressed = dressed;
     this.turn.add(inst.root);
     this.ring = looks.frame ? makeRing(looks.frame) : null;
@@ -85,6 +102,19 @@ export class Preview {
     this.camera.lookAt(0, 3.6, 0);
     this.last = null;
     return true;
+  }
+
+  /** Puts the weapon in the champion's right hand: it hangs from the arm, so it moves with the hand. */
+  private hold(holder: THREE.Group, h: Held, rig: Rig) {
+    const x = new THREE.Vector3(...h.blade).normalize();
+    const z = x.clone().cross(new THREE.Vector3(...h.flat)).normalize();
+    holder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+    // blade and flat are given as seen on the champion: take the arm's own turn back out
+    holder.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), h.arm));
+    holder.scale.setScalar(h.scale);
+    holder.position.set(...h.fist).sub(new THREE.Vector3(...h.grip).multiplyScalar(h.scale).applyQuaternion(holder.quaternion));
+    rig.groups.ArmR.add(holder);
+    rig.carry = h.arm;
   }
 
   /**

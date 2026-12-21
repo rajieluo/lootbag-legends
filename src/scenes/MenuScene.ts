@@ -39,11 +39,10 @@ import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
 import { seasonView } from '../game/seasonPass';
-import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
+import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
-import { championBorder } from '../data/masteryCosmetics';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
@@ -216,9 +215,9 @@ export class MenuScene extends Phaser.Scene {
       this.rosterAt[c.id] = { x, y, d };
       const face = champIcon(this, x, y, c.id, d);
       if (arena3dEnabled()) champion3dStill(this, face.root, d, c.id, wornBy(c.id));
+      // The champion's own mastery frame (Roger, Dec 21) round its roster portrait.
+      frameImage(this, x, y, d * 0.9, ownFrame(c.id, this.mastery));
       // Mastery level (Roger, Dec 12): a small crest on the lower right once the champion has any XP.
-      // Mastery 10 (Roger, Dec 12): the champion's own border round its roster portrait.
-      if (champMastery(this.mastery, c.id).level >= MAX_LEVEL) frameImage(this, x, y, d * 0.9, championBorder(c.id));
       if (this.mastery.xp[c.id]) masteryCrest(this, x + d * 0.36, y + d * 0.36, champMastery(this.mastery, c.id), Math.round(d * 0.2));
       // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
@@ -548,7 +547,7 @@ export class MenuScene extends Phaser.Scene {
     root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, face.root]);
     // In 3D mode (Roger, Dec 21) the champion's model, in its outfit, takes the portrait's place and turns once round.
     if (arena3dEnabled()) champion3dHero(this, face.root, PORTRAIT, c.id, wornBy(c.id));
-    // Equipped frame (cosmetics), else the champion's mastery 10 border: a little over the portrait's edge, so it fits the card.
+    // The frame this champion wears (shop or its own mastery frame): a little over the portrait's edge, so it fits the card.
     const frame = frameImage(this, px, py, PORTRAIT * 0.84, portraitFrame(c.id, this.mastery));
     if (frame) root.add(frame);
     let y = HERO_Y + 40;
@@ -597,7 +596,7 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(pcx, pcy, pd / 2 + 4);
     body.add([ring, champIcon(this, pcx, pcy, c.id, pd).root]);
-    const border = champMastery(this.mastery, c.id).level >= MAX_LEVEL ? frameImage(this, pcx, pcy, pd * 0.9, championBorder(c.id)) : null;
+    const border = frameImage(this, pcx, pcy, pd * 0.9, ownFrame(c.id, this.mastery));
     if (border) body.add(border);
     const hx = X + pd + 22, hw = IW - pd - 22 - 50;
     body.add(fitWidth(text(this, hx, y + 2, c.name.toUpperCase(), 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }), hw));

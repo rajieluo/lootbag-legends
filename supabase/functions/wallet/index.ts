@@ -180,236 +180,6 @@ var BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 var gearById = (id) => id ? BY_ID.get(id) : void 0;
 var gearSlotKey = (d) => `${d.type}:${d.champion}`;
 
-// src/data/masteryCosmetics.ts
-var MASTERY_FRAMES = {
-  3: { id: "mastery_frame_bronze", label: "Bronze frame" },
-  7: { id: "mastery_frame_silver", label: "Silver frame" },
-  10: { id: "mastery_frame_gold", label: "Champion border, gold frame + Master title" }
-};
-var FRAME_LOOK = {
-  mastery_frame_bronze: { name: "Bronze Mastery Frame", style: "ring", color: 13467461, color2: 8012834 },
-  mastery_frame_silver: { name: "Silver Mastery Frame", style: "runes", color: 14212841, color2: 8226713 },
-  mastery_frame_gold: { name: "Gold Mastery Frame", style: "runes", color: 16498468, color2: 11817737 }
-};
-var MASTERY_COSMETICS = [
-  ...Object.entries(MASTERY_FRAMES).map(([level, f]) => ({
-    id: f.id,
-    type: "frame",
-    ...FRAME_LOOK[f.id],
-    blurb: `Earned by reaching mastery ${level} with any champion.`,
-    unlock: `Any champion mastery ${level}`
-  }))
-];
-
-// src/data/seasons.ts
-var WEEK = 604800;
-var TIERS = 30;
-var PER_TIER = 100;
-var BONUS_DUST = 20;
-var POINTS = { run: 20, win: 5, daily: 30 };
-var utc = (y, m, d) => Date.UTC(y, m - 1, d) / 1e3;
-var dust = (n) => ({ dust: n });
-var cos = (id) => ({ id });
-var MISSION_TEXT = {
-  runs: (m) => m.goal === 1 ? "Finish a run" : `Finish ${m.goal} runs`,
-  wins: (m) => `Win ${m.goal} fights`,
-  fights: (m) => `Play ${m.goal} fights`,
-  daily: (m) => m.goal === 1 ? "Finish a daily challenge" : `Finish ${m.goal} daily challenges`,
-  dailywins: (m) => `Win ${m.goal} fights in daily challenges`,
-  champs: (m) => `Finish a run with ${m.goal} different champions`,
-  bigrun: (m) => {
-    if ((m.min ?? 0) >= 10) return m.goal === 1 ? "Win a run (10 wins)" : `Win ${m.goal} runs (10 wins)`;
-    return m.goal === 1 ? `Finish a run with ${m.min} or more wins` : `Finish ${m.goal} runs with ${m.min} or more wins`;
-  }
-};
-var MISSION_POINTS = { runs: 60, wins: 60, fights: 60, daily: 60, dailywins: 60, champs: 80, bigrun: 80 };
-function season(s) {
-  const { rows, premium: premium2, ...rest } = s;
-  const missions = [];
-  rows.forEach((row, w) => row.forEach(([kind, goal, min], k) => {
-    missions.push({ id: `w${w + 1}${"abc"[k]}`, week: w + 1, kind, goal, min, pts: MISSION_POINTS[kind], text: MISSION_TEXT[kind]({ goal, min }) });
-  }));
-  return { ...rest, premium: Object.fromEntries(premium2.map((r, i) => [i + 1, r])), weeks: Math.ceil((s.ends - s.starts) / WEEK), missions };
-}
-var SEASONS = [
-  season({
-    n: 1,
-    name: "Emberforged",
-    line: "Molten metal and forge fire.",
-    // Thirteen weeks from 2026-12-17, the same dates as the Roblox version.
-    starts: utc(2026, 12, 17),
-    ends: utc(2027, 3, 18),
-    color: 16742938,
-    color2: 16765802,
-    // Five skins in all, on tiers 5, 10, 15, 20 and 30: three Emberforged ones and two Fever Dreams costume skins.
-    premium: [
-      cos("s1_head_brakka_visor"),
-      cos("s1_tint_brakka_brass"),
-      dust(100),
-      cos("s1_head_lyra_candles"),
-      cos("s1_skin_pebble"),
-      cos("s1_tint_lyra_coalfire"),
-      cos("s1_back_wren_quiver"),
-      dust(100),
-      cos("s1_frame_forgemaster"),
-      cos("s1_skin_brakka"),
-      cos("s1_tint_pebble_pigiron"),
-      cos("s1_head_pebble_chimney"),
-      dust(100),
-      cos("s1_head_kesh_mask"),
-      cos("skin_wren_peacock"),
-      cos("s1_tint_wren_kiln"),
-      dust(100),
-      cos("s1_back_fizzwick_furnace"),
-      cos("s1_trail_cinders"),
-      cos("skin_hektor_hologram"),
-      cos("s1_tint_kesh_bluing"),
-      dust(100),
-      cos("s1_side_varro_lantern"),
-      dust(100),
-      cos("s1_tint_hektor_smelter"),
-      dust(100),
-      cos("s1_side_lyra_sprite"),
-      cos("s1_floor_foundry"),
-      dust(100),
-      cos("s1_skin_kesh")
-    ],
-    free: {
-      2: dust(60),
-      4: cos("s1_tint_fizzwick_copper"),
-      6: dust(60),
-      8: cos("s1_head_wren_goggles"),
-      10: dust(60),
-      12: cos("s1_tint_varro_charcoal"),
-      14: cos("s1_frame_apprentice"),
-      16: dust(60),
-      18: cos("s1_tint_hektor_rivet"),
-      20: dust(60),
-      22: cos("s1_back_hektor_stacks"),
-      24: dust(60),
-      26: cos("s1_tint_brakka_quenched"),
-      28: dust(60),
-      30: cos("s1_skin_fizzwick")
-    },
-    drops: [
-      "s1_tint_lyra_brasswork",
-      "s1_back_brakka_hammers",
-      "s1_tint_pebble_clinker",
-      "s1_head_fizzwick_goggles",
-      "s1_tint_wren_tin",
-      "s1_back_pebble_ingots",
-      "s1_tint_kesh_hearth",
-      "s1_head_varro_bandana",
-      "s1_tint_fizzwick_soot",
-      "s1_back_kesh_tongs",
-      "s1_tint_varro_bellows",
-      "s1_head_hektor_heatsink",
-      "s1_tint_hektor_annealed"
-    ],
-    shop: ["s1_skin_lyra", "s1_skin_wren", "s1_skin_varro"],
-    endReward: "s1_frame_veteran",
-    rows: [
-      [["runs", 2], ["wins", 8], ["daily", 1]],
-      [["wins", 12], ["champs", 2], ["bigrun", 1, 6]],
-      [["runs", 3], ["daily", 2], ["fights", 25]],
-      [["wins", 15], ["dailywins", 6], ["bigrun", 1, 7]],
-      [["runs", 3], ["champs", 3], ["daily", 2]],
-      [["wins", 15], ["fights", 30], ["bigrun", 2, 6]],
-      [["runs", 4], ["daily", 3], ["dailywins", 8]],
-      [["wins", 18], ["champs", 3], ["bigrun", 1, 8]],
-      [["runs", 4], ["daily", 3], ["fights", 35]],
-      [["wins", 20], ["dailywins", 10], ["bigrun", 2, 7]],
-      [["runs", 4], ["champs", 4], ["daily", 3]],
-      [["wins", 20], ["fights", 40], ["bigrun", 1, 10]],
-      [["runs", 5], ["daily", 4], ["bigrun", 2, 8]]
-    ]
-  })
-];
-var BY_N = new Map(SEASONS.map((s) => [s.n, s]));
-var seasonByN = (n) => BY_N.get(n);
-var PIECES = [...GEAR, ...SEASON_COSMETICS].filter((d) => d.season !== void 0);
-var PIECE = new Map(PIECES.map((d) => [d.id, d]));
-var WHERE = /* @__PURE__ */ new Map();
-for (const s of SEASONS) {
-  for (const [tier, r] of Object.entries(s.premium)) if (r.id) WHERE.set(r.id, { n: s.n, src: "premium", tier: Number(tier) });
-  for (const [tier, r] of Object.entries(s.free)) if (r.id) WHERE.set(r.id, { n: s.n, src: "free", tier: Number(tier) });
-  s.drops.forEach((id, i) => WHERE.set(id, { n: s.n, src: "drop", week: i + 1 }));
-  for (const id of s.shop) WHERE.set(id, { n: s.n, src: "shop" });
-  if (s.endReward) WHERE.set(s.endReward, { n: s.n, src: "end" });
-}
-var seasonAt = (now) => SEASONS.find((s) => now >= s.starts && now < s.ends);
-var upcomingSeason = (now) => SEASONS.filter((s) => s.starts > now).sort((a, b) => a.starts - b.starts)[0];
-function seasonWeek(s, now) {
-  const week = Math.min(s.weeks, Math.max(1, Math.floor((now - s.starts) / WEEK) + 1));
-  const nextAt = s.starts + week * WEEK;
-  return { week, nextAt: week < s.weeks && nextAt < s.ends ? nextAt : void 0 };
-}
-var tierOf = (pts) => Math.min(TIERS, Math.max(0, Math.floor(pts / PER_TIER)));
-var bonusSteps = (pts) => Math.max(0, Math.floor(pts / PER_TIER) - TIERS);
-var dropAt = (s, week) => s.starts + (week - 1) * WEEK;
-function seasonCost(def, now) {
-  const w = def && WHERE.get(def.id);
-  const s = w && BY_N.get(w.n);
-  if (!s || !w || !def?.cost) return void 0;
-  if (now >= s.ends || w.src === "drop" && now >= dropAt(s, w.week) || w.src === "shop" && now >= s.starts) return def.cost;
-  return void 0;
-}
-function seasonNote(id) {
-  const w = WHERE.get(id);
-  if (!w) return void 0;
-  if (w.src === "premium") return `Season ${w.n} pass, tier ${w.tier}`;
-  if (w.src === "free") return `Season ${w.n} free track, tier ${w.tier}`;
-  if (w.src === "drop") return `Season ${w.n} shop drop, week ${w.week}`;
-  if (w.src === "shop") return `In the shop when Season ${w.n} starts`;
-  return `For playing Season ${w.n}`;
-}
-
-// src/data/cosmetics.ts
-var COSMETICS = [
-  // Frames
-  { id: "frame_gilded", type: "frame", name: "Gilded Ring", blurb: "A plain band of polished gold.", price: 120, style: "ring", color: 15253872, color2: 9069600 },
-  { id: "frame_runic", type: "frame", name: "Runic Circle", blurb: "Glowing runes turn slowly around you.", price: 300, style: "runes", color: 9425919, color2: 3824601 },
-  { id: "frame_thorn", type: "frame", name: "Thornwreath", blurb: "Briars and tiny blossoms.", price: 300, style: "thorns", color: 6270554, color2: 15902659 },
-  { id: "frame_wyrm", type: "frame", name: "Wyrmscale", blurb: "Overlapping dragon scales, red and gold.", price: 500, style: "scales", color: 14239531, color2: 15970619 },
-  // Second set (Roger, Dec 15)
-  { id: "frame_jade", type: "frame", name: "Jade Band", blurb: "A smooth ring of carved green jade.", price: 120, style: "ring", color: 6280096, color2: 2059086 },
-  { id: "frame_halo", type: "frame", name: "Starlit Halo", blurb: "A glowing ring hung with little stars.", price: 300, style: "halo", color: 13089023, color2: 16774064 },
-  { id: "frame_jewel", type: "frame", name: "Jeweled Crown", blurb: "Gold set with six cut sapphires.", price: 400, style: "gems", color: 15253872, color2: 3900150 },
-  { id: "frame_void", type: "frame", name: "Voidscale", blurb: "Dark scales with a violet sheen.", price: 500, style: "scales", color: 2758471, color2: 10980346 },
-  { id: "frame_flame", type: "frame", name: "Flamecrown", blurb: "Fire licks outward all around you.", price: 500, style: "flames", color: 16757575, color2: 16731423 },
-  // Trails
-  { id: "trail_embers", type: "trail", name: "Ember Sparks", blurb: "Hot sparks fly off as you move.", price: 240, style: "sparks", color: 16757575, color2: 16734751 },
-  { id: "trail_frost", type: "trail", name: "Frost Mist", blurb: "A cold haze drifts behind you.", price: 240, style: "mist", color: 12577023, color2: 8176895 },
-  { id: "trail_petals", type: "trail", name: "Petal Drift", blurb: "Blossom petals scatter in your wake.", price: 240, style: "petals", color: 16230600, color2: 16773365 },
-  { id: "trail_stars", type: "trail", name: "Starlight", blurb: "Little stars twinkle and fade.", price: 400, style: "stars", color: 16774064, color2: 11967743 },
-  { id: "trail_shadow", type: "trail", name: "Shadow Ribbon", blurb: "A long violet ribbon follows you.", price: 500, style: "ribbon", color: 9133302, color2: 1970232 },
-  // Second set (Roger, Dec 15)
-  { id: "trail_leaves", type: "trail", name: "Autumn Leaves", blurb: "Red and amber leaves tumble behind you.", price: 240, style: "petals", color: 14706218, color2: 15905076 },
-  { id: "trail_static", type: "trail", name: "Static Sparks", blurb: "Crackling blue-white sparks.", price: 240, style: "sparks", color: 12577279, color2: 5213439 },
-  { id: "trail_bubbles", type: "trail", name: "Bubbles", blurb: "A stream of soapy bubbles floats up.", price: 300, style: "bubbles", color: 12578815, color2: 16106239 },
-  { id: "trail_hearts", type: "trail", name: "Heartfelt", blurb: "Little hearts float up as you go.", price: 500, style: "hearts", color: 16739226, color2: 16757705 },
-  { id: "trail_coins", type: "trail", name: "Gold Rush", blurb: "You drop gold coins everywhere you go.", price: 500, style: "coins", color: 16106818, color2: 15246112 },
-  { id: "trail_sunfire", type: "trail", name: "Sunfire Ribbon", blurb: "A blazing gold and crimson ribbon.", price: 500, style: "ribbon", color: 16096779, color2: 12131356 },
-  // Floors (the three Dec 8 drafts that were not picked for the random rotation)
-  { id: "floor_forge", type: "floor", name: "Ember Forge", blurb: "Basalt plates over glowing coals, ringed by lava.", price: 500, arena: "forge" },
-  { id: "floor_frost", type: "floor", name: "Frostpeak Lake", blurb: "Fight on a frozen mountain lake.", price: 500, arena: "frost" },
-  { id: "floor_hall", type: "floor", name: "Royal Hall", blurb: "Checkered marble and red carpet.", price: 500, arena: "hall" },
-  { id: "floor_reef", type: "floor", name: "Sunken Reef", blurb: "Rippled sea sand ringed with coral.", price: 500, arena: "reef" },
-  { id: "floor_vault", type: "floor", name: "Treasure Vault", blurb: "Gold heaped against the vault walls.", price: 500, arena: "vault" },
-  { id: "floor_astral", type: "floor", name: "Astral Rift", blurb: "Fight among the stars and nebulae.", price: 500, arena: "astral" },
-  // Champion mastery rewards (game/mastery.ts): granted only
-  ...MASTERY_COSMETICS,
-  // Season frames, trails and arenas (data/gear.ts): earned on the season pass, sold when data/seasons.ts says so.
-  ...SEASON_COSMETICS.map((d) => ({ ...d, style: d.style, unlock: seasonNote(d.id) }))
-];
-var cosmeticPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
-var BY_ID2 = new Map(COSMETICS.map((c) => [c.id, c]));
-var cosmeticById = (id) => id ? BY_ID2.get(id) : void 0;
-var STARDUST = { perWin: 3, perRun: 5, perfectBonus: 20 };
-function runStardust(wins, winsToWin = 10) {
-  return STARDUST.perRun + wins * STARDUST.perWin + (wins >= winsToWin ? STARDUST.perfectBonus : 0);
-}
-
 // src/data/champions.ts
 var BRAKKA = {
   id: "brakka",
@@ -997,6 +767,253 @@ var BURDOCK = {
   starter: ["warded_bracer", "thornbush"]
 };
 var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
+var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
+
+// src/data/masteryCosmetics.ts
+var MASTERY_TIERS = [
+  { tier: "bronze", name: "Bronze", level: 3, label: "Bronze frame", metal: 13467461 },
+  { tier: "silver", name: "Silver", level: 7, label: "Silver frame", metal: 14212841 },
+  { tier: "gold", name: "Gold", level: 10, label: "Gold frame + Master title", metal: 16498468 }
+];
+var LOOK = {
+  brakka: { color: 13784383, emblem: "shield" },
+  lyra: { color: 9141247, emblem: "star" },
+  pebble: { color: 8177896, emblem: "rock" },
+  wren: { color: 16748467, emblem: "arrow" },
+  kesh: { color: 12282598, emblem: "fangs" },
+  fizzwick: { color: 7314431, emblem: "bomb" },
+  varro: { color: 8102863, emblem: "sword" },
+  hektor: { color: 3453858, emblem: "reticle" },
+  searra: { color: 16747069, emblem: "flame" },
+  rex: { color: 6219926, emblem: "coin" },
+  burdock: { color: 10212191, emblem: "leaf" }
+};
+var PLAIN = { color: 15253872, emblem: "gem" };
+var MASTERY_FRAMES = CHAMPION_LIST.flatMap((c) => {
+  const look = LOOK[c.id] ?? PLAIN;
+  const short = c.name.split(" ")[0];
+  return MASTERY_TIERS.map((t) => ({
+    id: `mastery_${t.tier}_${c.id}`,
+    type: "frame",
+    style: "mastery",
+    name: `${short} ${t.name}`,
+    blurb: `Only ${short} wears it.`,
+    unlock: `${short} mastery ${t.level}`,
+    color: look.color,
+    color2: t.metal,
+    emblem: look.emblem,
+    champion: c.id,
+    tier: t.tier,
+    level: t.level
+  }));
+});
+
+// src/data/seasons.ts
+var WEEK = 604800;
+var TIERS = 30;
+var PER_TIER = 100;
+var BONUS_DUST = 20;
+var POINTS = { run: 20, win: 5, daily: 30 };
+var utc = (y, m, d) => Date.UTC(y, m - 1, d) / 1e3;
+var dust = (n) => ({ dust: n });
+var cos = (id) => ({ id });
+var MISSION_TEXT = {
+  runs: (m) => m.goal === 1 ? "Finish a run" : `Finish ${m.goal} runs`,
+  wins: (m) => `Win ${m.goal} fights`,
+  fights: (m) => `Play ${m.goal} fights`,
+  daily: (m) => m.goal === 1 ? "Finish a daily challenge" : `Finish ${m.goal} daily challenges`,
+  dailywins: (m) => `Win ${m.goal} fights in daily challenges`,
+  champs: (m) => `Finish a run with ${m.goal} different champions`,
+  bigrun: (m) => {
+    if ((m.min ?? 0) >= 10) return m.goal === 1 ? "Win a run (10 wins)" : `Win ${m.goal} runs (10 wins)`;
+    return m.goal === 1 ? `Finish a run with ${m.min} or more wins` : `Finish ${m.goal} runs with ${m.min} or more wins`;
+  }
+};
+var MISSION_POINTS = { runs: 60, wins: 60, fights: 60, daily: 60, dailywins: 60, champs: 80, bigrun: 80 };
+function season(s) {
+  const { rows, premium: premium2, ...rest } = s;
+  const missions = [];
+  rows.forEach((row, w) => row.forEach(([kind, goal, min], k) => {
+    missions.push({ id: `w${w + 1}${"abc"[k]}`, week: w + 1, kind, goal, min, pts: MISSION_POINTS[kind], text: MISSION_TEXT[kind]({ goal, min }) });
+  }));
+  return { ...rest, premium: Object.fromEntries(premium2.map((r, i) => [i + 1, r])), weeks: Math.ceil((s.ends - s.starts) / WEEK), missions };
+}
+var SEASONS = [
+  season({
+    n: 1,
+    name: "Emberforged",
+    line: "Molten metal and forge fire.",
+    // Thirteen weeks from 2026-12-17, the same dates as the Roblox version.
+    starts: utc(2026, 12, 17),
+    ends: utc(2027, 3, 18),
+    color: 16742938,
+    color2: 16765802,
+    // Five skins in all, on tiers 5, 10, 15, 20 and 30: three Emberforged ones and two Fever Dreams costume skins.
+    premium: [
+      cos("s1_head_brakka_visor"),
+      cos("s1_tint_brakka_brass"),
+      dust(100),
+      cos("s1_head_lyra_candles"),
+      cos("s1_skin_pebble"),
+      cos("s1_tint_lyra_coalfire"),
+      cos("s1_back_wren_quiver"),
+      dust(100),
+      cos("s1_frame_forgemaster"),
+      cos("s1_skin_brakka"),
+      cos("s1_tint_pebble_pigiron"),
+      cos("s1_head_pebble_chimney"),
+      dust(100),
+      cos("s1_head_kesh_mask"),
+      cos("skin_wren_peacock"),
+      cos("s1_tint_wren_kiln"),
+      dust(100),
+      cos("s1_back_fizzwick_furnace"),
+      cos("s1_trail_cinders"),
+      cos("skin_hektor_hologram"),
+      cos("s1_tint_kesh_bluing"),
+      dust(100),
+      cos("s1_side_varro_lantern"),
+      dust(100),
+      cos("s1_tint_hektor_smelter"),
+      dust(100),
+      cos("s1_side_lyra_sprite"),
+      cos("s1_floor_foundry"),
+      dust(100),
+      cos("s1_skin_kesh")
+    ],
+    free: {
+      2: dust(60),
+      4: cos("s1_tint_fizzwick_copper"),
+      6: dust(60),
+      8: cos("s1_head_wren_goggles"),
+      10: dust(60),
+      12: cos("s1_tint_varro_charcoal"),
+      14: cos("s1_frame_apprentice"),
+      16: dust(60),
+      18: cos("s1_tint_hektor_rivet"),
+      20: dust(60),
+      22: cos("s1_back_hektor_stacks"),
+      24: dust(60),
+      26: cos("s1_tint_brakka_quenched"),
+      28: dust(60),
+      30: cos("s1_skin_fizzwick")
+    },
+    drops: [
+      "s1_tint_lyra_brasswork",
+      "s1_back_brakka_hammers",
+      "s1_tint_pebble_clinker",
+      "s1_head_fizzwick_goggles",
+      "s1_tint_wren_tin",
+      "s1_back_pebble_ingots",
+      "s1_tint_kesh_hearth",
+      "s1_head_varro_bandana",
+      "s1_tint_fizzwick_soot",
+      "s1_back_kesh_tongs",
+      "s1_tint_varro_bellows",
+      "s1_head_hektor_heatsink",
+      "s1_tint_hektor_annealed"
+    ],
+    shop: ["s1_skin_lyra", "s1_skin_wren", "s1_skin_varro"],
+    endReward: "s1_frame_veteran",
+    rows: [
+      [["runs", 2], ["wins", 8], ["daily", 1]],
+      [["wins", 12], ["champs", 2], ["bigrun", 1, 6]],
+      [["runs", 3], ["daily", 2], ["fights", 25]],
+      [["wins", 15], ["dailywins", 6], ["bigrun", 1, 7]],
+      [["runs", 3], ["champs", 3], ["daily", 2]],
+      [["wins", 15], ["fights", 30], ["bigrun", 2, 6]],
+      [["runs", 4], ["daily", 3], ["dailywins", 8]],
+      [["wins", 18], ["champs", 3], ["bigrun", 1, 8]],
+      [["runs", 4], ["daily", 3], ["fights", 35]],
+      [["wins", 20], ["dailywins", 10], ["bigrun", 2, 7]],
+      [["runs", 4], ["champs", 4], ["daily", 3]],
+      [["wins", 20], ["fights", 40], ["bigrun", 1, 10]],
+      [["runs", 5], ["daily", 4], ["bigrun", 2, 8]]
+    ]
+  })
+];
+var BY_N = new Map(SEASONS.map((s) => [s.n, s]));
+var seasonByN = (n) => BY_N.get(n);
+var PIECES = [...GEAR, ...SEASON_COSMETICS].filter((d) => d.season !== void 0);
+var PIECE = new Map(PIECES.map((d) => [d.id, d]));
+var WHERE = /* @__PURE__ */ new Map();
+for (const s of SEASONS) {
+  for (const [tier, r] of Object.entries(s.premium)) if (r.id) WHERE.set(r.id, { n: s.n, src: "premium", tier: Number(tier) });
+  for (const [tier, r] of Object.entries(s.free)) if (r.id) WHERE.set(r.id, { n: s.n, src: "free", tier: Number(tier) });
+  s.drops.forEach((id, i) => WHERE.set(id, { n: s.n, src: "drop", week: i + 1 }));
+  for (const id of s.shop) WHERE.set(id, { n: s.n, src: "shop" });
+  if (s.endReward) WHERE.set(s.endReward, { n: s.n, src: "end" });
+}
+var seasonAt = (now) => SEASONS.find((s) => now >= s.starts && now < s.ends);
+var upcomingSeason = (now) => SEASONS.filter((s) => s.starts > now).sort((a, b) => a.starts - b.starts)[0];
+function seasonWeek(s, now) {
+  const week = Math.min(s.weeks, Math.max(1, Math.floor((now - s.starts) / WEEK) + 1));
+  const nextAt = s.starts + week * WEEK;
+  return { week, nextAt: week < s.weeks && nextAt < s.ends ? nextAt : void 0 };
+}
+var tierOf = (pts) => Math.min(TIERS, Math.max(0, Math.floor(pts / PER_TIER)));
+var bonusSteps = (pts) => Math.max(0, Math.floor(pts / PER_TIER) - TIERS);
+var dropAt = (s, week) => s.starts + (week - 1) * WEEK;
+function seasonCost(def, now) {
+  const w = def && WHERE.get(def.id);
+  const s = w && BY_N.get(w.n);
+  if (!s || !w || !def?.cost) return void 0;
+  if (now >= s.ends || w.src === "drop" && now >= dropAt(s, w.week) || w.src === "shop" && now >= s.starts) return def.cost;
+  return void 0;
+}
+function seasonNote(id) {
+  const w = WHERE.get(id);
+  if (!w) return void 0;
+  if (w.src === "premium") return `Season ${w.n} pass, tier ${w.tier}`;
+  if (w.src === "free") return `Season ${w.n} free track, tier ${w.tier}`;
+  if (w.src === "drop") return `Season ${w.n} shop drop, week ${w.week}`;
+  if (w.src === "shop") return `In the shop when Season ${w.n} starts`;
+  return `For playing Season ${w.n}`;
+}
+
+// src/data/cosmetics.ts
+var COSMETICS = [
+  // Frames
+  { id: "frame_gilded", type: "frame", name: "Gilded Ring", blurb: "A plain band of polished gold.", price: 120, style: "ring", color: 15253872, color2: 9069600 },
+  { id: "frame_runic", type: "frame", name: "Runic Circle", blurb: "Glowing runes turn slowly around you.", price: 300, style: "runes", color: 9425919, color2: 3824601 },
+  { id: "frame_thorn", type: "frame", name: "Thornwreath", blurb: "Briars and tiny blossoms.", price: 300, style: "thorns", color: 6270554, color2: 15902659 },
+  { id: "frame_wyrm", type: "frame", name: "Wyrmscale", blurb: "Overlapping dragon scales, red and gold.", price: 500, style: "scales", color: 14239531, color2: 15970619 },
+  // Second set (Roger, Dec 15)
+  { id: "frame_jade", type: "frame", name: "Jade Band", blurb: "A smooth ring of carved green jade.", price: 120, style: "ring", color: 6280096, color2: 2059086 },
+  { id: "frame_halo", type: "frame", name: "Starlit Halo", blurb: "A glowing ring hung with little stars.", price: 300, style: "halo", color: 13089023, color2: 16774064 },
+  { id: "frame_jewel", type: "frame", name: "Jeweled Crown", blurb: "Gold set with six cut sapphires.", price: 400, style: "gems", color: 15253872, color2: 3900150 },
+  { id: "frame_void", type: "frame", name: "Voidscale", blurb: "Dark scales with a violet sheen.", price: 500, style: "scales", color: 2758471, color2: 10980346 },
+  { id: "frame_flame", type: "frame", name: "Flamecrown", blurb: "Fire licks outward all around you.", price: 500, style: "flames", color: 16757575, color2: 16731423 },
+  // Trails
+  { id: "trail_embers", type: "trail", name: "Ember Sparks", blurb: "Hot sparks fly off as you move.", price: 240, style: "sparks", color: 16757575, color2: 16734751 },
+  { id: "trail_frost", type: "trail", name: "Frost Mist", blurb: "A cold haze drifts behind you.", price: 240, style: "mist", color: 12577023, color2: 8176895 },
+  { id: "trail_petals", type: "trail", name: "Petal Drift", blurb: "Blossom petals scatter in your wake.", price: 240, style: "petals", color: 16230600, color2: 16773365 },
+  { id: "trail_stars", type: "trail", name: "Starlight", blurb: "Little stars twinkle and fade.", price: 400, style: "stars", color: 16774064, color2: 11967743 },
+  { id: "trail_shadow", type: "trail", name: "Shadow Ribbon", blurb: "A long violet ribbon follows you.", price: 500, style: "ribbon", color: 9133302, color2: 1970232 },
+  // Second set (Roger, Dec 15)
+  { id: "trail_leaves", type: "trail", name: "Autumn Leaves", blurb: "Red and amber leaves tumble behind you.", price: 240, style: "petals", color: 14706218, color2: 15905076 },
+  { id: "trail_static", type: "trail", name: "Static Sparks", blurb: "Crackling blue-white sparks.", price: 240, style: "sparks", color: 12577279, color2: 5213439 },
+  { id: "trail_bubbles", type: "trail", name: "Bubbles", blurb: "A stream of soapy bubbles floats up.", price: 300, style: "bubbles", color: 12578815, color2: 16106239 },
+  { id: "trail_hearts", type: "trail", name: "Heartfelt", blurb: "Little hearts float up as you go.", price: 500, style: "hearts", color: 16739226, color2: 16757705 },
+  { id: "trail_coins", type: "trail", name: "Gold Rush", blurb: "You drop gold coins everywhere you go.", price: 500, style: "coins", color: 16106818, color2: 15246112 },
+  { id: "trail_sunfire", type: "trail", name: "Sunfire Ribbon", blurb: "A blazing gold and crimson ribbon.", price: 500, style: "ribbon", color: 16096779, color2: 12131356 },
+  // Floors (the three Dec 8 drafts that were not picked for the random rotation)
+  { id: "floor_forge", type: "floor", name: "Ember Forge", blurb: "Basalt plates over glowing coals, ringed by lava.", price: 500, arena: "forge" },
+  { id: "floor_frost", type: "floor", name: "Frostpeak Lake", blurb: "Fight on a frozen mountain lake.", price: 500, arena: "frost" },
+  { id: "floor_hall", type: "floor", name: "Royal Hall", blurb: "Checkered marble and red carpet.", price: 500, arena: "hall" },
+  { id: "floor_reef", type: "floor", name: "Sunken Reef", blurb: "Rippled sea sand ringed with coral.", price: 500, arena: "reef" },
+  { id: "floor_vault", type: "floor", name: "Treasure Vault", blurb: "Gold heaped against the vault walls.", price: 500, arena: "vault" },
+  { id: "floor_astral", type: "floor", name: "Astral Rift", blurb: "Fight among the stars and nebulae.", price: 500, arena: "astral" },
+  // Season frames, trails and arenas (data/gear.ts): earned on the season pass, sold when data/seasons.ts says so.
+  ...SEASON_COSMETICS.map((d) => ({ ...d, style: d.style, unlock: seasonNote(d.id) }))
+];
+var cosmeticPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
+var BY_ID2 = new Map([...COSMETICS, ...MASTERY_FRAMES].map((c) => [c.id, c]));
+var cosmeticById = (id) => id ? BY_ID2.get(id) : void 0;
+var STARDUST = { perWin: 3, perRun: 5, perfectBonus: 20 };
+function runStardust(wins, winsToWin = 10) {
+  return STARDUST.perRun + wins * STARDUST.perWin + (wins >= winsToWin ? STARDUST.perfectBonus : 0);
+}
 
 // src/data/release.ts
 var UNRELEASED = {

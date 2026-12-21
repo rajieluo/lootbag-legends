@@ -45,7 +45,7 @@ export interface CosmeticState {
   /** When the equipped set last changed (ms), so the newer choice wins when two devices merge. */
   equippedAt: number;
   owned: string[];
-  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). */
+  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). "frame:brakka": game/mastery.ts wearFrame(). */
   equipped: Record<string, string | undefined>;
   /**
    * Owned floors added to the random floor rotation (Roger, Dec 15). Used when no floor is equipped; changes
@@ -128,7 +128,7 @@ export function mergeCosmetics(local: CosmeticState, remote: CosmeticState): Cos
     equipped: { ...newer.equipped },
     floorPool: [...newer.floorPool],
     keys: trimKeys([...new Set([...local.keys, ...remote.keys])]),
-    unseen: local.unseen.filter((id) => owned.includes(id)),
+    unseen: local.unseen.filter((id) => owned.includes(id) || cosmeticById(id)?.style === 'mastery'), // mastery frames are earned, not owned
   });
 }
 

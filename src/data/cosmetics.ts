@@ -2,7 +2,8 @@
  * Cosmetics (Roger, Dec 12): looks bought with Stardust, earned by playing. No power, ever: they only change
  * how your own champion and fights look on your device.
  *
- * Three kinds, one of each equipped at a time (global, not per champion):
+ * Three kinds, one of each equipped at a time for every champion (a champion's own mastery frames, data/masteryCosmetics.ts,
+ * are worn by that champion only):
  * - frame: a ring around your token in fights, your HUD portrait and the home hero portrait.
  * - trail: your token leaves a trail while it moves.
  * - floor: the arena floor your fights use (in place of the random pick).
@@ -12,11 +13,11 @@
  * says how, for the shop card.
  */
 import { SEASON_COSMETICS, type SeasonPiece } from './gear';
-import { MASTERY_COSMETICS } from './masteryCosmetics';
+import { MASTERY_FRAMES } from './masteryCosmetics';
 import { seasonCost, seasonNote } from './seasons';
 
 export type CosmeticType = 'frame' | 'trail' | 'floor';
-export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo' | 'forge';
+export type FrameStyle = 'ring' | 'runes' | 'thorns' | 'scales' | 'flames' | 'gems' | 'halo' | 'forge' | 'mastery';
 export type TrailStyle = 'sparks' | 'mist' | 'petals' | 'stars' | 'ribbon' | 'coins' | 'bubbles' | 'hearts' | 'cinders';
 
 export interface CosmeticDef extends SeasonPiece {
@@ -69,8 +70,6 @@ export const COSMETICS: CosmeticDef[] = [
   { id: 'floor_reef', type: 'floor', name: 'Sunken Reef', blurb: 'Rippled sea sand ringed with coral.', price: 500, arena: 'reef' },
   { id: 'floor_vault', type: 'floor', name: 'Treasure Vault', blurb: 'Gold heaped against the vault walls.', price: 500, arena: 'vault' },
   { id: 'floor_astral', type: 'floor', name: 'Astral Rift', blurb: 'Fight among the stars and nebulae.', price: 500, arena: 'astral' },
-  // Champion mastery rewards (game/mastery.ts): granted only
-  ...MASTERY_COSMETICS,
   // Season frames, trails and arenas (data/gear.ts): earned on the season pass, sold when data/seasons.ts says so.
   ...SEASON_COSMETICS.map((d): CosmeticDef => ({ ...d, style: d.style as CosmeticDef['style'], unlock: seasonNote(d.id) })),
 ];
@@ -86,7 +85,8 @@ export const shownInShop = (d: CosmeticDef, three: boolean): boolean => !three |
 export const COSMETIC_TYPES: CosmeticType[] = ['frame', 'trail', 'floor'];
 export const TYPE_LABEL: Record<CosmeticType, string> = { frame: 'Frames', trail: 'Trails', floor: 'Floors' };
 
-const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
+// Champion mastery frames are not in the list above: they belong to one champion and follow from its level (game/mastery.ts).
+const BY_ID = new Map<string, CosmeticDef>([...COSMETICS, ...MASTERY_FRAMES].map((c) => [c.id, c]));
 export const cosmeticById = (id: string | null | undefined): CosmeticDef | undefined => (id ? BY_ID.get(id) : undefined);
 
 /**
