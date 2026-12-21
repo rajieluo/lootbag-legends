@@ -14,6 +14,7 @@ import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
 import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
+import { arena3dEnabled, setArena3d } from '../arena3d/settings';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
@@ -140,6 +141,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Footer, from the bottom: Ko-fi link, ghost pool line, then the test-mode note if any.
     if (TEST_LEGENDARY) text(this, W / 2, H - 102, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    this.fightViewLink(TEST_LEGENDARY ? H - 132 : H - 106);
     this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
@@ -159,6 +161,28 @@ export class MenuScene extends Phaser.Scene {
     // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
     // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
     for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
+  }
+
+  /**
+   * Fight view (Roger, Dec 21): players choose between the 3D arena and the classic view, where champions are
+   * balls seen from above. Switching reloads the page, because the game's canvas is set up for one or the other.
+   */
+  private fightViewLink(y: number) {
+    const on = arena3dEnabled();
+    const t = text(this, W / 2, y, on ? '🎥 Fights: 3D arena · tap for the classic ball view' : '⚪ Fights: classic ball view · tap for the 3D arena', 18, '#c4b5fd', { fontStyle: 'bold' }).setOrigin(0.5);
+    const zone = this.add.zone(W / 2, y, t.width + 40, 40).setInteractive({ useHandCursor: true });
+    zone.on('pointerover', () => t.setColor('#ede9fe'));
+    zone.on('pointerout', () => t.setColor('#c4b5fd'));
+    zone.on('pointerup', () => {
+      sfx.play('click');
+      setArena3d(!on);
+      // A choice in the address (?arena=3d) would win over the one just made: drop it.
+      const url = new URL(location.href);
+      if (url.searchParams.has('arena')) {
+        url.searchParams.delete('arena');
+        location.replace(url.toString());
+      } else location.reload();
+    });
   }
 
   /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */

@@ -538,7 +538,7 @@ export class OutfitsScene extends Phaser.Scene {
     root.add(text(this, W / 2, y0 + 44, '3D FIGHTS', 34, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
     const on = arena3dEnabled(), saver = batterySaver();
     root.add(text(this, W / 2, y0 + 86, 'Fights in a 3D arena, where champions wear their outfits.\nTurn it off to go back to the flat arena.', 17, INK.dim, { align: 'center' }).setOrigin(0.5, 0));
-    root.add(button(this, W / 2, y0 + 190, FULL - 80, 64, on ? '3D fights: ON  (tap to turn off)' : '3D fights: OFF  (tap to turn on)', () => {
+    root.add(button(this, W / 2, y0 + 190, FULL - 80, 64, on ? '3D fights: ON  (tap for the classic ball view)' : '3D fights: OFF  (tap to turn on)', () => {
       setArena3d(!on);
       location.reload();
     }, { size: 22, primary: !on }));
