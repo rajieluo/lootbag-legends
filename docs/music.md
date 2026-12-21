@@ -6,7 +6,8 @@ screen opens; these files are not embedded in the page.
 | File | Track | Plays on |
 | --- | --- | --- |
 | `menu.m4a` | Road of Legends | main menu and the screens around it |
-| `bag.m4a` | Fiddler's Pockets | bag (shop) screen and recipes |
+| `bag-early.m4a` | Room for One More | bag (shop) screen and recipes, rounds 1 to 7 |
+| `bag-late.m4a` | Fiddler's Pockets | bag (shop) screen and recipes, from round 8 |
 | `victory.m4a` | Drinks on the House | results of a won run, once (after Doom's or Searra's fight if one arrives) |
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |
 

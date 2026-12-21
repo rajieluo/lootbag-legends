@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD, SCENE_MOOD, TRACKS } from '../src/audio/music';
+import { LEAD, SCENE_MOOD, TRACKS, bagMood } from '../src/audio/music';
 
 const files = import.meta.glob('../public/music/*.m4a', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const sources = import.meta.glob(['../src/main.ts', '../src/scenes/*.ts'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -22,6 +22,11 @@ describe('music', () => {
     const b = bytes(uri);
     expect(b.length).toBeLessThan(1_000_000);
     expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + t.loop + 0.2);
+  });
+
+  it('the bag screen changes tune after round 7', () => {
+    expect([1, 7, 8, 20].map((r) => bagMood(r))).toEqual(['bagEarly', 'bagEarly', 'bagLate', 'bagLate']);
+    expect(bagMood(undefined)).toBe('menu');
   });
 
   it('every scene has a mood, except the results screen, which picks its own', () => {

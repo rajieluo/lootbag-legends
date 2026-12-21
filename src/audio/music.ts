@@ -8,9 +8,10 @@
  * Loops: each file carries LEAD seconds of its own end in front and a little of its start behind. Playback loops
  * between LEAD and LEAD + `loop`, inside that padding, so the silence audio encoders add never lands on the join.
  */
+import { session } from '../game/session';
 import { sfx } from './sfx';
 
-export type Mood = 'menu' | 'bag' | 'victory' | 'roundWon' | 'roundLost';
+export type Mood = 'menu' | 'bagEarly' | 'bagLate' | 'victory' | 'roundWon' | 'roundLost';
 
 export interface Track {
   file: string;
@@ -26,16 +27,23 @@ export interface Track {
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
-  bag: { file: 'bag.m4a', loop: 49.29360544 }, // "Fiddler's Pockets"
+  bagEarly: { file: 'bag-early.m4a', loop: 69.23079365 }, // "Room for One More"
+  bagLate: { file: 'bag-late.m4a', loop: 49.29360544 }, // "Fiddler's Pockets"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
   roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win', noDuck: true },
   roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose', noDuck: true },
 };
 
+/** The last round whose bag screen plays the early tune (Roger, Dec 21). */
+export const EARLY_ROUNDS = 7;
+
+/** The bag screen's music for a round; without a run (recipes opened from the menu) the menu music stays. */
+export const bagMood = (round = session.run?.round): Mood => (round === undefined ? 'menu' : round <= EARLY_ROUNDS ? 'bagEarly' : 'bagLate');
+
 /** Music by scene. `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
-export const SCENE_MOOD: Record<string, Mood | null> = {
+export const SCENE_MOOD: Record<string, Mood | null | (() => Mood)> = {
   menu: 'menu', index: 'menu', cosmetics: 'menu', outfits: 'menu', season: 'menu', daily: 'menu',
-  shop: 'bag', recipes: 'bag',
+  shop: () => bagMood(), recipes: () => bagMood(),
   battle: null,
 };
 
@@ -189,7 +197,8 @@ export function installMusic(game: import('phaser').Game) {
   for (const scene of game.scene.scenes) {
     const mood = SCENE_MOOD[scene.scene.key];
     if (mood === undefined) continue;
-    scene.events.on('create', () => music.play(mood));
-    if (scene.scene.isActive()) music.play(mood); // the first scene is already up by the time the game is ready
+    const start = () => music.play(typeof mood === 'function' ? mood() : mood);
+    scene.events.on('create', start);
+    if (scene.scene.isActive()) start(); // the first scene is already up by the time the game is ready
   }
 }
