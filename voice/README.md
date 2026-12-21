@@ -118,7 +118,7 @@ Pick plays when you tap a champion on the home screen; knockout when a fighter i
 | `hektor-win-2` | Doom is inevitable. |
 | `hektor-ko-1` | Doom... delayed. |
 | `hektor-ko-2` | This is not the end of Doom. |
-| `searra-pick-1` | Stoke the fire. |
+| `searra-pick-1` | The fire rises. |
 | `searra-pick-2` | The hearth is warm. For now. |
 | `searra-win-1` | Burned to a crisp. |
 | `searra-win-2` | Nothing left but embers. |

@@ -2313,7 +2313,7 @@ var MOMENT_LINES = {
   kesh: { pick: ["You won't see me coming.", "The veil opens."], win: ["Clean.", "Gone without a trace."], ko: ["Back to the shadows...", "Seen... at last."] },
   varro: { pick: ["A hundred blades, at your service.", "Let's see your steel."], win: ["Not a scratch on them. Well, on me.", "Sharpest in the arena."], ko: ["My blades... scattered.", "Dulled, for now."] },
   hektor: { pick: ["Doom has chosen you.", "Kneel, and fight."], win: ["As foretold.", "Doom is inevitable."], ko: ["Doom... delayed.", "This is not the end of Doom."] },
-  searra: { pick: ["Stoke the fire.", "The hearth is warm. For now."], win: ["Burned to a crisp.", "Nothing left but embers."], ko: ["My fire... flickers.", "The flame will return."] },
+  searra: { pick: ["The fire rises.", "The hearth is warm. For now."], win: ["Burned to a crisp.", "Nothing left but embers."], ko: ["My fire... flickers.", "The flame will return."] },
   rex: { pick: ["Rex Revenue, at your service!", "Have I got a deal for you!"], win: ["Sold!", "A very profitable quarter."], ko: ["No refunds...", "I'll circle back."] },
   burdock: { pick: ["Let's plant something.", "Every seed counts."], win: ["A fine harvest.", "Blooming lovely."], ko: ["Back to the soil...", "Pruned."] },
   fizzwick: { pick: ["Fizzwick's on the job!", "Who wants explosions?"], win: ["Kaboom! Ha!", "Science wins again!"], ko: ["Ow. Too much boom.", "Back to the workshop..."] }
