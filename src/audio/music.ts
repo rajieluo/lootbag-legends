@@ -10,16 +10,25 @@
  */
 import { sfx } from './sfx';
 
-export type Mood = 'menu' | 'bag';
+export type Mood = 'menu' | 'bag' | 'victory';
 
-export interface Track { file: string; /** Exact loop length in seconds. */ loop: number }
+export interface Track {
+  file: string;
+  /** Exact loop length in seconds (the whole length for a `once` track, which has no padding). */
+  loop: number;
+  /** Plays through once and stops. */
+  once?: boolean;
+  /** Sound effect played instead when the file can't be loaded. */
+  fallback?: 'runWon';
+}
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
   bag: { file: 'bag.m4a', loop: 57.43589569 }, // "Fiddler's Pockets"
+  victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
 };
 
-/** Music by scene. `end` picks for itself (EndScene.create): past runs keep the menu music, a finished run has none. */
+/** Music by scene. `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
 export const SCENE_MOOD: Record<string, Mood | null> = {
   menu: 'menu', index: 'menu', cosmetics: 'menu', outfits: 'menu', season: 'menu', daily: 'menu',
   shop: 'bag', recipes: 'bag',
@@ -42,6 +51,10 @@ class Music {
   private loading: Mood | null = null;
   /** Where each track was when it last stopped, so the bag tune carries on after a fight instead of restarting. */
   private position: Partial<Record<Mood, number>> = {};
+  /** `once` tracks that have played to their end. */
+  private done = new Set<Mood>();
+  /** Files fetched ahead of time, until they are played. */
+  private ahead: Partial<Record<Mood, Promise<ArrayBuffer>>> = {};
 
   constructor() {
     sfx.onLevel = () => this.update();
@@ -53,6 +66,26 @@ class Music {
     if (this.want === mood) return;
     this.want = mood;
     this.update();
+  }
+
+  /** Let a `once` track play again from the start. */
+  rewind(mood: Mood) {
+    this.done.delete(mood);
+    delete this.position[mood];
+  }
+
+  /** Download a track before its screen opens, so it starts on time. */
+  prefetch(mood: Mood) {
+    if (sfx.level <= 0 || this.ahead[mood]) return;
+    const file = this.download(mood);
+    file.catch(() => { delete this.ahead[mood]; }); // tried again when it is played
+    this.ahead[mood] = file;
+  }
+
+  private async download(mood: Mood) {
+    const res = await fetch(new URL(`music/${TRACKS[mood].file}`, document.baseURI));
+    if (!res.ok) throw new Error(String(res.status));
+    return res.arrayBuffer();
   }
 
   private update() {
@@ -73,30 +106,46 @@ class Music {
   }
 
   private async start(ctx: AudioContext, mood: Mood) {
-    if (this.loading === mood) return;
+    if (this.loading === mood || this.done.has(mood)) return;
     this.loading = mood;
     let buf: AudioBuffer | null = null;
     try {
-      const res = await fetch(new URL(`music/${TRACKS[mood].file}`, document.baseURI));
-      if (!res.ok) throw new Error(String(res.status));
-      buf = await ctx.decodeAudioData(await res.arrayBuffer());
+      const file = this.ahead[mood] ?? this.download(mood);
+      delete this.ahead[mood];
+      buf = await ctx.decodeAudioData(await file);
     } catch { /* no music on this screen; the next visit tries again */ }
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
-    if (!buf || this.now || this.want !== mood || sfx.level <= 0) return;
-    const { loop } = TRACKS[mood];
+    if (this.now || this.want !== mood || sfx.level <= 0) return;
+    const { loop, once, fallback } = TRACKS[mood];
+    if (!buf) {
+      if (fallback) sfx.play(fallback);
+      if (once) this.done.add(mood);
+      return;
+    }
     const from = (this.position[mood] ?? 0) % loop;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = true;
-    src.loopStart = LEAD;
-    src.loopEnd = LEAD + loop;
+    if (!once) {
+      src.loop = true;
+      src.loopStart = LEAD;
+      src.loopEnd = LEAD + loop;
+    }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE);
+    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + (once ? 0.02 : FADE));
     src.connect(gain).connect(this.duckGain!);
-    src.start(0, LEAD + from);
-    this.now = { mood, src, gain, startedAt: ctx.currentTime - from };
+    src.start(0, once ? from : LEAD + from);
+    const playing = { mood, src, gain, startedAt: ctx.currentTime - from };
+    this.now = playing;
+    if (once) {
+      src.onended = () => {
+        if (this.now !== playing) return; // stopped early by a screen change
+        this.now = null;
+        this.done.add(mood);
+        sfx.keepAwake(false);
+      };
+    }
     sfx.keepAwake(true);
   }
 

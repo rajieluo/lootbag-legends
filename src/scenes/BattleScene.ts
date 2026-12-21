@@ -5,7 +5,7 @@ import { BOARD_H, BOARD_W, size, type Board } from '../game/grid';
 import { drawItem } from '../ui/itemView';
 import { artKey } from '../ui/artTextures';
 import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger, upgradedLabel } from '../ui/skillInfo';
-import { applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
+import { WINS_TO_WIN, applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
 import type { Replay } from '../game/replay';
 import { sendReplay } from '../ui/replayShare';
 import { isSaved, replayId, saveReplay } from '../game/savedReplays';
@@ -22,6 +22,7 @@ import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, 
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
+import { music } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
@@ -2951,6 +2952,7 @@ export class BattleScene extends Phaser.Scene {
     if (replay) leave = replay.exit;
     else {
       const over = isOver(run);
+      if (run.wins >= WINS_TO_WIN) music.prefetch('victory'); // the results screen plays it
       leave = {
         label: over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round',
         // Always pass data: Phaser reuses a scene's last start data otherwise (an old run's history).

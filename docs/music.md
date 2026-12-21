@@ -7,6 +7,7 @@ screen opens; these files are not embedded in the page.
 | --- | --- | --- |
 | `menu.m4a` | Road of Legends | main menu and the screens around it |
 | `bag.m4a` | Fiddler's Pockets | bag (shop) screen and recipes |
+| `victory.m4a` | Drinks on the House | results of a won run, once (after Doom's or Searra's fight if one arrives) |
 
-Each file is 0.2 s of the loop's end, the loop itself, then 0.3 s of its start. When you replace one, keep that
+Each looping file is 0.2 s of the loop's end, the loop itself, then 0.3 s of its start. When you replace one, keep that
 padding and set the exact loop length in `TRACKS`. Level: -16 LUFS, 96 kbps AAC.

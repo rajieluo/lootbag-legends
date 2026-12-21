@@ -21,7 +21,7 @@ describe('music', () => {
     expect(uri).toMatch(/^data:/);
     const b = bytes(uri);
     expect(b.length).toBeLessThan(1_000_000);
-    expect(seconds(b)).toBeGreaterThanOrEqual(LEAD + t.loop + 0.2);
+    expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + t.loop + 0.2);
   });
 
   it('every scene has a mood, except the results screen, which picks its own', () => {
