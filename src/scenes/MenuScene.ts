@@ -15,6 +15,8 @@ import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
 import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
 import { arena3dEnabled, setArena3d } from '../arena3d/settings';
+import { wornBy } from '../game/wardrobe';
+import { champion3dHero, champion3dStill } from '../ui/champion3d';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
@@ -222,7 +224,8 @@ export class MenuScene extends Phaser.Scene {
       const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
       const x = W / 2 + (col - (inRow - 1) / 2) * step, y = ROSTER_Y + row * ROSTER_PITCH;
       this.rosterAt[c.id] = { x, y, d };
-      champIcon(this, x, y, c.id, d);
+      const face = champIcon(this, x, y, c.id, d);
+      if (arena3dEnabled()) champion3dStill(this, face.root, d, c.id, wornBy(c.id));
       // Mastery level (Roger, Dec 12): a small crest on the lower right once the champion has any XP.
       // Mastery 10 (Roger, Dec 12): the champion's own border round its roster portrait.
       if (champMastery(this.mastery, c.id).level >= MAX_LEVEL) frameImage(this, x, y, d * 0.9, championBorder(c.id));
@@ -551,7 +554,10 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.fillStyle(0x120f26, 1).fillCircle(px, py, PORTRAIT / 2 + 5);
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(px, py, PORTRAIT / 2 + 5);
-    root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, champIcon(this, px, py, c.id, PORTRAIT).root]);
+    const face = champIcon(this, px, py, c.id, PORTRAIT);
+    root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, face.root]);
+    // In 3D mode (Roger, Dec 21) the champion's model, in its outfit, takes the portrait's place and turns once round.
+    if (arena3dEnabled()) champion3dHero(this, face.root, PORTRAIT, c.id, wornBy(c.id));
     // Equipped frame (cosmetics), else the champion's mastery 10 border: a little over the portrait's edge, so it fits the card.
     const frame = frameImage(this, px, py, PORTRAIT * 0.84, portraitFrame(c.id, this.mastery));
     if (frame) root.add(frame);
