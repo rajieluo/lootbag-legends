@@ -1017,7 +1017,6 @@ function runStardust(wins, winsToWin = 10) {
 
 // src/data/release.ts
 var UNRELEASED = {
-  searra: "82413835",
   rex: "60c189b5",
   burdock: "d62efbb6"
 };
@@ -2334,17 +2333,30 @@ function doomEarned() {
 }
 var doomLocked = () => isReleased(DOOM_ID) && !doomEarned();
 
+// src/game/searraLock.ts
+var SEARRA_ID = "searra";
+var KEY3 = "backpack-battler:searra-unlocked";
+function searraEarned() {
+  try {
+    return localStorage.getItem(KEY3) === "1";
+  } catch {
+    return false;
+  }
+}
+var searraLocked = () => isReleased(SEARRA_ID) && !searraEarned();
+
 // src/game/devUnlock.ts
-var KEY3 = "backpack-battler:dev-unlocks";
+var eventLocked = (championId) => championId === DOOM_ID && doomLocked() || championId === SEARRA_ID && searraLocked();
+var KEY4 = "backpack-battler:dev-unlocks";
 function load() {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY3) ?? "[]");
+    const v = JSON.parse(localStorage.getItem(KEY4) ?? "[]");
     return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
   } catch {
     return [];
   }
 }
-var isPlayable = (championId) => isReleased(championId) && !(championId === DOOM_ID && doomLocked()) || load().includes(championId);
+var isPlayable = (championId) => isReleased(championId) && !eventLocked(championId) || load().includes(championId);
 
 // src/game/wardrobe.ts
 var gearPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
@@ -2397,7 +2409,7 @@ function openBag(bagId, r = Math.random(), canUse = isPlayable) {
 
 // src/game/seasonPass.ts
 var SEASON_KEY = "backpack-battler:season";
-var KEY4 = SEASON_KEY;
+var KEY5 = SEASON_KEY;
 var MAX_RUN_KEYS = 40;
 var offset = 0;
 var seasonNow = () => Math.floor(Date.now() / 1e3) + offset;
@@ -2483,7 +2495,7 @@ function storeSeasonSave(s, keepPopup = true, ended) {
 }
 function load2() {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY4) ?? "null");
+    const raw = JSON.parse(localStorage.getItem(KEY5) ?? "null");
     if (raw && raw.v === 1) {
       const parsed = parseSeasonSave(raw);
       if (parsed) {
@@ -2498,7 +2510,7 @@ function load2() {
 function save2(s) {
   s.runKeys = s.runKeys.slice(-MAX_RUN_KEYS);
   try {
-    localStorage.setItem(KEY4, JSON.stringify(s));
+    localStorage.setItem(KEY5, JSON.stringify(s));
   } catch {
   }
   for (const fn of listeners2) fn();

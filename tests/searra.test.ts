@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simulate, FIRE_CELL, FIRE_COLS, FIRE_ROWS, type BattleEvent } from '../src/sim/combat';
-import { CHAMPIONS, ITEM_BY_ID, isReleased } from '../src/data';
+import { CHAMPIONS, ITEM_BY_ID, UNLOCK_CODES, isReleased } from '../src/data';
 import type { Board, Placed } from '../src/game/grid';
 
 const board = (champ: string, extra: string[] = []): Board => ({
@@ -11,8 +11,9 @@ const fighter = (champ: string, extra: string[] = [], round = 9) => ({ name: cha
 const fireCells = (evs: BattleEvent[], side: 0 | 1) => evs.filter((e): e is Extract<BattleEvent, { kind: 'fire' }> => e.kind === 'fire' && e.side === side).flatMap((e) => e.cells);
 
 describe('Searra, the Hearthwyrm', () => {
-  it('ships hidden behind a dev code', () => {
-    expect(isReleased('searra')).toBe(false);
+  it('is released (Dec 21), and each player unlocks her through her arrival', () => {
+    expect(isReleased('searra')).toBe(true);
+    expect('searra' in UNLOCK_CODES).toBe(true);
   });
 
   it('her abilities set cells on fire that stay lit, each cell once', () => {

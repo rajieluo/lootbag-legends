@@ -14,6 +14,8 @@ import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
+import { searraBattle, searraDue, searraTier } from '../game/searraEvent';
+import { searraArrival } from '../ui/searraArrival';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
 import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
 import { askRunName, openAccountPanel } from '../ui/accountPanel';
@@ -64,6 +66,8 @@ export class EndScene extends Phaser.Scene {
   private loadingId: string | null = null;
   /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
   private doomPending = false;
+  /** Searra arrives on this screen (game/searraEvent.ts): this was the run that unlocks her. */
+  private searraPending = false;
   /** Opened from a daily leaderboard: its day, for the Back button. */
   private backTo: string | null = null;
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
@@ -85,6 +89,7 @@ export class EndScene extends Phaser.Scene {
     this.shared = null;
     this.loadingId = null;
     this.doomPending = false;
+    this.searraPending = false;
     this.backTo = data?.backTo ?? null;
     this.gain = null;
     this.season = null;
@@ -127,6 +132,8 @@ export class EndScene extends Phaser.Scene {
       }
       sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
+      // One arrival per screen: Doom first, Searra the run after (searraDue checks).
+      this.searraPending = !this.doomPending && searraDue(run);
       return;
     }
     if (data?.past) {
@@ -238,6 +245,18 @@ export class EndScene extends Phaser.Scene {
       tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
     if (this.doomPending) this.doomArrives();
+    else if (this.searraPending) {
+      // Searra's arrival (ui/searraArrival.ts); her fight comes back to these results like Doom's.
+      const run = session.run!, board = finalBoard(run);
+      searraArrival(this, {
+        depth: 70,
+        detail: `She brings ${searraTier(board)} Epic/Legendary items. Your final board had ${bigItemCount(board)}.`,
+        onFight: () => {
+          session.battle = searraBattle(run);
+          this.scene.start('battle', {}); // always with data: Phaser would reuse a replay's
+        },
+      });
+    }
   }
 
   /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
