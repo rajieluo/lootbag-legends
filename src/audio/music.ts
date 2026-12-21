@@ -10,7 +10,7 @@
  */
 import { sfx } from './sfx';
 
-export type Mood = 'menu' | 'bag' | 'victory';
+export type Mood = 'menu' | 'bag' | 'victory' | 'roundWon' | 'roundLost';
 
 export interface Track {
   file: string;
@@ -19,13 +19,17 @@ export interface Track {
   /** Plays through once and stops. */
   once?: boolean;
   /** Sound effect played instead when the file can't be loaded. */
-  fallback?: 'runWon';
+  fallback?: 'runWon' | 'win' | 'lose';
+  /** Keeps its volume under voice lines: the fighters speak right over these. */
+  noDuck?: boolean;
 }
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
   bag: { file: 'bag.m4a', loop: 57.43589569 }, // "Fiddler's Pockets"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
+  roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win', noDuck: true },
+  roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose', noDuck: true },
 };
 
 /** Music by scene. `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
@@ -74,6 +78,12 @@ class Music {
     delete this.position[mood];
   }
 
+  /** Play a `once` track from the start, even if it has played before. */
+  sting(mood: Mood) {
+    this.rewind(mood);
+    this.play(mood);
+  }
+
   /** Download a track before its screen opens, so it starts on time. */
   prefetch(mood: Mood) {
     if (sfx.level <= 0 || this.ahead[mood]) return;
@@ -117,7 +127,7 @@ class Music {
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
-    const { loop, once, fallback } = TRACKS[mood];
+    const { loop, once, fallback, noDuck } = TRACKS[mood];
     if (!buf) {
       if (fallback) sfx.play(fallback);
       if (once) this.done.add(mood);
@@ -134,7 +144,7 @@ class Music {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(1, ctx.currentTime + (once ? 0.02 : FADE));
-    src.connect(gain).connect(this.duckGain!);
+    src.connect(gain).connect(noDuck ? this.bus! : this.duckGain!);
     src.start(0, once ? from : LEAD + from);
     const playing = { mood, src, gain, startedAt: ctx.currentTime - from };
     this.now = playing;

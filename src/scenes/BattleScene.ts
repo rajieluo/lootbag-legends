@@ -229,6 +229,8 @@ export class BattleScene extends Phaser.Scene {
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
     voice.preloadMoments(this.champs.map((c) => c.id), ['win', 'ko']);
+    music.prefetch('roundWon');
+    music.prefetch('roundLost');
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -2793,7 +2795,7 @@ export class BattleScene extends Phaser.Scene {
       sfx.play('death', won ? 0.8 : 1);
       this.endLines();
     }
-    this.time.delayedCall(450, () => sfx.play(won ? 'win' : 'lose'));
+    this.time.delayedCall(450, () => music.sting(won ? 'roundWon' : 'roundLost'));
 
     const shade = this.add.graphics().setDepth(80);
     shade.fillStyle(0x000000, 0.7).fillRect(0, 0, W, H);
