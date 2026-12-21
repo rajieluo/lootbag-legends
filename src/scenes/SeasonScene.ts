@@ -3,12 +3,14 @@ import { CHAMPIONS } from '../data';
 import { cosmeticById } from '../data/cosmetics';
 import { gearById, gearLabel } from '../data/gear';
 import { DAY, PER_TIER, TIERS, type Reward, type Season } from '../data/seasons';
-import { claimSeason, seasonView, seeSeason, takeSeasonEnded, type Got, type SeasonView } from '../game/seasonPass';
+import { seasonView, seeSeason, takeSeasonEnded, type Got, type SeasonView } from '../game/seasonPass';
 import { icon } from '../ui/icons';
 import { nightBackground, panel } from '../ui/paint';
 import { FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
+import { claimPass } from '../game/serverWallet';
+import { spending } from '../ui/spendNote';
 
 /**
  * The season (from the Roblox version): the pass with its free and premium tracks, and the weekly missions that
@@ -229,13 +231,14 @@ export class SeasonScene extends Phaser.Scene {
   }
 
   private claim(tier?: number, track?: 'free' | 'prem') {
-    const got = claimSeason(tier, track);
-    if (typeof got === 'string') return;
-    sfx.play('buy');
-    this.view = seasonView();
-    this.drawHead();
-    this.drawList();
-    this.say(`Claimed: ${got.map(gotText).join(', ')}`);
+    void spending(this, () => claimPass(tier, track), (got) => {
+      if (typeof got === 'string') return;
+      sfx.play('buy');
+      this.view = seasonView();
+      this.drawHead();
+      this.drawList();
+      this.say(`Claimed: ${got.map(gotText).join(', ')}`);
+    });
   }
 
   /** A line that shows for a moment above the back button. */

@@ -7,7 +7,9 @@ import { arena3dEnabled, batterySaver, setArena3d, setBatterySaver } from '../ar
 import type { Preview } from '../arena3d/preview';
 import { loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
 import { isPlayable } from '../game/devUnlock';
-import { buyGear, equipGear, gearPrice, openBag, unequipGear, wornBy } from '../game/wardrobe';
+import { buyItem, openLootbag } from '../game/serverWallet';
+import { equipGear, gearPrice, unequipGear, wornBy } from '../game/wardrobe';
+import { spending } from '../ui/spendNote';
 import { champIcon } from '../ui/championView';
 import { icon } from '../ui/icons';
 import { glow, nightBackground, panel } from '../ui/paint';
@@ -335,7 +337,7 @@ export class OutfitsScene extends Phaser.Scene {
     } else if (def && price !== undefined) {
       const can = this.state.stardust >= price;
       const b = button(this, tx + bw / 2, by, bw, 50, `Buy for ${price}`, () => {
-        if (buyGear(def.id) === 'ok') { sfx.play('buy'); this.refresh(); }
+        void spending(this, () => buyItem(def.id), (res) => { if (res === 'ok') sfx.play('buy'); this.refresh(); });
       }, { size: 22, primary: can });
       b.label.setX(14);
       b.add(icon(this, 14 - b.label.width / 2 - 18, 0, 'stardust', 22, can ? 0x2a1c05 : 0xbfa8ff));
@@ -480,10 +482,11 @@ export class OutfitsScene extends Phaser.Scene {
       return;
     }
     const b = button(this, x + w / 2, by2, w - 40, 58, `Open for ${bag.price}`, () => {
-      const res = openBag(bag.id);
-      if (typeof res === 'string') return;
-      sfx.play('buy');
-      this.showBagResult(res);
+      void spending(this, () => openLootbag(bag.id), (res) => {
+        if (typeof res === 'string') return;
+        sfx.play('buy');
+        this.showBagResult(res);
+      });
     }, { size: 24, primary: can });
     b.label.setX(14);
     b.add(icon(this, 14 - b.label.width / 2 - 18, 0, 'stardust', 22, can ? 0x2a1c05 : 0xbfa8ff));

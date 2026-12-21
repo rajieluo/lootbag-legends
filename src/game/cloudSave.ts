@@ -11,12 +11,16 @@
  * account merges (so play while signed out is kept). Signing in to a different account replaces this device's copy
  * with that account's, so one player's progress never leaks into another's account. A device that never synced
  * (the anonymous player making an account, or signing in for the first time) merges its progress into the account.
+ *
+ * Where the project runs the server wallet (serverWallet.ts), Stardust, owned cosmetics and the season pass belong
+ * to the server instead: this sync still carries what is worn and mastery, and hands the rest to walletSync.
  */
 import { emptyCosmetics, loadCosmetics, mergeCosmetics, onCosmeticsChange, parseCosmetics, storeCosmetics, type CosmeticState } from './cosmetics';
 import { loadMastery, mergeMastery, onMasteryChange, parseMastery, payMasteryRewards, storeMastery, type MasteryState } from './mastery';
 import { loadStats } from './playerStats';
 import { emptySeason, loadSeasonSave, mergeSeason, onSeasonChange, parseSeasonSave, storeSeasonSave, type SeasonSave } from './seasonPass';
 import { accounts } from './accounts';
+import { walletSync, walletTied } from './serverWallet';
 import { supabaseAuth, supabaseConfig, supabaseRest } from './supabaseStore';
 
 const META_KEY = 'backpack-battler:cloud-save:v1';
@@ -142,9 +146,15 @@ async function syncOnce(): Promise<SyncResult> {
       mastery = remote?.mastery ?? { version: 1, xp: {}, xpBy: {}, counted: [...loadStats().counted] };
       season = remote?.season ?? emptySeason();
     } else if (remote) {
-      cosmetics = mergeCosmetics(loadCosmetics(), remote.cosmetics);
+      const mine = loadCosmetics();
+      cosmetics = mergeCosmetics(mine, remote.cosmetics);
       mastery = mergeMastery(loadMastery(), remote.mastery);
       season = remote.season ? mergeSeason(loadSeasonSave(), remote.season) : loadSeasonSave();
+      if (walletTied(account)) {
+        // The server keeps this wallet: the account save's copy of it is only an old picture.
+        cosmetics = { ...cosmetics, earnedBy: mine.earnedBy, spentBy: mine.spentBy, owned: mine.owned, keys: mine.keys, unseen: mine.unseen };
+        season = loadSeasonSave();
+      }
     } else {
       cosmetics = loadCosmetics();
       mastery = loadMastery();
@@ -157,10 +167,12 @@ async function syncOnce(): Promise<SyncResult> {
     payMasteryRewards();
     // After the wallet, so pass rewards the merged points have reached find the keys already paid elsewhere.
     storeSeasonSave(season, !other);
+    // The server wallet, where there is one: this device's progress joins it once, then its copy comes down.
+    const wallet = await walletSync(account);
     const merged = docOf(loadCosmetics(), loadMastery(), loadSeasonSave());
     if (!remote || !sameState(merged, remote)) await b.save(account, merged);
     if (!sameState(merged, localBefore)) for (const fn of syncListeners) fn();
-    return 'synced';
+    return wallet === 'offline' ? 'offline' : 'synced';
   } catch (e) {
     console.warn('[cloud save] sync failed', e);
     return 'error';

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
 import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, cosmeticPrice, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
-import { buy, equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
+import { equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
 import { ARENA_IDS, isArenaId } from '../art/arenaArt';
 import { arenaKey } from '../ui/arenaView';
 import { champIcon } from '../ui/championView';
@@ -11,6 +11,8 @@ import { glow, nightBackground, panel } from '../ui/paint';
 import { C, FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
 import { wakeRendering } from '../ui/frameRate';
 import { sfx } from '../audio/sfx';
+import { buyItem } from '../game/serverWallet';
+import { spending } from '../ui/spendNote';
 
 /**
  * Cosmetics shop (Roger, Dec 12): spend Stardust on frames, trails and arena floors, and pick what is equipped.
@@ -238,7 +240,7 @@ export class CosmeticsScene extends Phaser.Scene {
     } else if (def && price !== undefined) {
       const can = this.state.stardust >= price;
       const b = button(this, tx + bw / 2, by, bw, 50, `Buy for ${price}`, () => {
-        if (buy(def.id) === 'ok') { sfx.play('buy'); this.refresh(); }
+        void spending(this, () => buyItem(def.id), (res) => { if (res === 'ok') sfx.play('buy'); this.refresh(); });
       }, { size: 22, primary: can });
       b.label.setX(14);
       b.add(icon(this, 14 - b.label.width / 2 - 18, 0, 'stardust', 22, can ? 0x2a1c05 : 0xbfa8ff));

@@ -77,8 +77,8 @@ export function grantPiece(id: string): boolean {
  * Buys and opens a lootbag: one random skin for a champion this player can play, or Stardust back for a duplicate.
  * The wallet changes only when the bag is opened.
  */
-export function openBag(bagId: string, r = Math.random()): BagResult | BagRefusal {
-  const res = rollBag(loadCosmetics(), bagId, isPlayable, r);
+export function openBag(bagId: string, r = Math.random(), canUse: (championId: string) => boolean = isPlayable): BagResult | BagRefusal {
+  const res = rollBag(loadCosmetics(), bagId, canUse, r);
   if (typeof res === 'string') return res;
   updateCosmetics((w) => {
     spend(w, res.paid);

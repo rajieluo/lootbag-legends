@@ -14,7 +14,8 @@ import { BONUS_DUST, POINTS, TIERS, bonusSteps, seasonAt, seasonByN, seasonWeek,
 import { addStardust, deviceId } from './cosmetics';
 import { grantPiece } from './wardrobe';
 
-const KEY = 'backpack-battler:season';
+export const SEASON_KEY = 'backpack-battler:season';
+const KEY = SEASON_KEY;
 const MAX_RUN_KEYS = 40;
 
 export interface PassState {
@@ -155,10 +156,10 @@ export function loadSeasonSave(): SeasonSave {
  * Replaces this device's pass (the player account's sync, cloudSave.ts), then pays anything the new total has
  * reached. `keepPopup` false also drops a close-out popup that belonged to another account.
  */
-export function storeSeasonSave(s: SeasonSave, keepPopup = true) {
+export function storeSeasonSave(s: SeasonSave, keepPopup = true, ended?: SeasonEnded) {
   const old = load();
   const seen = !!s.season && old.season?.n === s.season.n && old.season.seen;
-  const store: Store = { ...s, season: s.season && { ...s.season, seen }, ended: keepPopup ? old.ended : null };
+  const store: Store = { ...s, season: s.season && { ...s.season, seen }, ended: ended ?? (keepPopup ? old.ended : null) };
   if (store.season) payBonus(store.season);
   save(store);
   settle();
@@ -283,6 +284,11 @@ function event(s: Season, st: PassState, kind: MissionKind, amount: number, wins
 }
 
 interface RunLike { runId: string; championId: string; wins: number; tutorial?: unknown; daily?: unknown }
+/** Play counted on this device, for the server wallet's queue (game/serverWallet.ts). */
+export type SeasonEvent = { t: 'fought' | 'finished'; run: { runId: string; championId: string; wins: number; daily: boolean }; won?: boolean };
+let seasonHook: ((e: SeasonEvent) => void) | null = null;
+export const setSeasonHook = (fn: typeof seasonHook) => { seasonHook = fn; };
+const slim = (run: RunLike) => ({ runId: run.runId, championId: run.championId, wins: run.wins, daily: !!run.daily });
 /** What a run earned on the pass. */
 export interface RunSeason { pts: number; missions: string[]; from: number; tier: number; season: number }
 
@@ -305,6 +311,7 @@ export function seasonFought(run: RunLike, won: boolean): string[] {
   }
   if (paid > 0) addPoints(l.st, 0);
   save(l.store);
+  seasonHook?.({ t: 'fought', run: slim(run), won });
   return done;
 }
 
@@ -326,6 +333,7 @@ export function seasonFinished(run: RunLike): RunSeason | null {
   if (run.daily) pts += event(s, st, 'daily', 1, 0, missions);
   addPoints(st, play);
   save(store);
+  seasonHook?.({ t: 'finished', run: slim(run) });
   return { pts, missions, from, tier: tierOf(st.pts), season: s.n };
 }
 
@@ -343,6 +351,9 @@ export function claimSeason(tier?: number, track?: 'free' | 'prem'): Got[] | Cla
   save(store);
   return got.length ? got : 'nothing';
 }
+
+/** The last close-out still waiting to be shown, without taking it (the server wallet passes it to each device). */
+export const seasonEnded = (): SeasonEnded | null => settle().ended;
 
 /** Marks the season as seen (the "new" dot on the menu). */
 export function seeSeason() {
