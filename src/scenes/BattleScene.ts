@@ -2554,6 +2554,7 @@ export class BattleScene extends Phaser.Scene {
   private playDeath() {
     if (this.dying || this.done) return;
     this.dying = true;
+    music.play(null); // the result's jingle comes next
     this.tweens.timeScale = 1;
     const battle = session.battle!;
     const won = battle.result.winner === 0;
@@ -2791,6 +2792,7 @@ export class BattleScene extends Phaser.Scene {
       saveRun(run);
     }
     if (!deathPlayed) {
+      music.play(null);
       voice.stop();
       sfx.play('death', won ? 0.8 : 1);
       this.endLines();
