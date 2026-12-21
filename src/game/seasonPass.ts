@@ -1,20 +1,28 @@
 /**
  * The season pass on this device (a port of the Roblox version's server SeasonPass): season points from play, the
- * weekly missions, and the two reward tracks. Kept on the device for now, like runs: it moves to the server with
- * server-checked runs. Nothing here changes a fight.
+ * weekly missions, and the two reward tracks. Nothing here changes a fight.
+ *
+ * Kept on this device and, for a signed-in player, synced to their account with the wallet (cloudSave.ts). So that
+ * two devices can be merged without counting anything twice: points from play are counted per device (the larger
+ * count wins), mission points are worked out from the missions done, and every Stardust reward is paid under a
+ * one-time key in the wallet.
  *
  * The premium track is not sold on the web yet (payments come later), so `premium` stays false and its rewards show
  * as locked.
  */
 import { BONUS_DUST, POINTS, TIERS, bonusSteps, seasonAt, seasonByN, seasonWeek, tierOf, upcomingSeason, type MissionKind, type Reward, type Season } from '../data/seasons';
-import { grantPiece, grantStardust } from './wardrobe';
+import { addStardust, deviceId } from './cosmetics';
+import { grantPiece } from './wardrobe';
 
 const KEY = 'backpack-battler:season';
 const MAX_RUN_KEYS = 40;
 
 export interface PassState {
   n: number;
+  /** All season points: play on every device plus the missions done (worked out from the two below). */
   pts: number;
+  /** Points from play (runs, wins, dailies) on each device (deviceId()). Only grow. */
+  ptsBy: Record<string, number>;
   /** Tiers claimed on each track. */
   free: number[];
   prem: number[];
@@ -39,7 +47,11 @@ interface Store {
   ended: SeasonEnded | null;
   /** Runs already counted (so a run's end is never paid twice). */
   runKeys: string[];
+  /** The last season closed out, so an older copy from another device can't bring it back. */
+  closed: number;
 }
+/** What goes to the player account: everything but this device's "new" dot and close-out popup. */
+export interface SeasonSave { v: 1; season: PassState | null; passes: number[]; runKeys: string[]; closed: number }
 
 let offset = 0;
 /** The clock every season rule reads (Unix seconds). Tests move it with setSeasonClock. */
@@ -47,7 +59,7 @@ export const seasonNow = () => Math.floor(Date.now() / 1000) + offset;
 /** Moves the season clock so that it reads `now` (tests, and the dev page). */
 export const setSeasonClock = (now: number | null) => { offset = now === null ? 0 : now - Math.floor(Date.now() / 1000); };
 
-const fresh = (n: number): PassState => ({ n, pts: 0, free: [], prem: [], m: {}, done: {}, champs: {}, runs: 0, bonus: 0, seen: false });
+const fresh = (n: number): PassState => ({ n, pts: 0, ptsBy: {}, free: [], prem: [], m: {}, done: {}, champs: {}, runs: 0, bonus: 0, seen: false });
 const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /** A clean copy of stored pass progress (null if it isn't one, or its season no longer exists). */
@@ -55,7 +67,7 @@ export function parsePass(data: unknown): PassState | null {
   const d = data as Partial<PassState> | null;
   if (!d || typeof d !== 'object' || typeof d.n !== 'number' || !seasonByN(d.n)) return null;
   const st = fresh(d.n);
-  st.pts = whole(d.pts);
+  for (const [dev, v] of Object.entries(d.ptsBy && typeof d.ptsBy === 'object' ? d.ptsBy : {})) if (whole(v) > 0) st.ptsBy[dev] = whole(v);
   st.runs = whole(d.runs);
   st.bonus = whole(d.bonus);
   st.seen = d.seen === true;
@@ -69,33 +81,114 @@ export function parsePass(data: unknown): PassState | null {
   for (const key of ['done', 'champs'] as const) {
     for (const [id, v] of Object.entries(d[key] && typeof d[key] === 'object' ? d[key]! : {})) if (v === true) st[key][id] = true;
   }
+  if (!d.ptsBy && whole(d.pts) > missionPts(st)) st.ptsBy[deviceId()] = whole(d.pts) - missionPts(st); // saved before per-device counts
+  st.pts = total(st);
   return st;
+}
+
+/** Points from the missions done. */
+function missionPts(st: PassState): number {
+  let pts = 0;
+  for (const m of seasonByN(st.n)?.missions ?? []) if (st.done[m.id]) pts += m.pts;
+  return pts;
+}
+const total = (st: PassState) => Object.values(st.ptsBy).reduce((a, b) => a + b, 0) + missionPts(st);
+
+const numbers = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number' && !!seasonByN(n)) : []);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : []);
+
+/** A clean copy of a stored or downloaded season save (null if it isn't one). */
+export function parseSeasonSave(data: unknown): SeasonSave | null {
+  const d = data as Partial<SeasonSave> | null;
+  if (!d || typeof d !== 'object' || d.v !== 1) return null;
+  const closed = whole(d.closed), season = parsePass(d.season);
+  return { v: 1, season: season && season.n > closed ? season : null, passes: numbers(d.passes), runKeys: strings(d.runKeys), closed };
+}
+export const emptySeason = (): SeasonSave => ({ v: 1, season: null, passes: [], runKeys: [], closed: 0 });
+
+/**
+ * Combines two copies of the pass (this device's and the player account's) without counting anything twice. A newer
+ * season replaces an older one, and a season one copy has closed out stays closed. The "new" dot stays this device's.
+ */
+export function mergeSeason(local: SeasonSave, remote: SeasonSave): SeasonSave {
+  const closed = Math.max(local.closed, remote.closed);
+  const a = local.season && local.season.n > closed ? local.season : null;
+  const b = remote.season && remote.season.n > closed ? remote.season : null;
+  let season: PassState | null;
+  if (!a || !b || a.n !== b.n) season = !b || (a && a.n > b.n) ? a : { ...b, seen: false };
+  else {
+    season = fresh(a.n);
+    for (const side of [a, b]) {
+      for (const [dev, v] of Object.entries(side.ptsBy)) season.ptsBy[dev] = Math.max(season.ptsBy[dev] ?? 0, v);
+      for (const key of ['free', 'prem'] as const) for (const t of side[key]) if (!season[key].includes(t)) season[key].push(t);
+      Object.assign(season.done, side.done);
+      Object.assign(season.champs, side.champs);
+      season.runs = Math.max(season.runs, side.runs);
+      season.bonus = Math.max(season.bonus, side.bonus);
+    }
+    // Progress on an open mission: the further copy (play on two devices at once can fall behind, never run ahead).
+    for (const side of [a, b]) for (const [id, v] of Object.entries(side.m)) if (!season.done[id]) season.m[id] = Math.max(season.m[id] ?? 0, v);
+    season.seen = a.seen;
+    season.pts = total(season);
+  }
+  return {
+    v: 1, season, closed,
+    passes: [...new Set([...local.passes, ...remote.passes])],
+    runKeys: [...new Set([...remote.runKeys, ...local.runKeys])].slice(-MAX_RUN_KEYS),
+  };
+}
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+/** Called after every change to the pass (the account sync uploads it). Returns an unsubscribe function. */
+export function onSeasonChange(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** This device's pass, as the player account keeps it. */
+export function loadSeasonSave(): SeasonSave {
+  const { season, passes, runKeys, closed } = load();
+  return { v: 1, season: season && { ...season, seen: false }, passes, runKeys, closed };
+}
+/**
+ * Replaces this device's pass (the player account's sync, cloudSave.ts), then pays anything the new total has
+ * reached. `keepPopup` false also drops a close-out popup that belonged to another account.
+ */
+export function storeSeasonSave(s: SeasonSave, keepPopup = true) {
+  const old = load();
+  const seen = !!s.season && old.season?.n === s.season.n && old.season.seen;
+  const store: Store = { ...s, season: s.season && { ...s.season, seen }, ended: keepPopup ? old.ended : null };
+  if (store.season) payBonus(store.season);
+  save(store);
+  settle();
 }
 
 function load(): Store {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Store> | null;
     if (raw && raw.v === 1) {
-      return {
-        v: 1, season: parsePass(raw.season),
-        passes: Array.isArray(raw.passes) ? raw.passes.filter((n) => typeof n === 'number' && !!seasonByN(n)) : [],
-        ended: raw.ended && typeof raw.ended === 'object' ? raw.ended : null,
-        runKeys: Array.isArray(raw.runKeys) ? raw.runKeys.filter((k) => typeof k === 'string') : [],
-      };
+      const parsed = parseSeasonSave(raw);
+      if (parsed) {
+        if (parsed.season) parsed.season.seen = (raw.season as Partial<PassState> | null)?.seen === true;
+        return { ...parsed, ended: raw.ended && typeof raw.ended === 'object' ? raw.ended : null };
+      }
     }
   } catch { /* fall through */ }
-  return { v: 1, season: null, passes: [], ended: null, runKeys: [] };
+  return { ...emptySeason(), ended: null };
 }
 function save(s: Store) {
   s.runKeys = s.runKeys.slice(-MAX_RUN_KEYS);
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* no storage: nothing is kept */ }
+  for (const fn of listeners) fn();
 }
 
 const premium = (s: Store, n: number) => s.passes.includes(n);
 
-function grant(reward: Reward, got: Got[]) {
+/** Pays a reward. Stardust goes in under a one-time key, so a tier claimed on two devices pays once they have synced. */
+function grant(reward: Reward, got: Got[], key: string) {
   if (reward.dust) {
-    grantStardust(reward.dust);
+    addStardust(reward.dust, 'season pass', key);
     got.push({ dust: reward.dust });
   } else if (reward.id && grantPiece(reward.id)) got.push({ id: reward.id });
 }
@@ -108,11 +201,11 @@ function claimRewards(store: Store, s: Season, st: PassState, onlyTier?: number,
     if (onlyTier && tier !== onlyTier) continue;
     if (s.free[tier] && onlyTrack !== 'prem' && !st.free.includes(tier)) {
       st.free.push(tier);
-      grant(s.free[tier], got);
+      grant(s.free[tier], got, `season:${s.n}:free:${tier}`);
     }
     if (s.premium[tier] && premium(store, s.n) && onlyTrack !== 'free' && !st.prem.includes(tier)) {
       st.prem.push(tier);
-      grant(s.premium[tier], got);
+      grant(s.premium[tier], got, `season:${s.n}:prem:${tier}`);
     }
   }
   return got;
@@ -132,9 +225,10 @@ function settle(): Store {
     const old = seasonByN(st.n);
     if (old && now >= old.ends) {
       const got = claimRewards(store, old, st);
-      if (old.endReward && st.runs > 0) grant({ id: old.endReward }, got);
+      if (old.endReward && st.runs > 0) grant({ id: old.endReward }, got, `season:${old.n}:end`);
       store.ended = { n: old.n, name: old.name, tier: tierOf(st.pts), got };
       store.season = st = null;
+      store.closed = Math.max(store.closed, old.n);
       changed = true;
     } else if (old) return store; // the clock is before that season: leave it alone
   }
@@ -146,13 +240,23 @@ function settle(): Store {
   return store;
 }
 
-function addPoints(st: PassState, pts: number) {
-  st.pts += pts;
+/** Bonus Stardust for every step past the last tier, each paid once. */
+function payBonus(st: PassState) {
   const steps = bonusSteps(st.pts);
   while (st.bonus < steps) {
     st.bonus++;
-    grantStardust(BONUS_DUST);
+    addStardust(BONUS_DUST, 'season bonus', `season:${st.n}:bonus:${st.bonus}`);
   }
+}
+
+/** Adds points from play on this device, and counts the total again (missions just done included). */
+function addPoints(st: PassState, play: number) {
+  if (play > 0) {
+    const dev = deviceId();
+    st.ptsBy[dev] = (st.ptsBy[dev] ?? 0) + play;
+  }
+  st.pts = total(st);
+  payBonus(st);
 }
 
 /** Counts an event toward every open mission of its kind; returns the points of the missions it finished. */
@@ -199,7 +303,7 @@ export function seasonFought(run: RunLike, won: boolean): string[] {
     paid += event(l.s, l.st, 'wins', 1, 0, done);
     if (run.daily) paid += event(l.s, l.st, 'dailywins', 1, 0, done);
   }
-  if (paid > 0) addPoints(l.st, paid);
+  if (paid > 0) addPoints(l.st, 0);
   save(l.store);
   return done;
 }
@@ -212,14 +316,15 @@ export function seasonFinished(run: RunLike): RunSeason | null {
   store.runKeys.push(run.runId);
   const missions: string[] = [];
   const from = st.pts;
-  let pts = POINTS.run + POINTS.win * run.wins + (run.daily ? POINTS.daily : 0);
+  const play = POINTS.run + POINTS.win * run.wins + (run.daily ? POINTS.daily : 0);
+  let pts = play;
   st.runs++;
   st.champs[run.championId] = true;
   pts += event(s, st, 'runs', 1, 0, missions);
   pts += event(s, st, 'champs', 1, 0, missions);
   pts += event(s, st, 'bigrun', 1, run.wins, missions);
   if (run.daily) pts += event(s, st, 'daily', 1, 0, missions);
-  addPoints(st, pts);
+  addPoints(st, play);
   save(store);
   return { pts, missions, from, tier: tierOf(st.pts), season: s.n };
 }

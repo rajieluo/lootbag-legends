@@ -73,11 +73,6 @@ export function grantPiece(id: string): boolean {
   return true;
 }
 
-/** Adds Stardust that is not tied to a one-time key (pass rewards keep their own record). */
-export function grantStardust(n: number) {
-  if (n > 0) updateCosmetics((w) => earn(w, Math.floor(n)));
-}
-
 /**
  * Buys and opens a lootbag: one random skin for a champion this player can play, or Stardust back for a duplicate.
  * The wallet changes only when the bag is opened.
