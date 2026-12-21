@@ -26,7 +26,7 @@ export interface Track {
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
-  bag: { file: 'bag.m4a', loop: 57.43589569 }, // "Fiddler's Pockets"
+  bag: { file: 'bag.m4a', loop: 49.29360544 }, // "Fiddler's Pockets"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
   roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win', noDuck: true },
   roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose', noDuck: true },
