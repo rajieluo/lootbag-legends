@@ -567,6 +567,9 @@ function skinFx(fx: SkinFx) {
   };
 }
 
+/** What a champion's other form is called in skin ids. */
+const FORM_TAG: Record<string, string> = { searra: 'dragon' };
+
 export interface Dressed {
   opts: Partial<FighterOpts>;
   /** Call every frame once the fighter exists. */
@@ -584,10 +587,19 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
   const skin = worn.find((d) => d.type === 'skin');
   const movers: Mover[] = [];
   const fx = skin?.fx && SKIN_FX[skin.fx] ? skinFx(SKIN_FX[skin.fx]) : null;
+  // a champion's other form (Searra's dragon) wears the skin too: the same colour map, or the skin's own map and
+  // kit for that form, named <skin id>_<form>
+  const formId = skin && FORM_TAG[championId] ? `${skin.id}_${FORM_TAG[championId]}` : '';
+  const formKey = formId && skins![formId] ? formId : skin?.id;
   return {
     opts: {
       skin: skin ? skins![skin.id] : undefined,
       skinKey: skin?.id,
+      formSkin: formKey ? skins![formKey] : undefined,
+      formSkinKey: formKey,
+      dressForm: (inst, _rig, mats) => {
+        if (skin?.kit && formId) attach(inst, mats, { ...skin, id: formId }, movers);
+      },
       dress: (inst, _rig, mats) => {
         for (const def of worn) if (def.type !== 'skin' || def.kit) attach(inst, mats, def, movers);
         moveGear(movers, 0);
