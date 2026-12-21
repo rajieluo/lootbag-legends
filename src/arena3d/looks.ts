@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CosmeticDef } from '../data/cosmetics';
+import type { Emblem, MasteryFrame } from '../data/masteryCosmetics';
 import type { GearDef } from '../data/gear';
 import type { Arena3D } from './arena3d';
 import { instance, loadPack, model, type Inst, type SkinMap } from './assets';
@@ -69,7 +70,7 @@ interface Light { sky: number; floor: number; skyPower: number; sun: number; sun
 interface ArenaLook extends ArenaDef { like?: string; tone?: Tone; light: Light }
 
 const FORGE_LIGHT: Light = { sky: 0xffc9a0, floor: 0x5a3a30, skyPower: 1.7, sun: 0xff9a5a, sunPower: 1.5, fog: 0x3a1c14, fogNear: 70, fogFar: 300 };
-const ARENA: Record<string, ArenaLook> = {
+export const ARENA: Record<string, ArenaLook> = {
   forge: { model: 'ArenaForge', ground: 0x1b181e, light: FORGE_LIGHT },
   frost: { model: 'ArenaFrost', ground: 0xe3eef6, light: { sky: 0xe6f1ff, floor: 0x9db4d0, skyPower: 2.0, sun: 0xcfe6ff, sunPower: 1.7, fog: 0xdcebf7, fogNear: 70, fogFar: 260 } },
   hall: { model: 'ArenaHall', ground: 0x2f2b38, light: { sky: 0xfff0d8, floor: 0x7a6652, skyPower: 1.7, sun: 0xffe2b0, sunPower: 1.6, fog: 0x6b5540, fogNear: 80, fogFar: 340 } },
@@ -122,18 +123,24 @@ interface Mote { t: number; life: number; pos: V3; vel: V3; ph: number; s: numbe
 const mote = (): Mote => ({ t: 0, life: 1, pos: v3(), vel: v3(), ph: 0, s: 1, a: 1 });
 
 /** Dresses a themed arena: its light, the parts that glow and breathe, and what drifts in its air. */
-function ambience(a: Arena3D, stage: Stage, id: string) {
-  const look = ARENA[id];
-  if (!look) return;
-  const kind = look.like ?? id;
-  const tone = (hex: number) => (look.tone ? look.tone(new THREE.Color(hex)) : new THREE.Color(hex));
-  const L = look.light;
+/** Lights a stage the way its arena is lit in a fight (a themed arena has its own sky, sun and haze). */
+export function lightArena(scene: THREE.Scene, stage: Stage, id: string | null | undefined) {
+  const L = id ? ARENA[id]?.light : undefined;
+  if (!L) return;
   stage.sky.color.set(L.sky);
   stage.sky.groundColor.set(L.floor);
   stage.sky.intensity = L.skyPower;
   stage.sun.color.set(L.sun);
   stage.sun.intensity = L.sunPower;
-  a.scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+  scene.fog = new THREE.Fog(L.fog, L.fogNear, L.fogFar);
+}
+
+function ambience(a: Arena3D, stage: Stage, id: string) {
+  const look = ARENA[id];
+  if (!look) return;
+  const kind = look.like ?? id;
+  const tone = (hex: number) => (look.tone ? look.tone(new THREE.Color(hex)) : new THREE.Color(hex));
+  lightArena(a.scene, stage, id);
   const steps: ((b: Batches, clock: number, dt: number) => void)[] = [];
 
   // Everything in one of the model's groups glows between its own colour and a tint, slowly (breathe) or in jumps (flicker).
@@ -255,6 +262,25 @@ function ambience(a: Arena3D, stage: Stage, id: string) {
 interface Piece { a: number; rf: number; h: number; sx: number; sy: number; sz: number; color: THREE.Color; lit: boolean; tilt: THREE.Quaternion | null; spins: boolean; bob: number; ball: boolean }
 type Finish = 'neon' | 'metal' | 'plain';
 
+/**
+ * The mastery emblems (data/masteryCosmetics.ts) as little standing figures. Each part: sideways along the ring, height
+ * of its middle, width, height, turn, whether it is the frame's metal (else the champion's colour) and whether it is a ball.
+ */
+const EMBLEM_3D: Record<Emblem, [number, number, number, number, number, (0 | 1)?, (0 | 1)?][]> = {
+  shield: [[0, 0.24, 0.3, 0.26, 0], [0, 0.09, 0.2, 0.12, 0], [0, 0.24, 0.07, 0.3, 0, 1]],
+  star: [[0, 0.24, 0.2, 0.1, Math.PI / 4], [0, 0.24, 0.08, 0.44, 0], [0, 0.24, 0.4, 0.045, 0]],
+  rock: [[0, 0.12, 0.17, 0, 0, 0, 1], [0.14, 0.07, 0.11, 0, 0, 1, 1], [-0.13, 0.06, 0.09, 0, 0, 0, 1]],
+  arrow: [[0, 0.16, 0.05, 0.32, 0, 1], [0.06, 0.34, 0.07, 0.17, 0.6], [-0.06, 0.34, 0.07, 0.17, -0.6]],
+  fangs: [[0.09, 0.17, 0.09, 0.34, 0.22], [-0.09, 0.17, 0.09, 0.34, -0.22]],
+  bomb: [[0, 0.13, 0.17, 0, 0, 0, 1], [0.04, 0.36, 0.04, 0.12, -0.4, 1]],
+  sword: [[0, 0.32, 0.09, 0.34, 0], [0, 0.13, 0.28, 0.05, 0, 1], [0, 0.06, 0.05, 0.12, 0, 1]],
+  reticle: [[0, 0.4, 0.2, 0.045, 0], [0, 0.08, 0.2, 0.045, 0], [0.14, 0.24, 0.05, 0.24, 0], [-0.14, 0.24, 0.05, 0.24, 0], [0, 0.24, 0.08, 0.05, 0, 1]],
+  flame: [[0, 0.2, 0.15, 0.36, 0], [0.12, 0.12, 0.1, 0.22, 0.25], [-0.12, 0.14, 0.1, 0.26, -0.25]],
+  coin: [[0, 0.2, 0.3, 0.16, 0, 1], [0, 0.2, 0.19, 0.25, 0, 1], [0, 0.2, 0.08, 0.3, 0]],
+  leaf: [[0, 0.1, 0.04, 0.2, 0, 1], [0.12, 0.24, 0.13, 0.2, -0.8], [-0.12, 0.24, 0.13, 0.2, 0.8]],
+  gem: [[0, 0.2, 0.2, 0.12, Math.PI / 4]],
+};
+
 /** Returns draw(b, ground, rs, clock, dead): call it every frame with the champion's floor position and radius. */
 export function makeRing(def: CosmeticDef) {
   const c1 = new THREE.Color(def.color ?? 0xe8c170), c2 = new THREE.Color(def.color2 ?? 0x8a6420);
@@ -276,6 +302,22 @@ export function makeRing(def: CosmeticDef) {
     // rune stones standing on the band, turning slowly and bobbing
     for (let i = 0; i < 8; i++) add((i / 8) * 2 * Math.PI, 1, 0.55, [0.22, i % 2 === 0 ? 0.5 : 0.34, 0.07], c1, 'neon', angles(0, 0, i % 2 === 0 ? 0.2 : -0.2), true, 0.12);
     spin = 0.5;
+  } else if (style === 'mastery') {
+    // a champion's own frame: a metal band inlaid with its colour, its emblem standing on it (one, four or eight)
+    const { emblem, tier } = def as MasteryFrame;
+    const gold = tier === 'gold';
+    band(24, 1, 0.12, gold ? 0.3 : 0.24, 0.18, (i) => (i % 3 === 0 ? mix(c2, 0xffffff, 0.35) : c2), 'metal');
+    band(24, 1, 0.2, 0.09, 0.08, () => c1, tier === 'bronze' ? 'plain' : 'neon');
+    if (gold) band(24, 1.2, 0.08, 0.07, 0.08, () => c1, 'neon');
+    const n = gold ? 8 : tier === 'silver' ? 4 : 1;
+    // the first faces the viewer
+    for (let i = 0; i < n; i++) {
+      const k = gold && i % 2 === 1 ? 0.7 : 1, a = Math.PI / 2 + (i / n) * 2 * Math.PI;
+      for (const [dx, h, w, tall, turn, metal, ball] of EMBLEM_3D[emblem]) {
+        add(a - dx * k, 1.05, 0.24 + h * 1.9 * k, [w * k, tall * (ball ? 1 : 1.9) * k, ball ? w * k : 0.09], metal ? mix(c2, 0xffffff, 0.2) : c1, metal ? 'metal' : 'neon', turn ? angles(0, 0, turn) : null, gold, 0, !!ball);
+      }
+    }
+    spin = gold ? 0.35 : 0;
   } else if (style === 'halo') {
     // a thin glowing band hung with little stars that turn the other way
     band(24, 1, 0.5, 0.1, 0.08, () => c1, 'neon');
@@ -567,6 +609,9 @@ function skinFx(fx: SkinFx) {
   };
 }
 
+/** What a champion's other form is called in skin ids. */
+const FORM_TAG: Record<string, string> = { searra: 'dragon' };
+
 export interface Dressed {
   opts: Partial<FighterOpts>;
   /** Call every frame once the fighter exists. */
@@ -584,10 +629,19 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
   const skin = worn.find((d) => d.type === 'skin');
   const movers: Mover[] = [];
   const fx = skin?.fx && SKIN_FX[skin.fx] ? skinFx(SKIN_FX[skin.fx]) : null;
+  // a champion's other form (Searra's dragon) wears the skin too: the same colour map, or the skin's own map and
+  // kit for that form, named <skin id>_<form>
+  const formId = skin && FORM_TAG[championId] ? `${skin.id}_${FORM_TAG[championId]}` : '';
+  const formKey = formId && skins![formId] ? formId : skin?.id;
   return {
     opts: {
       skin: skin ? skins![skin.id] : undefined,
       skinKey: skin?.id,
+      formSkin: formKey ? skins![formKey] : undefined,
+      formSkinKey: formKey,
+      dressForm: (inst, _rig, mats) => {
+        if (skin?.kit && formId) attach(inst, mats, { ...skin, id: formId }, movers);
+      },
       dress: (inst, _rig, mats) => {
         for (const def of worn) if (def.type !== 'skin' || def.kit) attach(inst, mats, def, movers);
         moveGear(movers, 0);

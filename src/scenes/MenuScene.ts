@@ -15,14 +15,16 @@ import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
 import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
-import { arena3dEnabled, setArena3d } from '../arena3d/settings';
+import { arena3dEnabled } from '../arena3d/settings';
 import { wornBy } from '../game/wardrobe';
 import { champion3dHero, champion3dStill } from '../ui/champion3d';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
+import { openCosmetics } from '../ui/cosmeticsNav';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
 import { volumeSlider } from '../ui/soundButton';
+import { showFightSettings } from '../ui/fightSettings';
 import { sfx, voice } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
 import { wakeRendering } from '../ui/frameRate';
@@ -38,11 +40,10 @@ import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
 import { seasonView } from '../game/seasonPass';
-import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
+import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
-import { championBorder } from '../data/masteryCosmetics';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
@@ -59,7 +60,7 @@ let challengeLinkHandled = false;
 const EDGE = 24, GAP = 12, ROW1_Y = 56, SLIDER_W = 170, FULL = W - 2 * EDGE;
 const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
 const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT + 26;
-const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1008;
+const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1001, NAV_H = 84, FIGHTS_Y = 1077;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
 
@@ -142,13 +143,13 @@ export class MenuScene extends Phaser.Scene {
     this.runButtons();
     this.navRow();
 
-    // Footer, from the bottom: Ko-fi link, ghost pool line, then the test-mode note if any.
-    if (TEST_LEGENDARY) text(this, W / 2, H - 102, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
-    this.fightViewLink(TEST_LEGENDARY ? H - 132 : H - 106);
+    // Footer, from the bottom: Ko-fi link, ghost pool line (or the test-mode note), then the fight settings.
+    if (TEST_LEGENDARY) text(this, W / 2, H - 70, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    this.fightSettingsButton();
     this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
-    const poolText = text(this, W / 2, H - 70, '', 17, INK.dim).setOrigin(0.5);
+    const poolText = text(this, W / 2, H - 70, '', 17, INK.dim).setOrigin(0.5).setVisible(!TEST_LEGENDARY);
     const showPool = () => {
       if (!poolText.active) return;
       const before = poolText.text;
@@ -166,26 +167,14 @@ export class MenuScene extends Phaser.Scene {
     for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
   }
 
-  /**
-   * Fight view (Roger, Dec 21): players choose between the 3D arena and the classic view, where champions are
-   * balls seen from above. Switching reloads the page, because the game's canvas is set up for one or the other.
-   */
-  private fightViewLink(y: number) {
-    const on = arena3dEnabled();
-    const t = text(this, W / 2, y, on ? '🎥 Fights: 3D arena · tap for the classic ball view' : '⚪ Fights: classic ball view · tap for the 3D arena', 18, '#c4b5fd', { fontStyle: 'bold' }).setOrigin(0.5);
-    const zone = this.add.zone(W / 2, y, t.width + 40, 40).setInteractive({ useHandCursor: true });
-    zone.on('pointerover', () => t.setColor('#ede9fe'));
-    zone.on('pointerout', () => t.setColor('#c4b5fd'));
-    zone.on('pointerup', () => {
-      sfx.play('click');
-      setArena3d(!on);
-      // A choice in the address (?arena=3d) would win over the one just made: drop it.
-      const url = new URL(location.href);
-      if (url.searchParams.has('arena')) {
-        url.searchParams.delete('arena');
-        location.replace(url.toString());
-      } else location.reload();
-    });
+  /** 3D fights or the classic ball view, and the battery saver (Roger, Dec 21: moved here from the Outfits screen). */
+  private fightSettingsButton() {
+    button(this, W / 2, FIGHTS_Y + this.below, 260, 44, `⚙ 3D fights: ${arena3dEnabled() ? 'ON' : 'OFF'}`, () => {
+      this.sheet = showFightSettings(this, () => {
+        this.sheet = undefined;
+        if (this.syncPending) this.scene.restart();
+      });
+    }, { size: 20 });
   }
 
   /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */
@@ -227,9 +216,9 @@ export class MenuScene extends Phaser.Scene {
       this.rosterAt[c.id] = { x, y, d };
       const face = champIcon(this, x, y, c.id, d);
       if (arena3dEnabled()) champion3dStill(this, face.root, d, c.id, wornBy(c.id));
+      // The champion's own mastery frame (Roger, Dec 21) round its roster portrait.
+      frameImage(this, x, y, d * 0.9, ownFrame(c.id, this.mastery));
       // Mastery level (Roger, Dec 12): a small crest on the lower right once the champion has any XP.
-      // Mastery 10 (Roger, Dec 12): the champion's own border round its roster portrait.
-      if (champMastery(this.mastery, c.id).level >= MAX_LEVEL) frameImage(this, x, y, d * 0.9, championBorder(c.id));
       if (this.mastery.xp[c.id]) masteryCrest(this, x + d * 0.36, y + d * 0.36, champMastery(this.mastery, c.id), Math.round(d * 0.2));
       // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
@@ -326,7 +315,7 @@ export class MenuScene extends Phaser.Scene {
     // port: six across.
     const third = (FULL - 5 * GAP) / 6;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 15 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, NAV_H, label, onClick, { size: 15 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -350,7 +339,7 @@ export class MenuScene extends Phaser.Scene {
     nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
     const cs = loadCosmetics();
-    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 15 });
+    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, NAV_H, 'Cosmetics', () => openCosmetics(this, this.picked), { size: 15 });
     b.label.setFontStyle('bold').setY(22);
     const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
     const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);
@@ -358,16 +347,16 @@ export class MenuScene extends Phaser.Scene {
     star.setX(14 - bal.width / 2 - 16);
     b.add([star, bal]);
     if (cs.unseen.length) {
-      const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7);
+      const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -NAV_H / 2 + 14, 7);
       b.add(dot);
     }
     // The season: its pass tier where the other buttons have their icon; a dot when a reward is waiting.
     const sv = seasonView();
-    const sb = button(this, EDGE + third / 2 + 5 * (third + GAP), NAV_Y + this.below, third, 96, 'Season', () => this.scene.start('season'), { size: 15 });
+    const sb = button(this, EDGE + third / 2 + 5 * (third + GAP), NAV_Y + this.below, third, NAV_H, 'Season', () => this.scene.start('season'), { size: 15 });
     sb.label.setFontStyle('bold').setY(22);
     if (sv.season) sb.add(text(this, 0, -18, `Tier ${sv.tier}`, 19, `#${sv.season.color2.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
     else sb.add(icon(this, 0, -18, 'chart', 30));
-    if (sv.waiting || (sv.season && !sv.seen)) sb.add(this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7));
+    if (sv.waiting || (sv.season && !sv.seen)) sb.add(this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -NAV_H / 2 + 14, 7));
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 
@@ -564,7 +553,7 @@ export class MenuScene extends Phaser.Scene {
     root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, face.root]);
     // In 3D mode (Roger, Dec 21) the champion's model, in its outfit, takes the portrait's place and turns once round.
     if (arena3dEnabled()) champion3dHero(this, face.root, PORTRAIT, c.id, wornBy(c.id));
-    // Equipped frame (cosmetics), else the champion's mastery 10 border: a little over the portrait's edge, so it fits the card.
+    // The frame this champion wears (shop or its own mastery frame): a little over the portrait's edge, so it fits the card.
     const frame = frameImage(this, px, py, PORTRAIT * 0.84, portraitFrame(c.id, this.mastery));
     if (frame) root.add(frame);
     let y = HERO_Y + 40;
@@ -613,7 +602,7 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(pcx, pcy, pd / 2 + 4);
     body.add([ring, champIcon(this, pcx, pcy, c.id, pd).root]);
-    const border = champMastery(this.mastery, c.id).level >= MAX_LEVEL ? frameImage(this, pcx, pcy, pd * 0.9, championBorder(c.id)) : null;
+    const border = frameImage(this, pcx, pcy, pd * 0.9, ownFrame(c.id, this.mastery));
     if (border) body.add(border);
     const hx = X + pd + 22, hw = IW - pd - 22 - 50;
     body.add(fitWidth(text(this, hx, y + 2, c.name.toUpperCase(), 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }), hw));

@@ -14,25 +14,14 @@ import { loadStats } from './playerStats';
 import type { BattleSetup, RunState } from './run';
 import { bossBoard, doomDue, doomTier, finalBoard } from './doomEvent';
 import type { Board } from './grid';
+import { SEARRA_ID, markSearraEarned, searraEarned, searraLocked } from './searraLock';
 
-export const SEARRA_ID = 'searra';
+export { SEARRA_ID, markSearraEarned, searraEarned, searraLocked };
 /** She arrives on the results of this finished run (counting every champion). */
 export const SEARRA_RUNS = 3;
-const KEY = 'backpack-battler:searra-unlocked';
 
 /** Testing: `?searra` runs her arrival after every finished run, even once unlocked. */
 export const SEARRA_TEST = import.meta.env.VITE_SEARRA_TEST === '1' || typeof location !== 'undefined' && new URLSearchParams(location.search).has('searra');
-
-export function searraEarned(): boolean {
-  try { return localStorage.getItem(KEY) === '1'; } catch { return false; }
-}
-
-export function markSearraEarned(): void {
-  try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked: she comes back after the next run */ }
-}
-
-/** Searra is locked behind her arrival: released, but this player hasn't met her yet. */
-export const searraLocked = () => isReleased(SEARRA_ID) && !searraEarned();
 
 /** Normal runs this player has finished, on this device's lifetime stats (dailies are not in them). */
 export const runsFinished = (): number => Object.values(loadStats().champs).reduce((n, c) => n + c.runs, 0);

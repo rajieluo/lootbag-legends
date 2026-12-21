@@ -604,11 +604,12 @@ export interface ChampionDef {
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
   /**
-   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy standing in her fire is
-   * checked every `tick` s and burns for `duration` s (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack).
+   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
+   * while standing in her fire (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack). Fury Wing's second
+   * stack lasts `breathDuration` s, and it too burns only in the fire.
    * She heals `heal` of her max HP per second while standing in it, and moves `slow` slower there (not in dragon form).
    */
-  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; duration: number; tick: number; heal: number; slow: number };
+  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; breathDuration: number; heal: number; slow: number };
   /** Searra's dragon-form skills, used in place of `skills` while her dragon ultimate lasts. */
   dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */

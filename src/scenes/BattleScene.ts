@@ -864,21 +864,27 @@ export class BattleScene extends Phaser.Scene {
       const cs = FIRE_CELL * AS;
       layer.draw(String(n), (g) => {
         // Glow, flame and hot core passes on top, jittered so neighbouring cells blend into one ragged patch.
-        const pass = (color: number, alpha: number, size: number, vary: number, skip = 0) => {
-          g.fillStyle(color, alpha);
+        // Searra against Searra: the opponent's fire is violet, so the two floors can be told apart. Where both
+        // burn, cells go to one or the other.
+        const mirror = !!this.champs[0].scorch && !!this.champs[1].scorch;
+        const theirs = (k: number) => mirror && !!this.fireCells[1][k] && (!this.fireCells[0][k] || BattleScene.cellJitter(k + 977) < 0.5);
+        const pass = (color: number, violet: number, alpha: number, size: number, vary: number, skip = 0) => {
           for (const k of this.fireList) {
             const j = BattleScene.cellJitter(k);
             if (j < skip) continue; // flames on some cells only, so it doesn't read as a grid
             const x = AX + ((k % FIRE_COLS) + 0.5) * cs + (j - 0.5) * cs * 0.3, y = AY + (Math.floor(k / FIRE_COLS) + 0.5) * cs + (0.5 - j) * cs * 0.3;
+            g.fillStyle(theirs(k) ? violet : color, alpha);
             g.fillCircle(x, y, cs * (size + vary * j));
           }
         };
         // A solid smouldering floor under every burning cell (no overlaps, so it stays even), softened at the edges by the glow.
-        g.fillStyle(0x7f1d1d, 0.42);
-        for (const k of this.fireList) g.fillRect(AX + (k % FIRE_COLS) * cs, AY + Math.floor(k / FIRE_COLS) * cs, cs + 0.5, cs + 0.5);
-        pass(0xb91c1c, 0.2, 0.85, 0.15);
-        pass(0xea580c, 0.3, 0.34, 0.22);
-        pass(0xfbbf24, 0.32, 0.12, 0.14, 0.65);
+        for (const k of this.fireList) {
+          g.fillStyle(theirs(k) ? 0x3b1a7f : 0x7f1d1d, 0.42);
+          g.fillRect(AX + (k % FIRE_COLS) * cs, AY + Math.floor(k / FIRE_COLS) * cs, cs + 0.5, cs + 0.5);
+        }
+        pass(0xb91c1c, 0x6d28d9, 0.2, 0.85, 0.15);
+        pass(0xea580c, 0xa855f7, 0.3, 0.34, 0.22);
+        pass(0xfbbf24, 0xe9d5ff, 0.32, 0.12, 0.14, 0.65);
       });
     }
     // One cheap flicker on the whole layer instead of animating each flame.

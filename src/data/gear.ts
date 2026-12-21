@@ -68,7 +68,7 @@ export const GEAR_LABEL: Record<GearSlot, string> = { skin: 'Skin', head: 'Headg
 /** What a piece is called on its card: a skin that only swaps colours is a "Recolor". */
 export const gearLabel = (d: GearDef) => (d.recolor ? 'Recolor' : GEAR_LABEL[d.type]);
 /** The champions that have a 3D model, and so gear. */
-export const GEAR_CHAMPIONS = ['brakka', 'lyra', 'pebble', 'wren', 'kesh', 'fizzwick', 'varro', 'hektor'];
+export const GEAR_CHAMPIONS = ['brakka', 'lyra', 'pebble', 'wren', 'kesh', 'fizzwick', 'varro', 'hektor', 'searra'];
 
 const BY_ID = new Map(GEAR.map((g) => [g.id, g]));
 export const gearById = (id: string | null | undefined): GearDef | undefined => (id ? BY_ID.get(id) : undefined);

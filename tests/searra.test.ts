@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { simulate, FIRE_COLS, FIRE_ROWS, type BattleEvent } from '../src/sim/combat';
+import { simulate, FIRE_CELL, FIRE_COLS, FIRE_ROWS, type BattleEvent } from '../src/sim/combat';
 import { CHAMPIONS, ITEM_BY_ID, UNLOCK_CODES, isReleased } from '../src/data';
 import type { Board, Placed } from '../src/game/grid';
 
@@ -41,6 +41,32 @@ describe('Searra, the Hearthwyrm', () => {
     }
     expect(burn).toBeGreaterThan(0);
     expect(heal).toBeGreaterThan(0);
+  });
+
+  it('the burn stops as soon as the enemy leaves her fire', () => {
+    let inFire = 0, left = 0;
+    for (const foe of ['brakka', 'wren', 'varro']) for (const seed of [1, 2, 3, 4]) {
+      const r = simulate(fighter('searra', ['big_staff']), fighter(foe), seed);
+      const fires = r.events.filter((e): e is Extract<BattleEvent, { kind: 'fire' }> => e.kind === 'fire' && e.side === 0);
+      const lit = new Set<number>();
+      let next = 0, was = false;
+      for (const s of r.snapshots) {
+        while (next < fires.length && fires[next].t <= s.t) fires[next++].cells.forEach((k) => lit.add(k));
+        const [x, y] = s.pos[1];
+        // Positions in snapshots are rounded: skip a fighter right on a cell's edge.
+        const edge = (v: number) => Math.min(v % FIRE_CELL, FIRE_CELL - (v % FIRE_CELL)) < 1;
+        if (edge(x) || edge(y)) continue;
+        const on = lit.has(Math.floor(x / FIRE_CELL) + Math.floor(y / FIRE_CELL) * FIRE_COLS);
+        if (on) inFire++;
+        else {
+          if (was) left++;
+          expect(s.scorch!.burn[1]).toBe(0);
+        }
+        was = on;
+      }
+    }
+    expect(inFire).toBeGreaterThan(0);
+    expect(left).toBeGreaterThan(0);
   });
 
   it('Dragonborn: dragon skills while it lasts, bigger body, no ult charge, then back to normal', () => {

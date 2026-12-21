@@ -4,6 +4,7 @@ import { TICK, type BattleEvent, type BattleResult, type Snapshot } from '../sim
 import { instance, loadPack, model, tintMaterial, type Inst } from './assets';
 import { Batches } from './batch';
 import { ANIM, Fighter, SCALE, SIDE_COLOR, toWorld, type FighterOpts } from './fighter';
+import { FIRE_ORANGE, FIRE_VIOLET, FireFloor, type FirePalette } from './firefloor';
 import { Fx } from './fx';
 import { arenaForSeed, buildStage, type ArenaDef, type Stage } from './stage';
 
@@ -53,6 +54,9 @@ const KIND_COLOR: Record<number, number> = { 0: 0xc4b5fd, 1: 0xe879f9, 2: 0xfde0
 const SPINS: Record<string, number> = { Proj_Star: 5 };
 
 const lerpAngle = (a: number, b: number, k: number) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * k;
+/** The colours of a tongue of flame, coolest first. */
+const FLAME: FirePalette = [0xbe2818, 0xff962d, 0xffec82];
+const FLAME_VIOLET: FirePalette = [0x5b21b6, 0xb26bff, 0xf3dcff];
 const frac = (x: number) => x - Math.floor(x);
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -116,11 +120,12 @@ export class Arena3D {
   private lastSnap = -1;
   private shots: [number, number] = [0, 0];
   private rockDrops = new Map<string, number>();
-  private fire: THREE.InstancedMesh;
-  private fireN = 0;
+  private fire: FireFloor;
   private fireSeen = new Set<number>();
-  /** Where the lit cells are (sim x, y pairs), for the flames that dance on them. */
+  /** Where the lit cells are (sim x, y, side), for the few flames that dance on them. */
   private fireAt: number[] = [];
+  /** Searra against Searra: the opponent's fire burns violet so the two floors can be told apart. */
+  private mirror = false;
   /** A champion with a second form holds its charging pose until this playback time (Dragonborn's drive). */
   private diveUntil: [number, number] = [-1, -1];
   private lastSpark = 0;
@@ -170,13 +175,10 @@ export class Arena3D {
     const mk = (side: 0 | 1) => new Fighter(this.scene, this.fx, { side, championId: o.champions[side], radius: this.champs[side]?.body.radius ?? 30, ...o.fighters?.[side] });
     this.fighters = [mk(0), mk(1)];
 
-    // Searra's burning floor: cells that stay lit for the rest of the fight, one instanced mesh.
-    const cell = new THREE.BoxGeometry(2.4, 0.1, 2.4);
-    this.fire = new THREE.InstancedMesh(cell, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }), 24 * 24 * 2);
-    this.fire.count = 0;
-    this.fire.frustumCulled = false;
-    this.fire.setColorAt(0, C1.set(0xffffff));
-    this.scene.add(this.fire);
+    // Searra's burning floor: cells stay lit for the rest of the fight.
+    this.mirror = o.champions[0] === o.champions[1];
+    this.fire = new FireFloor([FIRE_ORANGE, this.mirror ? FIRE_VIOLET : FIRE_ORANGE]);
+    this.scene.add(this.fire.mesh);
 
     this.layout();
     o.onStage?.(this, stage);
@@ -303,13 +305,13 @@ export class Arena3D {
    * One tongue of fire at a sim position: a chunk that rises, shrinks and reddens, over and over. seed sets its
    * place in the cycle so neighbours flicker out of step.
    */
-  private flame(x: number, y: number, seed: number, scale: number, clock: number, base = 0.5) {
+  private flame(x: number, y: number, seed: number, scale: number, clock: number, base = 0.5, pal: FirePalette = FLAME) {
     const ph = frac(clock * (1.3 + ((seed * 0.37) % 0.6)) + seed * 0.618);
     const sz = scale * (1.5 - 1.2 * ph);
     toWorld(V1, x + Math.sin(seed * 12.9 + clock * 5) * 4, y + Math.cos(seed * 7.3 + clock * 4) * 4, base + ph * 3.6 * scale);
     Q1.setFromAxisAngle(YAXIS, seed * 2.4 + clock * 2).multiply(Q2.setFromEuler(E1.set(0.5, 0, 0.6)));
-    if (ph < 0.35) C1.set(0xffec82).lerp(C2.set(0xff962d), ph / 0.35);
-    else C1.set(0xff962d).lerp(C2.set(0xbe2818), (ph - 0.35) / 0.65);
+    if (ph < 0.35) C1.set(pal[2]).lerp(C2.set(pal[1]), ph / 0.35);
+    else C1.set(pal[1]).lerp(C2.set(pal[0]), (ph - 0.35) / 0.65);
     this.batches.add('box', V1, Q1, sz, sz * 1.5, sz, C1, 0.95 - 0.75 * ph * ph);
   }
 
@@ -329,17 +331,18 @@ export class Arena3D {
   }
 
   /** A rolling wall of fire (Flame Wave): taller and thicker than a line of fire, with a bright foot. */
-  private fireWall(x0: number, y0: number, x1: number, y1: number, clock: number) {
+  private fireWall(x0: number, y0: number, x1: number, y1: number, clock: number, violet = false) {
     const len = Math.hypot(x1 - x0, y1 - y0);
-    this.bar(x0, y0, x1, y1, 46, 0xff5a14, 0.4 - 0.1 * Math.sin(clock * 9));
-    this.bar(x0, y0, x1, y1, 20, 0xffd84d, 0.5);
+    const pal = violet ? FLAME_VIOLET : FLAME;
+    this.bar(x0, y0, x1, y1, 46, violet ? 0x8b3dff : 0xff5a14, 0.4 - 0.1 * Math.sin(clock * 9));
+    this.bar(x0, y0, x1, y1, 20, violet ? 0xe3c2ff : 0xffd84d, 0.5);
     const n = Math.max(3, Math.floor(len / 13));
     for (let j = 0; j <= n; j++) {
       const q = j / n;
       const x = x0 + (x1 - x0) * q, y = y0 + (y1 - y0) * q;
-      this.flame(x, y, j * 3 + x0 * 0.01, 2.1, clock);
-      this.flame(x, y, j * 3 + 1 + y0 * 0.01, 1.5, clock, 1.4);
-      this.flame(x, y, j * 3 + 2, 1.0, clock, 2.6);
+      this.flame(x, y, j * 3 + x0 * 0.01, 2.1, clock, 0.5, pal);
+      this.flame(x, y, j * 3 + 1 + y0 * 0.01, 1.5, clock, 1.4, pal);
+      this.flame(x, y, j * 3 + 2, 1.0, clock, 2.6, pal);
     }
   }
 
@@ -545,11 +548,14 @@ export class Arena3D {
         }
       }
     }
-    for (const w of s.scorch?.waves ?? []) this.fireWall(w[0], w[1], w[2], w[3], clock);
-    // Flames dance on the burning floor: a spread of the lit cells, so a floor that is half alight costs no more.
-    const lit = this.fireAt.length / 2;
-    const every = Math.max(1, Math.ceil(lit / 44));
-    for (let j = 0; j < lit; j += every) this.flame(this.fireAt[j * 2], this.fireAt[j * 2 + 1], j * 1.7, 0.85, clock, 0.25);
+    for (const w of s.scorch?.waves ?? []) this.fireWall(w[0], w[1], w[2], w[3], clock, this.mirror && w[4] === 1);
+    // A few small flames on the burning floor: a spread of the lit cells, so a floor that is half alight costs no more.
+    this.fire.tick(clock);
+    const lit = this.fireAt.length / 3;
+    const every = Math.max(1, Math.ceil(lit / 32));
+    for (let j = 0; j < lit; j += every) {
+      this.flame(this.fireAt[j * 3], this.fireAt[j * 3 + 1], j * 1.7, 0.7, clock, 0.25, this.mirror && this.fireAt[j * 3 + 2] === 1 ? FLAME_VIOLET : FLAME);
+    }
     for (const pool of this.props.values()) pool.finish();
   }
 
@@ -820,17 +826,11 @@ export class Arena3D {
         case 'fire':
           for (const k of e.cells) {
             const key = e.side * 10000 + k;
-            if (this.fireSeen.has(key) || this.fireN >= this.fire.instanceMatrix.count) continue;
+            if (this.fireSeen.has(key)) continue;
             this.fireSeen.add(key);
-            const col = k % 24, row = Math.floor(k / 24);
-            this.fire.setMatrixAt(this.fireN, M1.makeTranslation(toWorld(V1, (col + 0.5) * 25, (row + 0.5) * 25, 0.05)));
-            this.fireAt.push((col + 0.5) * 25, (row + 0.5) * 25);
-            this.fire.setColorAt(this.fireN, C1.set(SIDE_COLOR[e.side]).lerp(C2.set(0xff7800), 0.7));
-            this.fireN++;
+            this.fire.light(e.side, k);
+            this.fireAt.push(((k % 24) + 0.5) * 25, (Math.floor(k / 24) + 0.5) * 25, e.side);
           }
-          this.fire.count = this.fireN;
-          this.fire.instanceMatrix.needsUpdate = true;
-          if (this.fire.instanceColor) this.fire.instanceColor.needsUpdate = true;
           break;
         default:
           break;
@@ -905,8 +905,7 @@ export class Arena3D {
     this.fx.clear();
     for (const f of this.fighters) f.dispose();
     this.batches.dispose();
-    this.fire.geometry.dispose();
-    (this.fire.material as THREE.Material).dispose();
+    this.fire.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.el.remove();

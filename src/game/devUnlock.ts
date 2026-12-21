@@ -6,7 +6,7 @@
  */
 import { CHAMPION_LIST, UNLOCK_CODES, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
 import { DOOM_ID, doomLocked } from './doomEvent';
-import { SEARRA_ID, searraLocked } from './searraEvent';
+import { SEARRA_ID, searraLocked } from './searraLock';
 
 /** Released, but this player still has to meet the champion in game (Doom's arrival, Searra's arrival). */
 const eventLocked = (championId: string) => (championId === DOOM_ID && doomLocked()) || (championId === SEARRA_ID && searraLocked());

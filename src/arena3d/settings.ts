@@ -14,7 +14,7 @@ const write = (key: string, v: string) => {
 
 /**
  * Whether fights are shown in the 3D arena. `?arena=3d` or `?arena=2d` in the address wins, then the player's own
- * choice (the menu's fight view line), then the build's default: 3D (Roger, Dec 21), unless the build sets
+ * choice (the home screen's 3D fights button), then the build's default: 3D (Roger, Dec 21), unless the build sets
  * VITE_ARENA3D=0. A device that cannot draw the 3D arena shows the classic one for that fight (BattleScene.start3d).
  */
 export function arena3dEnabled(): boolean {

@@ -45,7 +45,7 @@ export interface CosmeticState {
   /** When the equipped set last changed (ms), so the newer choice wins when two devices merge. */
   equippedAt: number;
   owned: string[];
-  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). */
+  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). "frame:brakka": game/mastery.ts wearFrame(). */
   equipped: Record<string, string | undefined>;
   /**
    * Owned floors added to the random floor rotation (Roger, Dec 15). Used when no floor is equipped; changes
@@ -128,7 +128,7 @@ export function mergeCosmetics(local: CosmeticState, remote: CosmeticState): Cos
     equipped: { ...newer.equipped },
     floorPool: [...newer.floorPool],
     keys: trimKeys([...new Set([...local.keys, ...remote.keys])]),
-    unseen: local.unseen.filter((id) => owned.includes(id)),
+    unseen: local.unseen.filter((id) => owned.includes(id) || cosmeticById(id)?.style === 'mastery'), // mastery frames are earned, not owned
   });
 }
 
@@ -280,11 +280,12 @@ export function pooledFloors(s = loadCosmetics()): CosmeticDef[] {
   return COSMETICS.filter((d) => d.type === 'floor' && s.floorPool.includes(d.id) && s.owned.includes(d.id));
 }
 
-/** Clears the "new" dots once the shop has been opened. */
-export function markSeen() {
+/** Clears the "new" dots of the cosmetics the player has been shown (`which`, by id). */
+export function markSeen(which: (id: string) => boolean = () => true) {
   const s = loadCosmetics();
-  if (!s.unseen.length) return;
-  s.unseen = [];
+  const left = s.unseen.filter((id) => !which(id));
+  if (left.length === s.unseen.length) return;
+  s.unseen = left;
   save(s);
 }
 
