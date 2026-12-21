@@ -782,7 +782,7 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.tone({ type: 'sine', freq: 300 * p, to: 900 * p, dur: 0.3, gain: 0.1, attack: 0.05 });
       a.tone({ type: 'square', freq: 150 * p, to: 450 * p, dur: 0.3, gain: 0.03, lp: 1200 });
     },
-    // Slow Field: a deep warping wobble
+    // Runic Snare: a deep warping wobble
     (a, p) => {
       a.tone({ type: 'sine', freq: 200 * p, to: 90 * p, dur: 0.5, gain: 0.2, vib: [6, 25] });
       a.noise({ filter: 'bandpass', freq: 500, to: 200, q: 3, dur: 0.4, gain: 0.08 });

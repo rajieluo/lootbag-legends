@@ -529,7 +529,7 @@ var HEKTOR = {
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: "\u{1F6F0}\uFE0F",
-  passive: "Doom Mark: enemies in his fire or Slow Fields take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.",
+  passive: "Doom Mark: enemies in his fire or Runic Snares take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.",
   ultimate: "Orbital Laser: a target locks onto the enemy and follows it, then a sky beam strikes after 1.5s for 30 + 30% AP magic damage.",
   armorMult: 1,
   apMult: 1,
@@ -550,9 +550,9 @@ var HEKTOR = {
       beam: { length: 260, width: 30, delay: 0.3, spread: Math.PI / 12, back: 40, wall: { duration: Infinity, base: 2, ap: 0.03 } }
     },
     {
-      name: "Slow Field",
-      desc: "Slow Field (20 mana, 6s cooldown): a field ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.",
-      upgradeDesc: "Field+: the enemy is yanked to the centre the first time it steps in.",
+      name: "Runic Snare",
+      desc: "Runic Snare (20 mana, 6s cooldown): a rune circle ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.",
+      upgradeDesc: "Snare+: the enemy is yanked to the centre the first time it steps in.",
       cost: 20,
       cooldown: 6,
       range: 280,

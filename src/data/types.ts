@@ -119,7 +119,7 @@ export interface ItemDef {
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
   /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
-  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
+  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Runic Snare. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
   bladeSheath?: { max: number; swing: number; slash?: number };
@@ -260,7 +260,7 @@ export interface SkillDef {
    */
   beam?: { length: number; width: number; delay: number; spread: number; back: number; wall: { duration: number; base: number; ap: number } };
   /**
-   * Slow Field (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
+   * Runic Snare (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
    * `slow` slower; the first time a field catches it, the caster's next basic attack that lands adds `shot.base + shot.ap × AP` magic skill damage.
    * Upgraded: the first time the enemy steps in, it is pulled toward the field's centre at `pull` units/s for FIELD_PULL_TIME s (then it can walk out).
    */
@@ -424,7 +424,7 @@ export interface UltRecallDef {
 /**
  * Orbital-style (Hektor's Orbital Laser): a target circle of `radius` appears on the enemy and drifts after it at `follow`
  * units/s; after `lock` s a beam strikes the circle for base + ap × AP magic damage if the enemy's body is in it. If the
- * enemy is inside one of the caster's Slow Fields, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
+ * enemy is inside one of the caster's Runic Snares, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
  * Upgraded: the circle locks after `upgrade.lock` s and the strike leaves a fire pool (radius `radius`) for `upgrade.pool.duration` s
  * burning for pool.base + pool.ap × AP magic damage per second while the enemy touches it.
  */
@@ -440,8 +440,8 @@ export interface UltOrbitalDef {
   radius: number;
   damage: { base: number; ap: number };
   /**
-   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Slow Field and the next
-   * Slow Field is due within this many seconds, so the strike lands on a slowed enemy.
+   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Runic Snare and the next
+   * Runic Snare is due within this many seconds, so the strike lands on a slowed enemy.
    */
   waitForField?: number;
   /** Orbital+ (Roger Dec 5): every strike burns the ground underneath, a circle of `radius` for `duration` s, base + ap × AP magic damage per second. */
@@ -601,7 +601,7 @@ export interface ChampionDef {
    * one is upgraded too, and from round `ult` the ultimate. Picks are kept on the board (Board.upgrades), so ghosts fight with them.
    */
   upgrades?: { first: number; second: number; ult: number };
-  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
+  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Runic Snares takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
   /**
    * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
