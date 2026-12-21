@@ -655,7 +655,7 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
   return {
     ...(last ? { hp: [Math.max(0, Math.round(last.hp[0])), Math.max(0, Math.round(last.hp[1]))], maxHp: [Math.round(last.maxHp[0]), Math.round(last.maxHp[1])] } : {}),
     taken: both((t) => t.taken.enemy + t.taken.fatigue),
-    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.items + t.healed.revive),
+    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.abilities + t.healed.items + t.healed.revive),
     shields: both((t) => t.shieldGained),
   };
 }

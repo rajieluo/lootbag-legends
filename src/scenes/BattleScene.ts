@@ -2878,7 +2878,7 @@ export class BattleScene extends Phaser.Scene {
     const anyOf = (f: (x: (typeof T)[0]) => number) => both(f).some((v) => v > 0);
     const dealt = (x: (typeof T)[0]) => x.dealt.auto + x.dealt.skill + (x.dealt.ult ?? 0) + x.dealt.thorns;
     const taken = (x: (typeof T)[0]) => x.taken.enemy + x.taken.fatigue;
-    const healed = (x: (typeof T)[0]) => x.healed.regen + x.healed.lifesteal + x.healed.items + x.healed.revive;
+    const healed = (x: (typeof T)[0]) => x.healed.regen + x.healed.lifesteal + x.healed.abilities + x.healed.items + x.healed.revive;
     const rows: [string, string | number, string | number][] = [
       ['Fight length', `${battle.result.duration.toFixed(1)}s`, ''],
       ['HP left', `${last.hp[0]} / ${last.maxHp[0]}`, `${last.hp[1]} / ${last.maxHp[1]}`],
@@ -2897,6 +2897,7 @@ export class BattleScene extends Phaser.Scene {
       row('Healing', healed),
       row('  Regen', (x) => x.healed.regen),
       row('  Lifesteal', (x) => x.healed.lifesteal),
+      ...(anyOf((x) => x.healed.abilities) ? [row('  Abilities', (x) => x.healed.abilities)] : []),
       ...(anyOf((x) => x.healed.items) ? [row('  Potions', (x) => x.healed.items)] : []),
       ...(anyOf((x) => x.healed.revive) ? [row('  Revive', (x) => x.healed.revive)] : []),
       row('Shields gained', (x) => x.shieldGained),

@@ -174,7 +174,8 @@ export interface FightTotals {
   absorbed: number;
   /** Damage this fighter took to HP or shield, by source. */
   taken: { enemy: number; fatigue: number };
-  healed: { regen: number; lifesteal: number; items: number; revive: number };
+  /** HP restored, by source: `abilities` = champion skills, passives, ultimates and plants; `items` = potions. */
+  healed: { regen: number; lifesteal: number; abilities: number; items: number; revive: number };
   shieldGained: number;
 }
 
@@ -192,7 +193,7 @@ const emptyTotals = (): FightTotals => ({
   invulnerable: 0,
   absorbed: 0,
   taken: { enemy: 0, fatigue: 0 },
-  healed: { regen: 0, lifesteal: 0, items: 0, revive: 0 },
+  healed: { regen: 0, lifesteal: 0, abilities: 0, items: 0, revive: 0 },
   shieldGained: 0,
 });
 
@@ -1200,11 +1201,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           acc.blocked += blocked;
           acc.landed += dealt;
           const ult = f.champ.ult;
-          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
+          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn, 'abilities');
           checkSaves((1 - side) as Side, t);
         }
         // She heals standing in her own fire.
-        if (f.hp > 0 && onFire(side, f)) acc.standHeal += heal(f, f.maxHp * sc.heal * TICK);
+        if (f.hp > 0 && onFire(side, f)) acc.standHeal += heal(f, f.maxHp * sc.heal * TICK, 'abilities');
         // Dragon form: a fire trail follows just behind her as she moves (never under her, Roger).
         const ult = f.champ.ult;
         if (ult.kind === 'dragon' && t <= f.dragonUntil && !f.charge && f.hp > 0) {
@@ -1226,7 +1227,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           acc.burn += top;
           acc.blocked += blocked;
           const ult = f.champ.ult;
-          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn);
+          if (ult.kind === 'dragon' && t <= f.dragonUntil && dealt > 0) acc.burnHeal += heal(f, dealt * ult.healOnBurn, 'abilities');
           checkSaves((1 - side) as Side, t);
         }
         const wait = small && !inFire;
@@ -1616,7 +1617,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     return { dealt: landed, hpLost, blocked: amount - landed };
   };
 
-  const heal = (f: FighterRt, amount: number, src: 'regen' | 'lifesteal' | 'items' = 'items') => {
+  const heal = (f: FighterRt, amount: number, src: 'regen' | 'lifesteal' | 'abilities' | 'items') => {
     const before = f.hp;
     f.hp = Math.min(f.maxHp, f.hp + amount);
     totals[F.indexOf(f)].healed[src] += f.hp - before;
@@ -1731,7 +1732,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const extra = Math.round((b.base + b.ap * f.ap) * magicMult(f, foe) * (burning ? b.burningDamage : 1));
       const r = takeDamage(foe, extra, t, true, 'skill');
       events.push({ t, kind: 'hit', side, uid: -1, amount: extra, blocked: r.blocked, crit: false, magic: true, skill: 'Gorge' });
-      const healed = heal(f, (b.heal.base + b.heal.ap * f.ap) * (burning ? b.burningHeal : 1));
+      const healed = heal(f, (b.heal.base + b.heal.ap * f.ap) * (burning ? b.burningHeal : 1), 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
       ignite(side, t, foe.x, foe.y, b.ignite);
     }
@@ -1833,7 +1834,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
       if (a.cleanse && t < f.stunUntil) f.stunUntil = t;
     } else if (a.kind === 'heal') {
-      const healed = heal(f, a.base + a.ad * f.ad);
+      const healed = heal(f, a.base + a.ad * f.ad, 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid, amount: round1(healed) });
     } else if (a.kind === 'poison') {
       addSpore(f, foe, pl, t, pl.plant.spore?.max ?? 1);
@@ -1848,7 +1849,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const { blocked, dealt } = takeDamage(foe, dmg, t, false, 'ult');
       events.push({ t, kind: 'hit', side, uid, amount: dmg, blocked, crit: false, magic: false, skill: name });
       reflectThorns(side, t);
-      const healed = heal(f, dealt * a.heal);
+      const healed = heal(f, dealt * a.heal, 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid, amount: round1(healed) });
     }
   };
@@ -1869,7 +1870,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       l.next += l.every;
       const { blocked, dealt } = takeDamage(foe, l.per, t, l.magic, 'skill');
       events.push({ t, kind: 'hit', side, uid: -1, amount: l.per, blocked, crit: false, magic: l.magic, skill: l.name });
-      const healed = heal(f, dealt * l.heal, 'lifesteal');
+      const healed = heal(f, dealt * l.heal, 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
       checkSaves((1 - side) as Side, t);
       if (l.next > l.until + 1e-9) f.leech = null;
@@ -2341,7 +2342,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         const def = it.def;
         if (def.lowHpHeal && !it.used && f.hp > 0 && f.hp <= f.maxHp * def.lowHpHeal.threshold) {
           it.used = true;
-          const amt = heal(f, def.lowHpHeal.amount);
+          const amt = heal(f, def.lowHpHeal.amount, 'items');
           events.push({ t, kind: 'heal', side, uid: it.p.uid, amount: round1(amt) });
         }
       }
@@ -2421,7 +2422,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         // Photosynthesis (Burdock): a heal, then every grown plant fires its active (boosters last, so they re-fire the rest).
         if (ultReady) {
           events.push({ t, kind: 'ult', side, amount: f.plants.length });
-          const healed = heal(f, ult.heal.base + ult.heal.ad * f.ad);
+          const healed = heal(f, ult.heal.base + ult.heal.ad * f.ad, 'abilities');
           if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
           for (const pl of f.plants) if (pl.plant.active.kind !== 'echo') bloom(side, pl, t);
           for (const pl of f.plants) if (pl.plant.active.kind === 'echo') bloom(side, pl, t);
@@ -2523,7 +2524,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       } else if (ult.kind === 'grow') {
         if (ultReady) {
           grow(side, ult.stacks, t, ult.extraSize ?? 0);
-          const healed = heal(f, f.maxHp * ult.healPct);
+          const healed = heal(f, f.maxHp * ult.healPct, 'abilities');
           events.push({ t, kind: 'ult', side, amount: Math.round(healed) });
           // Worldspine Core: boulders at random open spots.
           const rockSkill = f.champ.skills.find((k) => k.rock);
