@@ -9,6 +9,8 @@
  */
 import { loadStats } from './playerStats';
 import type { RunState } from './run';
+import { bossBoard, doomTier } from './doomEvent';
+import type { Board } from './grid';
 
 export const SEARRA_ID = 'searra';
 /** She arrives on the results of this finished run (counting every champion). */
@@ -34,3 +36,25 @@ export function searraArrives(run: Pick<RunState, 'tutorial' | 'daily'> | null |
   if (!run || run.tutorial || run.daily) return false;
   return !earned && !doomFirst && finished >= SEARRA_RUNS;
 }
+
+/**
+ * Searra's items by tier (Roger, Dec 21: 4, 5 and 6 item builds like Doom's, with the same three consumables). The
+ * tier is how many Epic/Legendary items the player's final board had, clamped to 4-6 (doomTier). Placement order.
+ * She is built as Roger describes her, a tanky mage: AP, then HP, then resists. Sorrowveil, her recommended item,
+ * leads (a second burn and the most HP); Gloomfire Staff is the AP; Wardveil Scepter and Frostcore Aegis are the
+ * magic resist and armor. Hollowvoid Rod joins at 5 and her Legendary, Emberwing Crest, only at 6.
+ * DRAFT until Roger has fought them.
+ */
+export const SEARRA_PRESETS: Record<4 | 5 | 6, string[]> = {
+  4: ['sorrowveil', 'gloomfire_staff', 'wardveil_scepter', 'frostcore_aegis'],
+  5: ['sorrowveil', 'gloomfire_staff', 'wardveil_scepter', 'hollowvoid_rod', 'frostcore_aegis'],
+  6: ['sorrowveil', 'gloomfire_staff', 'wardveil_scepter', 'hollowvoid_rod', 'frostcore_aegis', 'emberheart_crest'],
+};
+
+/** Like Doom, she starts every fight with an Apple, a Stamina Tonic and a Healing Draught (not counted in her tier). */
+export const SEARRA_CONSUMABLES = ['apple', 'stamina_tonic', 'health_potion'];
+
+export const searraTier = doomTier;
+
+/** Her board for a tier: the full vault, all three upgrades. */
+export const searraBoard = (tier: 4 | 5 | 6): Board => bossBoard(`searra${tier}`, SEARRA_PRESETS[tier], SEARRA_CONSUMABLES);

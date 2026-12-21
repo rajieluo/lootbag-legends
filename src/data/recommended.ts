@@ -99,14 +99,15 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'wizards_overhat',
     why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
   },
+  // Roger, Dec 21: a tanky mage. Sorrowveil; AP, then HP, then resists.
   searra: {
     stats: [
       { stat: 'ap', why: 'Fireblast, Flame Wave, her burn, Gorge and Fury Wing all scale with AP.' },
-      { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
-      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Dragonborn sooner.' },
+      { stat: 'hp', why: 'She fights up close and wants long fights: the more of the floor burns, the more she heals.' },
+      { stat: 'armor', why: 'Armor and magic resist keep her standing in her fire while it does the work.' },
     ],
-    item: 'gloomfire_staff',
-    why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
+    item: 'sorrowveil',
+    why: 'A second burn on every skill, and the HP to stand in the fire while the floor fills with it.',
   },
   rex: {
     stats: [
