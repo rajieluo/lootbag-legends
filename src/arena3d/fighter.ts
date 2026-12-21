@@ -57,6 +57,10 @@ export interface FighterOpts {
   portrait?: TexImageSource;
   /** Adds gear to the model copy before it is posed (looks.ts). */
   dress?: (inst: Inst, rig: Rig | null, materials: [THREE.Material, THREE.Material]) => void;
+  /** The same three for the champion's other form (Searra's dragon wears her skin too). */
+  formSkin?: SkinMap;
+  formSkinKey?: string;
+  dressForm?: (inst: Inst, rig: Rig | null, materials: [THREE.Material, THREE.Material]) => void;
 }
 
 export class Fighter {
@@ -130,11 +134,12 @@ export class Fighter {
       o.dress?.(inst, this.rig, this.mats);
       this.tilt.add(inst.root);
       // the other form waits out of sight, sharing the materials so it flashes and fades the same way
-      const alt = anim?.form && this.rig ? instance(anim.form.model, { materials: this.mats }) : null;
+      const alt = anim?.form && this.rig ? instance(anim.form.model, { materials: this.mats, skin: o.formSkin, skinKey: o.formSkinKey }) : null;
       const altRig = alt && Rig.from(alt, (o.side + 1) * 1.7);
       if (alt && altRig && anim?.form) {
         altRig.attackClip = anim.form.clip;
         altRig.alias = anim.form.alias;
+        o.dressForm?.(alt, altRig, this.mats);
         alt.root.visible = false;
         this.tilt.add(alt.root);
         this.forms = [{ inst, rig: this.rig! }, { inst: alt, rig: altRig }];
