@@ -69,9 +69,10 @@ export class Preview {
 
   /**
    * Puts a champion on the turntable wearing `gear`. False if it has no model, or another show() overtook this one.
-   * `weapon` false leaves out the weapon that circles the champion in a fight (Brakka's sword, Pebble's boulder).
+   * `weapon` false leaves out the weapon that circles the champion in a fight (Brakka's sword, Pebble's boulder);
+   * 'held' leaves it out only if the champion has no hand on it (HELD): Brakka keeps his sword, Pebble's boulder goes.
    */
-  async show(championId: string, gear: GearDef[], weapon = true, looks: PreviewLooks = {}): Promise<boolean> {
+  async show(championId: string, gear: GearDef[], weapon: boolean | 'held' = true, looks: PreviewLooks = {}): Promise<boolean> {
     const token = ++this.token;
     const dressed = await dress(championId, gear);
     if (token !== this.token) return false;
@@ -84,10 +85,10 @@ export class Preview {
     const holder = new THREE.Group();
     for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) holder.add(inst.groups[g]);
     inst.root.add(holder);
-    holder.visible = weapon;
     this.rig = Rig.from(inst, 1.7);
     const held = HELD[championId];
-    if (weapon && held && this.rig) this.hold(holder, held, this.rig);
+    holder.visible = weapon === 'held' ? !!held : weapon;
+    if (holder.visible && held && this.rig) this.hold(holder, held, this.rig);
     dressed.opts.dress?.(inst, this.rig, mats);
     this.dressed = dressed;
     this.turn.add(inst.root);
