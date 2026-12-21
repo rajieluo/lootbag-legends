@@ -27,6 +27,7 @@ import { DAMAGE_TEXT, damageBadge, damageTip } from '../ui/damageBadge';
 import { damageProfile } from '../sim/damageProfile';
 import { arena3dFor, arenaFor, arenaKey } from '../ui/arenaView';
 import { wornGear } from '../data/gear';
+import { seasonFought } from '../game/seasonPass';
 import { equipped, loadCosmetics } from '../game/cosmetics';
 import { portraitFrame } from '../game/mastery';
 import { frameImage, makeTrail, sizeFrame, type Trail } from '../ui/cosmeticFx';
@@ -2761,6 +2762,8 @@ export class BattleScene extends Phaser.Scene {
     // A replay is only watched: no gold, trophies, lives, ghost recording, match log or stats.
     else if (!replay) {
       applyResult(run, battle);
+      // Season pass: the fight and win missions (looks only, game/seasonPass.ts).
+      seasonFought({ runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily }, battle.result.winner === 0);
       saveRun(run);
     }
     if (!deathPlayed) {

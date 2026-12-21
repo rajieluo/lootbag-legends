@@ -6,7 +6,7 @@
  * (e.g. "mastery:brakka:5", "daily:2026-12-12", "run:<runId>") and repeat calls with the same key do nothing,
  * so a reward can never be paid twice.
  */
-import { COSMETICS, cosmeticById, runStardust, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { COSMETICS, cosmeticById, cosmeticPrice, runStardust, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 
 const KEY = 'backpack-battler:cosmetics:v1';
 /**
@@ -44,7 +44,8 @@ export interface CosmeticState {
   /** When the equipped set last changed (ms), so the newer choice wins when two devices merge. */
   equippedAt: number;
   owned: string[];
-  equipped: Partial<Record<CosmeticType, string>>;
+  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). */
+  equipped: Record<string, string | undefined>;
   /**
    * Owned floors added to the random floor rotation (Roger, Dec 15). Used when no floor is equipped; changes
    * with the equipped set (equippedAt) when two devices merge.
@@ -148,6 +149,14 @@ export function loadCosmetics(): CosmeticState {
   return emptyCosmetics();
 }
 
+/** Changes this device's wallet in one step (champion gear, lootbags and the season pass: game/wardrobe.ts). */
+export function updateCosmetics(change: (s: CosmeticState) => void): CosmeticState {
+  const s = loadCosmetics();
+  change(s);
+  save(settle(s));
+  return s;
+}
+
 /** Replaces this device's wallet (the player account's sync, cloudSave.ts). */
 export function storeCosmetics(s: CosmeticState) {
   save(settle(s));
@@ -203,10 +212,11 @@ export function buy(id: string): BuyResult {
   if (!def) return 'unknown';
   const s = loadCosmetics();
   if (s.owned.includes(id)) return 'owned';
-  if (def.price === undefined) return 'not-for-sale';
-  if (s.stardust < def.price) return 'too-poor';
+  const price = cosmeticPrice(def);
+  if (price === undefined) return 'not-for-sale';
+  if (s.stardust < price) return 'too-poor';
   const dev = deviceId();
-  s.spentBy[dev] = (s.spentBy[dev] ?? 0) + def.price;
+  s.spentBy[dev] = (s.spentBy[dev] ?? 0) + price;
   s.owned.push(id);
   s.equipped[def.type] = id;
   // A bought floor also joins the random rotation, so taking it off later still shows it now and then.

@@ -10,6 +10,7 @@ import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun, stardust } from '../game/cosmetics';
+import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
@@ -67,6 +68,7 @@ export class EndScene extends Phaser.Scene {
   private backTo: string | null = null;
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
   private gain: MasteryGain | null = null;
+  private season: RunSeason | null = null;
 
   constructor() {
     super('end');
@@ -85,6 +87,7 @@ export class EndScene extends Phaser.Scene {
     this.doomPending = false;
     this.backTo = data?.backTo ?? null;
     this.gain = null;
+    this.season = null;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
       this.past = false;
@@ -113,6 +116,8 @@ export class EndScene extends Phaser.Scene {
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
       stardustPaid = payRun(this.viewing.runId, run.wins);
+      // Season pass: the run's season points and missions, once per run.
+      this.season = seasonFinished({ runId: this.viewing.runId, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily });
       postChallengeResult(run);
       // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
       if (run.daily) {
@@ -179,6 +184,7 @@ export class EndScene extends Phaser.Scene {
     if (!this.past && stardustPaid > 0) {
       // Top right corner: the right side under the title is taken by Save to profile.
       const t = text(this, W - 24, 22, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      if (this.season) text(this, W - 24, 50, `+${this.season.pts} season points`, 17, '#ffb070', { fontStyle: 'bold' }).setOrigin(1, 0);
       icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
     }
     if (r.challenge) {

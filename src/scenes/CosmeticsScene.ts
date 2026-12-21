@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
-import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { COSMETICS, COSMETIC_TYPES, STARDUST, TYPE_LABEL, cosmeticPrice, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 import { buy, equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
 import { ARENA_IDS, isArenaId } from '../art/arenaArt';
 import { arenaKey } from '../ui/arenaView';
@@ -114,7 +114,10 @@ export class CosmeticsScene extends Phaser.Scene {
     });
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.list && this.scrollTo(this.list.y - dy));
 
-    button(this, W / 2, H - 56, FULL, 76, '← Back to menu', () => this.scene.start('menu'), { size: 28 });
+    // Outfits (champion gear for 3D fights, with the lootbags) have a screen of their own.
+    const half = (FULL - GAP) / 2;
+    button(this, EDGE + half / 2, H - 56, half, 76, '← Back to menu', () => this.scene.start('menu'), { size: 24 });
+    button(this, W - EDGE - half / 2, H - 56, half, 76, '👕 Champion outfits', () => this.scene.start('outfits'), { size: 24, primary: true });
     // The "new" dot on the menu button goes once the player has been here.
     markSeen();
   }
@@ -128,8 +131,8 @@ export class CosmeticsScene extends Phaser.Scene {
     const owned = (d: CosmeticDef) => this.state.owned.includes(d.id);
     // Owned first, then for sale by price, then granted-only ones.
     const defs = COSMETICS.filter((d) => d.type === type).sort((a, b) => {
-      const rank = (d: CosmeticDef) => (owned(d) ? 0 : d.price !== undefined ? 1 : 2);
-      return rank(a) - rank(b) || (a.price ?? 0) - (b.price ?? 0);
+      const rank = (d: CosmeticDef) => (owned(d) ? 0 : cosmeticPrice(d) !== undefined ? 1 : 2);
+      return rank(a) - rank(b) || (cosmeticPrice(a) ?? 0) - (cosmeticPrice(b) ?? 0);
     });
     return [{ def: null, type }, ...defs.map((def) => ({ def, type }))];
   }
@@ -209,8 +212,9 @@ export class CosmeticsScene extends Phaser.Scene {
     const tx = EDGE + 262, maxW = W - EDGE - 20 - tx;
     const owned = !def || this.state.owned.includes(def.id);
     const eq = this.isEquipped(e);
+    const price = def ? cosmeticPrice(def) : undefined;
     const pooled = !!def && e.type === 'floor' && inFloorPool(def.id, this.state);
-    const status = eq ? 'EQUIPPED' : pooled ? 'IN RANDOM ROTATION' : owned ? 'OWNED' : def?.price !== undefined ? 'FOR SALE' : 'REWARD';
+    const status = eq ? 'EQUIPPED' : pooled ? 'IN RANDOM ROTATION' : owned ? 'OWNED' : price !== undefined ? 'FOR SALE' : 'REWARD';
     root.add(text(this, tx, HERO_Y + 30, status, 16, eq ? INK.good : INK.gold, { fontStyle: 'bold', letterSpacing: 2 }));
     const name = def?.name ?? NONE[e.type].name;
     root.add(fitText(text(this, tx, HERO_Y + 52, name, 32, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }), maxW));
@@ -231,8 +235,7 @@ export class CosmeticsScene extends Phaser.Scene {
       else root.add(text(this, tx, by, '✓ In use', 22, INK.good, { fontStyle: 'bold' }).setOrigin(0, 0.5));
     } else if (owned) {
       root.add(button(this, tx + bw / 2, by, bw, 50, 'Equip', () => this.act(() => def ? equip(def.id) : equip(null, e.type)), { size: 22, primary: true }));
-    } else if (def?.price !== undefined) {
-      const price = def.price;
+    } else if (def && price !== undefined) {
       const can = this.state.stardust >= price;
       const b = button(this, tx + bw / 2, by, bw, 50, `Buy for ${price}`, () => {
         if (buy(def.id) === 'ok') { sfx.play('buy'); this.refresh(); }
@@ -322,10 +325,11 @@ export class CosmeticsScene extends Phaser.Scene {
       const pooled = !!def && e.type === 'floor' && inFloorPool(def.id, this.state);
       pill(0x2c2556, 0x6b62a8);
       list.add(text(this, cx, ty, pooled ? '🎲 In random' : 'Owned', 19, INK.main, { fontStyle: 'bold' }).setOrigin(0.5));
-    } else if (def?.price !== undefined) {
-      const can = this.state.stardust >= def.price;
+    } else if (def && cosmeticPrice(def) !== undefined) {
+      const cost = cosmeticPrice(def)!;
+      const can = this.state.stardust >= cost;
       pill(can ? 0xd4a74a : 0x2c2556, can ? 0xf0cf7c : 0x453c7a);
-      const t = text(this, cx + 12, ty, String(def.price), 20, can ? INK.onGold : '#6f6894', { fontStyle: 'bold' }).setOrigin(0.5);
+      const t = text(this, cx + 12, ty, String(cost), 20, can ? INK.onGold : '#6f6894', { fontStyle: 'bold' }).setOrigin(0.5);
       list.add([t, icon(this, cx + 12 - t.width / 2 - 16, ty, 'stardust', 20, can ? 0x2a1c05 : 0x6f6894)]);
     } else {
       pill(0x1b1638, 0x2f2857);

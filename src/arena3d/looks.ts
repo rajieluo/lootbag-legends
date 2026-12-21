@@ -571,12 +571,14 @@ export interface Dressed {
   opts: Partial<FighterOpts>;
   /** Call every frame once the fighter exists. */
   tick: (b: Batches, f: Fighter, clock: number, dt: number) => void;
+  /** The moving parts alone (a portrait with no fight around it). */
+  move: (clock: number) => void;
 }
 
 /** What a fighter needs to wear the given gear: a skin for its model, the add-ons, and what keeps them moving. */
 export async function dress(championId: string, worn: GearDef[]): Promise<Dressed> {
   worn = worn.filter((d) => d.champion === championId && CHAMP_MODEL[championId]);
-  if (!worn.length) return { opts: {}, tick: () => {} };
+  if (!worn.length) return { opts: {}, tick: () => {}, move: () => {} };
   await gearData();
   await Promise.all([...new Set(worn.filter((d) => d.type !== 'skin' || d.kit).map(gearPack))].map(loadPack));
   const skin = worn.find((d) => d.type === 'skin');
@@ -595,6 +597,7 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
       moveGear(movers, clock);
       fx?.(b, f, clock, dt);
     },
+    move: (clock) => moveGear(movers, clock),
   };
 }
 

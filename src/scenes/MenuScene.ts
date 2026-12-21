@@ -33,6 +33,7 @@ import { replayCodeFromUrl } from '../game/replayLink';
 import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
+import { seasonView } from '../game/seasonPass';
 import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
@@ -293,10 +294,11 @@ export class MenuScene extends Phaser.Scene {
    * Cosmetics with your Stardust (Roger, Dec 12).
    */
   private navRow() {
-    // How to play joined this row when the daily card took its place (Roger, Dec 12): five across.
-    const third = (FULL - 4 * GAP) / 5;
+    // How to play joined this row when the daily card took its place (Roger, Dec 12), and the season with the 3D
+    // port: six across.
+    const third = (FULL - 5 * GAP) / 6;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 17 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 15 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -320,7 +322,7 @@ export class MenuScene extends Phaser.Scene {
     nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
     const cs = loadCosmetics();
-    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 17 });
+    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 15 });
     b.label.setFontStyle('bold').setY(22);
     const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
     const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);
@@ -331,6 +333,13 @@ export class MenuScene extends Phaser.Scene {
       const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7);
       b.add(dot);
     }
+    // The season: its pass tier where the other buttons have their icon; a dot when a reward is waiting.
+    const sv = seasonView();
+    const sb = button(this, EDGE + third / 2 + 5 * (third + GAP), NAV_Y + this.below, third, 96, 'Season', () => this.scene.start('season'), { size: 15 });
+    sb.label.setFontStyle('bold').setY(22);
+    if (sv.season) sb.add(text(this, 0, -18, `Tier ${sv.tier}`, 19, `#${sv.season.color2.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
+    else sb.add(icon(this, 0, -18, 'chart', 30));
+    if (sv.waiting || (sv.season && !sv.seen)) sb.add(this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7));
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 
