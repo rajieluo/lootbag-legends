@@ -415,11 +415,12 @@ export class Arena3D {
     }
 
     // Fizzwick's tar: blobs of it cling to a tarred fighter, and once a mine lights it the fighter is on fire for
-    // as long as the burn lasts (more tar, more flames). Searra's burn shows the same flames.
+    // as long as the burn lasts (more tar, more flames). Searra's fire puts no flames on whoever stands in it:
+    // the burning floor says it already.
     for (const i of [0, 1] as const) {
       const x = at[i][0], y = at[i][1], r = s.size[i];
       const oil = s.oil?.[i] ?? 0;
-      const burn = (s.tarFire?.[i] ?? 0) + 3 * (s.scorch?.burn[i] ?? 0);
+      const burn = s.tarFire?.[i] ?? 0;
       if (s.hp[i] > 0 && burn > 0) {
         const n = clamp(8 + oil * 2, 8, 14);
         for (let j = 1; j <= n; j++) {
