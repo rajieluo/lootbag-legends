@@ -38,6 +38,8 @@ const CAM_LOOK = new THREE.Vector3(0, 0, -0.3);
 const SLOWMO_SIM = 0.45, SLOWMO_ZOOM = 1.12;
 const ROCK_FALL = 0.2;
 const GREY = 0x787882;
+/** Not a model: a ball of fire drawn from the frame's batches (Searra's Fireblast). */
+const FIREBALL = '*fire';
 /** Projectile model by champion and kind (0 basic attack, 1 skill, 2 ultimate, 3 empowered). '*' is any kind. */
 const PROJ_MODEL: Record<string, Record<string, string>> = {
   lyra: { 0: 'Proj_StarBolt', 1: 'Proj_Lance', 2: 'Proj_Star' },
@@ -45,6 +47,7 @@ const PROJ_MODEL: Record<string, Record<string, string>> = {
   kesh: { 1: 'Proj_Fangs' },
   fizzwick: { 0: 'Proj_Dart' },
   hektor: { 0: 'Proj_Plasma', 3: 'Proj_FieldShot' },
+  searra: { 1: FIREBALL },
 };
 const KIND_COLOR: Record<number, number> = { 0: 0xc4b5fd, 1: 0xe879f9, 2: 0xfde047, 3: 0x67e8f9 };
 const SPINS: Record<string, number> = { Proj_Star: 5 };
@@ -116,6 +119,10 @@ export class Arena3D {
   private fire: THREE.InstancedMesh;
   private fireN = 0;
   private fireSeen = new Set<number>();
+  /** Where the lit cells are (sim x, y pairs), for the flames that dance on them. */
+  private fireAt: number[] = [];
+  /** A champion with a second form holds its charging pose until this playback time (Dragonborn's drive). */
+  private diveUntil: [number, number] = [-1, -1];
   private lastSpark = 0;
   private shakeAmp = 0;
   private shakeFrom = 0;
@@ -306,6 +313,36 @@ export class Arena3D {
     this.batches.add('box', V1, Q1, sz, sz * 1.5, sz, C1, 0.95 - 0.75 * ph * ph);
   }
 
+  /** Fireblast in flight: a white-hot core in a ball of flame, trailing fire behind it (ang: its heading). */
+  private fireball(x: number, y: number, ang: number, seed: number, clock: number) {
+    const b = this.batches;
+    const pulse = 1 + 0.12 * Math.sin(clock * 30 + seed);
+    toWorld(V1, x, y, 1.8);
+    b.ball(V1, 2.6 * pulse, 0xff7a1a, 0.55);
+    b.ball(V1, 1.7 * pulse, 0xffc850, 0.9);
+    b.ball(V1, 0.95, 0xfff6d0);
+    for (let j = 1; j <= 5; j++) {
+      const back = j * 7 + frac(clock * 6 + j * 0.37) * 6;
+      this.flame(x - Math.cos(ang) * back, y - Math.sin(ang) * back, seed * 3 + j, 1.25 - j * 0.15, clock, 1.3);
+    }
+    this.disc(x, y, 22, 0xff7a1a, 0.08, 0.2);
+  }
+
+  /** A rolling wall of fire (Flame Wave): taller and thicker than a line of fire, with a bright foot. */
+  private fireWall(x0: number, y0: number, x1: number, y1: number, clock: number) {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    this.bar(x0, y0, x1, y1, 46, 0xff5a14, 0.4 - 0.1 * Math.sin(clock * 9));
+    this.bar(x0, y0, x1, y1, 20, 0xffd84d, 0.5);
+    const n = Math.max(3, Math.floor(len / 13));
+    for (let j = 0; j <= n; j++) {
+      const q = j / n;
+      const x = x0 + (x1 - x0) * q, y = y0 + (y1 - y0) * q;
+      this.flame(x, y, j * 3 + x0 * 0.01, 2.1, clock);
+      this.flame(x, y, j * 3 + 1 + y0 * 0.01, 1.5, clock, 1.4);
+      this.flame(x, y, j * 3 + 2, 1.0, clock, 2.6);
+    }
+  }
+
   /** Fire along a line (sim units), with a glow under it. */
   private fireLine(x0: number, y0: number, x1: number, y1: number, width: number, clock: number) {
     const len = Math.hypot(x1 - x0, y1 - y0);
@@ -359,6 +396,12 @@ export class Arena3D {
       const w0 = s.wpn?.[i] ?? null, w1 = s2.wpn?.[i] ?? null;
       const ang = w0 === null ? null : w1 === null ? w0 : lerpAngle(w0, w1, a);
       const f = this.fighters[i];
+      // Dragonborn: the dragon stands in for her while it lasts (the roar's fire covers the change in)
+      if (f.hasForm) {
+        const dragon = !!s.scorch?.dragon[i];
+        if (f.setForm(dragon) && !dragon && s.hp[i] > 0) this.fx.formPuff(f.ground, f.rs);
+        if (f.rig) f.rig.dive = now < this.diveUntil[i];
+      }
       f.update(at[i][0], at[i][1], s.size[i], toWorld(V2, foe[0], foe[1], 0), at[i][2], ang, now, clock, dt, s.hp[i] <= 0);
       // No weapon model (a stand-in ball): a bar from the body out to the weapon's reach.
       if (ang !== null && !f.hasWeapon && s.hp[i] > 0) {
@@ -404,6 +447,10 @@ export class Arena3D {
       const ang = Math.atan2(foe[1] - y, foe[0] - x);
       const map = PROJ_MODEL[this.o.champions[q[2]]];
       const name = map?.[q[3]] ?? map?.['*'] ?? 'Proj_Comet';
+      if (name === FIREBALL) {
+        this.fireball(x, y, ang, n + 1, clock);
+        continue;
+      }
       const pool = this.prop(name);
       if (pool.ok) {
         const spin = SPINS[name];
@@ -498,7 +545,11 @@ export class Arena3D {
         }
       }
     }
-    for (const w of s.scorch?.waves ?? []) this.fireLine(w[0], w[1], w[2], w[3], 20, clock);
+    for (const w of s.scorch?.waves ?? []) this.fireWall(w[0], w[1], w[2], w[3], clock);
+    // Flames dance on the burning floor: a spread of the lit cells, so a floor that is half alight costs no more.
+    const lit = this.fireAt.length / 2;
+    const every = Math.max(1, Math.ceil(lit / 44));
+    for (let j = 0; j < lit; j += every) this.flame(this.fireAt[j * 2], this.fireAt[j * 2 + 1], j * 1.7, 0.85, clock, 0.25);
     for (const pool of this.props.values()) pool.finish();
   }
 
@@ -544,7 +595,20 @@ export class Arena3D {
       fx.ring(here, f.rs + 2.5, f.rs, 0xbeffaa, 0.5);
       fx.ring(here, f.rs + 4, f.rs, 0xfff096, 0.5);
     } else if (kind === 'fireball') fx.ring(here, f.rs, f.rs + 2.4, 0xff7a1a);
-    else if (kind === 'rock' || kind === 'beam' || kind === 'field' || kind === 'swing' || kind === 'dash' || kind === 'flamewave' || kind === 'vine') {
+    else if (kind === 'flamewave') {
+      // the wave itself is in the snapshots; fire licks up around her as she sends it off
+      fx.ring(here, f.rs, f.rs + 3.5, 0xff7a1a, 0.4);
+      fx.flames(8, (i, out) => out.set(f.ground.x + Math.cos(i * 0.785) * (f.rs + 0.6), 0, f.ground.z + Math.sin(i * 0.785) * (f.rs + 0.6)), { size: 1.3, rise: 4, life: 0.4, stagger: 0.12 });
+    } else if (kind === 'bite') fx.ring(here, f.rs + 2.5, f.rs, 0xff3b30, 0.3);
+    else if (kind === 'cleave') {
+      // Fury Wing: the breath goes out as her wings come down, toward where the enemy stood
+      const ang = Math.atan2(foe.ground.z - f.ground.z, foe.ground.x - f.ground.x);
+      const R = f.rs + (sk?.cleave?.breath ?? 190) / SCALE;
+      fx.after(0.2, () => {
+        fx.breath(here, ang, f.rs, R);
+        this.shake(0.4, 0.25);
+      });
+    } else if (kind === 'rock' || kind === 'beam' || kind === 'field' || kind === 'swing' || kind === 'dash' || kind === 'vine') {
       // these show themselves: the rock landing, the beam, field and wave in the snapshots, the swing and dash events
     } else fx.ring(here, f.rs, f.rs + 2.4, 0xe879f9);
   }
@@ -568,8 +632,20 @@ export class Arena3D {
           // A melee basic attack has no event of its own: the plain hit (no skill name) is the strike landing.
           // Ranged champions animate when the bolt leaves instead (watchShots).
           const ac = this.champs[e.side];
-          if (e.uid === -1 && !e.skill && !ac?.auto?.projectile) {
+          const look = ANIM[this.o.champions[e.side]];
+          // Gorge: this basic attack is a bite (its own hit follows in the same tick)
+          let bite = false;
+          for (let j = this.evIdx; j < ev.length && ev[j].t === e.t && !bite; j++) {
+            const n = ev[j];
+            bite = n.kind === 'hit' && n.side === e.side && n.skill === 'Gorge';
+          }
+          if (e.uid === -1 && !e.skill && !ac?.auto?.projectile && !bite) {
             this.anim(e.side, 'attack', true);
+            if (look?.claws) {
+              const f = this.fighters[e.side];
+              const ang = Math.atan2(target.ground.z - f.ground.z, target.ground.x - f.ground.x);
+              fx.after(0.12, () => fx.claws(() => target.pos, ang, target.rs));
+            }
             if (ANIM[this.o.champions[e.side]]?.slash) {
               const f = this.fighters[e.side];
               const dx = target.ground.x - f.ground.x, dz = target.ground.z - f.ground.z;
@@ -579,19 +655,43 @@ export class Arena3D {
               fx.after(0.1, () => fx.slash(() => f.ground, reach, Math.atan2(dz, dx), dir * 1.0, 0xe2ecff));
             }
           }
+          if (look?.form) {
+            const f = this.fighters[e.side];
+            const ang = Math.atan2(target.ground.z - f.ground.z, target.ground.x - f.ground.x);
+            if (e.skill === 'Fireblast') fx.fireBurst(target.ground, 6);
+            else if (e.skill === 'Gorge') {
+              this.anim(e.side, 'bite');
+              fx.after(0.08, () => fx.bite(() => target.pos, target.rs, ang));
+            } else if (e.skill === ac?.ult.name) {
+              // Dragonborn's drive ends: she slams the enemy down and roars over it
+              this.diveUntil[e.side] = -1;
+              this.anim(e.side, 'ult');
+              fx.fireBurst(target.ground, 7);
+              this.shake(0.7, 0.3);
+            }
+          }
           // sparks where it lands; small ticks (burns and the like) stay quiet
           if (e.amount >= 4 && !burnTick) fx.impact(target.pos, e.crit ? 0xffdc3c : e.magic ? 0xc88cff : 0xffffff, e.crit);
           break;
         }
-        case 'cast':
-          this.anim(e.side, 'cast');
+        case 'cast': {
+          // a champion with clips of its own for its skills plays those ('' = none: the skill shows another way)
+          const c = this.champs[e.side];
+          const sk = (e.dragon ? c?.dragonSkills?.[e.slot] : undefined) ?? c?.skills[e.slot];
+          const own = ANIM[this.o.champions[e.side]]?.cast?.[sk?.fx as string];
+          if (own !== '') this.anim(e.side, own ?? 'cast');
           this.castFx(e.side, e);
           break;
+        }
         case 'ult': {
-          this.anim(e.side, 'ult');
           const ult = this.champs[e.side]?.ult as { kind?: string; range?: number } | undefined;
           const f = this.fighters[e.side];
-          if (ult?.kind === 'grow') {
+          if (ult?.kind !== 'dragon') this.anim(e.side, 'ult');
+          if (ult?.kind === 'dragon') {
+            // Dragonborn: she bursts into the dragon (the model changes with the snapshot) and dives at the enemy
+            fx.dragonRoar(() => f.ground, f.rs, f.rs + (ult.range ?? 260) / SCALE * 0.6);
+            this.shake(0.6, 0.35);
+          } else if (ult?.kind === 'grow') {
             // Landslide: the ground heaves outward from Pebble
             fx.landslide(() => f.ground, f.rs, f.rs + (ult.range ?? 160) / SCALE);
             this.shake(0.9, 0.45);
@@ -657,9 +757,26 @@ export class Arena3D {
           fx.swing(() => f.ground, f.rs, (e.reach ?? 0) / SCALE, Math.atan2(foe.ground.z - f.ground.z, foe.ground.x - f.ground.x) - Math.PI, 2 * Math.PI, e.weapon);
           break;
         }
-        case 'dash':
-          fx.streak(toWorld(V1, e.x0, e.y0, 0), toWorld(V2, e.x1, e.y1, 0), C1.set(SIDE_COLOR[e.side]).lerp(C2.set(0xffffff), 0.6).getHex());
+        case 'dash': {
+          const f = this.fighters[e.side];
+          if (f.hasForm) {
+            // Dragonborn's drive: she holds her dive along the line and leaves fire in the air behind her
+            const until = e.t + e.dur;
+            this.diveUntil[e.side] = until;
+            fx.streak(toWorld(V1, e.x0, e.y0, 0), toWorld(V2, e.x1, e.y1, 0), 0xff8a3d, 2.6, 0.5);
+            let next = 0;
+            fx.loop((dt) => {
+              if (this.playNow >= Math.min(until, this.diveUntil[e.side]) || f.deadAt !== null) return false;
+              next -= dt;
+              if (next <= 0) {
+                next = 0.03;
+                fx.chunks(V1.copy(f.ground).setY(1.5), 2, [0xffec82, 0xffa032, 0xf0501e], { speed: 6, life: 0.4, size: 0.9, up: 9 });
+              }
+              return true;
+            });
+          } else fx.streak(toWorld(V1, e.x0, e.y0, 0), toWorld(V2, e.x1, e.y1, 0), C1.set(SIDE_COLOR[e.side]).lerp(C2.set(0xffffff), 0.6).getHex());
           break;
+        }
         case 'stun': {
           // the event names the caster; the other side is the one held
           const rig = this.fighters[1 - e.side].rig;
@@ -707,6 +824,7 @@ export class Arena3D {
             this.fireSeen.add(key);
             const col = k % 24, row = Math.floor(k / 24);
             this.fire.setMatrixAt(this.fireN, M1.makeTranslation(toWorld(V1, (col + 0.5) * 25, (row + 0.5) * 25, 0.05)));
+            this.fireAt.push((col + 0.5) * 25, (row + 0.5) * 25);
             this.fire.setColorAt(this.fireN, C1.set(SIDE_COLOR[e.side]).lerp(C2.set(0xff7800), 0.7));
             this.fireN++;
           }

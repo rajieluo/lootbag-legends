@@ -748,7 +748,7 @@ export class BattleScene extends Phaser.Scene {
       const ring = this.shieldRing[side];
       ring.clear();
       const dragon = !!s.scorch?.dragon[side];
-      if (dragon) this.drawDragonForm(ring, side, p.x, p.y);
+      if (dragon && !this.in3d(side)) this.drawDragonForm(ring, side, p.x, p.y);
       // Dragonborn (Roger): her token and HUD portrait become a red dragon while it lasts.
       if (dragon !== this.dragonArt[side]) {
         this.dragonArt[side] = dragon;
@@ -2077,8 +2077,8 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'beam' || sk.fx === 'field') { /* Hektor: the warning line and the field are drawn from the snapshot */ }
         else if (sk.fx === 'flamewave') { /* Searra: the wave is drawn from the snapshot */ }
         else if (sk.fx === 'fireball') this.wave(e.side, this.rad(e.side) * AS + 24, 0xff7a1a, false);
-        else if (sk.fx === 'bite') fx2d.biteJaws(this, () => this.ballPos(e.side), () => this.ballPos((1 - e.side) as Side), this.rad(e.side) * AS); // Bite: jaws snap, the next swing bites
-        else if (sk.fx === 'cleave') this.cleaveArc(e.side);
+        else if (sk.fx === 'bite') this.fx2(e.side).biteJaws(this, () => this.ballPos(e.side), () => this.ballPos((1 - e.side) as Side), this.rad(e.side) * AS); // Bite: jaws snap, the next swing bites
+        else if (sk.fx === 'cleave' && !this.in3d(e.side)) this.cleaveArc(e.side);
         else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
         else if (sk.fx === 'vine') { /* Leechvine: the vine is drawn while it holds ('leech' event) */ }
         else if (sk.fx === 'chomp') this.chomp(e.side); // Flytrap: jaws snap shut on the enemy
@@ -2314,7 +2314,7 @@ export class BattleScene extends Phaser.Scene {
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fde047', 30);
         } else if (ult.kind === 'dragon') {
           // Dragonborn: a burst of flame and a roar; the charge and the wings are the show.
-          fx2d.dragonRoar(this, () => this.ballPos(e.side), this.rad(e.side) * AS, 160);
+          this.fx2(e.side).dragonRoar(this, () => this.ballPos(e.side), this.rad(e.side) * AS, 160);
           this.cameras.main.flash(180, 140, 60, 10);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fb923c', 30);
         } else if (ult.kind === 'demo') {

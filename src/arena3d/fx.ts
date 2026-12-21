@@ -474,4 +474,190 @@ export class Fx {
       return true;
     });
   }
+
+  // ---------- fire (Searra) ----------
+
+  /** One tongue of flame at age q (0 just lit, 1 burnt out): a chunk that shrinks and reddens as it rises. */
+  private tongue(x: number, y: number, z: number, size: number, q: number, turn: number) {
+    const s = size * (1.4 - 1.1 * q);
+    Q1.setFromAxisAngle(Y, turn).multiply(Q2.setFromEuler(E1.set(0.5, 0, 0.6)));
+    const c = q < 0.35 ? mix(0xffec82, 0xff962d, q / 0.35) : mix(0xff962d, 0xbe2818, (q - 0.35) / 0.65);
+    this.b.add('box', T1.set(x, y, z), Q1, s, s * 1.5, s, c, 0.95 - 0.75 * q * q);
+  }
+
+  /**
+   * n tongues of flame that leap up and burn out. place(i, out) puts each one's foot (it is asked again every
+   * frame, so the fire can follow something); each starts a little after the one before, over `stagger` seconds.
+   */
+  flames(n: number, place: (i: number, out: V3) => void, o: { size?: number; rise?: number; life?: number; stagger?: number } = {}) {
+    const size = o.size ?? 1.2, rise = o.rise ?? 4, life = o.life ?? 0.45, stagger = o.stagger ?? 0;
+    const seeds = Array.from({ length: n }, () => rnd());
+    const total = life + stagger;
+    const at = v();
+    this.run(total, (q) => {
+      const t = q * total;
+      for (let i = 0; i < n; i++) {
+        const k = (t - (stagger * i) / n) / life;
+        if (k < 0 || k >= 1) continue;
+        place(i, at);
+        this.tongue(at.x, at.y + 0.4 + rise * k * (0.7 + 0.6 * seeds[i]), at.z, size * (0.75 + 0.5 * seeds[i]), k, seeds[i] * 6 + t * 3);
+      }
+    });
+  }
+
+  /**
+   * Claw marks (Searra's basic attack): three gashes side by side raked across the enemy, drawn in from one end and
+   * fading. at() is the middle of the enemy's body, angle the direction of the blow, size the body's radius.
+   */
+  claws(at: At, angle: number, size: number, color: Col = 0xff3b30, dur = 0.3) {
+    // the gashes cross the line of the blow at a slant, like a swipe from the attacker's weapon hand
+    const phi = angle + Math.PI / 2 - 0.55;
+    const ux = Math.cos(phi), uz = Math.sin(phi);
+    const L = size * 2.1, gap = size * 0.5, n = 6;
+    const hot = mix(color, 0xfff0d0, 0.7);
+    Q2.setFromAxisAngle(Y, -(phi - Math.PI / 2));
+    const q2 = Q2.clone();
+    this.run(dur, (q) => {
+      const c = at();
+      const head = Math.min(1, q / 0.4);
+      const fade = 1 - Math.max(0, (q - 0.45) / 0.55);
+      for (let m = -1; m <= 1; m++) {
+        // the middle claw reaches a little farther
+        const len = L * (m === 0 ? 1 : 0.82);
+        const ox = -uz * gap * m + Math.cos(angle) * 0.15 * size * Math.abs(m), oz = ux * gap * m + Math.sin(angle) * 0.15 * size * Math.abs(m);
+        for (let i = 1; i <= n; i++) {
+          const u = (i - 0.5) / n;
+          if (u > head) continue;
+          const w = (0.16 + 0.5 * Math.sin(Math.PI * u)) * Math.max(0.6, size / 3);
+          const d = (u - 0.5) * len;
+          T1.set(c.x + ox + ux * d, c.y + size * 0.75, c.z + oz + uz * d);
+          this.b.add('box', T1, q2, w, 0.22, (len / n) * 1.12, color, 0.95 * fade);
+          this.b.add('box', T1.setY(T1.y + 0.06), q2, w * 0.4, 0.22, (len / n) * 1.12, hot, fade);
+        }
+      }
+    });
+  }
+
+  /** Fireblast landing: a flash, fire leaping up over a circle of radius r, embers and a scorch mark. */
+  fireBurst(pos: V3, r: number) {
+    const p = pos.clone();
+    const c = pos.clone().setY(pos.y + 1.4);
+    this.burst(c, r * 0.45, 0xfff3c0, 0.16);
+    this.burst(c, r * 0.8, 0xff8a1e, 0.36);
+    this.ring(() => p, r * 0.3, r * 1.15, 0xffc850, 0.4);
+    const spots = Array.from({ length: 12 }, (_, i) => {
+      const a = i * 2.39996, d = r * 0.95 * Math.sqrt((i + 0.5) / 12);
+      return [Math.cos(a) * d, Math.sin(a) * d];
+    });
+    this.flames(12, (i, out) => out.set(p.x + spots[i][0], p.y, p.z + spots[i][1]), { size: 1.5, rise: 5, life: 0.5, stagger: 0.18 });
+    this.chunks(c, 9, FIRE, { speed: 4 * r, life: 0.5, size: 0.5, up: 13 });
+    this.scorch(p, r * 0.7, 1.6);
+  }
+
+  /**
+   * Dragonborn (Searra's ultimate): she bursts into the dragon. A white-hot flash, rings of fire rolling out to R,
+   * a crown of flames around her and two wings of flame that snap open to either side of her (as the camera sees her).
+   */
+  dragonRoar(at: At, r0: number, R: number) {
+    const c0 = at().clone();
+    this.burst(T2.set(c0.x, c0.y + r0, c0.z), r0 + 2.5, 0xfff6d0, 0.22);
+    this.burst(T2.set(c0.x, c0.y + r0, c0.z), r0 + 4.5, 0xff7a1a, 0.5);
+    this.ring(at, r0, R, 0xffd84d, 0.55);
+    this.ring(at, r0 * 0.5, R * 0.75, 0xff5a14, 0.6);
+    const turn = rnd() * 6.28;
+    this.flames(18, (i, out) => {
+      const c = at(), a = turn + (i / 18) * 2 * Math.PI;
+      out.set(c.x + Math.cos(a) * (r0 + 1.2), c.y, c.z + Math.sin(a) * (r0 + 1.2));
+    }, { size: 1.9, rise: 6.5, life: 0.55, stagger: 0.25 });
+    const a = v(), b = v();
+    this.run(0.6, (q) => {
+      const c = at();
+      const open = Math.min(1, q / 0.3), fade = 1 - Math.max(0, (q - 0.5) / 0.5);
+      for (const sd of [1, -1]) {
+        for (let i = 0; i < 3; i++) {
+          // feathers fan from straight back out to the side
+          const th = sd * (0.45 + i * 0.5) * open;
+          const L = (r0 * 3 - i * r0 * 0.45) * (0.4 + 0.6 * open);
+          a.set(c.x + sd * r0 * 0.4, c.y + r0 * 1.5, c.z);
+          b.set(a.x + Math.sin(th) * L, a.y + 1.2, a.z - Math.cos(th) * L);
+          this.b.beam(a, b, 1.5 - i * 0.25, 0.3, i % 2 ? 0xff7a1a : 0xdc2626, 0.85 * fade);
+          this.b.beam(a, T3.lerpVectors(a, b, 0.62), 0.6, 0.34, 0xfde047, 0.8 * fade);
+        }
+      }
+    });
+    this.chunks(T2.set(c0.x, c0.y + 1, c0.z), 16, FIRE, { speed: 22, life: 0.6, size: 0.6, up: 15 });
+  }
+
+  /**
+   * Gorge (Searra's dragon): two rows of fangs snap shut on the enemy from either side of the blow, with a red
+   * flash as they meet. at() is the middle of the enemy's body, rad its radius, angle the direction of the bite.
+   */
+  bite(at: At, rad: number, angle: number, dur = 0.42) {
+    const n = 5;
+    let snapped = false;
+    this.run(dur, (q) => {
+      const c = at();
+      // open wide, slam shut, hold, fade
+      const k = q < 0.3 ? (q / 0.3) ** 2 : 1;
+      const gapR = rad + 2.6 - (rad + 2.2) * k;
+      const fade = 1 - Math.max(0, (q - 0.6) / 0.4);
+      for (const sd of [1, -1]) {
+        for (let i = 0; i < n; i++) {
+          // a row of fangs across the line of the bite, the middle ones longest, points toward the other row
+          const u = i - (n - 1) / 2;
+          const len = (1.9 - 0.28 * Math.abs(u)) * Math.max(0.8, rad / 3);
+          const nx = -Math.sin(angle) * sd, nz = Math.cos(angle) * sd;
+          const px = Math.cos(angle) * u * rad * 0.44 + nx * (gapR + len / 2);
+          const pz = Math.sin(angle) * u * rad * 0.44 + nz * (gapR + len / 2);
+          // a wedge on its side: from above it is a triangle, its point toward the other row
+          Q1.setFromAxisAngle(Y, Math.atan2(nx, nz)).multiply(Q2.setFromAxisAngle(T4.set(0, 0, 1), Math.PI / 2));
+          this.b.add('wedge', T1.set(c.x + px, c.y + rad * 0.55, c.z + pz), Q1, 0.55, rad * 0.4, len, i % 2 ? 0xfff3dc : 0xffffff, fade);
+          Q1.setFromAxisAngle(Y, Math.atan2(nx, nz)).multiply(Q2.setFromAxisAngle(T4.set(0, 0, 1), -Math.PI / 2));
+          this.b.add('wedge', T1, Q1, 0.55, rad * 0.4, len, 0xe8d8bc, fade);
+        }
+      }
+      if (!snapped && q >= 0.3) {
+        snapped = true;
+        this.burst(c, rad + 1.5, 0xff3b30, 0.22);
+        this.chunks(c, 8, [0xff3b30, 0xffe0c0], { speed: 16, life: 0.35, size: 0.45, up: 8 });
+      }
+    });
+  }
+
+  /**
+   * Fury Wing (Searra's dragon): a claw crescent across her front, then fire breath that rolls out over a half
+   * circle from r0 to R, centred on `angle`.
+   */
+  breath(at: At, angle: number, r0: number, R: number, dur = 0.55) {
+    this.slash(at, r0 + 2, angle, 1.35, 0xffe6b0, 0.3, 2.8);
+    const n = 15;
+    const seeds = Array.from({ length: n * 3 }, () => rnd());
+    this.run(dur, (q) => {
+      const c = at();
+      const fade = 1 - Math.max(0, (q - 0.6) / 0.4);
+      // the floor under the breath lights up
+      for (let row = 0; row < 3; row++) {
+        // three waves of flame, one behind the other
+        const k = clamp(q * 1.25 - row * 0.14, 0, 1);
+        if (k <= 0) continue;
+        const r = r0 + (R - r0) * easeOut(k);
+        for (let i = 0; i < n; i++) {
+          const sd = seeds[row * n + i];
+          const a = angle + (((i + 0.5) / n) * 2 - 1) * (Math.PI / 2) * 0.96 + (sd - 0.5) * 0.1;
+          const age = clamp(k * 0.75 + (1 - fade) * 0.6 + sd * 0.15, 0, 0.98);
+          this.tongue(c.x + Math.cos(a) * r, c.y + 0.6 + 2.2 * k * sd + row * 0.3, c.z + Math.sin(a) * r, 2.1 - row * 0.35, age, sd * 6 + q * 5);
+        }
+      }
+    });
+    const p = at().clone();
+    this.chunks(T2.set(p.x + Math.cos(angle) * (r0 + 2), p.y + 1.5, p.z + Math.sin(angle) * (r0 + 2)), 10, FIRE, { speed: 24, life: 0.5, size: 0.5, up: 9 });
+  }
+
+  /** The dragon form ends: it goes up in smoke and a last ring of embers. */
+  formPuff(pos: V3, r: number) {
+    const p = pos.clone();
+    this.smoke(p, r + 1.5, 7, 0x5a4a48, 0.8);
+    this.ring(() => p, r * 0.5, r + 3, 0xff8a3d, 0.4);
+    this.chunks(T2.set(p.x, p.y + r, p.z), 10, FIRE, { speed: 12, life: 0.5, size: 0.45, up: 12 });
+  }
 }
