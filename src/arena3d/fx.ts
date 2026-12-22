@@ -660,4 +660,95 @@ export class Fx {
     this.ring(() => p, r * 0.5, r + 3, 0xff8a3d, 0.4);
     this.chunks(T2.set(p.x, p.y + r, p.z), 10, FIRE, { speed: 12, life: 0.5, size: 0.45, up: 12 });
   }
+
+  // ---- Jinhou
+
+  /** Ruyi Thrust: the staff shoots out of `from` to where the enemy stood and snaps back. */
+  staffThrust(from: V3, to: V3, thick = 1, gold = false) {
+    const a = from.clone().setY(3), b = to.clone().setY(2.6);
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len < 0.1) return;
+    dir.divideScalar(len);
+    const turn = new THREE.Quaternion().setFromUnitVectors(Y, dir);
+    const w = 0.62 * thick;
+    this.run(0.34, (q) => {
+      const u = q < 0.32 ? easeOut(q / 0.32) : q < 0.6 ? 1 : 1 - (q - 0.6) / 0.4;
+      const L = Math.max(0.1, len * u);
+      this.b.add('cyl', T1.copy(a).addScaledVector(dir, L / 2), turn, w, L, w, gold ? 0xf59e0b : 0xdc2626, 1, true);
+      this.b.add('cyl', T1.copy(a).addScaledVector(dir, L), turn, w * 1.6, 1.1, w * 1.6, 0xfbbf24, 1, true);
+      this.b.add('cyl', T1.copy(a).addScaledVector(dir, L / 2), turn, w * 2.6, L, w * 2.6, 0xffb060, 0.28 * (1 - q));
+    });
+    this.after(0.1, () => {
+      this.ring(() => b, 0.4, 2.6 * thick, 0xfbbf24, 0.25);
+      this.burst(b, 1.6 * thick, 0xffe08a, 0.2);
+    });
+  }
+
+  /** A clone of his appears or goes: a puff of cloud and a spray of golden hairs. */
+  hairs(pos: V3, n: number) {
+    const p = pos.clone();
+    this.smoke(p, 3, 4, 0xf4e6c8, 0.5);
+    const list = Array.from({ length: n }, (_, i) => ({ a: (i / n) * 2 * Math.PI + rnd() * 0.5, up: 3 + 5 * rnd(), d: 3 + 2.5 * rnd(), roll: rnd() * 6 }));
+    this.run(0.55, (q) => {
+      for (const h of list) {
+        const d = h.d * easeOut(q);
+        T1.set(p.x + Math.cos(h.a) * d, p.y + 1.5 + h.up * q - 7 * q * q, p.z + Math.sin(h.a) * d);
+        this.b.add('box', T1, Q1.setFromEuler(E1.set(h.roll + q * 6, h.a, 0)), 0.16, 1.1, 0.16, hairColor(h.roll), 1 - q * q);
+      }
+    });
+  }
+
+  /** Seventy-Two Changes: golden hairs circle him for as long as he attacks faster. */
+  changes(at: At, r: number, alive: () => boolean) {
+    this.ring(at, r + 3, r, 0xfde68a, 0.4);
+    this.loop(() => {
+      if (!alive()) return false;
+      const c = at();
+      for (let i = 0; i < 6; i++) {
+        const a = this.clock * 7 + (i / 6) * 2 * Math.PI, h = 1 + 3.5 * ((this.clock * 0.9 + i / 6) % 1);
+        T1.set(c.x + Math.cos(a) * (r + 0.4), h, c.z + Math.sin(a) * (r + 0.4));
+        this.b.add('box', T1, Q1.setFromEuler(E1.set(0, -a, 0.4)), 0.16, 0.9, 0.16, 0xfcd34d, 0.9 - 0.15 * h);
+      }
+      return true;
+    });
+  }
+
+  // ---- Tilly and Bolt
+
+  /** Rattle: the air shakes out to R and is dragged back in toward him, bolts and nuts with it. */
+  rattle(at: V3, R: number) {
+    const p = at.clone();
+    this.burst(T2.copy(p).setY(1.5), 2.6, 0xfff3b0, 0.25);
+    this.ring(() => p, 1, R, 0xfde68a, 0.22);
+    for (let i = 0; i < 3; i++) this.after(0.12 + i * 0.09, () => this.ring(() => p, R * (1 - i * 0.12), 1.5, i % 2 ? 0xfcd34d : 0xd4a64a, 0.34));
+    const n = 14;
+    this.run(0.5, (q) => {
+      const d = q < 0.35 ? R * easeOut(q / 0.35) : R * (1 - ((q - 0.35) / 0.65) ** 2);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 2 * Math.PI + Math.sin(this.clock * 60 + i) * 0.05;
+        T1.set(p.x + Math.cos(a) * d, 0.7 + Math.sin(q * 25 + i * 2) * 0.3, p.z + Math.sin(a) * d);
+        this.b.add('box', T1, Q1.setFromEuler(E1.set(q * 12, a, q * 9)), 0.5, 0.28, 0.5, i % 2 ? 0xd4a64a : 0x9aa7b4, 1, true);
+      }
+    });
+  }
+
+  /** Overwind: Bolt goes up in a brass fireball out to R. His parts are drawn by the arena. */
+  overwind(at: V3, R: number) {
+    const p = at.clone();
+    this.explosion(p, Math.min(8, R * 0.6));
+    this.ring(() => p, 1, R, 0xfcd34d, 0.4);
+    this.ring(() => p, 1, R * 0.7, 0xffffff, 0.3);
+    this.chunks(T2.copy(p).setY(1.5), 16, [0xd4a64a, 0xb8862e, 0xfcd34d, 0x9aa7b4], { speed: 22, life: 0.7, size: 0.7, up: 16, lit: true });
+  }
+
+  /** Brass sparks: a part picked up, or Bolt whole again. */
+  brassSparks(at: V3, big = false) {
+    const p = at.clone();
+    this.ring(() => p, 0.5, big ? 5 : 3, 0xfde68a, 0.35);
+    this.chunks(T2.copy(p).setY(1.2), big ? 14 : 7, [0xfcd34d, 0xfff7d6], { speed: 9, life: 0.45, size: 0.35, up: 13 });
+  }
 }
+
+const HAIR = [0xfbbf24, 0xfde68a, 0xc98a3c];
+const hairColor = (x: number) => HAIR[Math.floor(x) % HAIR.length];

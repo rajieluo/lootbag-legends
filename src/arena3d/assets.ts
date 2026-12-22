@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Loads the packed low-poly models (src/arena3d/models/*.llp, written by tools/web-assets.mjs from the Blender
- * exports) and builds Three.js objects from them.
+ * exports and by tools/web-models.mjs) and builds Three.js objects from them.
  *
  * Model conventions, the same as the Roblox version's: a model's origin is on the ground, up is +Y, its front is +Z,
  * and weapons and projectiles point along +X. One unit is one stud; the fight sim's 10 units are one stud.
@@ -68,6 +68,9 @@ export function loadPack(name: string): Promise<void> {
   }
   return p;
 }
+
+/** Every champion: the pack from the Roblox version's Blender files and the one made here (tools/web-models.mjs). */
+export const loadChampions = () => Promise.all([loadPack('champions'), loadPack('champions-web')]);
 
 export const hasPack = (name: string) => `./models/${name}.llp` in files;
 

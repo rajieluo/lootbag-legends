@@ -16,8 +16,8 @@ export const SIDE_COLOR = [0x3b82f6, 0xef4444] as const;
 export const toWorld = (out: THREE.Vector3, x: number, y: number, h = 0) => out.set((x - 300) / SCALE, h, (y - 300) / SCALE);
 
 /** Champion id -> model name. */
-export const CHAMP_MODEL: Record<string, string> = { brakka: 'Brakka', lyra: 'Lyra', pebble: 'Pebble', wren: 'Wren', kesh: 'Kesh', fizzwick: 'Fizzwick', varro: 'Varrie', hektor: 'Hektor', searra: 'Searra' };
-const WEAPON_GROUP = ['Sword', 'Boulder'];
+export const CHAMP_MODEL: Record<string, string> = { brakka: 'Brakka', lyra: 'Lyra', pebble: 'Pebble', wren: 'Wren', kesh: 'Kesh', fizzwick: 'Fizzwick', varro: 'Varrie', hektor: 'Hektor', searra: 'Searra', tilly: 'Tilly', sage: 'Jinhou' };
+export const WEAPON_GROUP = ['Sword', 'Boulder', 'Staff'];
 /**
  * How each champion's basic attack looks: a melee swing unless it says "shoot", with the right arm unless it names one.
  * spin: the champion holds its orbiting weapon out in its weapon hand and turns with it (Brakka whirls his sword).
@@ -25,10 +25,11 @@ const WEAPON_GROUP = ['Sword', 'Boulder'];
  * slash: the champion cuts with the sword in its own hand, and each basic attack leaves a crescent in the air.
  * claws: each basic attack rakes three claw marks across the enemy.
  * cast: the clip a skill plays, by the skill's fx tag ('' plays none), in place of the plain "cast".
+ * ult: the clip its ultimate plays in place of the plain "ult".
  * form: a second model the champion turns into (Searra's dragon), with its own clips.
  */
 export interface FormAnim { model: string; clip: string; alias: Record<string, string> }
-export const ANIM: Record<string, { spin?: boolean; clip?: string; lift?: number; slash?: boolean; claws?: boolean; main?: 'ArmL' | 'ArmR'; cast?: Record<string, string>; form?: FormAnim }> = {
+export const ANIM: Record<string, { spin?: boolean; clip?: string; lift?: number; slash?: boolean; claws?: boolean; main?: 'ArmL' | 'ArmR'; cast?: Record<string, string>; ult?: string; form?: FormAnim }> = {
   brakka: { spin: true, clip: 'whirl', lift: 1.9 },
   varro: { clip: 'slash', slash: true },
   lyra: { clip: 'shoot' },
@@ -40,10 +41,14 @@ export const ANIM: Record<string, { spin?: boolean; clip?: string; lift?: number
     cast: { fireball: 'hurl', flamewave: 'wave', bite: 'gape', cleave: 'cleave' },
     form: { model: 'SearraDragon', clip: 'swipe', alias: { ult: 'roar', cast: '' } },
   },
+  tilly: { clip: 'toss', cast: { fetch: 'fetch', rattle: 'rattle' }, ult: 'brace' },
+  // his staff is modelled at the height of his outstretched hand already
+  sage: { spin: true, clip: 'whirl', cast: { thrust: 'thrust', clone: 'pluck' }, ult: 'somersault' },
 };
 
 const lerpAngle = (a: number, b: number, k: number) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * k;
 const WHITE = new THREE.Color(0xffffff);
+const GOLDEN = new THREE.Color(0xffd870);
 const T = new THREE.Vector3();
 
 export interface FighterOpts {
@@ -60,6 +65,8 @@ export interface FighterOpts {
   /** The same three for the champion's other form (Searra's dragon wears her skin too). */
   formSkin?: SkinMap;
   formSkinKey?: string;
+  /** One of Jinhou's clones: see-through, no team ring, and it pops up from nothing. 'gold' is an ultimate one. */
+  clone?: 'hair' | 'gold';
   dressForm?: (inst: Inst, rig: Rig | null, materials: [THREE.Material, THREE.Material]) => void;
 }
 
@@ -84,6 +91,10 @@ export class Fighter {
   private spin = false;
   private lift = 0;
   private veiled = false;
+  private readonly clone?: 'hair' | 'gold';
+  private bornAt: number | null = null;
+  /** Until this effects time a champion who whirls with his weapon lets go of it and faces the enemy (Ruyi Thrust). */
+  private aimUntil = -1;
   yaw: number;
   hitAt = -10;
   deadAt: number | null = null;
@@ -100,6 +111,14 @@ export class Fighter {
     this.rs = this.baseR;
     this.yaw = o.side === 0 ? Math.PI / 4 : (-3 * Math.PI) / 4;
     this.mats = [new THREE.MeshLambertMaterial({ vertexColors: true }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })];
+    this.clone = o.clone;
+    if (o.clone) {
+      for (const m of this.mats) {
+        m.transparent = true;
+        m.opacity = o.clone === 'gold' ? 0.78 : 0.6;
+      }
+      if (o.clone === 'gold') for (const m of this.mats) m.color.set(GOLDEN);
+    }
     const anim = ANIM[o.championId];
     const inst = instance(CHAMP_MODEL[o.championId] ?? '', {
       materials: this.mats, skin: o.skin, skinKey: o.skinKey,
@@ -112,7 +131,8 @@ export class Fighter {
       this.inst = inst;
       // the ring and the orbiting weapon stay out of the posed body: they are placed on their own
       const ring = inst.groups.Ring;
-      if (ring) {
+      if (ring && o.clone) inst.root.remove(ring);
+      else if (ring) {
         this.ring = new THREE.Group().add(ring);
         stage.add(this.ring);
       }
@@ -130,6 +150,7 @@ export class Fighter {
         this.spin = anim?.spin === true;
         this.lift = anim?.lift ?? 0;
         this.rig.hold = this.spin;
+        if (anim?.ult) this.rig.alias = { ult: anim.ult };
       }
       o.dress?.(inst, this.rig, this.mats);
       this.tilt.add(inst.root);
@@ -181,6 +202,11 @@ export class Fighter {
     return true;
   }
 
+  /** Faces the enemy for a moment, both hands free, while the weapon goes on circling. */
+  aim(clock: number, seconds: number) {
+    this.aimUntil = clock + seconds;
+  }
+
   private setGhost(on: boolean) {
     if (this.veiled === on) return;
     this.veiled = on;
@@ -200,7 +226,13 @@ export class Fighter {
     toWorld(this.ground, x, y, 0);
     this.pos.copy(this.ground).setY(rs);
     this.rs = rs;
-    const k = rs / this.baseR;
+    let k = rs / this.baseR;
+    if (this.clone) {
+      // pops up with a little overshoot
+      this.bornAt ??= clock;
+      const q = Math.min(1, (clock - this.bornAt) / 0.28) - 1;
+      k *= Math.max(0.02, 1 + 2.7 * q ** 3 + 1.7 * q ** 2);
+    }
     if (this.ball) {
       this.root.position.copy(this.pos);
       this.ball.scale.setScalar(rs);
@@ -214,12 +246,14 @@ export class Fighter {
     }
     this.scale = k;
     const dx = foe.x - this.ground.x, dz = foe.z - this.ground.z;
-    if (this.spin && wpn !== null && this.weapon && !dead) {
+    const aiming = clock < this.aimUntil;
+    if (this.rig) this.rig.hold = this.spin && !aiming;
+    if (this.spin && wpn !== null && this.weapon && !dead && !aiming) {
       // he holds the orbiting weapon straight out to his weapon side, so that side always points along it and he
       // whirls as it goes round (the rig's right is its local -X)
       this.yaw = Math.atan2(Math.sin(wpn), -Math.cos(wpn));
     } else if (dx * dx + dz * dz > 0.01 && !dead) {
-      this.yaw = lerpAngle(this.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 10));
+      this.yaw = lerpAngle(this.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * (aiming ? 30 : 10)));
     }
     const hop = dead || this.rig ? 0 : Math.abs(Math.sin(clock * 9 + (this.side + 1) * 1.7)) * 0.35 * Math.min(1, speed / 200) * k;
     this.root.position.set(this.ground.x, this.ground.y + hop, this.ground.z);
@@ -229,7 +263,7 @@ export class Fighter {
     const age = clock - this.hitAt;
     const flash = age < 0.18 ? 0.55 * (1 - age / 0.18) : 0;
     this.mats[0].emissive.setScalar(flash);
-    this.mats[1].color.copy(WHITE).multiplyScalar(1 + flash);
+    this.mats[1].color.copy(this.clone === 'gold' ? GOLDEN : WHITE).multiplyScalar(1 + flash);
     if (!this.rig) this.tilt.rotation.x = age < 0.18 ? -0.3 * (1 - age / 0.18) : 0;
     if (dead) {
       if (this.deadAt === null) this.knockout(clock);

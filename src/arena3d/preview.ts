@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { CosmeticDef } from '../data/cosmetics';
 import type { GearDef } from '../data/gear';
-import { canLoad, instance, loadPack, tintMaterial } from './assets';
-import { CHAMP_MODEL, SIDE_COLOR } from './fighter';
+import { canLoad, instance, loadChampions, tintMaterial } from './assets';
+import { CHAMP_MODEL, SIDE_COLOR, WEAPON_GROUP } from './fighter';
 import { Batches } from './batch';
 import { arenaById, dress, lightArena, makeRing, makeTrail3D, type Dressed } from './looks';
+import { Dog } from './dog';
 import { buildStage } from './stage';
 import { Rig } from './rig';
 
@@ -13,6 +14,8 @@ export interface PreviewLooks { frame?: CosmeticDef; trail?: CosmeticDef }
 
 /** A champion's body radius in the preview, in studs: what a fight gives the ring and the trail to size themselves by. */
 const BODY = 2.7;
+/** Bolt sits this far to Tilly's side and in front of her, looking the way she does. */
+const DOG_AT = new THREE.Vector3(2.5, 0, 1.3), DOG_LOOK = new THREE.Vector3(2.5, 0, 9);
 /** With a trail the champion walks a circle of this radius, at this many turns a second, so the trail has a path to follow. */
 const WALK_R = 5.5, WALK_TURNS = 0.42;
 
@@ -21,11 +24,14 @@ const WALK_R = 5.5, WALK_TURNS = 0.42;
  * which is too long for a portrait. arm: how far the weapon arm (the right one) is raised forward, in radians. fist: the
  * middle of that hand, from the shoulder. grip: the middle of the weapon's handle, as modelled (it points along +X).
  * blade: where the weapon points, and flat: where its flat side faces, both in the champion's own frame. scale: the
- * weapon is modelled at its reach in a fight, which would run out of the picture, so it is drawn smaller here.
+ * weapon is modelled at its reach in a fight, which would run out of the picture, so it is drawn smaller here (along
+ * each of its own axes, for a staff that is shortened but not thinned).
  */
-interface Held { arm: number; fist: [number, number, number]; grip: [number, number, number]; blade: [number, number, number]; flat: [number, number, number]; scale: number }
+interface Held { arm: number; fist: [number, number, number]; grip: [number, number, number]; blade: [number, number, number]; flat: [number, number, number]; scale: number | [number, number, number] }
 const HELD: Record<string, Held> = {
   brakka: { arm: 0.5, fist: [0, -1.95, 1.15], grip: [4.7, 2.4, 0], blade: [-0.42, 0.88, 0.2], flat: [0, -0.2, 1], scale: 0.62 },
+  // his staff shrinks to walking length (it is as long as he likes); it stands upright in his fist
+  sage: { arm: 0.75, fist: [-0.14, -1.83, 0.08], grip: [3.2, 3.3, 5.3], blade: [1, 0.12, 0], flat: [0, 0.25, 1], scale: [0.9, 0.9, 0.25] },
 };
 
 /**
@@ -42,6 +48,7 @@ export class Preview {
   private mats: THREE.Material[] = [];
   private rig: Rig | null = null;
   private dressed: Dressed | null = null;
+  private dog: Dog | null = null;
   private token = 0;
   private batches: Batches | null = null;
   private ring: ReturnType<typeof makeRing> | null = null;
@@ -51,7 +58,7 @@ export class Preview {
 
   static async create(size = 360): Promise<Preview> {
     if (!canLoad()) throw new Error('this browser cannot unpack the models');
-    await loadPack('champions');
+    await loadChampions();
     return new Preview(size);
   }
 
@@ -83,7 +90,7 @@ export class Preview {
     this.mats = mats;
     // The orbiting weapon gets a holder, so a weapon from its gear goes where the champion's own was.
     const holder = new THREE.Group();
-    for (const g of ['Sword', 'Boulder']) if (inst.groups[g]) holder.add(inst.groups[g]);
+    for (const g of WEAPON_GROUP) if (inst.groups[g]) holder.add(inst.groups[g]);
     inst.root.add(holder);
     this.rig = Rig.from(inst, 1.7);
     const held = HELD[championId];
@@ -92,6 +99,7 @@ export class Preview {
     dressed.opts.dress?.(inst, this.rig, mats);
     this.dressed = dressed;
     this.turn.add(inst.root);
+    this.dog = championId === 'tilly' ? Dog.create(this.turn, 0) : null;
     this.ring = looks.frame ? makeRing(looks.frame) : null;
     this.trail = looks.trail ? makeTrail3D(looks.trail) : null;
     if ((this.ring || this.trail) && !this.batches) {
@@ -119,8 +127,9 @@ export class Preview {
     holder.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
     // blade and flat are given as seen on the champion: take the arm's own turn back out
     holder.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), h.arm));
-    holder.scale.setScalar(h.scale);
-    holder.position.set(...h.fist).sub(new THREE.Vector3(...h.grip).multiplyScalar(h.scale).applyQuaternion(holder.quaternion));
+    if (typeof h.scale === 'number') holder.scale.setScalar(h.scale);
+    else holder.scale.set(...h.scale);
+    holder.position.set(...h.fist).sub(new THREE.Vector3(...h.grip).multiply(holder.scale).applyQuaternion(holder.quaternion));
     rig.groups.ArmR.add(holder);
     rig.carry = h.arm;
   }
@@ -146,6 +155,7 @@ export class Preview {
 
   private clear() {
     this.turn.clear();
+    this.dog = null;
     for (const m of this.mats) m.dispose();
     this.mats = [];
     this.rig = null;
@@ -188,6 +198,7 @@ export class Preview {
     }
     this.rig?.update(speed, clock, clock, false);
     this.dressed?.move(clock);
+    this.dog?.update(DOG_AT, 0, DOG_LOOK, clock, dt, true);
     if (this.batches) {
       this.batches.begin();
       this.ring?.(this.batches, this.ground, BODY, clock, false);
