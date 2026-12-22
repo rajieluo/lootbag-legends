@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_EVEN_FROM, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
@@ -119,6 +119,37 @@ describe('daily opponents from the regular pool', () => {
     expect(new Set(r1to3).size).toBe(3);
   });
 
+  // Eight Brakka runs for every one of another champion, all reaching the last round.
+  const lopsided: GhostRun[] = ['brakka', 'lyra', 'wren', 'kesh', 'pebble', 'fizzwick', 'varro'].flatMap((championId) =>
+    Array.from({ length: championId === 'brakka' ? 8 : 1 }, (_, i) => ({
+      ...structuredClone(runs[0]), runId: `${championId}-${i}`, championId, updatedAt: 0,
+      rounds: Object.fromEntries(Array.from({ length: DAILY_ROUNDS }, (_, k) => [String(k + 1), { ...structuredClone(runs[0].rounds['1']), round: k + 1 }])),
+    })));
+  const champsOf = (day: string, list: GhostRun[]) => {
+    const l = pickLineup(day, list);
+    return Array.from({ length: DAILY_ROUNDS }, (_, k) => l[String(k + 1)]?.championId);
+  };
+
+  it('spreads champions evenly over the rounds, however lopsided the recorded runs are (Roger: too much Brakka)', () => {
+    for (const day of [FOE_EVEN_FROM, '2027-01-05', DAY]) {
+      const champs = champsOf(day, lopsided);
+      for (const id of new Set(lopsided.map((r) => r.championId))) expect(champs.filter((c) => c === id)).toHaveLength(2);
+      champs.forEach((c, i) => { if (i) expect(c).not.toBe(champs[i - 1]); });
+    }
+  });
+
+  it('still fills a round only one champion reached', () => {
+    const short = lopsided.map((r) => (r.championId === 'brakka' ? r : { ...r, rounds: Object.fromEntries(Object.entries(r.rounds).filter(([k]) => Number(k) <= 10)) }));
+    const champs = champsOf(DAY, short);
+    expect(champs.slice(10)).toEqual(['brakka', 'brakka', 'brakka', 'brakka']);
+    // Brakka has had its share by then, so the earlier rounds go to the others.
+    expect(champs.slice(0, 10)).not.toContain('brakka');
+  });
+
+  it('keeps the old pick for days before the switch, so their leaderboards still replay', () => {
+    expect(champsOf('2026-12-22', lopsided).filter((c) => c === 'brakka').length).toBeGreaterThan(2);
+  });
+
   it('fights the lineup: same board for every player, shown before the fight, and leaderboard replays check out', () => {
     setDailyLineup(DAY, pickLineup(DAY, runs));
     const d = dailyFor(DAY);
@@ -198,12 +229,13 @@ describe('daily opponents from the regular pool', () => {
   it('asks Supabase only for finished regular runs from before the day began', async () => {
     let url = '';
     const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ data: runs[0] }] }; }) as unknown as typeof fetch;
-    const got = await fetchFoeRuns({ url: 'https://x.supabase.co', key: 'k' }, BEFORE, 150, f);
+    const got = await fetchFoeRuns({ url: 'https://x.supabase.co', key: 'k' }, BEFORE, 150, ['brakka', 'lyra'], f);
     expect(got).toEqual([runs[0]]);
     expect(url).toContain('data->daily=is.null');
     expect(url).toContain('done=is.true');
     expect(url).toContain('source=eq.player');
     expect(url).toContain(`updated_at=lt.${encodeURIComponent(new Date(BEFORE).toISOString())}`);
     expect(url).toContain('limit=150');
+    expect(url).toContain('&champion=in.(brakka,lyra)&');
   });
 });

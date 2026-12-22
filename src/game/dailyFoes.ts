@@ -9,6 +9,10 @@
  * picks one run with the day's seed, preferring runs not already used that day. A round no run
  * reached falls back to the day's seeded bot, which is also the same for everyone.
  *
+ * From FOE_EVEN_FROM the champion is picked first and the run second (Roger, Dec 22: Brakka appeared too
+ * often). Picking among runs alone gave each champion as many rounds as its share of recorded runs, and
+ * over half of those were Brakka.
+ *
  * Dec 16 only (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL): each round faced a board from FOE_ROUND_AHEAD rounds
  * later (Roger, Dec 15: "round 1 plays vs round 2"); Roger found it too hard, so Dec 17 on is back to
  * same-round boards. Only the board is from the later round: the champion fights
@@ -21,7 +25,7 @@
  */
 import { CHAMPIONS } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
-import { dailyCanFace, dailyFor } from './daily';
+import { dailyCanFace, dailyChampions, dailyFor } from './daily';
 import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, restoreBoard, type GhostRun } from './ghosts';
 import type { Board } from './grid';
 
@@ -45,6 +49,12 @@ export const FOE_AHEAD_FROM = '2026-12-16';
  */
 export const FOE_AHEAD_UNTIL = '2026-12-17';
 const aheadOn = (day: string) => (day >= FOE_AHEAD_FROM && day < FOE_AHEAD_UNTIL ? FOE_ROUND_AHEAD : 0);
+
+/**
+ * First day whose champions are spread evenly over the rounds. Earlier days keep the old pick, so their
+ * leaderboards still replay. Move it if this ships after that day has begun.
+ */
+export const FOE_EVEN_FROM = '2026-12-23';
 
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
@@ -73,6 +83,20 @@ const eligible = (r: GhostRun, before: number) =>
   && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId);
 
 /**
+ * The champion for a round: the one with the fewest rounds so far among those with a board there, not
+ * the same as the round just picked when there is a choice. The seed settles ties.
+ */
+function evenChampion(at: GhostRun[], times: Map<string, number>, last: string | undefined, seed: number): string {
+  const champs = [...new Set(at.map((r) => r.championId))].sort();
+  const count = (id: string) => times.get(id) ?? 0;
+  const least = Math.min(...champs.map(count));
+  const tied = champs.filter((id) => count(id) === least);
+  const others = tied.filter((id) => id !== last);
+  const list = others.length ? others : tied;
+  return list[Math.floor(new Rng(seed).next() * list.length)];
+}
+
+/**
  * Picks the day's lineup from the candidate runs. Pure and order-independent: the same runs and day
  * give the same lineup on every device.
  */
@@ -96,7 +120,12 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   const used = new Set<string>();
   const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && restoreBoard(r.rounds[key].board).board.bags.length > 0;
   const ahead = aheadOn(day);
-  for (let round = 1; round <= DAILY_ROUNDS; round++) {
+  const even = day >= FOE_EVEN_FROM;
+  const times = new Map<string, number>();
+  let last: string | undefined;
+  for (let i = 1; i <= DAILY_ROUNDS; i++) {
+    // Even days go from the last round back: few runs get that far, so those rounds have the least choice.
+    const round = even ? DAILY_ROUNDS + 1 - i : i;
     // The latest round from the daily's own up to `ahead` later that some run has a board for.
     let from = round + ahead;
     let at: GhostRun[] = [];
@@ -105,6 +134,12 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
       if (at.length) break;
     }
     if (!at.length) continue;
+    if (even) {
+      const champ = evenChampion(at, times, last, hashSeed(seed, 'foe-champion', round));
+      times.set(champ, (times.get(champ) ?? 0) + 1);
+      last = champ;
+      at = at.filter((r) => r.championId === champ);
+    }
     const fresh = at.filter((r) => !used.has(r.runId));
     const list = fresh.length ? fresh : at;
     const r = list[Math.floor(new Rng(hashSeed(seed, 'foe', round)).next() * list.length)];
@@ -163,7 +198,11 @@ export function loadDailyFoes(day: string): Promise<DailyLineup | null> {
   let p = loading.get(day);
   if (!p) {
     p = (async () => {
-      const runs = await ghosts.dailyFoeRuns(Date.parse(`${day}T00:00:00Z`), FOE_LIMIT);
+      const runs = await ghosts.dailyFoeRuns(
+        Date.parse(`${day}T00:00:00Z`), FOE_LIMIT,
+        // Only champions the daily can field, so the others' runs don't use up the limit.
+        day >= FOE_EVEN_FROM ? dailyChampions() : undefined,
+      );
       if (!runs) return null;
       const lineup = pickLineup(day, runs);
       lineups.set(day, lineup);
