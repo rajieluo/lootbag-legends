@@ -298,10 +298,19 @@ export interface SkillDef {
    * which calls him home: reaching Tilly gives her a shield of shield.base + shield.ap × AP. While he is rebuilding after the
    * ultimate, the cast only cuts the rebuild by `rebuildCut` s.
    */
-  fetch?: { speed: number; past: number; knock: { speed: number; duration: number }; shield: { base: number; ap: number }; rebuildCut: number };
+  fetch?: {
+    speed: number;
+    past: number;
+    knock: { speed: number; duration: number };
+    shield: { base: number; ap: number };
+    rebuildCut: number;
+    /** Parked this long (s), he runs home on his own, shield and all; Rattle sends him home `afterRattle` s after its burst. */
+    recallAfter: number;
+    afterRattle: number;
+  };
   /**
-   * Rattle (Tilly): a burst of `radius` around Bolt (wherever he is). Casts only when the enemy is that close to Bolt. It deals the
-   * skill's damage, pulls the enemy toward Bolt (`pull.speed` for `pull.duration` s) and slows its movement (moveSlow).
+   * Rattle (Tilly): a burst of `radius` around Bolt (wherever he is). Casts whenever Bolt is not mid-run, even with nobody near (Roger, Dec 22).
+   * If the enemy is within it, it deals the skill's damage, pulls the enemy toward Bolt (`pull.speed` for `pull.duration` s) and slows its movement (moveSlow).
    */
   rattle?: { radius: number; pull: { speed: number; duration: number } };
   /** Hektor: what the upgraded version adds, shown once the upgrade is taken. */

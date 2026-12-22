@@ -53,6 +53,31 @@ describe('Tilly Cogsworth and Bolt', () => {
     expect(hits).toBeGreaterThan(0);
   });
 
+  it('Out and back a lot: parked Bolt circles his spot and comes home on his own; Fetch! reaches the enemy', () => {
+    const fe = CHAMPIONS.tilly.skills.find((k) => k.fetch)!.fetch!;
+    let sent = 0, hit = 0, home = 0;
+    for (const r of fights('lyra')) {
+      // Never parked longer than the auto-recall wait (a tick of slack).
+      let since = -1;
+      for (const s of r.snapshots) {
+        const p = s.pets?.find((q) => q[2] === 0);
+        if (p && p[3] === 1) {
+          if (since < 0) since = s.t;
+          expect(s.t - since).toBeLessThanOrEqual(fe.recallAfter + 0.11);
+        } else since = -1;
+      }
+      // Parked, he moves (circles) instead of sitting still.
+      const parked = r.snapshots.map((s) => s.pets?.find((q) => q[2] === 0)).filter((p) => p && p[3] === 1);
+      if (parked.length > 2) expect(parked.some((p, i) => i > 0 && (p![0] !== parked[i - 1]![0] || p![1] !== parked[i - 1]![1]))).toBe(true);
+      const ev = bolt(r.events, 0);
+      sent += ev.filter((e) => e.what === 'fetch').length;
+      home += ev.filter((e) => e.what === 'home').length;
+      hit += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Fetch!').length;
+    }
+    expect(home).toBeGreaterThan(0);
+    expect(hit / sent).toBeGreaterThan(0.85);
+  });
+
   it('Wind-Up: fully wound, Bolt lunges and bites', () => {
     let lunges = 0, bites = 0;
     for (const r of fights('lyra')) {
