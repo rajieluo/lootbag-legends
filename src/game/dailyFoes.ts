@@ -11,7 +11,7 @@
  *
  * From FOE_EVEN_FROM the champion is picked first and the run second (Roger, Dec 22: Brakka appeared too
  * often). Picking among runs alone gave each champion as many rounds as its share of recorded runs, and
- * over half of those were Brakka.
+ * nearly half of those were Brakka.
  *
  * Dec 16 only (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL): each round faced a board from FOE_ROUND_AHEAD rounds
  * later (Roger, Dec 15: "round 1 plays vs round 2"); Roger found it too hard, so Dec 17 on is back to
