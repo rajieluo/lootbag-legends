@@ -424,7 +424,14 @@ export class MenuScene extends Phaser.Scene {
     // Fills the first row from the left edge up to the sound button.
     let account: string | null = null, waiting = 0;
     const w = SOUND_X - 28 - GAP - EDGE;
-    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => void openAccountPanel({ onPlay: (id) => startChallenge(this, id), onSetName: () => edit(false), onClose: () => { if (this.syncPending && this.scene.isActive()) this.scene.restart(); else void refresh(); } }), { size: 22 });
+    const chip = button(this, EDGE + w / 2, ROW1_Y, w, 56, '', () => {
+      const before = playableChampions().length;
+      void openAccountPanel({
+        onPlay: (id) => startChallenge(this, id), onSetName: () => edit(false),
+        // Redraw for synced progress, or a champion (un)locked by code on the profile screen.
+        onClose: () => { if ((this.syncPending || playableChampions().length !== before) && this.scene.isActive()) this.scene.restart(); else void refresh(); },
+      });
+    }, { size: 22 });
     chip.label.setOrigin(0, 0.5).setX(-w / 2 + 54).setFontStyle('bold');
     chip.add([icon(this, -w / 2 + 30, 0, 'user', 24), icon(this, w / 2 - 28, 0, 'edit', 20, 0xa59fc0)]);
     const fit = () => {

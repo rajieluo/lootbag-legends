@@ -21,10 +21,11 @@ import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalB
 import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
 import { askRunName, openAccountPanel } from '../ui/accountPanel';
 import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
-import { getPlayerName } from '../game/playerName';
+import { getPlayerName, safeName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
-import { fetchRun, supabaseConfig } from '../game/supabaseStore';
+import type { GhostRun } from '../game/ghosts';
+import { fetchNames, fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
 import { masteryStrip } from '../ui/masteryView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
@@ -444,7 +445,12 @@ export class EndScene extends Phaser.Scene {
     // The game the link came from may be on another page (the prototype): only the hosted game has the pool.
     const local = ghosts.get(id);
     if (!cfg && !local) return fail('Shared runs open on the hosted game.');
-    (cfg ? fetchRun(cfg, id).then((g) => g ?? local ?? null) : Promise.resolve(local ?? null))
+    // The player's current name, if they changed it since this run (the stored one if that can't be read).
+    const named = async (g: GhostRun | null) => {
+      const now = cfg && g?.ownerId ? safeName((await fetchNames(cfg, [g.ownerId]).catch((): Record<string, string> => ({})))[g.ownerId]) : '';
+      return g && now ? { ...g, playerName: now } : g;
+    };
+    (cfg ? fetchRun(cfg, id).then((g) => named(g ?? local ?? null)) : Promise.resolve(local ?? null))
       .then((g) => {
         const shared = g && sharedFromGhost(g);
         if (!shared) return fail('This run wasn\'t found. It may not have finished uploading.');

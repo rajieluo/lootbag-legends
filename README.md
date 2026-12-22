@@ -131,6 +131,11 @@ at that round, and beats the profile with more wins than the runs' average.
 
 - **SQL**: run `supabase/migrations/0003_accounts.sql` once in the SQL Editor (tables `profiles`,
   `saved_ghosts`, `challenges`, `challenge_results`, all with row-level security). `ghost_runs` is unchanged.
+- **Changing names** (Roger, Dec 22): run `supabase/migrations/0007_change_name.sql` once. A player is their account id,
+  which never changes; the name is a label they can change on their profile, and players may share one. Each account
+  also has a short permanent number (`profiles.tag`, given by the database), shown as `Roger#4821`, for challenging the
+  right player by name. Names on ghosts, the daily
+  board and challenge results are looked up by id, and the name stored with a run is only the fallback.
 - **Auth settings** (Authentication in Supabase): Sign In / Providers > Email: turn **Confirm email**
   off. URL Configuration: Site URL = the game's address. Emails > SMTP Settings: a custom SMTP
   sender, so "Forgot password" emails reach players (the built-in sender only mails the project team).

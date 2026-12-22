@@ -226,15 +226,16 @@ export class GhostPool {
       }
       if (rejected) console.info(`[ghosts] skipped ${rejected} impossible ghost round(s)`);
       this.loaded = true;
-      await this.resolveNames();
+      await this.resolveNames(this.all().map((r) => r.ownerId));
     } catch (e) {
       console.warn('[ghosts] load failed', e);
     }
   }
 
-  private async resolveNames() {
+  /** Looks up these players' current names (asked again each time: a player can change theirs). */
+  private async resolveNames(owners: (string | null | undefined)[]) {
     if (!this.backend.names) return;
-    const ids = [...new Set(this.all().map((r) => r.ownerId).filter((x): x is string => !!x && !this.names.has(x)))];
+    const ids = [...new Set(owners.filter((x): x is string => !!x))];
     if (!ids.length) return;
     try {
       const got = await this.backend.names(ids);
@@ -242,10 +243,15 @@ export class GhostPool {
     } catch { /* names are cosmetic */ }
   }
 
-  /** The ghost's chosen name (offensive names are hidden), else the player's profile name (prototype), else "A player". */
+  /**
+   * The player's name, else "A player" (offensive names are hidden). On Supabase the account's current name wins over
+   * the one stored with the run, so a renamed player's old runs follow (Roger, Dec 22). In the prototype the stored
+   * name wins over the claude.ai profile name.
+   */
   nameOf(r: GhostRun): string {
     if (r.source === 'seed') return 'Seeded run';
-    return safeName(r.playerName) || safeName(r.ownerId && this.names.get(r.ownerId)) || NAME_FALLBACK;
+    const stored = safeName(r.playerName), current = safeName(r.ownerId && this.names.get(r.ownerId));
+    return (this.backend.kind === 'supabase' ? current || stored : stored || current) || NAME_FALLBACK;
   }
 
   /** A recorded run by id (this session's own runs and loaded ghosts). */
@@ -319,7 +325,10 @@ export class GhostPool {
     const seen = new Set(list.map((e) => e.runId));
     for (const r of this.runs.values()) if (r.daily?.day === day && !seen.has(r.runId)) list.push(entryOf(r));
     // Our own run: the in-memory copy is newest.
-    return list.map((e) => (this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)!) : e));
+    list = list.map((e) => (this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)!) : e));
+    if (this.backend.kind !== 'supabase') return list;
+    await this.resolveNames(list.map((e) => e.ownerId));
+    return list.map((e) => ({ ...e, name: safeName(e.ownerId && this.names.get(e.ownerId)) || e.name }));
   }
 
   /**
@@ -328,7 +337,11 @@ export class GhostPool {
    */
   async dailyFoeRuns(before: number, limit: number, champions?: string[]): Promise<GhostRun[] | null> {
     try {
-      if (this.backend.foeRuns) return await this.backend.foeRuns(before, limit, champions);
+      if (this.backend.foeRuns) {
+        const runs = await this.backend.foeRuns(before, limit, champions);
+        await this.resolveNames(runs.map((r) => r.ownerId));
+        return runs;
+      }
       if (this.backend.kind === 'memory' && !this.loaded) return null;
       return this.backend.kind === 'local' ? await this.backend.load() : this.all();
     } catch (e) {
