@@ -175,7 +175,7 @@ export function showSkillInfo(
     } else if (ult.kind === 'overwind') {
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
-      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage to an enemy within ${ult.radius} of Bolt, +${Math.round(ult.perWind * 100)}% per Wind-Up notch Bolt holds (+${Math.round(ult.perWind * (champ.pet?.wind ?? 0) * 100)}% fully wound), before crits and the target's MR. Bolt rebuilds in ${ult.rebuild}s, ${ult.perPart}s sooner for each of his ${ult.parts} parts Tilly picks up`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage to an enemy within ${ult.radius} of Bolt, before crits and the target's MR. Bolt rebuilds in ${ult.rebuild}s, ${ult.perPart}s sooner for each of his ${ult.parts} parts Tilly picks up`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;

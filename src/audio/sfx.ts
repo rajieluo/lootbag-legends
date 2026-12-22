@@ -433,7 +433,7 @@ const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, Bb4: 4
 const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
-  // Bolt's Wind-Up lunge: a tinny metal bark (two short yips through a resonant filter)
+  // Bolt runs out on Fetch!: a tinny metal bark (two short yips through a resonant filter)
   bark: (a, p) => {
     [0, 0.11].forEach((at) => {
       a.tone({ type: 'square', freq: 520 * p, to: 380 * p, dur: 0.07, gain: 0.08, at, lp: 2200 });

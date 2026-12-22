@@ -778,13 +778,13 @@ var TILLY = {
   body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
   icon: "\u2699\uFE0F",
   auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: "gear" },
-  passive: "Wind-Up: Bolt, her clockwork dog, circles her and winds up a notch with each of her basic attacks, up to 4. Fully wound, he lunges at the enemy once and stays wound; every notch makes Overwind hit harder. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.",
-  ultimate: "Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts, +25% damage per Wind-Up notch, and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.",
+  passive: "Wind-Up: Bolt, her clockwork dog, circles her, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.",
+  ultimate: "Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.",
   armorMult: 1,
   baseArmor: 16,
   baseMr: 20,
   mana: { start: 25, regen: 6, max: 100 },
-  pet: { orbit: 34, spin: 0.5, speed: 420, wind: 4, park: 55, lunge: { speed: 650, base: 8, ap: 0.25 }, bend: 40, bendAmp: 0.25 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, bend: 40, bendAmp: 0.25 },
   skills: [
     {
       name: "Fetch!",
@@ -798,8 +798,8 @@ var TILLY = {
     },
     {
       name: "Rattle",
-      desc: "Rattle (30 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
-      cost: 30,
+      desc: "Rattle (20 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
+      cost: 20,
       cooldown: 4,
       range: 130,
       fx: "rattle",
@@ -815,12 +815,11 @@ var TILLY = {
     charge: 90,
     chargePerAuto: 7,
     radius: 150,
-    damage: { base: 8, ap: 0.2 },
+    damage: { base: 14, ap: 0.35 },
     parts: 3,
     scatter: [120, 240],
     rebuild: 8,
     perPart: 2,
-    perWind: 0.25,
     afterRattle: 0.4
   },
   starter: ["sparkcaster_wand", "garnet_shard"]

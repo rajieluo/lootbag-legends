@@ -82,14 +82,16 @@ describe('Tilly Cogsworth and Bolt', () => {
     expect(hit / sent).toBeGreaterThan(0.85);
   });
 
-  it('Wind-Up: fully wound, Bolt lunges and bites', () => {
-    let lunges = 0, bites = 0;
-    for (const r of fights('lyra')) {
-      lunges += bolt(r.events, 0).filter((e) => e.what === 'lunge').length;
-      bites += r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Wind-Up').length;
-    }
-    expect(lunges).toBeGreaterThan(0);
-    expect(bites).toBeGreaterThan(0);
+  it('Wind-Up: each basic attack that lands gives Tilly mana', () => {
+    const per = CHAMPIONS.tilly.pet!.manaOnHit;
+    expect(per).toBeGreaterThan(0);
+    // Same fight with the bonus on and off: on, she casts more.
+    const casts = (r: ReturnType<typeof simulate>) => r.events.filter((e) => e.kind === 'cast' && e.side === 0).length;
+    const on = fights('lyra').reduce((a, r) => a + casts(r), 0);
+    CHAMPIONS.tilly.pet!.manaOnHit = 0;
+    const off = fights('lyra').reduce((a, r) => a + casts(r), 0);
+    CHAMPIONS.tilly.pet!.manaOnHit = per;
+    expect(on).toBeGreaterThan(off);
   });
 
   it('Gear Toss: some gears bend off Bolt (drawn as kind 3)', () => {

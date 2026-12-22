@@ -834,8 +834,8 @@ export class BattleScene extends Phaser.Scene {
   // ---------- Tilly's clockwork dog, Bolt ----------
 
   /**
-   * Bolt: a small brass dog facing where he runs (or the enemy, when he sits still), with a wind-up key on his back that
-   * turns faster as he winds up, and one pip per notch. His parts after Overwind lie on the floor glinting, and a
+   * Bolt: a small brass dog facing where he runs (or the enemy, when he sits still), with a wind-up key turning on his
+   * back. His parts after Overwind lie on the floor glinting, and a
    * countdown floats under Tilly until he is rebuilt.
    */
   private drawPets(s: Snapshot) {
@@ -868,7 +868,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const next = snaps[j].pets ?? [];
     for (const q of snaps[i].pets ?? []) {
-      const [bx, by, side, state, wind] = q;
+      const [bx, by, side, state] = q;
       const nb = next.find((r) => r[2] === side);
       const x = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? bx + (nb[0] - bx) * k : bx;
       const y = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? by + (nb[1] - by) * k : by;
@@ -876,8 +876,7 @@ export class BattleScene extends Phaser.Scene {
       const foe = this.ballPos((1 - side) as Side);
       const moving = nb && Math.hypot(nb[0] - bx, nb[1] - by) > 3;
       const ang = state >= 1 && moving ? Math.atan2(nb![1] - by, nb![0] - bx) : Math.atan2(foe.y - p.y, foe.x - p.x);
-      const windMax = this.champs[side as Side].pet?.wind ?? 4;
-      this.drawDog(g, p.x, p.y, ang, side as Side, state, wind / windMax, tt);
+      this.drawDog(g, p.x, p.y, ang, side as Side, state, tt);
     }
     for (const sd of [0, 1] as Side[]) {
       const t = this.rebuildText[sd];
@@ -891,16 +890,16 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private drawDog(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, side: Side, state: number, wound: number, tt: number) {
+  private drawDog(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, side: Side, state: number, tt: number) {
     const S = 1.25;
     const c = Math.cos(ang), sn = Math.sin(ang);
     const P = (fx: number, fy: number) => [x + (c * fx - sn * fy) * S, y + (sn * fx + c * fy) * S] as const;
     // Parked, he runs circles round his spot (Roger, Dec 22), so he trots then too.
     const run = state >= 1;
-    // Running out, home or at the enemy: a speed streak behind him; lunging: hot orange.
+    // Running out or home: a speed streak behind him.
     if (state >= 2) {
       const [tx, ty] = P(-30, 0);
-      g.lineStyle(10, state === 3 ? 0xfb923c : 0xfcd34d, 0.25).lineBetween(tx, ty, x, y);
+      g.lineStyle(10, 0xfcd34d, 0.25).lineBetween(tx, ty, x, y);
     }
     g.fillStyle(0x000000, 0.25).fillEllipse(x, y + 10 * S, 30 * S, 9 * S);
     // legs (trot while running)
@@ -933,18 +932,12 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle(SIDE_COLOR[side], 1).fillCircle(...P(15, 3), 2 * S);
     // collar
     g.lineStyle(2, SIDE_COLOR[side], 1).lineBetween(...P(8, -6), ...P(8, 6));
-    // wind-up key on his back: turns faster as he winds up
+    // wind-up key on his back
     const [kx, ky] = P(-3, 0);
-    const spin = tt * (2 + wound * 14);
+    const spin = tt * 6;
     const kc = Math.cos(spin) * 7 * S, ks = Math.sin(spin) * 3 * S;
     g.lineStyle(2.5, 0x5b4214, 1).lineBetween(kx - kc, ky - ks - 6, kx + kc, ky + ks - 6);
     g.fillStyle(0xfcd34d, 1).fillCircle(kx - kc, ky - ks - 6, 3).fillCircle(kx + kc, ky + ks - 6, 3);
-    // wind-up pips
-    const n = this.champs[side].pet?.wind ?? 4;
-    for (let w = 0; w < n; w++) {
-      const on = w < Math.round(wound * n);
-      g.fillStyle(on ? 0xfcd34d : 0x3b2f12, on ? 1 : 0.7).fillCircle(x - (n - 1) * 4 + w * 8, y - 20 * S, 2.6);
-    }
   }
 
   // ---------- Searra's fire ----------
@@ -2413,9 +2406,11 @@ export class BattleScene extends Phaser.Scene {
           sfx.play('rebuilt');
           this.burst(p.x, p.y, 0xfde68a, 10);
           floatText(this, p.x, p.y - 34, 'Bolt is back!', '#fde68a', 20);
-        } else if (e.what === 'fetch') floatText(this, p.x, p.y - 30, 'Woof!', '#fde68a', 18);
+        } else if (e.what === 'fetch') {
+          floatText(this, p.x, p.y - 30, 'Woof!', '#fde68a', 18);
+          sfx.play('bark');
+        }
         else if (e.what === 'recall') floatText(this, p.x, p.y - 30, 'Here, boy!', '#fde68a', 16);
-        else if (e.what === 'lunge') sfx.play('bark');
         break;
       }
       case 'leech': {

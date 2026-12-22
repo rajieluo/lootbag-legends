@@ -1,5 +1,5 @@
 // Tilly matchups vs bots of every champion: `N=20 npx vite-node scripts/tilly.ts` (ROUNDS=1,5,..., FOES=a,b).
-// Prints her win rate per round and foe, fight length, her damage split (gears, Bolt's Wind-Up lunges, Fetch!, Rattle, Overwind),
+// Prints her win rate per round and foe, fight length, her damage split (gears, Fetch!, Rattle, Overwind),
 // and how often Bolt's parts get picked up. Numbers are placeholders (Roger, Dec 15): use this to tune later.
 import { simulate } from '../src/sim/combat';
 import { botBoard } from '../src/game/bot';

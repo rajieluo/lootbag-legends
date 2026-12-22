@@ -129,7 +129,7 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   },
   tilly: {
     stats: [
-      { stat: 'ap', why: "Bolt's lunges, Fetch!, Rattle and Overwind all scale with AP." },
+      { stat: 'ap', why: "Fetch!, Rattle and Overwind all scale with AP." },
       { stat: 'as', why: 'More gears wind Bolt up faster, so he lunges more often.' },
       { stat: 'manaRegen', why: 'More Fetch! and Rattle casts, and Overwind fills sooner.' },
     ],

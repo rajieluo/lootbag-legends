@@ -547,8 +547,6 @@ export interface UltOverwindDef {
   rebuild: number;
   perPart: number;
   /** If Rattle is ready too, it goes first and the burst follows this many seconds later (Roger, Dec 22). */
-  /** Each Wind-Up notch Bolt holds adds this much to the burst (0.15 = +15% per notch); the burst uses them all up (Roger, Dec 22). */
-  perWind: number;
   afterRattle: number;
 }
 
@@ -671,10 +669,11 @@ export interface ChampionDef {
    * headed roughly toward the enemy) bends off him toward the enemy for `bendAmp` more damage.
    */
   pet?: {
-    orbit: number; spin: number; speed: number; wind: number;
+    orbit: number; spin: number; speed: number;
+    /** Wind-Up: mana each of her basic attacks gives her when it lands (Roger, Dec 22; replaced the 4-notch lunge). */
+    manaOnHit: number;
     /** Parked after Fetch!: he runs circles of this radius around his spot. */
     park: number;
-    lunge: { speed: number; base: number; ap: number };
     bend: number; bendAmp: number;
   };
   /** Starting bag id (default 'backpack', 4x3). */
