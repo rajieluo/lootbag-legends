@@ -1792,7 +1792,7 @@ export class BattleScene extends Phaser.Scene {
         continue;
       }
       if (orbit.look === 'staff') {
-        this.drawStaff(g, side, c.x, c.y, tip, ang, 1);
+        this.drawStaff(g, side, c.x, c.y, r, orbit.length * AS, ang, 1, orbit.tangent);
         continue;
       }
       const V = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
@@ -1820,21 +1820,30 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** The Great Sage's staff: red, gold-capped, straight through the body, both ends out to `tip`, with a faint swept trail. */
-  private drawStaff(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number, tip: number, ang: number, alpha: number) {
-    for (const end of [0, Math.PI]) {
-      for (let i = 1; i <= 4; i++) {
-        g.fillStyle(SIDE_COLOR[side], 0.14 * alpha * (1 - i / 5));
-        g.slice(x, y, tip, ang + end - i * 0.1, ang + end - (i - 1) * 0.1, false).fillPath();
-      }
-    }
+  /**
+   * The Great Sage's staff: red and gold-capped. Tangent (Roger, Dec 22): a rod lying against the body's edge at `ang`,
+   * `half` px to the front and back of that point. Otherwise straight through the body, both ends out to r + half.
+   */
+  private drawStaff(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number, r: number, half: number, ang: number, alpha: number, tangent = false) {
     const ux = Math.cos(ang), uy = Math.sin(ang);
-    g.lineStyle(9, 0x450a0a, alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
-    g.lineStyle(6, 0xdc2626, alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
-    g.lineStyle(2, 0xfca5a5, 0.6 * alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
-    for (const k of [1, -1]) {
-      g.lineStyle(10, 0xfbbf24, alpha).lineBetween(x + ux * k * (tip - 14), y + uy * k * (tip - 14), x + ux * k * tip, y + uy * k * tip);
+    // Rod direction and the point it is held at.
+    const dx = tangent ? -uy : ux, dy = tangent ? ux : uy;
+    const cx = tangent ? x + ux * r : x, cy = tangent ? y + uy * r : y;
+    const L = tangent ? half : r + half;
+    const x0 = cx - dx * L, y0 = cy - dy * L, x1 = cx + dx * L, y1 = cy + dy * L;
+    // Faint trail: where the rod was a moment ago.
+    for (let i = 1; i <= 3; i++) {
+      const a = ang - i * 0.12, vx = Math.cos(a), vy = Math.sin(a);
+      const ex = tangent ? -vy : vx, ey = tangent ? vx : vy;
+      const bx = tangent ? x + vx * r : x, by = tangent ? y + vy * r : y;
+      g.lineStyle(8, SIDE_COLOR[side], 0.12 * alpha * (1 - i / 4)).lineBetween(bx - ex * L, by - ey * L, bx + ex * L, by + ey * L);
     }
+    g.lineStyle(9, 0x450a0a, alpha).lineBetween(x0, y0, x1, y1);
+    g.lineStyle(6, 0xdc2626, alpha).lineBetween(x0, y0, x1, y1);
+    g.lineStyle(2, 0xfca5a5, 0.6 * alpha).lineBetween(x0, y0, x1, y1);
+    for (const k of [1, -1]) g.lineStyle(10, 0xfbbf24, alpha).lineBetween(cx + dx * k * (L - 14), cy + dy * k * (L - 14), cx + dx * k * L, cy + dy * k * L);
+    // His grip where the rod meets the body.
+    if (tangent) g.fillStyle(0xc98a3c, alpha).fillCircle(cx, cy, 6);
   }
 
   /** The Great Sage's clones: see-through copies of his token, each spinning its own staff, with an HP ring. Ultimate clones are golden. */
@@ -1868,7 +1877,7 @@ export class BattleScene extends Phaser.Scene {
       v.ring.lineStyle(4, temp ? 0xfbbf24 : SIDE_COLOR[side as Side], 0.35).strokeCircle(0, 0, R);
       v.ring.lineStyle(4, temp ? 0xfde68a : SIDE_COLOR[side as Side], 1).beginPath().arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left).strokePath();
       const orbit = this.champs[side as Side].auto?.orbit;
-      if (orbit) this.drawStaff(g, side as Side, p.x, p.y, R + orbit.length * AS, ang, 0.7);
+      if (orbit) this.drawStaff(g, side as Side, p.x, p.y, R, orbit.length * AS, ang, 0.7, orbit.tangent);
     }
     for (const [id, v] of this.cloneViews) {
       if (seen.has(id)) continue;
@@ -2817,7 +2826,10 @@ export class BattleScene extends Phaser.Scene {
   /** Reach from the edge of the ball (arena units), or null when it reaches anywhere in the arena. */
   private reach(side: Side, slot: number): number | null {
     const champ = this.champs[side];
-    if (slot === ATTACK) return champ.auto?.orbit ? champ.auto.orbit.length : champ.body.attackRange;
+    const o = champ.auto?.orbit;
+    // A tangent rod reaches from the centre to its tips: sqrt(r² + half²), past the body's edge by that minus r.
+    if (slot === ATTACK && o?.tangent) return Math.round(Math.hypot(champ.body.radius, o.length) - champ.body.radius);
+    if (slot === ATTACK) return o ? o.length : champ.body.attackRange;
     if (slot < 2) {
       const sk = champ.skills[slot];
       if (sk.weaponSwing) {

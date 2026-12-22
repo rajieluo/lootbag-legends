@@ -11,7 +11,7 @@ const set = (k: string, f: (v: number) => void) => { const v = num(k); if (v !==
 set('HP', (v) => (S.baseHp = v)); set('HPR', (v) => (S.hpPerRound = v)); set('AD', (v) => (S.baseAd = v));
 set('AS', (v) => (S.attackSpeed = v)); set('LEN', (v) => (S.auto.orbit.length = v)); set('CHG', (v) => (S.ult.charge = v));
 set('CHP', (v) => (S.skills[1].clone.hp = v)); set('CAD', (v) => (S.skills[1].clone.autoAd = v));
-set('T', (v) => (S.skills[0].damage.ad = v)); set('TM', (v) => (S.skills[0].cloneThrust.mult = v)); set('UD', (v) => (S.ult.damage.ad = v));
+set('T', (v) => (S.skills[0].damage.ad = v)); set('TAN', (v) => (S.auto.orbit.tangent = !!v)); set('CCD', (v) => (S.skills[1].cooldown = v)); set('CC', (v) => (S.skills[1].cost = v)); set('AC', (v) => (S.skills[0].cost = v)); set('MR8', (v) => (S.mana.regen = v)); set('TM', (v) => (S.skills[0].cloneThrust.mult = v)); set('UD', (v) => (S.ult.damage.ad = v));
 const N = +(e.N ?? 40);
 const ROUNDS = (e.ROUNDS ?? '1,3,5,7,9,11,13').split(',').map(Number);
 const foes = (e.FOES ?? CHAMPION_LIST.map((c) => c.id).filter((c) => c !== 'sage').join(',')).split(',');

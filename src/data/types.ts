@@ -523,7 +523,7 @@ export interface UltBloomDef {
 /**
  * Thousand Hairs (the Great Sage, Roger's pick to try, Dec 22): `count` short-lived clones pop up in a ring around
  * the enemy (within `range`). Each thrusts at once for damage.base + damage.ad × AD physical, then stands for `life` s,
- * boxing the enemy in and soaking hits like Hair Clone's clones (same HP share).
+ * soaking hits like Hair Clone's clones (same HP share). The enemy breaks out by touching one: it vanishes (Roger, Dec 22).
  */
 export interface UltHairsDef {
   kind: 'hairs';
@@ -573,6 +573,11 @@ export interface OrbitDef {
    * The champion's attackSpeed still counts hits per second, so the staff turns at half that rate.
    */
   ends?: 1 | 2;
+  /**
+   * The Great Sage (Roger, Dec 22): the staff is a rod lying against the body's edge (a tangent at the weapon angle), sticking
+   * out `length` to the front and back of that point. Both ends hit; as the angle turns, the rod circles the body.
+   */
+  tangent?: boolean;
 }
 
 export interface ChampionDef {

@@ -1574,15 +1574,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const { blocked } = takeDamage(foe, amount, t, false, src);
     events.push({ t, kind: 'hit', side, uid: -1, amount, blocked, crit: false, magic: false, skill: name });
   };
-  /** The enemy bounces off clones like off a boulder (no damage); the Great Sage walks through his own. */
+  /** The enemy bounces off Hair Clone's clones like off a boulder (no damage); the Great Sage walks through his own. */
   const bounceOffClones = (f: FighterRt, t: number) => {
     const side = F.indexOf(f) as Side;
-    for (const c of clones) {
+    for (const c of [...clones]) {
       if (c.side === side) continue;
       const dx = f.x - c.x, dy = f.y - c.y;
       const d = Math.hypot(dx, dy);
       const overlap = f.radius + c.r - d;
       if (overlap <= 0) continue;
+      // Thousand Hairs (Roger, Dec 22): the enemy breaks out of the ring by touching a clone, which vanishes
+      // (it isn't destroyed, so no Seventy-Two Changes).
+      if (c.temp) {
+        removeClone(c, t, false);
+        continue;
+      }
       const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
       f.x += nx * overlap;
       f.y += ny * overlap;
@@ -2444,8 +2450,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const a0 = f.wpnAngle;
           f.wpnAngle += (2 * Math.PI * f.champ.attackSpeed * as * TICK) / ends;
           // One hit per end per pass: the next can only land half a turn later (a quarter turn with two ends).
+          // A tangent rod touches a nearby enemy with its front and then its back, well under half a turn apart, so it uses the same quarter turn.
           const gate = Math.PI / ends;
-          if (canTarget && staffSweepHits(f, F[foeSide], a0, f.wpnAngle, orbit.length, ends) && a0 - f.wpnHitAt >= gate) {
+          if (canTarget && weaponHits(f, F[foeSide], a0, f.wpnAngle, orbit) && a0 - f.wpnHitAt >= gate) {
             f.wpnHitAt = f.wpnAngle;
             basicAttack(side, t);
             checkSaves(foeSide, t);
@@ -2454,7 +2461,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           // The swing also hits enemy clones it sweeps over (they take the hit instead of the champion).
           for (const c of clones) {
             if (c.side === side || !clones.includes(c)) continue;
-            if (staffSweepHits(f, c, a0, f.wpnAngle, orbit.length, ends) && a0 - c.swept >= gate) {
+            if (weaponHits(f, c, a0, f.wpnAngle, orbit) && a0 - c.swept >= gate) {
               c.swept = f.wpnAngle;
               hitClone(c, t, () => basicAttack(side, t));
             }
@@ -2466,7 +2473,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
               if (c.side !== side) continue;
               const c0 = c.ang;
               c.ang += (2 * Math.PI * f.champ.attackSpeed * as * cd.spin * TICK) / ends;
-              if (canTarget && F[foeSide].hp > 0 && staffSweepHits(c, F[foeSide], c0, c.ang, orbit.length, ends) && c0 - c.hitAt >= gate) {
+              if (canTarget && F[foeSide].hp > 0 && weaponHits(c, F[foeSide], c0, c.ang, orbit) && c0 - c.hitAt >= gate) {
                 c.hitAt = c.ang;
                 const dmg = Math.round(cd.autoAd * f.ad);
                 const { blocked } = takeDamage(F[foeSide], dmg, t, false, 'auto');
@@ -2904,6 +2911,32 @@ export function orbitSweepHits(
   const hw = d <= foe.radius ? Math.PI : Math.asin(Math.min(1, foe.radius / d));
   const start = (((Math.atan2(dy, dx) - hw - a0) % TAU) + TAU) % TAU;
   return start <= a1 - a0 || start + 2 * hw >= TAU;
+}
+
+/** The ends of a tangent rod (OrbitDef.tangent) on body `f` at angle `ang`, `half` long each way from where it meets the body. */
+export function tangentRod(f: { x: number; y: number; radius?: number; r?: number }, ang: number, half: number): [number, number, number, number] {
+  const R = f.radius ?? f.r ?? 0;
+  const px = f.x + Math.cos(ang) * R, py = f.y + Math.sin(ang) * R;
+  const tx = -Math.sin(ang) * half, ty = Math.cos(ang) * half;
+  return [px - tx, py - ty, px + tx, py + ty];
+}
+
+/** Does an orbiting weapon, turning from a0 to a1 around `f`, hit `foe`? A tangent rod hits when it touches the enemy's body. */
+export function weaponHits(
+  f: { x: number; y: number; radius?: number; r?: number },
+  foe: { x: number; y: number; radius?: number; r?: number },
+  a0: number,
+  a1: number,
+  orbit: { length: number; ends?: number; tangent?: boolean },
+): boolean {
+  if (!orbit.tangent) return staffSweepHits(f, foe, a0, a1, orbit.length, orbit.ends ?? 1);
+  const fr = foe.radius ?? foe.r ?? 0;
+  // Checked at both ends of the tick's turn and halfway, so a fast rod can't skip over a small body.
+  for (const a of [a0, (a0 + a1) / 2, a1]) {
+    const [x0, y0, x1, y1] = tangentRod(f, a, orbit.length);
+    if (segmentHitsCircle(x0, y0, x1, y1, foe.x, foe.y, fr)) return true;
+  }
+  return false;
 }
 
 /** orbitSweepHits for a weapon with `ends` evenly spaced ends (a staff through the body has 2). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { simulate, staffSweepHits, type BattleEvent } from '../src/sim/combat';
+import { simulate, staffSweepHits, tangentRod, weaponHits, type BattleEvent } from '../src/sim/combat';
 import { CHAMPIONS } from '../src/data';
 import type { Board, Placed } from '../src/game/grid';
 
@@ -70,7 +70,7 @@ describe('the Great Sage', () => {
     expect(echoes).toBeGreaterThan(0);
   });
 
-  it('Thousand Hairs: 4 clones ring the enemy, all thrust, and fade after 3s', () => {
+  it('Thousand Hairs: 4 clones ring the enemy, all thrust, and fade within 3s', () => {
     let ults = 0;
     for (const r of fights('brakka')) {
       for (const u of of(r.events, 'ult').filter((e) => e.side === 0)) {
@@ -81,10 +81,40 @@ describe('the Great Sage', () => {
         expect(hits.length).toBeGreaterThan(0);
         for (const c of temps) {
           const gone = of(r.events, 'cloneGone').find((g) => g.id === c.id);
-          if (gone && !gone.broke) expect(gone.t - c.t).toBeCloseTo(3, 1);
+          // Faded at 3s, or vanished sooner when the enemy touched it.
+          if (gone && !gone.broke) expect(gone.t - c.t).toBeLessThanOrEqual(3.05);
         }
       }
     }
     expect(ults).toBeGreaterThan(0);
+  });
+});
+
+describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec 22)', () => {
+  it('the staff lies against his side and touches enemies with either end', () => {
+    const me = { x: 300, y: 300, radius: 32 };
+    // Angle 0: the rod meets the body at its right edge and runs up and down from there.
+    const [x0, y0, x1, y1] = tangentRod(me, 0, 110);
+    expect([x0, x1]).toEqual([332, 332]);
+    expect(Math.abs(y1 - y0)).toBeCloseTo(220);
+    const orbit = { length: 110, ends: 2, tangent: true };
+    expect(weaponHits(me, { x: 340, y: 200, radius: 20 }, 0, 0, orbit)).toBe(true); // near the front end
+    expect(weaponHits(me, { x: 340, y: 400, radius: 20 }, 0, 0, orbit)).toBe(true); // near the back end
+    expect(weaponHits(me, { x: 200, y: 300, radius: 20 }, 0, 0, orbit)).toBe(false); // on the far side
+  });
+
+  it('a Thousand Hairs clone the enemy touches vanishes without setting off Seventy-Two Changes', () => {
+    let vanished = 0;
+    for (const r of fights('brakka', 20)) {
+      const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
+      for (const g of of(r.events, 'cloneGone').filter((e) => temps.has(e.id) && !e.broke)) {
+        const born = of(r.events, 'clone').find((c) => c.id === g.id)!;
+        if (g.t - born.t < 2.9) {
+          vanished++;
+          expect(of(r.events, 'buff').some((b) => b.t === g.t)).toBe(false);
+        }
+      }
+    }
+    expect(vanished).toBeGreaterThan(0);
   });
 });

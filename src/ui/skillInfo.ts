@@ -173,7 +173,7 @@ export function showSkillInfo(
       const v = ult.damage.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)}) per clone`, value: v });
       const each = ult.damage.base + v;
-      total = `${ult.damage.base} base + scaling = ${Math.round(each)} physical damage per clone, ${Math.round(each * ult.count)} for all ${ult.count}, before crits and the target's armor. The clones stay ${ult.life}s and soak hits like Hair Clone's`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(each)} physical damage per clone, ${Math.round(each * ult.count)} for all ${ult.count}, before crits and the target's armor. The clones stay ${ult.life}s and soak hits like Hair Clone's, but one the enemy touches vanishes`;
     } else if (ult.kind === 'bloom') {
       const v = ult.heal.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });
