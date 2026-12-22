@@ -788,7 +788,7 @@ var TILLY = {
   skills: [
     {
       name: "Fetch!",
-      desc: "Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 7 + 25% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP while he stays with her.",
+      desc: "Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 7 + 25% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.",
       cost: 25,
       cooldown: 6,
       range: 300,
