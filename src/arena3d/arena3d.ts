@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { CHAMPIONS, type ChampionDef } from '../data';
 import { TICK, type BattleEvent, type BattleResult, type Snapshot } from '../sim/combat';
-import { instance, loadPack, model, tintMaterial, type Inst } from './assets';
+import { instance, loadChampions, loadPack, model, tintMaterial, type Inst } from './assets';
 import { Batches } from './batch';
 import { ANIM, Fighter, SCALE, SIDE_COLOR, toWorld, type FighterOpts } from './fighter';
+import { Dog } from './dog';
 import { FIRE_ORANGE, FIRE_VIOLET, FireFloor, type FirePalette } from './firefloor';
 import { Fx } from './fx';
 import { RuneRings } from './runes';
@@ -50,9 +51,13 @@ const PROJ_MODEL: Record<string, Record<string, string>> = {
   fizzwick: { 0: 'Proj_Dart' },
   hektor: { 0: 'Proj_Plasma', 3: 'Proj_FieldShot' },
   searra: { 1: FIREBALL },
+  tilly: { 0: 'Proj_Gear', 3: 'Proj_GearWound' },
 };
 const KIND_COLOR: Record<number, number> = { 0: 0xc4b5fd, 1: 0xe879f9, 2: 0xfde047, 3: 0x67e8f9 };
-const SPINS: Record<string, number> = { Proj_Star: 5 };
+const SPINS: Record<string, number> = { Proj_Star: 5, Proj_Gear: 14, Proj_GearWound: 24 };
+/** What Overwind leaves of Bolt, in the order his parts land (Tilly's rules say how many). */
+const PART_MODEL = ['Part_Cog', 'Part_Head', 'Part_Spring', 'Part_Key', 'Part_Leg'];
+const PART_FLIGHT = 0.5;
 
 const lerpAngle = (a: number, b: number, k: number) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * k;
 /** The colours of a tongue of flame, coolest first. */
@@ -130,6 +135,12 @@ export class Arena3D {
   private mirror = false;
   /** A champion with a second form holds its charging pose until this playback time (Dragonborn's drive). */
   private diveUntil: [number, number] = [-1, -1];
+  /** Bolt, for a side that plays Tilly, and his parts on the floor by position. */
+  private dogs: [Dog | null, Dog | null] = [null, null];
+  private parts = new Map<string, { model: string; from: THREE.Vector3; at: number }>();
+  private partCount: [number, number] = [0, 0];
+  /** Jinhou's clones by id. */
+  private clones = new Map<number, Fighter>();
   private lastSpark = 0;
   private shakeAmp = 0;
   private shakeFrom = 0;
@@ -144,7 +155,7 @@ export class Arena3D {
 
   /** Loads what the fight needs, builds the stage and the two fighters. Throws if 3D cannot be shown here. */
   static async create(o: Arena3DOpts): Promise<Arena3D> {
-    await Promise.all([loadPack('champions'), loadPack('props')]);
+    await Promise.all([loadChampions(), loadPack('props')]);
     const scene = new THREE.Scene();
     const stage = await buildStage(scene, o.arena ?? arenaForSeed(o.seed));
     return new Arena3D(o, scene, stage);
@@ -176,6 +187,7 @@ export class Arena3D {
     this.fx = new Fx(this.batches, this.scene);
     const mk = (side: 0 | 1) => new Fighter(this.scene, this.fx, { side, championId: o.champions[side], radius: this.champs[side]?.body.radius ?? 30, ...o.fighters?.[side] });
     this.fighters = [mk(0), mk(1)];
+    for (const side of [0, 1] as const) if (this.champs[side]?.pet) this.dogs[side] = Dog.create(this.scene, side);
 
     // Searra's burning floor: cells stay lit for the rest of the fight.
     this.mirror = o.champions[0] === o.champions[1];
@@ -417,6 +429,9 @@ export class Arena3D {
       }
     }
 
+    this.showDogs(s, s2, a, clock, dt);
+    this.showClones(s, s2, a, now, clock, dt);
+
     // Fizzwick's tar: blobs of it cling to a tarred fighter, and once a mine lights it the fighter is on fire for
     // as long as the burn lasts (more tar, more flames). Searra's fire puts no flames on whoever stands in it:
     // the burning floor says it already.
@@ -561,6 +576,77 @@ export class Arena3D {
     this.runes.finish();
   }
 
+  /** Tilly's Bolt, or what Overwind left of him. */
+  private showDogs(s: Snapshot, s2: Snapshot, a: number, clock: number, dt: number) {
+    for (const side of [0, 1] as const) {
+      const dog = this.dogs[side];
+      if (!dog) continue;
+      const q = s.pets?.find((p) => p[2] === side);
+      if (!q) {
+        dog.hide();
+        continue;
+      }
+      this.partCount[side] = 0;
+      const n = s2.pets?.find((p) => p[2] === side);
+      const near = n && Math.hypot(n[0] - q[0], n[1] - q[1]) < 80;
+      const at = toWorld(V1, near ? q[0] + (n[0] - q[0]) * a : q[0], near ? q[1] + (n[1] - q[1]) * a : q[1], 0);
+      dog.update(at, q[3], toWorld(V2, this.at[1 - side][0], this.at[1 - side][1], 0), clock, dt);
+      this.batches.disc(V1.copy(dog.root.position).setY(0.08), 1.9, 0.06, SIDE_COLOR[side], 0.45);
+      if (dog.running) {
+        // running out or home: dust off his heels
+        const back = dog.root.rotation.y;
+        for (let j = 1; j <= 4; j++) {
+          const d = j * 1.1 + frac(clock * 9) * 1.1;
+          this.batches.ball(V2.set(dog.root.position.x - Math.sin(back) * d, 0.5 + j * 0.12, dog.root.position.z - Math.cos(back) * d), 0.7 + j * 0.2, 0xfde68a, 0.42 - j * 0.08);
+        }
+      }
+    }
+    const lying = new Set<string>();
+    for (const [x, y, side] of s.parts ?? []) {
+      const key = `${side}:${x}:${y}`;
+      lying.add(key);
+      let p = this.parts.get(key);
+      if (!p) {
+        p = { model: PART_MODEL[this.partCount[side]++ % PART_MODEL.length], from: this.dogs[side]?.root.position.clone() ?? toWorld(new THREE.Vector3(), x, y, 0), at: clock };
+        this.parts.set(key, p);
+      }
+      // thrown out of the blast in an arc, then lying there turning slowly until she picks it up
+      const q = Math.min(1, (clock - p.at) / PART_FLIGHT);
+      const to = toWorld(V2, x, y, 0);
+      M1.compose(V1.lerpVectors(p.from, to, q).setY(0.15 + 7 * 4 * q * (1 - q) * 0.7), Q1.setFromEuler(E1.set((1 - q) * 9, clock * 0.9 + x, (1 - q) * 7)), ONE);
+      const pool = this.prop(p.model);
+      if (pool.ok) pool.take(M1, 1.5);
+      if (q >= 1) {
+        const glint = 0.5 + 0.5 * Math.sin(clock * 5 + x);
+        this.batches.disc(toWorld(V1, x, y, 0.08), 2.4, 0.05, SIDE_COLOR[side], 0.5);
+        this.batches.disc(toWorld(V1, x, y, 0.1), 1.9, 0.06, 0xfcd34d, 0.35 + 0.25 * glint);
+      }
+    }
+    for (const key of this.parts.keys()) if (!lying.has(key)) this.parts.delete(key);
+  }
+
+  /** Jinhou's clones: see-through copies of him, each whirling with a staff of its own. */
+  private showClones(s: Snapshot, s2: Snapshot, a: number, now: number, clock: number, dt: number) {
+    const standing = new Set<number>();
+    for (const [x, y, r, side, , ang, id, temp] of s.clones ?? []) {
+      standing.add(id);
+      let f = this.clones.get(id);
+      if (!f) {
+        f = new Fighter(this.scene, this.fx, { side, championId: this.o.champions[side], radius: this.champs[side]?.body.radius ?? 30, ...this.o.fighters?.[side], clone: temp ? 'gold' : 'hair' });
+        this.clones.set(id, f);
+      }
+      const n = s2.clones?.find((c) => c[6] === id);
+      const foe = this.at[1 - side];
+      f.update(x, y, r, toWorld(V2, foe[0], foe[1], 0), 0, n ? lerpAngle(ang, n[5], a) : ang, now, clock, dt, false);
+      this.batches.ring(toWorld(V1, x, y, 0.12), r / SCALE, temp ? 0xfbbf24 : SIDE_COLOR[side], 0.4);
+    }
+    for (const [id, f] of this.clones) {
+      if (standing.has(id)) continue;
+      f.dispose();
+      this.clones.delete(id);
+    }
+  }
+
   /** Start a clip on a fighter. gentle: leave an attack alone while it is still in its first half. */
   private anim(side: number, name: string, gentle = false) {
     const rig = this.fighters[side].rig;
@@ -616,8 +702,9 @@ export class Arena3D {
         fx.breath(here, ang, f.rs, R);
         this.shake(0.4, 0.25);
       });
-    } else if (kind === 'rock' || kind === 'beam' || kind === 'field' || kind === 'swing' || kind === 'dash' || kind === 'vine') {
-      // these show themselves: the rock landing, the beam, field and wave in the snapshots, the swing and dash events
+    } else if (kind === 'rock' || kind === 'beam' || kind === 'field' || kind === 'swing' || kind === 'dash' || kind === 'vine'
+      || kind === 'fetch' || kind === 'rattle' || kind === 'thrust' || kind === 'clone') {
+      // these show themselves: the rock landing, the beam, field and wave in the snapshots, the swing, dash, bolt, thrust and clone events
     } else fx.ring(here, f.rs, f.rs + 2.4, 0xe879f9);
   }
 
@@ -678,6 +765,7 @@ export class Arena3D {
               this.shake(0.7, 0.3);
             }
           }
+          if (e.skill === 'Nip') this.dogs[e.side]?.play('nip', clock);
           // sparks where it lands; small ticks (burns and the like) stay quiet
           if (e.amount >= 4 && !burnTick) fx.impact(target.pos, e.crit ? 0xffdc3c : e.magic ? 0xc88cff : 0xffffff, e.crit);
           break;
@@ -707,6 +795,13 @@ export class Arena3D {
             // Ironclad Challenge: a red war cry and iron thorns around Brakka (the chain is the taunt event)
             fx.challenge(() => f.ground, f.rs, f.rs + (ult.range ?? 220) / SCALE);
             this.shake(0.45, 0.25);
+          } else if (ult?.kind === 'overwind') {
+            // Overwind: Bolt is the one who goes up (the 'bolt' burst event); she only ducks
+          } else if (ult?.kind === 'hairs') {
+            // Thousand Hairs: he somersaults over a burst of gold; the clones pop up around the enemy
+            f.aim(clock, 0.9);
+            fx.ring(() => f.ground, f.rs, f.rs + 6, 0xfcd34d, 0.5);
+            fx.hairs(f.ground, 18);
           } else {
             fx.ring(() => f.ground, f.rs, f.rs + 7, 0xfde047, 0.5);
             fx.burst(f.pos, f.rs + 2.5, 0xfff3b0, 0.3);
@@ -825,6 +920,48 @@ export class Arena3D {
           } else fx.smoke(at, 2, 3, undefined, 0.6); // swapped out for a newer one: it fizzles
           break;
         }
+        case 'thrust': {
+          // from Jinhou or from whichever of his clones stands there
+          const from = toWorld(new THREE.Vector3(), e.x0, e.y0, 0), to = toWorld(new THREE.Vector3(), e.x1, e.y1, 0);
+          let who = this.fighters[e.side], best = who.ground.distanceTo(from), clone = false;
+          for (const c of this.clones.values()) {
+            const d = c.ground.distanceTo(from);
+            if (c.side === e.side && d < best) { who = c; best = d; clone = true; }
+          }
+          who.aim(clock, 0.36);
+          who.rig?.play('thrust', clock);
+          fx.staffThrust(from, to, clone ? 0.75 : 1.15);
+          break;
+        }
+        case 'clone':
+          fx.hairs(toWorld(V1, e.x, e.y, 0), e.temp ? 7 : 12);
+          break;
+        case 'cloneGone':
+          fx.hairs(toWorld(V1, e.x, e.y, 0), e.broke ? 14 : 6);
+          break;
+        case 'buff': {
+          const f = this.fighters[e.side], until = e.t + e.duration;
+          fx.changes(() => f.ground, f.rs, () => this.playNow < Math.min(until, this.o.result.duration - 1e-6) && f.deadAt === null);
+          break;
+        }
+        case 'bolt': {
+          const at = toWorld(new THREE.Vector3(), e.x, e.y, 0), dog = this.dogs[e.side];
+          const c = this.champs[e.side];
+          if (e.what === 'fetch' || e.what === 'recall') dog?.play('bark', clock);
+          else if (e.what === 'rattle') {
+            if (!dog?.shown) break; // he is in pieces
+            dog.play('shake', clock);
+            fx.rattle(at, (c?.skills.find((k) => k.rattle)?.rattle?.radius ?? 130) / SCALE);
+          } else if (e.what === 'burst') {
+            fx.overwind(at, (c?.ult.kind === 'overwind' ? c.ult.radius : 150) / SCALE);
+            this.shake(0.7, 0.3);
+          } else if (e.what === 'part') {
+            fx.brassSparks(at);
+            this.anim(e.side, 'scoop');
+          } else if (e.what === 'rebuilt') fx.brassSparks(at, true);
+          else if (e.what === 'home') fx.ring(() => this.fighters[e.side].ground, this.fighters[e.side].rs + 2, this.fighters[e.side].rs, 0xfde68a, 0.35);
+          break;
+        }
         case 'fire':
           for (const k of e.cells) {
             const key = e.side * 10000 + k;
@@ -905,7 +1042,9 @@ export class Arena3D {
 
   dispose() {
     this.fx.clear();
-    for (const f of this.fighters) f.dispose();
+    for (const f of [...this.fighters, ...this.clones.values()]) f.dispose();
+    this.clones.clear();
+    for (const d of this.dogs) d?.dispose();
     this.batches.dispose();
     this.fire.dispose();
     this.runes.dispose();

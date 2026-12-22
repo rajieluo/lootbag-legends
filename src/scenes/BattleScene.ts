@@ -817,7 +817,6 @@ export class BattleScene extends Phaser.Scene {
     this.clock.setText(`${s.t.toFixed(1)}s`);
     this.drawProjectiles();
     this.drawVines();
-    // Tilly's Bolt has no 3D model yet: he is drawn flat over either arena.
     this.drawPets(s);
     // The 3D arena draws the rest itself.
     if (this.a3) return;
@@ -837,7 +836,7 @@ export class BattleScene extends Phaser.Scene {
   /**
    * Bolt: a small brass dog facing where he runs (or the enemy, when he sits still), with a wind-up key turning on his
    * back. His parts after Overwind lie on the floor glinting, and a
-   * countdown floats under Tilly until he is rebuilt.
+   * countdown floats under Tilly until he is rebuilt. The 3D arena has its own Bolt and parts: only the countdown shows there.
    */
   private drawPets(s: Snapshot) {
     const g = this.petG;
@@ -850,6 +849,7 @@ export class BattleScene extends Phaser.Scene {
     const k = Math.min(1, Math.max(0, f - i));
     const tt = this.elapsed;
     for (const [px, py, side] of snaps[i].parts ?? []) {
+      if (this.in3d(side)) continue;
       const p = this.screen([px, py]);
       const n = (px * 7 + py * 3) % 3;
       const glint = 0.5 + 0.5 * Math.sin(tt * 5 + px);
@@ -870,6 +870,7 @@ export class BattleScene extends Phaser.Scene {
     const next = snaps[j].pets ?? [];
     for (const q of snaps[i].pets ?? []) {
       const [bx, by, side, state] = q;
+      if (this.in3d(side)) continue;
       const nb = next.find((r) => r[2] === side);
       const x = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? bx + (nb[0] - bx) * k : bx;
       const y = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? by + (nb[1] - by) * k : by;
