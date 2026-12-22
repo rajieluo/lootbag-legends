@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_EVEN_FROM, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
@@ -114,9 +114,10 @@ describe('daily opponents from the regular pool', () => {
   });
 
   it('spreads the day over different players before repeating one', () => {
-    const lineup = pickLineup(DAY, runs);
-    const r1to3 = ['1', '2', '3'].map((k) => lineup[k].runId);
-    expect(new Set(r1to3).size).toBe(3);
+    // Brakka has 8 runs here and at most 4 rounds a day, so none of them comes up twice.
+    const brakka = Object.values(pickLineup(DAY, lopsided)).filter((f) => f.championId === 'brakka').map((f) => f.runId);
+    expect(brakka.length).toBeGreaterThan(1);
+    expect(new Set(brakka).size).toBe(brakka.length);
   });
 
   // Eight Brakka runs for every one of another champion, all reaching the last round.
@@ -130,24 +131,48 @@ describe('daily opponents from the regular pool', () => {
     return Array.from({ length: DAILY_ROUNDS }, (_, k) => l[String(k + 1)]?.championId);
   };
 
-  it('spreads champions evenly over the rounds, however lopsided the recorded runs are (Roger: too much Brakka)', () => {
-    for (const day of [FOE_EVEN_FROM, '2027-01-05', DAY]) {
+  it('gives no champion more than 4 rounds a day, however lopsided the recorded runs are (Roger: too much Brakka)', () => {
+    expect(FOE_CHAMPION_CAP).toBe(4);
+    for (let i = 0; i < 20; i++) {
+      const day = new Date(Date.parse(FOE_CAP_FROM) + i * 864e5).toISOString().slice(0, 10);
       const champs = champsOf(day, lopsided);
-      for (const id of new Set(lopsided.map((r) => r.championId))) expect(champs.filter((c) => c === id)).toHaveLength(2);
-      champs.forEach((c, i) => { if (i) expect(c).not.toBe(champs[i - 1]); });
+      expect(champs.every(Boolean)).toBe(true);
+      for (const id of new Set(champs)) expect(champs.filter((c) => c === id).length).toBeLessThanOrEqual(FOE_CHAMPION_CAP);
     }
   });
 
-  it('still fills a round only one champion reached', () => {
+  it('spreads a champion\'s rounds out, never two in a row (Roger)', () => {
+    for (let i = 0; i < 20; i++) {
+      const day = new Date(Date.parse(FOE_CAP_FROM) + i * 864e5).toISOString().slice(0, 10);
+      const champs = champsOf(day, lopsided);
+      champs.forEach((c, k) => expect(champs.slice(k + 1, k + 1 + FOE_CHAMPION_GAP)).not.toContain(c));
+    }
+  });
+
+  it('gives champions equal odds, however many runs each has recorded', () => {
+    const days = 60;
+    const total = new Map<string, number>();
+    for (let i = 0; i < days; i++) {
+      const day = new Date(Date.parse(FOE_CAP_FROM) + i * 864e5).toISOString().slice(0, 10);
+      for (const c of champsOf(day, lopsided)) total.set(c, (total.get(c) ?? 0) + 1);
+    }
+    // 14 rounds over 7 champions: about 2 a day each, Brakka's 8 runs or not.
+    expect(total.size).toBe(7);
+    for (const n of total.values()) {
+      expect(n / days).toBeGreaterThan(1.4);
+      expect(n / days).toBeLessThan(2.6);
+    }
+  });
+
+  it('still fills a round only one champion reached, and counts it toward the cap', () => {
     const short = lopsided.map((r) => (r.championId === 'brakka' ? r : { ...r, rounds: Object.fromEntries(Object.entries(r.rounds).filter(([k]) => Number(k) <= 10)) }));
     const champs = champsOf(DAY, short);
     expect(champs.slice(10)).toEqual(['brakka', 'brakka', 'brakka', 'brakka']);
-    // Brakka has had its share by then, so the earlier rounds go to the others.
     expect(champs.slice(0, 10)).not.toContain('brakka');
   });
 
   it('keeps the old pick for days before the switch, so their leaderboards still replay', () => {
-    expect(champsOf('2026-12-22', lopsided).filter((c) => c === 'brakka').length).toBeGreaterThan(2);
+    expect(champsOf('2026-12-22', lopsided).filter((c) => c === 'brakka').length).toBeGreaterThan(FOE_CHAMPION_CAP);
   });
 
   it('fights the lineup: same board for every player, shown before the fight, and leaderboard replays check out', () => {

@@ -9,9 +9,11 @@
  * picks one run with the day's seed, preferring runs not already used that day. A round no run
  * reached falls back to the day's seeded bot, which is also the same for everyone.
  *
- * From FOE_EVEN_FROM the champion is picked first and the run second (Roger, Dec 22: Brakka appeared too
- * often). Picking among runs alone gave each champion as many rounds as its share of recorded runs, and
- * nearly half of those were Brakka.
+ * From FOE_CAP_FROM each round rolls the champion first, at equal odds however many runs each one has,
+ * then one of that champion's runs. No champion gets more than FOE_CHAMPION_CAP of the day's rounds, and
+ * one that comes up sits out the next FOE_CHAMPION_GAP rounds (Roger, Dec 22: Brakka appeared too often,
+ * common picks should be favored less, picks should be spread out). Before, a champion got
+ * as many rounds as its share of recorded runs, and nearly half of those were Brakka.
  *
  * Dec 16 only (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL): each round faced a board from FOE_ROUND_AHEAD rounds
  * later (Roger, Dec 15: "round 1 plays vs round 2"); Roger found it too hard, so Dec 17 on is back to
@@ -50,11 +52,15 @@ export const FOE_AHEAD_FROM = '2026-12-16';
 export const FOE_AHEAD_UNTIL = '2026-12-17';
 const aheadOn = (day: string) => (day >= FOE_AHEAD_FROM && day < FOE_AHEAD_UNTIL ? FOE_ROUND_AHEAD : 0);
 
+/** Most rounds of a day one champion can be the opponent in (Roger, Dec 22). */
+export const FOE_CHAMPION_CAP = 4;
+/** Rounds between two of the same champion, at least (Roger, Dec 22: spread the picks out). */
+export const FOE_CHAMPION_GAP = 2;
 /**
- * First day whose champions are spread evenly over the rounds. Earlier days keep the old pick, so their
+ * First day with equal champion odds, FOE_CHAMPION_CAP and FOE_CHAMPION_GAP. Earlier days keep the old pick, so their
  * leaderboards still replay. Move it if this ships after that day has begun.
  */
-export const FOE_EVEN_FROM = '2026-12-23';
+export const FOE_CAP_FROM = '2026-12-23';
 
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
@@ -83,20 +89,6 @@ const eligible = (r: GhostRun, before: number) =>
   && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId);
 
 /**
- * The champion for a round: the one with the fewest rounds so far among those with a board there, not
- * the same as the round just picked when there is a choice. The seed settles ties.
- */
-function evenChampion(at: GhostRun[], times: Map<string, number>, last: string | undefined, seed: number): string {
-  const champs = [...new Set(at.map((r) => r.championId))].sort();
-  const count = (id: string) => times.get(id) ?? 0;
-  const least = Math.min(...champs.map(count));
-  const tied = champs.filter((id) => count(id) === least);
-  const others = tied.filter((id) => id !== last);
-  const list = others.length ? others : tied;
-  return list[Math.floor(new Rng(seed).next() * list.length)];
-}
-
-/**
  * Picks the day's lineup from the candidate runs. Pure and order-independent: the same runs and day
  * give the same lineup on every device.
  */
@@ -120,12 +112,11 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   const used = new Set<string>();
   const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && restoreBoard(r.rounds[key].board).board.bags.length > 0;
   const ahead = aheadOn(day);
-  const even = day >= FOE_EVEN_FROM;
+  const capped = day >= FOE_CAP_FROM;
   const times = new Map<string, number>();
-  let last: string | undefined;
   for (let i = 1; i <= DAILY_ROUNDS; i++) {
-    // Even days go from the last round back: few runs get that far, so those rounds have the least choice.
-    const round = even ? DAILY_ROUNDS + 1 - i : i;
+    // Capped days go from the last round back: few runs get that far, so those rounds have the least choice.
+    const round = capped ? DAILY_ROUNDS + 1 - i : i;
     // The latest round from the daily's own up to `ahead` later that some run has a board for.
     let from = round + ahead;
     let at: GhostRun[] = [];
@@ -134,16 +125,27 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
       if (at.length) break;
     }
     if (!at.length) continue;
-    if (even) {
-      const champ = evenChampion(at, times, last, hashSeed(seed, 'foe-champion', round));
-      times.set(champ, (times.get(champ) ?? 0) + 1);
-      last = champ;
+    if (capped) {
+      // Each rule gives way when it would leave nobody: a player's board still beats a bot.
+      const narrow = (ok: (championId: string) => boolean) => {
+        const left = at.filter((r) => ok(r.championId));
+        if (left.length) at = left;
+      };
+      narrow((id) => (times.get(id) ?? 0) < FOE_CHAMPION_CAP);
+      // The nearest round first, so a short choice still avoids two in a row.
+      for (let gap = 1; gap <= FOE_CHAMPION_GAP; gap++) {
+        const near = lineup[String(round + gap)]?.championId;
+        narrow((id) => id !== near);
+      }
+      const champs = [...new Set(at.map((r) => r.championId))].sort();
+      const champ = champs[Math.floor(new Rng(hashSeed(seed, 'foe-champion', round)).next() * champs.length)];
       at = at.filter((r) => r.championId === champ);
     }
     const fresh = at.filter((r) => !used.has(r.runId));
     const list = fresh.length ? fresh : at;
     const r = list[Math.floor(new Rng(hashSeed(seed, 'foe', round)).next() * list.length)];
     used.add(r.runId);
+    times.set(r.championId, (times.get(r.championId) ?? 0) + 1);
     const s = r.rounds[String(from)];
     lineup[String(round)] = { runId: r.runId, championId: r.championId, name: nameOf(r), round: from, wins: s.wins, lives: s.lives, board: s.board };
   }
@@ -201,7 +203,7 @@ export function loadDailyFoes(day: string): Promise<DailyLineup | null> {
       const runs = await ghosts.dailyFoeRuns(
         Date.parse(`${day}T00:00:00Z`), FOE_LIMIT,
         // Only champions the daily can field, so the others' runs don't use up the limit.
-        day >= FOE_EVEN_FROM ? dailyChampions() : undefined,
+        day >= FOE_CAP_FROM ? dailyChampions() : undefined,
       );
       if (!runs) return null;
       const lineup = pickLineup(day, runs);
