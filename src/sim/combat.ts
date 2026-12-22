@@ -419,7 +419,7 @@ interface FighterRt extends FighterStats {
   /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Runic Snare). */
   instantOrbital: boolean;
   /** Spare Parts Kit (Tilly): Overwind's part count and mana per pickup. */
-  spareParts: { parts: number; mana: number } | null;
+  spareParts: { parts: number; mana: number; shield?: boolean } | null;
   /** Tilly: how much of her shield Bolt brought home; it lasts only while he is with her (Fetch! or Overwind takes what is left). */
   boltShield: number;
   /** Orbital Laser: the target circle while it counts down. */
@@ -2980,6 +2980,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
             return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
           });
           dropBoltShield(f);
+          // Spare Parts Kit: the burst also shields her like Bolt's homecoming (hers to keep, he is in pieces).
+          if (f.spareParts?.shield && f.hp > 0) {
+            const sh = fetchShield(f);
+            if (sh > 0) {
+              addShield(f, sh);
+              events.push({ t, kind: 'shield', side, uid: -1, amount: sh });
+            }
+          }
           pet.mode = 'broken';
           pet.run = null;
           pet.spot = null;

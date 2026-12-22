@@ -269,4 +269,17 @@ describe('Spare Parts Kit (Tilly)', () => {
     expect(picks).toBeGreaterThan(0);
     expect(jumps).toBeGreaterThan(0);
   });
+
+  it("Overwind also gives Tilly Fetch!'s shield", () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = simulate(fighter('tilly', ['spare_parts_kit', 'big_staff']), fighter('brakka'), seed);
+      for (const e of r.events) {
+        if (e.kind !== 'bolt' || e.side !== 0 || e.what !== 'burst') continue;
+        expect(r.events.some((x) => x.kind === 'shield' && x.side === 0 && x.t === e.t && x.amount > 0)).toBe(true);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
 });
