@@ -679,7 +679,7 @@ export const SAGE: ChampionDef = {
   baseHp: 90,
   hpPerRound: 9,
   baseAd: 6,
-  attackSpeed: 0.85,
+  attackSpeed: 0.9,
   body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
   icon: '🐒',
   auto: { orbit: { length: 130, look: 'staff', ends: 2, tangent: true }, adRatio: 0.8 },
