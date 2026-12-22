@@ -44,15 +44,16 @@ describe('the Great Sage', () => {
     expect(popped).toBeGreaterThan(0);
   });
 
-  it('Seventy-Two Changes: a destroyed clone heals him and speeds up his staff', () => {
+  it('Seventy-Two Changes: each clone the enemy pops gives +10% attack speed for the rest of the fight (Roger, Dec 22)', () => {
     let seen = 0;
-    for (const r of fights('wren', 20)) {
-      for (const g of of(r.events, 'cloneGone').filter((e) => e.broke && e.side === 0)) {
-        const buff = of(r.events, 'buff').find((b) => b.side === 0 && b.t === g.t);
-        if (!buff) continue; // he was already down
-        expect(buff.as).toBe(0.25);
-        seen++;
-      }
+    for (const foe of ['brakka', 'kesh', 'pebble']) for (const r of fights(foe, 20)) {
+      const buffs = of(r.events, 'buff').filter((b) => b.side === 0);
+      // Stacks only go up, 10% at a time, and each comes with a clone going at that moment.
+      buffs.forEach((b, i) => {
+        expect(b.as).toBeCloseTo(0.1 * (i + 1));
+        expect(of(r.events, 'cloneGone').some((g) => g.t === b.t && g.side === 0)).toBe(true);
+      });
+      seen += buffs.length;
     }
     expect(seen).toBeGreaterThan(0);
   });
@@ -70,7 +71,7 @@ describe('the Great Sage', () => {
     expect(echoes).toBeGreaterThan(0);
   });
 
-  it('Thousand Hairs: 4 clones ring the enemy, all thrust, and fade within 3s', () => {
+  it('Thousand Hairs: 4 clones ring the enemy, all thrust, and fade within 6s', () => {
     let ults = 0;
     for (const r of fights('brakka')) {
       for (const u of of(r.events, 'ult').filter((e) => e.side === 0)) {
@@ -81,8 +82,8 @@ describe('the Great Sage', () => {
         expect(hits.length).toBeGreaterThan(0);
         for (const c of temps) {
           const gone = of(r.events, 'cloneGone').find((g) => g.id === c.id);
-          // Faded at 3s, or vanished sooner when the enemy touched it.
-          if (gone && !gone.broke) expect(gone.t - c.t).toBeLessThanOrEqual(3.05);
+          // Faded at 6s (Roger, Dec 22: was 3s), or vanished sooner when the enemy touched it.
+          if (gone && !gone.broke) expect(gone.t - c.t).toBeLessThanOrEqual(6.05);
         }
       }
     }
@@ -105,7 +106,7 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
     expect(weaponEnd(me, { x: 340, y: 200 }, 0, orbit)).not.toBe(weaponEnd(me, { x: 340, y: 400 }, 0, orbit));
   });
 
-  it('a Thousand Hairs clone vanishes when touched, without setting off Seventy-Two Changes', () => {
+  it('a Thousand Hairs clone vanishes when touched and never heals him', () => {
     let vanished = 0;
     for (const r of fights('brakka', 20)) {
       const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
@@ -113,11 +114,11 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
       for (const g of gone.filter((e) => temps.has(e.id))) {
         expect(g.broke).toBe(false);
         const born = of(r.events, 'clone').find((c) => c.id === g.id)!;
-        if (g.t - born.t < 2.9) vanished++;
+        if (g.t - born.t < 5.9) vanished++;
       }
-      // Every Seventy-Two Changes buff comes from a Hair Clone popping at that moment.
+      // Every Seventy-Two Changes stack comes from a clone the enemy popped at that moment.
       for (const b of of(r.events, 'buff').filter((e) => e.side === 0)) {
-        expect(gone.some((g) => g.t === b.t && g.broke && !temps.has(g.id))).toBe(true);
+        expect(gone.some((g) => g.t === b.t)).toBe(true);
       }
     }
     expect(vanished).toBeGreaterThan(0);
@@ -130,7 +131,9 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
       const r = simulate(me, fighter('lyra', 10), i + 1);
       for (const s of r.snapshots) expect((s.clones ?? []).filter((c) => c[3] === 0).length).toBeLessThanOrEqual(5);
       const born = new Map(of(r.events, 'clone').filter((c) => c.temp).map((c) => [c.id, c.t]));
-      for (const g of of(r.events, 'cloneGone')) if (born.has(g.id) && g.t - born.get(g.id)! > 3.2) lasted++;
+      for (const g of of(r.events, 'cloneGone')) if (born.has(g.id) && g.t - born.get(g.id)! > 6.2) lasted++;
+      // Golden Circlet: every clone gives its attack speed stack the moment it appears.
+      for (const c of of(r.events, 'clone').filter((e) => e.side === 0)) expect(of(r.events, 'buff').some((b) => b.side === 0 && b.t === c.t)).toBe(true);
     }
     expect(lasted).toBeGreaterThan(0);
   });

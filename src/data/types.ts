@@ -696,7 +696,7 @@ export interface ChampionDef {
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Runic Snares takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
   /** Seventy-Two Changes (the Great Sage): when one of his clones is destroyed he heals `heal` × max HP and gets +`as` attack speed for `duration` s. */
-  changes?: { heal: number; as: number; duration: number };
+  changes?: { heal: number; as: number };
   /**
    * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
    * while standing in her fire (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack). Fury Wing's second
