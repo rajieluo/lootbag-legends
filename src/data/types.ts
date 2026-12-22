@@ -129,6 +129,8 @@ export interface ItemDef {
   bladeSheath?: { max: number; swing: number; slash?: number };
   /** Legendary (Kesh): the ultimate resets both skill cooldowns and makes this slot the next skill, free of mana. */
   ultResetSkill?: 0 | 1;
+  /** Legendary (the Great Sage, Roger Dec 22): Thousand Hairs clones never fade (they still pop on touch), and he can have up to `maxClones` clones of both kinds. */
+  circlet?: { maxClones: number };
   /** Each basic attack also fires a second arrow for this share of its damage (no further on-hit effects). */
   splitShot?: number;
   /** Every `every`-th basic attack that lands deals base + ad × AD bonus physical damage. */

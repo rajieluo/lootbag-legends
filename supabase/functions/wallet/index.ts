@@ -1771,6 +1771,20 @@ var ITEMS = [
   },
   {
     kind: "item",
+    id: "golden_circlet",
+    name: "Golden Circlet",
+    rarity: "Legendary",
+    w: 2,
+    h: 3,
+    tags: ["Gem", "Armor"],
+    icon: "\u{1F451}",
+    champion: "sage",
+    desc: "+40 HP. +20 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Unique.",
+    stats: { hp: 40, armor: 20 },
+    circlet: { maxClones: 5 }
+  },
+  {
+    kind: "item",
     id: "spare_parts_kit",
     name: "Spare Parts Kit",
     rarity: "Legendary",

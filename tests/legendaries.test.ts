@@ -23,10 +23,11 @@ const LEGENDARY: Record<string, string> = {
   searra: 'emberheart_crest',
   rex: 'followup_cadence',
   burdock: 'worldtree',
+  sage: 'golden_circlet',
   tilly: 'spare_parts_kit',
 };
-/** Champions whose Legendary isn't in yet (Jinhou's Golden Circlet is in its own PR). */
-const PENDING = new Set(['sage']);
+/** Champions whose Legendary isn't designed yet. */
+const PENDING = new Set<string>([]);
 const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {

@@ -386,6 +386,8 @@ interface FighterRt extends FighterStats {
   rootUntil: number;
   /** Nightfall Kris: the ultimate resets both skills; this slot is cast next. */
   ultResetSkill: 0 | 1 | null;
+  /** Golden Circlet: clone cap across Hair Clone and Thousand Hairs clones, which no longer fade (null = no Circlet). */
+  circletCap: number | null;
   /** Nightfall Kris: the next cast of this skill slot costs no mana. */
   freeSkill: 0 | 1 | null;
   /** Tar Pot on this fighter: moves this much slower until moveSlowUntil, and its next mine hit takes mineAmp more damage. */
@@ -679,6 +681,7 @@ function buildFighter(f: FighterInput): FighterRt {
     rootUntil: -1,
     snareQ: false,
     ultResetSkill: items.find((i) => i.def.ultResetSkill !== undefined)?.def.ultResetSkill ?? null,
+    circletCap: items.find((i) => i.def.circlet)?.def.circlet?.maxClones ?? null,
     freeSkill: null,
     moveSlowPct: 0,
     moveSlowUntil: -1,
@@ -1613,7 +1616,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const f = F[side];
     const cd = f.champ.skills.find((k) => k.clone)?.clone;
     if (!cd) return null;
-    if (!temp) {
+    if (f.circletCap !== null) {
+      // Golden Circlet: one shared cap for both kinds; past it the oldest clone goes (replaced, not popped).
+      const mine = clones.filter((c) => c.side === side);
+      for (let n = mine.length; n >= f.circletCap; n--) removeClone(mine[mine.length - n], t, false);
+    } else if (!temp) {
       const mine = clones.filter((c) => c.side === side && !c.temp);
       for (let n = mine.length; n >= cd.max; n--) removeClone(mine[mine.length - n], t, false);
     }
@@ -2929,7 +2936,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const amount = Math.round((ult.damage.base + ult.damage.ad * f.ad) * (crit ? f.skillCritMult : 1));
           for (let k = 0; k < ult.count; k++) {
             const a = a0 + (k * 2 * Math.PI) / ult.count;
-            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, ult.life);
+            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, f.circletCap !== null ? Infinity : ult.life);
             if (c) cloneThrust(c, amount, t, 'ult', ult.name);
           }
           checkSaves(foeSide, t);
