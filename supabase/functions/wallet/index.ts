@@ -837,7 +837,7 @@ var SAGE = {
   body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
   icon: "\u{1F412}",
   auto: { orbit: { length: 130, look: "staff", ends: 2, tangent: true }, adRatio: 0.8 },
-  passive: "Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP. Each clone the enemy bumps into, ult clones too, makes him attack 10% faster for the rest of the fight. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.",
+  passive: "Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP. Each clone the enemy pops, ult clones too, makes him attack 10% faster for the rest of the fight. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.",
   changes: { heal: 0.04, as: 0.1 },
   ultimate: "Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 5s. A clone the enemy touches bounces it back and vanishes.",
   armorMult: 1,

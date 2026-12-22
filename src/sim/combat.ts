@@ -1570,7 +1570,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // A clone in the way stops the shot and pops (Roger, Dec 22): the enemy never aims at clones, but they stand in the line of fire.
       const body = clones.find((c) => c.side !== q.side && segmentHitsCircle(q.x, q.y, ex, ey, c.x, c.y, c.r));
       if (body) {
-        removeClone(body, t, !body.temp);
+        removeClone(body, t, !body.temp, true);
         continue;
       }
       if (d - target.radius <= step) {
@@ -1596,7 +1596,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (e.kind !== 'cast' && e.kind !== 'ult') continue;
       const caster = F[e.side], owner = F[1 - e.side];
       for (const c of clones.filter((k) => k.side !== e.side)) {
-        if (segmentHitsCircle(caster.x, caster.y, owner.x, owner.y, c.x, c.y, c.r + CLONE_POP_REACH)) removeClone(c, t, !c.temp);
+        if (segmentHitsCircle(caster.x, caster.y, owner.x, owner.y, c.x, c.y, c.r + CLONE_POP_REACH)) removeClone(c, t, !c.temp, true);
       }
     }
   };
@@ -1608,10 +1608,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     events.push({ t, kind: 'buff', side, as: round1(ch.as * f.changesStacks * 100) / 100, duration: 1 });
   };
   /**
-   * A clone goes. `broke`: the enemy popped a Hair Clone (he heals). `touched`: the enemy popped it by bumping into it,
+   * A clone goes. `broke`: the enemy popped a Hair Clone (he heals). `popped`: the enemy popped it (bump, shot or ability),
    * which gives an attack speed stack, ult clones included (Roger, Dec 22), unless Golden Circlet already gave it when it appeared.
+   * Fading or being replaced gives nothing.
    */
-  const removeClone = (c: Clone, t: number, broke: boolean, touched = false) => {
+  const removeClone = (c: Clone, t: number, broke: boolean, popped = false) => {
     if (!clones.includes(c)) return;
     clones = clones.filter((k) => k !== c);
     events.push({ t, kind: 'cloneGone', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), broke });
@@ -1621,7 +1622,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const healed = heal(f, ch.heal * f.maxHp, 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side: c.side, uid: -1, amount: round1(healed) });
     }
-    if (touched && !c.granted) changesStack(c.side, t);
+    if (popped && !c.granted) changesStack(c.side, t);
   };
   /** Drops a clone of `side` at x, y. Hair Clone's clones stay until destroyed (a new one past the cap replaces the oldest). */
   const dropClone = (side: Side, x: number, y: number, t: number, temp: boolean, life = Infinity) => {

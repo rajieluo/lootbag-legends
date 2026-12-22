@@ -44,7 +44,7 @@ describe('the Great Sage', () => {
     expect(popped).toBeGreaterThan(0);
   });
 
-  it('Seventy-Two Changes: each clone the enemy bumps into gives +10% attack speed for the rest of the fight (Roger, Dec 22)', () => {
+  it('Seventy-Two Changes: each clone the enemy pops gives +10% attack speed for the rest of the fight (Roger, Dec 22)', () => {
     let seen = 0;
     for (const foe of ['brakka', 'kesh', 'pebble']) for (const r of fights(foe, 20)) {
       const buffs = of(r.events, 'buff').filter((b) => b.side === 0);
@@ -116,7 +116,7 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
         const born = of(r.events, 'clone').find((c) => c.id === g.id)!;
         if (g.t - born.t < 4.9) vanished++;
       }
-      // Every Seventy-Two Changes stack comes from a clone the enemy touched at that moment.
+      // Every Seventy-Two Changes stack comes from a clone the enemy popped at that moment.
       for (const b of of(r.events, 'buff').filter((e) => e.side === 0)) {
         expect(gone.some((g) => g.t === b.t)).toBe(true);
       }
