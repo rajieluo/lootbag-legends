@@ -5,6 +5,8 @@ import { Rng } from './rng';
 /** Max random turn (radians) when a ball bounces off a wall. */
 export const WALL_JITTER = 0.35;
 export const TICK = 0.05; // seconds
+/** Hair Clone: an enemy skill or ultimate pops clones within this much of the line from the caster to the Great Sage. */
+const CLONE_POP_REACH = 40;
 /** Arena size in arena units. Champions bounce around inside it. */
 export const ARENA = { w: 600, h: 600 };
 export const MAX_TIME = 60;
@@ -753,15 +755,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   /** `sturdy` boulders (Worldspine Core) never break from projectiles; `bounce` overrides the skill's bounce damage. */
   interface Rock { id: number; side: Side; x: number; y: number; r: number; until: number; hits: number; sturdy?: boolean; bounce?: { base: number; maxHp: number } }
   let rocks: Rock[] = [];
-  /** The Great Sage's clones (Hair Clone, Thousand Hairs). `swept`: the enemy's weapon angle when it last hit this clone. */
-  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: [number, number]; swept: [number, number]; until: number; temp: boolean }
+  /** The Great Sage's clones (Hair Clone, Thousand Hairs). One touch pops them: an enemy bump, shot or ability. */
+  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: [number, number]; until: number; temp: boolean }
   let clones: Clone[] = [];
   let cloneIds = 1;
-  /**
-   * While an enemy shot or swing lands on a clone instead of the champion: takeDamage hands the raw damage (no armor or
-   * magic resist) to the clone, and everything else the hit would have done to the champion is undone (hitClone).
-   */
-  let decoy: { owner: FighterRt; amount: number } | null = null;
   let rockIds = 0;
   /** Trapper's Snarebow traps: the enemy touching one is snared (can't move) and the trap is used up. */
   interface Trap { id: number; side: Side; x: number; y: number; r: number; until: number }
@@ -1493,10 +1490,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (wall.hits <= 0) removeRock(wall, t, true);
         continue;
       }
-      // A clone in the way takes the shot instead (the enemy never aims at clones, but they stand in the line of fire).
+      // A clone in the way stops the shot and pops (Roger, Dec 22): the enemy never aims at clones, but they stand in the line of fire.
       const body = clones.find((c) => c.side !== q.side && segmentHitsCircle(q.x, q.y, ex, ey, c.x, c.y, c.r));
       if (body) {
-        hitClone(body, t, () => q.land(t));
+        removeClone(body, t, true);
         continue;
       }
       if (d - target.radius <= step) {
@@ -1512,25 +1509,17 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     projs = keep;
   };
   /**
-   * An enemy shot or swing lands on clone `c` instead of its owner: run the hit as usual, give its raw damage to the clone,
-   * then put the owner back exactly as it was (no damage, stun, slow or shove on the champion) and drop the hit's events.
+   * An enemy skill or ultimate pops the Great Sage's clones in its way (Roger, Dec 22): any clone near the line from the caster to him,
+   * which also covers clones standing next to him when an area hits him. Checks the casts since the last tick.
    */
-  const hitClone = (c: Clone, t: number, hit: () => void) => {
-    const owner = F[c.side];
-    const saved = { ...owner, skillCd: [...owner.skillCd] as typeof owner.skillCd };
-    const n = events.length;
-    decoy = { owner, amount: 0 };
-    try {
-      hit();
-    } finally {
-      const amount = decoy.amount;
-      decoy = null;
-      Object.assign(owner, saved);
-      events.length = n;
-      if (amount > 0) {
-        c.hp -= amount;
-        events.push({ t, kind: 'cloneHit', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), amount: Math.round(amount), left: round1(Math.max(0, c.hp / c.maxHp)) });
-        if (c.hp <= 0) removeClone(c, t, true);
+  let castScan = 0;
+  const popClonesOnCasts = (t: number) => {
+    for (; castScan < events.length; castScan++) {
+      const e = events[castScan];
+      if (e.kind !== 'cast' && e.kind !== 'ult') continue;
+      const caster = F[e.side], owner = F[1 - e.side];
+      for (const c of clones.filter((k) => k.side !== e.side)) {
+        if (segmentHitsCircle(caster.x, caster.y, owner.x, owner.y, c.x, c.y, c.r + CLONE_POP_REACH)) removeClone(c, t, !c.temp);
       }
     }
   };
@@ -1560,8 +1549,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const r = f.champ.body.radius;
     x = Math.min(ARENA.w - r, Math.max(r, x));
     y = Math.min(ARENA.h - r, Math.max(r, y));
-    const hp = cd.hp * f.maxHp;
-    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: [-Infinity, -Infinity], swept: [-Infinity, -Infinity], until: t + life, temp };
+    // One touch pops a clone, so it has no real HP pool (kept at 1 for the drawn ring).
+    const hp = 1;
+    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: [-Infinity, -Infinity], until: t + life, temp };
     clones.push(c);
     events.push({ t, kind: 'clone', side, id: c.id, x: Math.round(x), y: Math.round(y), r, temp });
     return c;
@@ -1574,7 +1564,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const { blocked } = takeDamage(foe, amount, t, false, src);
     events.push({ t, kind: 'hit', side, uid: -1, amount, blocked, crit: false, magic: false, skill: name });
   };
-  /** The enemy bounces off Hair Clone's clones like off a boulder (no damage); the Great Sage walks through his own. */
+  /** The enemy bounces off the Great Sage's clones (no damage), popping them; he walks through his own. */
   const bounceOffClones = (f: FighterRt, t: number) => {
     const side = F.indexOf(f) as Side;
     for (const c of [...clones]) {
@@ -1585,16 +1575,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (overlap <= 0) continue;
       // Thousand Hairs (Roger, Dec 22): a clone the enemy touches bounces it back, then vanishes, so the ring can't trap it
       // (it isn't destroyed, so no Seventy-Two Changes).
-      if (c.temp) removeClone(c, t, false);
-      else {
-        // Bumping into a clone chips it (Roger, Dec 22): enemies that can't sweep clones away still break them by walking into them.
-        const bump = F[c.side].champ.skills.find((k) => k.clone)?.clone?.bump ?? 0;
-        if (bump > 0) {
-          c.hp -= bump * c.maxHp;
-          events.push({ t, kind: 'cloneHit', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), amount: Math.round(bump * c.maxHp), left: round1(Math.max(0, c.hp / c.maxHp)) });
-          if (c.hp <= 1e-9) removeClone(c, t, true);
-        }
-      }
+      // Roger, Dec 22: a clone the enemy bumps into bounces it back and pops. Hair Clone's counts as destroyed (Seventy-Two Changes);
+      // a Thousand Hairs clone just vanishes.
+      removeClone(c, t, !c.temp);
       const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
       f.x += nx * overlap;
       f.y += ny * overlap;
@@ -1723,10 +1706,6 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
    * by 100 / (100 + stat). What's left hits shield first, then HP.
    */
   const takeDamage = (f: FighterRt, amount: number, t: number, magic = false, src: 'auto' | 'skill' | 'ult' | 'thorns' = 'auto', pierceVeil = false) => {
-    if (decoy && f === decoy.owner) {
-      decoy.amount += amount;
-      return { dealt: 0, hpLost: 0, blocked: 0 };
-    }
     const me = totals[F.indexOf(f)];
     const them = totals[1 - F.indexOf(f)];
     if (t <= (pierceVeil ? f.itemStasisUntil : f.stasisUntil)) {
@@ -1773,8 +1752,6 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const f = F[side];
     const foeSide = (1 - side) as Side;
     const foe = F[foeSide];
-    // A hit on a clone reflects nothing.
-    if (decoy) return;
     // Thorns loses ties to damage (Roger, Dec 1): a hit that kills the defender (with no revive left) reflects nothing.
     if (foe.hp <= 0 && !(foe.revive && !foe.revive.used)) return;
     const thorns = foe.thorns + (t <= foe.ultThornsUntil ? foe.ultThorns : 0);
@@ -2406,6 +2383,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     t = round1(t + TICK);
     for (const k of rocks.filter((r) => t >= r.until - 1e-9)) removeRock(k, t, false);
     for (const c of clones.filter((k) => t >= k.until - 1e-9)) removeClone(c, t, false);
+    if (clones.length) popClonesOnCasts(t);
+    else castScan = events.length;
     physics(t);
     if (traps.length) checkTraps(t);
     if (mines.length) checkMines(t);
@@ -2466,15 +2445,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
             checkSaves(foeSide, t);
             checkSaves(side, t);
           }
-          // The swing also hits enemy clones it sweeps over (they take the hit instead of the champion).
-          for (const c of clones) {
-            if (c.side === side || !clones.includes(c)) continue;
-            const ce = weaponEnd(f, c, f.wpnAngle, orbit);
-            if (weaponHits(f, c, a0, f.wpnAngle, orbit) && a0 - c.swept[ce] >= gate) {
-              c.swept[ce] = f.wpnAngle;
-              hitClone(c, t, () => basicAttack(side, t));
-            }
-          }
+          // Spinning melee weapons pass through enemy clones (Roger, Dec 22: spinners cleared them too easily).
           // Hair Clone: each of his clones spins its own staff, slower, for a share of his AD.
           const cd = f.champ.skills.find((k) => k.clone)?.clone;
           if (cd) {

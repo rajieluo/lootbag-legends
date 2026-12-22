@@ -31,18 +31,17 @@ describe('the Great Sage', () => {
     expect(staffHits).toBeGreaterThan(0);
   });
 
-  it("clones take the enemy's shots and swings, at full strength, and the champion takes none of it", () => {
-    let hits = 0;
-    for (const foe of ['wren', 'brakka', 'lyra']) {
+  it('one enemy bump, shot or ability pops a Hair Clone; spinning weapons pass through (Roger, Dec 22)', () => {
+    let popped = 0;
+    for (const foe of ['wren', 'lyra', 'kesh']) {
       for (const r of fights(foe)) {
-        for (const h of of(r.events, 'cloneHit')) {
-          hits++;
-          expect(h.side).toBe(0);
-          expect(h.amount).toBeGreaterThan(0);
-        }
+        const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
+        // Clones have no HP pool any more: nothing chips them, they just pop.
+        expect(of(r.events, 'cloneHit').length).toBe(0);
+        popped += of(r.events, 'cloneGone').filter((g) => g.broke && !temps.has(g.id)).length;
       }
     }
-    expect(hits).toBeGreaterThan(0);
+    expect(popped).toBeGreaterThan(0);
   });
 
   it('Seventy-Two Changes: a destroyed clone heals him and speeds up his staff', () => {
@@ -105,27 +104,21 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
     expect(weaponEnd(me, { x: 340, y: 200 }, 0, orbit)).not.toBe(weaponEnd(me, { x: 340, y: 400 }, 0, orbit));
   });
 
-  it('a Thousand Hairs clone the enemy touches bounces it and vanishes without setting off Seventy-Two Changes', () => {
+  it('a Thousand Hairs clone vanishes when touched, without setting off Seventy-Two Changes', () => {
     let vanished = 0;
     for (const r of fights('brakka', 20)) {
       const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
-      for (const g of of(r.events, 'cloneGone').filter((e) => temps.has(e.id) && !e.broke)) {
+      const gone = of(r.events, 'cloneGone');
+      for (const g of gone.filter((e) => temps.has(e.id))) {
+        expect(g.broke).toBe(false);
         const born = of(r.events, 'clone').find((c) => c.id === g.id)!;
-        if (g.t - born.t < 2.9) {
-          vanished++;
-          expect(of(r.events, 'buff').some((b) => b.t === g.t)).toBe(false);
-        }
+        if (g.t - born.t < 2.9) vanished++;
+      }
+      // Every Seventy-Two Changes buff comes from a Hair Clone popping at that moment.
+      for (const b of of(r.events, 'buff').filter((e) => e.side === 0)) {
+        expect(gone.some((g) => g.t === b.t && g.broke && !temps.has(g.id))).toBe(true);
       }
     }
     expect(vanished).toBeGreaterThan(0);
-  });
-
-  it('bumping into a Hair Clone chips it, three bumps break it', () => {
-    let chipped = 0;
-    for (const foe of ['lyra', 'kesh', 'searra']) for (const r of fights(foe, 20)) {
-      const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
-      for (const h of of(r.events, 'cloneHit')) if (!temps.has(h.id) && h.left < 1) chipped++;
-    }
-    expect(chipped).toBeGreaterThan(0);
   });
 });

@@ -281,8 +281,7 @@ export interface SkillDef {
    * the caster's turn rate, for `autoAd` × AD physical per hit (no lifesteal, on-hit effects or ultimate charge).
    * At most `max` per caster: a new one replaces the oldest.
    */
-  /** `bump`: share of a clone's max HP lost each time the enemy bounces off it. */
-  clone?: { hp: number; max: number; autoAd: number; spin: number; bump?: number };
+  clone?: { max: number; autoAd: number; spin: number };
   /**
    * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
    * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.

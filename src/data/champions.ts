@@ -609,7 +609,7 @@ export const BURDOCK: ChampionDef = {
 /**
  * The Great Sage (Roger, Dec 15; name, passive, ult and Legendary still to pick): a monkey king from Journey to the West.
  * His staff runs through his body and both ends hit as it spins. Ruyi Thrust shoots the staff out at the enemy and every
- * clone nearby thrusts too; Hair Clone drops a stationary clone that soaks the enemy's shots and spins its own staff.
+ * clone nearby thrusts too; Hair Clone drops a stationary clone that pops on one enemy bump, shot or ability and spins its own staff.
  * Roger picked Seventy-Two Changes and Thousand Hairs to try (Dec 22). Sim vs bots (scripts/sage.ts, N=10): r1 63, r5 60, r9 50,
  * r13 45 (54% overall), down from 61% with HP 95, AD 7 and attack speed 0.85. Dec 22 playtest (Roger): the staff became a tangent rod
  * and Thousand Hairs clones vanish when touched (36%), so Hair Clone went 30 mana / 8s -> 20 mana / 5s (Roger: cooldown too long)
@@ -628,7 +628,7 @@ export const SAGE: ChampionDef = {
   body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
   icon: '🐒',
   auto: { orbit: { length: 130, look: 'staff', ends: 2, tangent: true } },
-  passive: 'Seventy-Two Changes: when one of his clones is destroyed, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff lies against his side and both ends hit as it circles him.',
+  passive: 'Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff lies against his side and both ends hit as it circles him.',
   changes: { heal: 0.04, as: 0.25, duration: 2 },
   ultimate: 'Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 3s. A clone the enemy touches bounces it back and vanishes.',
   armorMult: 1,
@@ -648,12 +648,12 @@ export const SAGE: ChampionDef = {
     },
     {
       name: 'Hair Clone',
-      desc: 'Hair Clone (20 mana, 5s cooldown): drop a clone where Jinhou stands, up to 2. Enemies never aim at it, but their shots and spinning weapons hit it if they cross it. It has 25% of his max HP and no armor or magic resist, and spins its own staff for 35% AD. An enemy that bumps into it knocks off a third of its HP.',
+      desc: 'Hair Clone (20 mana, 5s cooldown): drop a clone where Jinhou stands, up to 2. It spins its own staff for 35% AD. Enemies never aim at it, but it pops when the enemy bumps into it or an enemy shot or ability hits it. Spinning weapons pass through.',
       cost: 20,
       cooldown: 5,
       range: 320,
       fx: 'clone',
-      clone: { hp: 0.25, max: 2, autoAd: 0.35, spin: 0.5, bump: 0.34 },
+      clone: { max: 2, autoAd: 0.35, spin: 0.5 },
     },
   ],
   ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 3, damage: { base: 4, ad: 0.4 } },

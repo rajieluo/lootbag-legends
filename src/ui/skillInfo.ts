@@ -35,7 +35,7 @@ export function scalingTag(champ: ChampionDef, slot: number): string {
   if (slot === 2 && champ.ult.kind === 'bloom') return 'AD · Plants';
   if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' || champ.ult.kind === 'demo' || champ.ult.kind === 'hairs' ? 'AD' : 'AP';
   if (champ.skills[slot].weaponSwing) return 'AD · Weapon';
-  if (champ.skills[slot].clone) return 'Max HP · AD';
+  if (champ.skills[slot].clone) return 'AD';
   const d = champ.skills[slot].damage;
   if (!d) return '';
   return (Object.keys(STAT_LABEL) as ScaleKey[]).filter((k) => d[k]).map((k) => STAT_LABEL[k].name).join(' · ');
@@ -173,7 +173,7 @@ export function showSkillInfo(
       const v = ult.damage.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)}) per clone`, value: v });
       const each = ult.damage.base + v;
-      total = `${ult.damage.base} base + scaling = ${Math.round(each)} physical damage per clone, ${Math.round(each * ult.count)} for all ${ult.count}, before crits and the target's armor. The clones stay ${ult.life}s and soak hits like Hair Clone's, but one the enemy touches bounces it back and vanishes`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(each)} physical damage per clone, ${Math.round(each * ult.count)} for all ${ult.count}, before crits and the target's armor. The clones stay ${ult.life}s and pop like Hair Clone's: an enemy bump, shot or ability. A bump also bounces the enemy back`;
     } else if (ult.kind === 'bloom') {
       const v = ult.heal.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });
