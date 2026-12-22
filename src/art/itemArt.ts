@@ -667,6 +667,25 @@ export const ITEM_ART: Record<string, string> = {
     path('M122 122 Q120 108 100 108 Q78 108 78 126 Q78 144 100 150 Q124 156 124 174 Q124 194 100 194 Q78 194 76 178', 'none', `stroke="#15803d" stroke-width="11" stroke-linecap="round"`) +
     line('M100 96 L100 206', '#15803d', 7) +
     spark(158, 40, 12, '#fff6c9') + spark(40, 250, 8, '#fde68a'),
+  spare_parts_kit: // Legendary, Tilly. 2x3: a brass tool box, lid open, spilling gears, a spring and a little dog-head part
+    circ(100, 150, 110, 'rgba(252,211,77,0.14)', NS) +
+    // open lid, tilted back
+    path('M40 112 L58 52 L156 52 L160 112Z', '#8a5a1e') +
+    path('M54 104 L66 62 L148 62 L150 104Z', '#b07a2a', NS) +
+    // the box with a handle and two straps
+    rect(30, 112, 140, 150, '#c98a2e', 10) +
+    rect(30, 112, 140, 18, '#e0a84a', 6) +
+    line('M70 130 L70 262 M130 130 L130 262', '#8a5a1e', 6) +
+    line('M84 96 Q100 80 116 96', '#5b4214', 6) +
+    // gears spilling out of the top
+    circ(78, 104, 26, gold) + circ(78, 104, 9, '#5b4214') +
+    [0, 1, 2, 3, 4, 5, 6, 7].map((k) => rect(75 + Math.cos((k * Math.PI) / 4) * 28 - 4, 101 + Math.sin((k * Math.PI) / 4) * 28 - 4, 8, 8, gold, 2)).join('') +
+    circ(132, 92, 18, goldD) + circ(132, 92, 6, '#5b4214') +
+    // a spring
+    path('M150 150 q14 -6 0 -12 q-14 -6 0 -12 q14 -6 0 -12 q-14 -6 0 -12', 'none', 'stroke="#d1d5db" stroke-width="5" stroke-linecap="round"') +
+    // Bolt's little head part, peeking out of the front
+    circ(100, 206, 26, '#d4a64a') + path('M80 186 L74 166 L92 180Z', '#7c5a1e') + circ(110, 202, 4, '#1f1408') + circ(118, 212, 6, '#b8862e') +
+    spark(160, 40, 12, '#fff6c9') + spark(38, 64, 8, '#fde68a'),
 };
 
 /**
