@@ -68,6 +68,14 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `fizzwick-2` | I'm gonna blow! |
 | `fizzwick-3` | Again. Again! |
 | `fizzwick-4` | Tick tick boom! |
+| `tilly-1` | Bolt, play dead! |
+| `tilly-2` | I can fix him! |
+| `tilly-3` | He's meant to do that! |
+| `tilly-4` | Now, Bolt! |
+| `sage-1` (Jinhou) | One of me was plenty! |
+| `sage-2` (Jinhou) | Guess which! Wrong! |
+| `sage-3` (Jinhou) | Hairs to spare! |
+| `sage-4` (Jinhou) | Surrounded by greatness! |
 | `doom-1` | I. Am. Doom. (Hektor, Doom event) |
 
 ## Pick, win and knockout lines
@@ -142,3 +150,15 @@ Pick plays when you tap a champion on the home screen; knockout when a fighter i
 | `fizzwick-win-2` | Science wins again! |
 | `fizzwick-ko-1` | Ow. Too much boom. |
 | `fizzwick-ko-2` | Back to the workshop... |
+| `tilly-pick-1` | Walkies, Bolt! |
+| `tilly-pick-2` | He only bites on purpose. |
+| `tilly-win-1` | Who's a good boy? Bolt is! |
+| `tilly-win-2` | And no parts left over! |
+| `tilly-ko-1` | Bolt... stay... |
+| `tilly-ko-2` | Bolt, fetch... help... |
+| `sage-pick-1` (Jinhou) | The Great Sage has arrived! |
+| `sage-pick-2` (Jinhou) | Hold my peach. |
+| `sage-win-1` (Jinhou) | I'd bow, but you should. |
+| `sage-win-2` (Jinhou) | Not even one hair out of place. |
+| `sage-ko-1` (Jinhou) | Just a clone... |
+| `sage-ko-2` (Jinhou) | Five hundred years... again? |
