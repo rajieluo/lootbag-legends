@@ -13,7 +13,7 @@ screen opens; these files are not embedded in the page.
 | `victory.m4a` | Drinks on the House | results of a won run, once (after Doom's or Searra's fight if one arrives) |
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |
 
-`bag-late.m4a` is the whole song: it restarts on the beat of its final chord, which keeps ringing under the opening.
+`bag-late.m4a` is the whole song: its opening strum lands where the recording's final chord would, in time.
 
 Each looping file is 0.2 s of the loop's end, the loop itself, then 0.3 s of its start. When you replace one, keep that
 padding and set the exact loop length in `TRACKS`. Level: -16 LUFS, 96 kbps AAC.
