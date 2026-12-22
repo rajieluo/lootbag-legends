@@ -719,18 +719,21 @@ export class BattleScene extends Phaser.Scene {
     for (const side of [0, 1] as Side[]) {
       const b = this.bars[side];
       const x0 = BAR_X, bw = W - 30 - x0, y = b.y + 10;
-      const frac = Math.max(0, s.hp[side] / s.maxHp[side]);
+      const hpNow = Math.max(0, s.hp[side]), shield = Math.max(0, s.shield[side]);
+      // The bar holds max HP, or HP + shield when that is more, so a shield always shows at its true size.
+      const barMax = Math.max(s.maxHp[side], hpNow + shield);
       const manaMax = this.champs[side].mana.max;
       const markThr = s.mark?.[side] ?? 0;
       b.g.draw(`${s.hp[side]}|${s.maxHp[side]}|${s.shield[side]}|${s.mana[side]}|${markThr}`, (g) => {
         g.fillStyle(0x3b1a1a, 1).fillRoundedRect(x0, y, bw, 24, 8);
-        g.fillStyle(C.hp, 1).fillRoundedRect(x0, y, Math.max(0.001, bw * frac), 24, 8);
+        // The shield is a full-height pale block that carries on from the end of the HP (Roger, Dec 22).
+        if (shield > 0) g.fillStyle(C.shieldBar, 1).fillRoundedRect(x0, y, (bw * (hpNow + shield)) / barMax, 24, 8);
+        g.fillStyle(C.hp, 1).fillRoundedRect(x0, y, Math.max(0.001, (bw * hpNow) / barMax), 24, shield > 0 ? { tl: 8, bl: 8, tr: 0, br: 0 } : 8);
         // tick marks every 50 HP, like hearts
         g.fillStyle(0x0e0c16, 0.6);
-        for (let hp = 50; hp < s.maxHp[side]; hp += 50) g.fillRect(x0 + (bw * hp) / s.maxHp[side] - 1, y, 2, 24);
-        if (s.shield[side] > 0) g.fillStyle(C.shield, 0.85).fillRoundedRect(x0, y + 18, bw * Math.min(1, s.shield[side] / s.maxHp[side]), 6, 3);
+        for (let hp = 50; hp < barMax; hp += 50) g.fillRect(x0 + (bw * hp) / barMax - 1, y, 2, 24);
         // Demo and Close's mark: a gold line where the execute kicks in.
-        if (markThr > 0) g.fillStyle(0xfacc15, 1).fillRect(x0 + bw * markThr - 2, y - 3, 4, 30);
+        if (markThr > 0) g.fillStyle(0xfacc15, 1).fillRect(x0 + (bw * markThr * s.maxHp[side]) / barMax - 2, y - 3, 4, 30);
         g.fillStyle(0x1e2a4a, 1).fillRoundedRect(x0, y + 28, bw, 8, 4);
         g.fillStyle(0x60a5fa, 1).fillRoundedRect(x0, y + 28, Math.max(0.001, (bw * s.mana[side]) / manaMax), 8, 4);
       });
