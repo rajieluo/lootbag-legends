@@ -17,8 +17,6 @@ export interface Track {
   file: string;
   /** Exact loop length in seconds (the whole length for a `once` track, which has no padding). */
   loop: number;
-  /** Seconds played once before the loop begins. */
-  intro?: number;
   /** Plays through once and stops. */
   once?: boolean;
   /** Sound effect played instead when the file can't be loaded. */
@@ -32,7 +30,7 @@ export interface Track {
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
   bagEarly: { file: 'bag-early.m4a', loop: 41.53848073 }, // "Room for One More"
-  bagLate: { file: 'bag-late.m4a', intro: 19.55718821, loop: 32.8324263 }, // "Fiddler's Pockets"
+  bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
   // Lower than the rest, so hits and skills stay clear over it.
   fight: { file: 'fight.m4a', loop: 48, gain: 0.7 }, // "The Arena Roars"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
@@ -58,11 +56,6 @@ export const LEAD = 0.2;
 const GAIN = 0.2;
 const FADE = 0.8;
 const DUCKED = 0.35;
-
-/** Where a track is after playing for some seconds: through its intro once, then round its loop. */
-export function positionAfter({ intro = 0, loop }: Pick<Track, 'intro' | 'loop'>, seconds: number) {
-  return seconds < intro ? seconds : intro + ((seconds - intro) % loop);
-}
 
 interface Playing { mood: Mood; src: AudioBufferSourceNode; gain: GainNode; startedAt: number }
 
@@ -146,7 +139,7 @@ class Music {
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
-    const { intro = 0, loop, once, fallback, noDuck, gain: loudness = 1 } = TRACKS[mood];
+    const { loop, once, fallback, noDuck, gain: loudness = 1 } = TRACKS[mood];
     if (!buf) {
       if (fallback) sfx.play(fallback);
       if (once) this.done.add(mood);
@@ -157,8 +150,8 @@ class Music {
     src.buffer = buf;
     if (!once) {
       src.loop = true;
-      src.loopStart = LEAD + intro;
-      src.loopEnd = LEAD + intro + loop;
+      src.loopStart = LEAD;
+      src.loopEnd = LEAD + loop;
     }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
@@ -183,7 +176,7 @@ class Music {
     if (!p) return;
     this.now = null;
     const t = ctx.currentTime;
-    this.position[p.mood] = positionAfter(TRACKS[p.mood], t - p.startedAt);
+    this.position[p.mood] = (t - p.startedAt) % TRACKS[p.mood].loop;
     p.gain.gain.cancelScheduledValues(t);
     p.gain.gain.setTargetAtTime(0, t, FADE / 4);
     p.src.stop(t + FADE * 1.5);

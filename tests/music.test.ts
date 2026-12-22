@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD, SCENE_MOOD, TRACKS, bagMood, positionAfter } from '../src/audio/music';
+import { LEAD, SCENE_MOOD, TRACKS, bagMood } from '../src/audio/music';
 
 const files = import.meta.glob('../public/music/*.m4a', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const sources = import.meta.glob(['../src/main.ts', '../src/scenes/*.ts'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -21,12 +21,7 @@ describe('music', () => {
     expect(uri).toMatch(/^data:/);
     const b = bytes(uri);
     expect(b.length).toBeLessThan(1_000_000);
-    expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + (t.intro ?? 0) + t.loop + 0.2);
-  });
-
-  it('a track plays its intro once, then stays in its loop', () => {
-    expect([5, 19, 20, 49, 50, 80].map((s) => positionAfter({ intro: 20, loop: 30 }, s))).toEqual([5, 19, 20, 49, 20, 20]);
-    expect(positionAfter({ loop: 30 }, 65)).toBe(5);
+    expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + t.loop + 0.2);
   });
 
   it('the bag screen changes tune after round 7', () => {
