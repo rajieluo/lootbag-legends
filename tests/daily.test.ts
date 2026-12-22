@@ -288,7 +288,7 @@ describe('daily challenge', () => {
         expect(dailyRunProblem(structuredClone(ghosts.get(run.runId!)!), d), `${t} ${d.championId} player ${p}`).toBeNull();
       }
     }
-  });
+  }, 90_000); // Plays 50+ whole runs: 17 to 27 s on a CI runner, so the default 20 s limit fails it at random.
 
   it('keeps its own save slot, one try a day, and a streak', () => {
     const normal = newRun(9);
