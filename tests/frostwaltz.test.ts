@@ -5,6 +5,7 @@ import { cellCount } from '../src/game/grid';
 import type { Board, Placed } from '../src/game/grid';
 
 // Frostwaltz Fan (Roger, Dec 1): the mage Specter Waltz. Skills and the ultimate can crit, and those crits deal 2x.
+// Dec 22 (Roger): 2x needs another crit item in the bag; the Fan alone crits for 1.5x.
 const board = (champ: string, extra: string[]): Board => ({
   bags: [],
   items: [...CHAMPIONS[champ].starter, ...extra].map((d, i): Placed => ({ uid: i + 1, defId: d, x: i * 3, y: 20, rot: 0 })),
@@ -34,12 +35,25 @@ describe('Frostwaltz Fan', () => {
     expect(cellCount('frostwaltz_fan')).toBe(7);
   });
 
-  it('turns on skill crits with 2x skill crit damage, but leaves basic attack crits at 1.75x', () => {
-    const st = computeStats('kesh', 6, board('kesh', ['frostwaltz_fan']));
-    expect(st.skillCrit).toBe(true);
-    expect(st.skillCritMult).toBe(2);
-    expect(st.critMult).toBe(BASE_CRIT_MULT);
-    expect(st.ap).toBeGreaterThanOrEqual(15);
+  it('turns on skill crits: 1.5x as the only crit item, 2x with another one, basic attack crits stay 1.75x', () => {
+    // Lyra starts without a crit item.
+    const alone = computeStats('lyra', 6, board('lyra', ['frostwaltz_fan']));
+    expect(alone.skillCrit).toBe(true);
+    expect(alone.skillCritMult).toBe(1.5);
+    expect(alone.critMult).toBe(BASE_CRIT_MULT);
+    expect(alone.ap).toBeGreaterThanOrEqual(15);
+    for (const other of ['agility_cloak', 'lucky_coin', 'zephyr_charm', 'boundless_orb', 'frostwaltz_fan'])
+      expect(computeStats('lyra', 6, board('lyra', ['frostwaltz_fan', other])).skillCritMult).toBe(2);
+    // An item without crit chance does not count, and crit builds without the Fan are unchanged.
+    expect(computeStats('lyra', 6, board('lyra', ['frostwaltz_fan', 'sparkcaster_wand'])).skillCritMult).toBe(1.5);
+    expect(computeStats('lyra', 6, board('lyra', ['boundless_orb'])).skillCritMult).toBe(BASE_CRIT_MULT);
+    // Kesh's starting Nimble Cloak counts.
+    expect(computeStats('kesh', 6, board('kesh', ['frostwaltz_fan'])).skillCritMult).toBe(2);
+  });
+
+  it('deals those multipliers in a fight', () => {
+    expect(critRatio('lyra', ['frostwaltz_fan'], (s) => s === 'Arcane Lance')).toBeCloseTo(1.5, 1);
+    expect(critRatio('lyra', ['frostwaltz_fan', 'agility_cloak'], (s) => s === 'Arcane Lance')).toBeCloseTo(2, 1);
   });
 
   it('crit damage does not stack: Specter Waltz and the Fan together still crit skills for 2x', () => {

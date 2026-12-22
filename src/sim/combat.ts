@@ -231,7 +231,7 @@ export interface FighterStats {
   mr: number;
   crit: number;
   critMult: number;
-  /** Crit damage for skills and the ultimate: the higher of critMult and a skillCritMult item (Frostwaltz Fan). */
+  /** Crit damage for skills and the ultimate: the higher of critMult and a skillCritMult item (Frostwaltz Fan, which drops to 1.5x as the only crit item). */
   skillCritMult: number;
   lifesteal: number;
   regen: number;
@@ -504,6 +504,9 @@ function buildFighter(f: FighterInput): FighterRt {
   }
   // Skill and ult crits use the best crit damage available (Specter Waltz's 2x applies to them too).
   st.skillCritMult = Math.max(st.skillCritMult, st.critMult);
+  // Frostwaltz Fan as the only crit item: its skill crits deal less than the base crit damage.
+  const critItems = items.filter((i) => i.def.stats?.crit);
+  if (critItems.length === 1 && critItems[0].def.skillCritMultAlone) st.skillCritMult = critItems[0].def.skillCritMultAlone;
   st.ap = Math.round(st.ap);
   // Arsenal (Varrie): AD for each different Weapon in the bag.
   if (champ.arsenal) {

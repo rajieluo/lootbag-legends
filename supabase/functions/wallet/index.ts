@@ -2019,10 +2019,11 @@ var ITEMS = [
     h: 3,
     tags: ["Magic"],
     icon: "\u{1FAAD}",
-    desc: "+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 2x. Unique.",
+    desc: "+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 1.5x, or 2x with another crit item. Unique.",
     stats: { ap: 20, crit: 0.3, haste: 16, armor: 30 },
     skillCrit: true,
     skillCritMult: 2,
+    skillCritMultAlone: 1.5,
     critToSkills: true
   },
   // Magic resist
