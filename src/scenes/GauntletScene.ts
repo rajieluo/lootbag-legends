@@ -84,7 +84,7 @@ export class GauntletScene extends Phaser.Scene {
       '⚔️  Split rounds: one champion shops and fights, then the other',
       '🤝  Together rounds (3, 9, 15): see the opponent, pick who fights. Each may give the other one item',
       `👑  Bosses at rounds ${BOSS_ROUNDS.join(', ')}: pick who fights. A boss loss costs 2 lives`,
-      `❤️  ${GAUNTLET_LIVES} lives and one purse, shared. Both champions earn income every round`,
+      `❤️  ${GAUNTLET_LIVES} lives, shared. Each champion has its own gold and earns its own income`,
     ];
     rules.forEach((r) => {
       const t = text(this, EDGE + 10, y, r, 20, INK.main, { wordWrap: { width: FULL - 20 }, lineSpacing: 2 });

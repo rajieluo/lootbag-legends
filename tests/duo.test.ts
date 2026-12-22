@@ -42,11 +42,12 @@ describe('Duo Gauntlet rounds', () => {
 describe('Duo Gauntlet run', () => {
   beforeEach(() => store.clear());
 
-  it('starts two champions with their own starters and shops, one purse and 15 shared lives', () => {
+  it('starts two champions with their own starters, shops and gold, and 15 shared lives', () => {
     const run = newDuoRun(1, ['brakka', 'lyra'], { day: DAY });
     expect(run.mode).toBe('gauntlet');
     expect(run.lives).toBe(GAUNTLET_LIVES);
-    expect(run.gold).toBe(START_GOLD * 2);
+    expect(run.gold).toBe(START_GOLD);
+    expect(run.duo.other.gold).toBe(START_GOLD);
     expect(run.championId).toBe('brakka');
     expect(run.duo.other.championId).toBe('lyra');
     expect(run.duo.other.board.items.length).toBeGreaterThan(0);
@@ -54,7 +55,7 @@ describe('Duo Gauntlet run', () => {
     expect(() => newDuoRun(1, ['kesh', 'kesh'])).toThrow();
   });
 
-  it('switching tabs swaps the champion, bag, storage and shop but keeps gold and lives', () => {
+  it('switching tabs swaps the champion, bag, storage, shop and gold (separate purses, Roger Dec 22) but keeps lives', () => {
     const run = newDuoRun(2, ['brakka', 'lyra'], { day: DAY });
     const brakkaBoard = run.board, lyraShop = run.duo.other.shop;
     run.target = 'colossus_maul';
@@ -63,11 +64,13 @@ describe('Duo Gauntlet run', () => {
     expect(run.championId).toBe('lyra');
     expect(run.shop).toBe(lyraShop);
     expect(run.target).toBeUndefined();
-    expect(run.gold).toBe(17);
+    expect(run.gold).toBe(START_GOLD);
+    expect(run.duo.other.gold).toBe(17);
     expect(run.duo.other.board).toBe(brakkaBoard);
     showChampion(run, 'brakka');
     expect(run.championId).toBe('brakka');
     expect(run.target).toBe('colossus_maul');
+    expect(run.gold).toBe(17);
   });
 
   it('split rounds play both champions against different opponents; each lost fight costs a life', () => {
@@ -82,26 +85,31 @@ describe('Duo Gauntlet run', () => {
 
   it('pays both champions a normal income, plus win gold per fight won', () => {
     const run = newDuoRun(4, ['brakka', 'kesh'], { day: DAY });
-    const g0 = run.gold;
+    const g0 = run.gold, k0 = run.duo.other.gold;
     playRound(run, true);
-    // Spoils come out of the income (Gauntlet rule), the rest is 2 incomes + 2 win gold.
+    // Each purse gets its own income and its own win gold; spoils come out of the first champion's income.
     const spoilsCost = run.spoils ? run.spoils.gold + 1 : 0;
-    expect(run.gold - g0).toBe(2 * incomeFor(2) + 2 - spoilsCost);
+    expect(run.championId).toBe('brakka');
+    expect(run.gold - g0).toBe(incomeFor(2) + 1 - spoilsCost);
+    expect(run.duo.other.gold - k0).toBe(incomeFor(2) + 1);
   });
 
   it('together rounds: one fighter, and one extra income for each of the next two rounds', () => {
     const run = newDuoRun(5, ['brakka', 'lyra'], { day: DAY });
     run.round = 3;
-    expect(duoIncome(run)).toEqual({ income: 2 * incomeFor(4), bonus: incomeFor(4) });
-    const g0 = run.gold;
+    const half = Math.ceil(incomeFor(4) / 2);
+    expect(duoIncome(run)).toEqual({ income: incomeFor(4), bonus: half });
+    const g0 = run.gold, l0 = run.duo.other.gold;
     const fights = playRound(run, false, 'lyra');
     expect(fights).toHaveLength(1);
     expect(fights[0].champions[0]).toBe('lyra');
     expect(run.lives).toBe(GAUNTLET_LIVES - 1);
     const spoils = (r: typeof run) => (r.spoils ? r.spoils.gold + 1 : 0);
-    expect(run.gold - g0).toBe(3 * incomeFor(4) - spoils(run));
+    // The bonus (one income) is split between the two purses.
+    expect(run.gold - g0).toBe(incomeFor(4) + half - spoils(run));
+    expect(run.duo.other.gold - l0).toBe(incomeFor(4) + half);
     // Round 4 (split) still pays the bonus, round 5 doesn't.
-    expect(duoIncome(run).bonus).toBe(incomeFor(5));
+    expect(duoIncome(run).bonus).toBe(Math.ceil(incomeFor(5) / 2));
     playRound(run, true);
     expect(duoIncome(run).bonus).toBe(0);
   });
@@ -236,7 +244,9 @@ describe('Duo Gauntlet item gives', () => {
     expect(second.ghost?.runId ?? 'bot').not.toBe(first.ghost?.runId ?? 'x');
     expect(recordDuoFight(back, second).done).toBe(true);
     expect(back.round).toBe(2);
-    expect(back.gold).toBe(g0 + 2 * incomeFor(2) + 1);
+    // Kesh lost (income only), Lyra won (income + win gold).
+    expect(back.gold).toBe(g0 + incomeFor(2));
+    expect(back.duo.other.gold).toBe(START_GOLD + incomeFor(2) + 1);
     expect(back.duo.turn).toBeUndefined();
     expect(back.championId).toBe('kesh');
   });

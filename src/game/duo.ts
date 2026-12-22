@@ -23,6 +23,9 @@ export interface DuoSlot {
   bench: Owned[];
   shop: Offer[];
   target?: string;
+  /** Each champion's own gold (Roger, Dec 22: separate money pools) and rerolls this round. */
+  gold: number;
+  rerolls: number;
 }
 
 /** An item one champion gave the other this round (it can be taken back until the fight starts). */
@@ -44,8 +47,6 @@ export interface DuoState {
   bonus?: number;
   /** Split rounds (Roger, Dec 22): 1 once the first champion has shopped and fought; the second shops and fights next. */
   turn?: number;
-  /** Fights won so far this round (each pays win gold when the round settles). */
-  roundWins?: number;
   /** Split rounds: the ghost the first champion met, so the second never meets it too. */
   avoid?: string[];
 }
@@ -53,17 +54,18 @@ export interface DuoState {
 export type DuoRun = RunState & { duo: DuoState };
 export const isDuo = (run: RunState | null | undefined): run is DuoRun => !!run?.duo;
 
-/** A new Duo Gauntlet run: both champions' starters and shops, one purse (both starting golds), 15 shared lives. */
+/** A new Duo Gauntlet run: both champions' starters, shops and starting gold (each its own purse), 15 shared lives. */
 export function newDuoRun(seed: number, champions: [string, string], opts: { day?: string } = {}): DuoRun {
   if (champions[0] === champions[1]) throw new Error('A duo needs two different champions');
   const run = newRun(seed, champions[0], { mode: 'gauntlet', day: opts.day ?? dayKey() });
   run.lives = GAUNTLET_LIVES;
-  run.gold = START_GOLD * 2;
   const other: DuoSlot = {
     championId: champions[1],
     board: starterBoard(() => nextUid(run), champions[1]),
     bench: [],
     shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
+    gold: START_GOLD,
+    rerolls: 0,
   };
   const duo = Object.assign(run, { duo: { order: [...champions] as [string, string], other } });
   // The second champion's shop rolls for its own champion.
@@ -74,11 +76,16 @@ export function newDuoRun(seed: number, champions: [string, string], opts: { day
 /** Swaps the champion on screen with the parked one. */
 export function swapChampion(run: DuoRun): void {
   const o = run.duo.other;
-  const here: DuoSlot = { championId: run.championId, board: run.board, bench: run.bench, shop: run.shop, ...(run.target ? { target: run.target } : {}) };
+  const here: DuoSlot = {
+    championId: run.championId, board: run.board, bench: run.bench, shop: run.shop, gold: run.gold, rerolls: run.rerolls,
+    ...(run.target ? { target: run.target } : {}),
+  };
   run.championId = o.championId;
   run.board = o.board;
   run.bench = o.bench;
   run.shop = o.shop;
+  run.gold = o.gold ?? 0;
+  run.rerolls = o.rerolls ?? 0;
   if (o.target) run.target = o.target;
   else delete run.target;
   run.duo.other = here;
@@ -171,7 +178,7 @@ export function duoFight(run: DuoRun, fighter?: string): BattleSetup {
   }
   const id = turnChampion(run);
   showChampion(run, id);
-  return fight(run, true, { salt: duoSlotOf(run, id), avoid: run.duo.avoid ?? [], noInterest: (run.duo.turn ?? 0) > 0 });
+  return fight(run, true, { salt: duoSlotOf(run, id), avoid: run.duo.avoid ?? [], });
 }
 
 /**
@@ -181,7 +188,8 @@ export function duoFight(run: DuoRun, fighter?: string): BattleSetup {
  */
 export function recordDuoFight(run: DuoRun, setup: BattleSetup): { done: boolean } {
   showChampion(run, setup.champions[0]);
-  if (recordFight(run, setup)) run.duo.roundWins = (run.duo.roundWins ?? 0) + 1;
+  // Win gold goes straight to the champion that won (each has its own purse).
+  if (recordFight(run, setup)) run.gold += winGold(run);
   if (duoKind(run) === 'split' && (run.duo.turn ?? 0) === 0 && !isOver(run)) {
     run.duo.turn = 1;
     run.duo.avoid = setup.ghost ? [setup.ghost.runId] : [];
@@ -193,15 +201,13 @@ export function recordDuoFight(run: DuoRun, setup: BattleSetup): { done: boolean
 }
 
 /**
- * Settles a Duo Gauntlet round once its fights have played: both champions' income into the shared purse,
- * win gold per fight won, a together round's bonus income, upgrades, spoils and both shops.
+ * Settles a Duo Gauntlet round once its fights have played: each champion's own income into its own purse
+ * (plus half a together round's bonus each), upgrades, spoils and both shops.
  */
 function finishDuoRound(run: DuoRun): void {
   const kind = duoKind(run);
-  const wins = run.duo.roundWins ?? 0;
   run.duo.gifts = undefined;
   run.duo.turn = undefined;
-  run.duo.roundWins = undefined;
   run.duo.avoid = undefined;
   showChampion(run, run.duo.order[0]);
   if (isOver(run)) return;
@@ -210,14 +216,19 @@ function finishDuoRound(run: DuoRun): void {
   const bonusPaid = (run.duo.bonus ?? 0) > 0;
   if (bonusPaid) run.duo.bonus! -= 1;
   run.round++;
-  run.rerolls = 0;
-  const both = [run, run.duo.other];
-  for (const c of both) grantUpgrades(c.championId, run.round, c.board);
-  const coins = both.reduce((s, c) => s + c.board.items.reduce((t, i) => t + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0), 0);
-  const income = incomeFor(run.round);
+  const pay = incomeFor(run.round) + (bonusPaid ? bonusShare(run.round) : 0);
+  const both: DuoSlot[] = [run, run.duo.other];
+  for (const c of both) {
+    grantUpgrades(c.championId, run.round, c.board);
+    c.rerolls = 0;
+    c.gold += pay + c.board.items.reduce((t, i) => t + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0);
+  }
+  // Spoils go to the champion on screen (the first one), and come out of its income.
   const spoils = run.test ? undefined : spoilsFor(run);
-  run.gold += 2 * income + (bonusPaid ? income : 0) + coins + wins * winGold(run) - (spoils ? PRICE[spoils.tier] : 0);
-  if (spoils) run.spoils = spoils;
+  if (spoils) {
+    run.gold -= PRICE[spoils.tier];
+    run.spoils = spoils;
+  }
   rollShop(run);
   withOther(run, () => rollShop(run));
 }
@@ -240,11 +251,13 @@ export function togetherFoe(run: DuoRun): PoolSlot {
 }
 let foeCache: { key: string; foe: PoolSlot } | null = null;
 
-/** What the next round pays, for the shop's income line: both incomes, plus a together round's bonus if one is due. */
+/** A together round's bonus: one normal income per round, split between the two purses (rounded up). */
+const bonusShare = (round: number) => Math.ceil(incomeFor(round) / 2);
+
+/** What the next round pays EACH champion, for the shop's income line: its income, plus its share of a together bonus. */
 export function duoIncome(run: DuoRun): { income: number; bonus: number } {
-  const next = incomeFor(run.round + 1);
   const bonusNext = duoKind(run) === 'together' || (run.duo.bonus ?? 0) > 0;
-  return { income: 2 * next, bonus: bonusNext ? next : 0 };
+  return { income: incomeFor(run.round + 1), bonus: bonusNext ? bonusShare(run.round + 1) : 0 };
 }
 
 const shortName = (id: string) => CHAMPIONS[id]?.name.split(' ')[0] ?? id;

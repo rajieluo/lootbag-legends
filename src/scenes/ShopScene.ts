@@ -1093,7 +1093,8 @@ export class ShopScene extends Phaser.Scene {
       L(icon);
       // Split rounds (Roger, Dec 22): one champion's turn at a time, so the other tab says "next" or "done".
       const split = duoKind(run) === 'split';
-      const label = !on && split ? ((run.duo.turn ?? 0) === 0 ? 'next' : 'done') : CHAMPIONS[id].name.split(/[ ,]/)[0];
+      // Separate money pools (Roger, Dec 22): the header shows this champion's gold, the other tab shows its own.
+      const label = on ? CHAMPIONS[id].name.split(/[ ,]/)[0] : `${split ? ((run.duo.turn ?? 0) === 0 ? 'next ' : 'done ') : ''}🪙${run.duo.other.gold}`;
       L(text(this, cx, 72, label, 12, on ? '#fde68a' : '#a59fc0', { fontStyle: on ? 'bold' : 'normal' }).setOrigin(0.5));
       if (gifted.has(id)) L(text(this, cx + d / 2, cy - d / 2 + 4, '🎁', 16).setOrigin(0.5));
       if (on || split) return;
@@ -1116,7 +1117,7 @@ export class ShopScene extends Phaser.Scene {
     const L = (o: Phaser.GameObjects.GameObject) => this.layer.add(o);
     const { income, bonus } = duoIncome(run);
     const kind = duoKind(run);
-    L(text(this, 36, y, `🪙 Next round: +${income} income for the pair${bonus ? ` +${bonus} together bonus` : ''}, +${winGoldText(run)} per win`, 15, hex(C.gold)));
+    L(text(this, 36, y, `🪙 Own gold each. Next round: +${income} income each${bonus ? ` +${bonus} together bonus` : ''}, +${winGoldText(run)} per win`, 15, hex(C.gold)));
     const name = (id: string) => CHAMPIONS[id].name.split(/[ ,]/)[0];
     let ly = y + 26;
     const note = kind === 'split'
