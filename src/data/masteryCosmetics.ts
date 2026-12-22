@@ -32,6 +32,7 @@ const LOOK: Record<string, { color: number; emblem: Emblem }> = {
   searra: { color: 0xff8a3d, emblem: 'flame' },
   rex: { color: 0x5ee896, emblem: 'coin' },
   burdock: { color: 0x9bd35f, emblem: 'leaf' },
+  sage: { color: 0xfbbf24, emblem: 'gem' },
   tilly: { color: 0xe0a84a, emblem: 'gem' },
 };
 /** A champion added later has frames at once: gems, until it gets a line above. */

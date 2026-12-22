@@ -78,6 +78,7 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
   rex: { ad: 0.3, as: 0.2, crit: 0.2 },
   burdock: { as: 0.4, armor: 0.3, mr: 0.3 },
+  sage: { armor: 0.3, lifesteal: 0.3 },
   tilly: { manaRegen: 0.4, as: 0.3, haste: 0.2 },
 };
 

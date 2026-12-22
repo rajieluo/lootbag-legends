@@ -25,7 +25,7 @@ const LEGENDARY: Record<string, string> = {
   burdock: 'worldtree',
 };
 /** Champions whose Legendary isn't designed yet (Roger, Dec 15: Tilly's is still open). */
-const PENDING = new Set(['tilly']);
+const PENDING = new Set(['tilly', 'sage']);
 const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {

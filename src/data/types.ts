@@ -211,7 +211,7 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp' | 'fetch' | 'rattle';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp' | 'fetch' | 'rattle' | 'thrust' | 'clone';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
@@ -269,6 +269,19 @@ export interface SkillDef {
   field?: { radius: number; duration: number; slow: number; shot: { base: number; ap: number }; pull: number; /** Lands this far ahead of the enemy along its movement. */ lead?: number };
   /** Searra: sets the arena on fire in a circle of this radius where the skill lands (on the enemy). */
   ignite?: number;
+  /**
+   * Ruyi Thrust (the Great Sage): every clone of the caster within `range` of the enemy (edge to edge) also thrusts its staff
+   * at it, for `mult` × the skill's damage (physical skill damage, no on-land effects).
+   */
+  cloneThrust?: { range: number; mult: number; falloff: number };
+  /**
+   * Hair Clone (the Great Sage): drops a stationary clone where the caster stands. The enemy never aims at it, but its
+   * projectiles and orbiting weapons that cross it hit it instead, and the enemy bounces off it like a boulder. The clone has
+   * `hp` × the caster's max HP and no armor or magic resist (it takes hits at full strength). It spins its own staff at `spin` ×
+   * the caster's turn rate, for `autoAd` × AD physical per hit (no lifesteal, on-hit effects or ultimate charge).
+   * At most `max` per caster: a new one replaces the oldest.
+   */
+  clone?: { max: number; autoAd: number; spin: number };
   /**
    * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
    * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.
@@ -550,7 +563,27 @@ export interface UltOverwindDef {
   afterRattle: number;
 }
 
-export type UltDef = UltOverwindDef | UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+/**
+ * Thousand Hairs (the Great Sage, Roger's pick to try, Dec 22): `count` short-lived clones pop up in a ring around
+ * the enemy (within `range`). Each thrusts at once for damage.base + damage.ad × AD physical, then stands for `life` s,
+ * soaking hits like Hair Clone's clones (same HP share). The enemy breaks out by touching one: it bounces off, and the clone vanishes (Roger, Dec 22).
+ */
+export interface UltHairsDef {
+  kind: 'hairs';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  range: number;
+  count: number;
+  /** Gap between the enemy's body and each clone's body when the ring appears. */
+  spread: number;
+  life: number;
+  damage: { base: number; ad: number };
+}
+
+export type UltDef = UltHairsDef | UltOverwindDef | UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -579,7 +612,17 @@ export interface OrbitDef {
   /** How far the weapon reaches past the body's edge. */
   length: number;
   /** How it is drawn: a long sword (default, Brakka) or a boulder on a chain (Pebble; grows with Growth). */
-  look?: 'sword' | 'boulder';
+  look?: 'sword' | 'boulder' | 'staff';
+  /**
+   * 2 = a staff held through the body (the Great Sage): both ends stick out `length` past the body's edge and both hit.
+   * The champion's attackSpeed still counts hits per second, so the staff turns at half that rate.
+   */
+  ends?: 1 | 2;
+  /**
+   * The Great Sage (Roger, Dec 22): the staff is a rod lying against the body's edge (a tangent at the weapon angle), sticking
+   * out `length` to the front and back of that point. Both ends hit; as the angle turns, the rod circles the body.
+   */
+  tangent?: boolean;
 }
 
 export interface ChampionDef {
@@ -648,6 +691,8 @@ export interface ChampionDef {
   upgrades?: { first: number; second: number; ult: number };
   /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Runic Snares takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
+  /** Seventy-Two Changes (the Great Sage): when one of his clones is destroyed he heals `heal` × max HP and gets +`as` attack speed for `duration` s. */
+  changes?: { heal: number; as: number; duration: number };
   /**
    * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
    * while standing in her fire (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack). Fury Wing's second
