@@ -127,4 +127,13 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'bloodrose',
     why: 'His core plant: more AD for every vine and thorn, and a beam that heals him on every Photosynthesis.',
   },
+  tilly: {
+    stats: [
+      { stat: 'ap', why: "Fetch!, Rattle and Overwind all scale with AP." },
+      { stat: 'as', why: 'More gears wind Bolt up faster, so he lunges more often.' },
+      { stat: 'manaRegen', why: 'More Fetch! and Rattle casts, and Overwind fills sooner.' },
+    ],
+    item: 'wizards_overhat',
+    why: 'Her core item: a big pile of AP for every bite, burst and rattle Bolt makes.',
+  },
 };

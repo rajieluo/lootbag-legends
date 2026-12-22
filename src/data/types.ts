@@ -211,7 +211,7 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp' | 'fetch' | 'rattle';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
@@ -292,6 +292,26 @@ export interface SkillDef {
    * movement by `slow`. The skill's damage is spread over `ticks` hits during that time, and the caster heals `heal` of what they deal.
    */
   leech?: { duration: number; pull: number; slow: number; ticks: number; heal: number };
+  /**
+   * Fetch! (Tilly): Bolt runs out at `speed` to a spot `past` units beyond the enemy (or a wall), knocking the enemy aside
+   * (`knock`, sideways to his path) and dealing the skill's damage if he runs through it. He STAYS there until the next cast,
+   * which calls him home: reaching Tilly gives her a shield of shield.base + shield.ap × AP. While he is rebuilding after the
+   * ultimate, the cast only cuts the rebuild by `rebuildCut` s.
+   */
+  fetch?: {
+    speed: number;
+    past: number;
+    knock: { speed: number; duration: number };
+    shield: { base: number; ap: number };
+    rebuildCut: number;
+    /** Parked this long (s), he runs home on his own, shield and all (Roger, Dec 22: 4s, Rattle doesn't cut it short). */
+    recallAfter: number;
+  };
+  /**
+   * Rattle (Tilly): a burst of `radius` around Bolt (wherever he is). Casts whenever Bolt is not mid-run, even with nobody near (Roger, Dec 22).
+   * If the enemy is within it, it deals the skill's damage, pulls the enemy toward Bolt (`pull.speed` for `pull.duration` s) and slows its movement (moveSlow).
+   */
+  rattle?: { radius: number; pull: { speed: number; duration: number } };
   /** Hektor: what the upgraded version adds, shown once the upgrade is taken. */
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
@@ -507,7 +527,30 @@ export interface UltBloomDef {
   heal: { base: number; ad: number };
 }
 
-export type UltDef = UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+/**
+ * Overwind (Tilly): held, fully charged, until the enemy is within `radius` of Bolt. Bolt bursts where he is for base + ap × AP
+ * magic damage (no pull) and breaks into `parts` pieces scattered `scatter` (min, max) units away. The enemy can't touch them.
+ * He rebuilds next to Tilly after `rebuild` s; every part she picks up (touches) cuts `perPart` s. Until then she fights alone:
+ * no Wind-Up, no gear bending, no Rattle, and Fetch! only speeds the rebuild. No ultimate charge while he is in pieces.
+ */
+export interface UltOverwindDef {
+  kind: 'overwind';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  radius: number;
+  damage: { base: number; ap: number };
+  parts: number;
+  scatter: [number, number];
+  rebuild: number;
+  perPart: number;
+  /** If Rattle is ready too, it goes first and the burst follows this many seconds later (Roger, Dec 22). */
+  afterRattle: number;
+}
+
+export type UltDef = UltOverwindDef | UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -568,7 +611,7 @@ export interface ChampionDef {
   /** Basic attacks: melee swing by default, or a homing projectile. Damage is AD (+ apRatio × AP), physical unless magic.
    *  `look: 'dagger'` draws a melee hit as a quick dagger jab (Kesh); `'slash'` as a sweeping sword slash (Varrie); visual only. */
   auto?: {
-    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope' | 'whip';
+    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope' | 'whip' | 'gear';
     /** Rex: basic attacks also reach an enemy beyond attackRange, at this share of the attack speed (soft range). */
     far?: number;
   };
@@ -618,6 +661,23 @@ export interface ChampionDef {
   debt?: boolean;
   /** Seeds (Burdock): each shop slot has this chance to offer a seed instead of an item. */
   seeds?: { chance: number };
+  /**
+   * Bolt (Tilly): a clockwork dog, a second body in the arena that is never targeted and never blocks. He circles her at
+   * `orbit` units from her edge, `spin` turns per second. Wind-Up: each of her basic attacks that lands winds him one notch;
+   * at `wind` notches he lunges at the enemy at `lunge.speed` for lunge.base + lunge.ap × AP magic damage, bounces off and runs
+   * back (to his parked spot if Fetch! left him out, where he runs circles of radius `park`). Gear Toss: a gear whose path passes within `bend` of him (and is
+   * headed roughly toward the enemy) bends off him toward the enemy for `bendAmp` more damage.
+   */
+  pet?: {
+    orbit: number; spin: number; speed: number;
+    /** Wind-Up: mana each of her basic attacks gives her when it lands (Roger, Dec 22; replaced the 4-notch lunge). */
+    manaOnHit: number;
+    /** Parked after Fetch!: he runs circles of this radius around his spot. */
+    park: number;
+    /** Circling (her or his spot) or running home, he nips an enemy he runs into: magic damage, at most once per `every` s (Roger, Dec 22). */
+    nip: { base: number; ap: number; every: number };
+    bend: number; bendAmp: number;
+  };
   /** Starting bag id (default 'backpack', 4x3). */
   startBag?: string;
   /** Items you start a run with. */

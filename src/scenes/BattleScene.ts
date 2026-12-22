@@ -139,6 +139,9 @@ export class BattleScene extends Phaser.Scene {
   private champs: [ChampionDef, ChampionDef] = [CHAMPIONS.brakka, CHAMPIONS.brakka];
   /** Projectiles in flight (star bolts, Arcane Lance, Starfall). */
   private projG!: Phaser.GameObjects.Graphics;
+  /** Tilly's clockwork dog Bolt and his scattered parts. */
+  private petG?: Phaser.GameObjects.Graphics;
+  private rebuildText: (Phaser.GameObjects.Text | undefined)[] = [];
   /** Burdock: plant markers on the floor by side and item uid, the vine drawn while Leechvine holds, and until when. */
   private plantMarks: [Map<number, Phaser.GameObjects.Container>, Map<number, Phaser.GameObjects.Container>] = [new Map(), new Map()];
   private vineG!: Phaser.GameObjects.Graphics;
@@ -265,6 +268,8 @@ export class BattleScene extends Phaser.Scene {
     this.wpnG = this.add.graphics().setDepth(9);
     this.balls = [0, 1].map((s) => this.makeBall(s as Side));
     this.projG = this.add.graphics().setDepth(15);
+    this.petG = this.champs.some((c) => c.pet) ? this.add.graphics().setDepth(11) : undefined;
+    this.rebuildText = [0, 1].map((sd) => (this.champs[sd].pet ? text(this, 0, 0, '', 16, '#fcd34d', { fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(16).setVisible(false) : undefined));
     // Keep the range circles inside the arena. Only the range layer is masked, and it is hidden while no
     // range is shown: every masked object costs extra stencil passes and draw calls each frame, even empty.
     const clip = this.make.graphics({}, false).fillStyle(0xffffff).fillRect(AX, AY, ARENA.w * AS, ARENA.h * AS);
@@ -812,6 +817,8 @@ export class BattleScene extends Phaser.Scene {
     this.clock.setText(`${s.t.toFixed(1)}s`);
     this.drawProjectiles();
     this.drawVines();
+    // Tilly's Bolt has no 3D model yet: he is drawn flat over either arena.
+    this.drawPets(s);
     // The 3D arena draws the rest itself.
     if (this.a3) return;
     this.drawChain(pos);
@@ -822,6 +829,115 @@ export class BattleScene extends Phaser.Scene {
     this.drawDoom();
     this.drawScorch(s);
     this.drawBlades();
+  }
+
+  // ---------- Tilly's clockwork dog, Bolt ----------
+
+  /**
+   * Bolt: a small brass dog facing where he runs (or the enemy, when he sits still), with a wind-up key turning on his
+   * back. His parts after Overwind lie on the floor glinting, and a
+   * countdown floats under Tilly until he is rebuilt.
+   */
+  private drawPets(s: Snapshot) {
+    const g = this.petG;
+    if (!g) return;
+    g.clear();
+    const snaps = session.battle!.result.snapshots;
+    const f = this.elapsed / TICK;
+    const i = Math.min(snaps.length - 1, Math.floor(f + 1e-6));
+    const j = Math.min(snaps.length - 1, i + 1);
+    const k = Math.min(1, Math.max(0, f - i));
+    const tt = this.elapsed;
+    for (const [px, py, side] of snaps[i].parts ?? []) {
+      const p = this.screen([px, py]);
+      const n = (px * 7 + py * 3) % 3;
+      const glint = 0.5 + 0.5 * Math.sin(tt * 5 + px);
+      g.fillStyle(0xfcd34d, 0.18 + 0.12 * glint).fillCircle(p.x, p.y, 22);
+      g.lineStyle(2, SIDE_COLOR[side as Side], 0.7).strokeCircle(p.x, p.y, 22);
+      if (n === 0) fx2d.gear(g, p.x, p.y, 12, tt * 0.6 + px, 0xd4a64a, 0x7c5a1e);
+      else if (n === 1) {
+        // a coil spring
+        g.lineStyle(4, 0xb8862e, 1);
+        for (let c = 0; c < 4; c++) g.strokeEllipse(p.x - 9 + c * 6, p.y, 6, 16);
+      } else {
+        // his head: a brass dome with an ear and an eye
+        g.fillStyle(0x7c5a1e, 1).fillTriangle(p.x - 10, p.y - 4, p.x - 4, p.y - 16, p.x + 1, p.y - 5);
+        g.fillStyle(0xd4a64a, 1).fillCircle(p.x, p.y, 10);
+        g.fillStyle(0x1f1408, 1).fillCircle(p.x + 4, p.y - 2, 2.2);
+      }
+    }
+    const next = snaps[j].pets ?? [];
+    for (const q of snaps[i].pets ?? []) {
+      const [bx, by, side, state] = q;
+      const nb = next.find((r) => r[2] === side);
+      const x = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? bx + (nb[0] - bx) * k : bx;
+      const y = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? by + (nb[1] - by) * k : by;
+      const p = this.screen([x, y]);
+      const foe = this.ballPos((1 - side) as Side);
+      const moving = nb && Math.hypot(nb[0] - bx, nb[1] - by) > 3;
+      const ang = state >= 1 && moving ? Math.atan2(nb![1] - by, nb![0] - bx) : Math.atan2(foe.y - p.y, foe.x - p.x);
+      this.drawDog(g, p.x, p.y, ang, side as Side, state, tt);
+    }
+    for (const sd of [0, 1] as Side[]) {
+      const t = this.rebuildText[sd];
+      if (!t) continue;
+      const left = s.rebuild?.[sd] ?? 0;
+      t.setVisible(left > 0);
+      if (left > 0) {
+        const b = this.ballPos(sd);
+        t.setPosition(b.x, b.y + this.rad(sd) * AS + 18).setText(`🔧 ${left.toFixed(1)}s`);
+      }
+    }
+  }
+
+  private drawDog(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, side: Side, state: number, tt: number) {
+    const S = 1.25;
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    const P = (fx: number, fy: number) => [x + (c * fx - sn * fy) * S, y + (sn * fx + c * fy) * S] as const;
+    // Parked, he runs circles round his spot (Roger, Dec 22), so he trots then too.
+    const run = state >= 1;
+    // Running out or home: a speed streak behind him.
+    if (state >= 2) {
+      const [tx, ty] = P(-30, 0);
+      g.lineStyle(10, 0xfcd34d, 0.25).lineBetween(tx, ty, x, y);
+    }
+    g.fillStyle(0x000000, 0.25).fillEllipse(x, y + 10 * S, 30 * S, 9 * S);
+    // legs (trot while running)
+    const step = run ? Math.sin(tt * 30) * 4 : 0;
+    g.lineStyle(3.5 * S, 0x7c5a1e, 1);
+    for (const [lx, sgn] of [[7, 1], [-7, -1]] as const) {
+      for (const side2 of [-1, 1]) {
+        const [ax, ay] = P(lx, side2 * 5);
+        const [bx2, by2] = P(lx + step * sgn, side2 * 11);
+        g.lineBetween(ax, ay, bx2, by2);
+      }
+    }
+    // tail, wagging
+    const wag = Math.sin(tt * (run ? 18 : 8)) * 5;
+    const [t0x, t0y] = P(-12, 0), [t1x, t1y] = P(-20, wag);
+    g.lineStyle(3 * S, 0xb8862e, 1).lineBetween(t0x, t0y, t1x, t1y);
+    // body: a brass barrel with rivets
+    const [bcx, bcy] = P(0, 0);
+    g.fillStyle(0xb8862e, 1).fillCircle(bcx, bcy, 11 * S);
+    g.fillStyle(0xd4a64a, 1).fillCircle(bcx - 2, bcy - 2, 8 * S);
+    // head and snout
+    const [hx, hy] = P(13, 0), [nx, ny] = P(19, 0);
+    g.fillStyle(0xd4a64a, 1).fillCircle(hx, hy, 7.5 * S);
+    g.fillStyle(0xb8862e, 1).fillCircle(nx, ny, 4 * S);
+    g.fillStyle(0x1f1408, 1).fillCircle(...P(22, 0), 1.8 * S);
+    // ears (one up, one floppy)
+    const [e1x, e1y] = P(10, -6), [e2x, e2y] = P(14, -11), [e3x, e3y] = P(16, -5);
+    g.fillStyle(0x7c5a1e, 1).fillTriangle(e1x, e1y, e2x, e2y, e3x, e3y);
+    // eye: glows in the owner's colour
+    g.fillStyle(SIDE_COLOR[side], 1).fillCircle(...P(15, 3), 2 * S);
+    // collar
+    g.lineStyle(2, SIDE_COLOR[side], 1).lineBetween(...P(8, -6), ...P(8, 6));
+    // wind-up key on his back
+    const [kx, ky] = P(-3, 0);
+    const spin = tt * 6;
+    const kc = Math.cos(spin) * 7 * S, ks = Math.sin(spin) * 3 * S;
+    g.lineStyle(2.5, 0x5b4214, 1).lineBetween(kx - kc, ky - ks - 6, kx + kc, ky + ks - 6);
+    g.fillStyle(0xfcd34d, 1).fillCircle(kx - kc, ky - ks - 6, 3).fillCircle(kx + kc, ky + ks - 6, 3);
   }
 
   // ---------- Searra's fire ----------
@@ -1916,6 +2032,12 @@ export class BattleScene extends Phaser.Scene {
         g.fillStyle(0x86efac, 1).fillTriangle(p.x + c * 10, p.y + sn * 10, p.x - c * 6 - sn * 3.5, p.y - sn * 6 + c * 3.5, p.x - c * 6 + sn * 3.5, p.y - sn * 6 - c * 3.5);
         return;
       }
+      // Tilly's gears spin as they fly; a gear bent off Bolt glows gold and spins faster.
+      if (this.champs[q[2] as Side].auto?.look === 'gear' && (q[3] === 0 || q[3] === 3)) {
+        if (q[3] === 3) g.fillStyle(0xfcd34d, 0.3).fillCircle(p.x, p.y, 15);
+        fx2d.gear(g, p.x, p.y, q[3] === 3 ? 9 : 7.5, this.elapsed * (q[3] === 3 ? 22 : 12) + n, q[3] === 3 ? 0xfde68a : 0xd4a64a, 0x7c5a1e);
+        return;
+      }
       // Every other bolt homes on the enemy, so it points at them (else along its own motion); see ui/abilityFx.ts for the looks.
       const id = this.champs[q[2] as Side].id;
       const foe = this.ballPos((1 - q[2]) as Side);
@@ -2112,6 +2234,7 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
         else if (sk.fx === 'vine') { /* Leechvine: the vine is drawn while it holds ('leech' event) */ }
         else if (sk.fx === 'chomp') this.chomp(e.side); // Flytrap: jaws snap shut on the enemy
+        else if (sk.fx === 'fetch' || sk.fx === 'rattle') { /* Tilly: Bolt's own 'bolt' events are the show */ }
         else if (sk.fx === 'buff') this.fx2(e.side).quickdraw(this, () => this.ballPos(e.side), this.rad(e.side) * AS); // Quickdraw: speed lines whirl around the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
@@ -2264,6 +2387,32 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
       }
+      case 'bolt': {
+        // Tilly's dog Bolt.
+        const p = this.screen([e.x, e.y]);
+        const champ = this.champs[e.side];
+        if (e.what === 'rattle') {
+          const r = (champ.skills.find((k) => k.rattle)?.rattle?.radius ?? 130) * AS;
+          this.fx2(e.side).rattleBurst(this, p.x, p.y, r);
+        } else if (e.what === 'burst') {
+          const r = (champ.ult.kind === 'overwind' ? champ.ult.radius : 150) * AS;
+          this.explosion(p.x, p.y, r, true);
+          this.burst(p.x, p.y, 0xd4a64a, 16);
+        } else if (e.what === 'part') {
+          sfx.play('pickup');
+          this.burst(p.x, p.y, 0xfcd34d, 6);
+          floatText(this, p.x, p.y - 30, '🔧 Part!', '#fcd34d', 18);
+        } else if (e.what === 'rebuilt') {
+          sfx.play('rebuilt');
+          this.burst(p.x, p.y, 0xfde68a, 10);
+          floatText(this, p.x, p.y - 34, 'Bolt is back!', '#fde68a', 20);
+        } else if (e.what === 'fetch') {
+          floatText(this, p.x, p.y - 30, 'Woof!', '#fde68a', 18);
+          sfx.play('bark');
+        }
+        else if (e.what === 'recall') floatText(this, p.x, p.y - 30, 'Here, boy!', '#fde68a', 16);
+        break;
+      }
       case 'leech': {
         this.vineUntil[e.side] = e.t + e.duration;
         break;
@@ -2337,6 +2486,10 @@ export class BattleScene extends Phaser.Scene {
           // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
+        } else if (ult.kind === 'overwind') {
+          // Overwind: Bolt's burst ('bolt' burst event) is the show; a brass flash and the banner.
+          this.cameras.main.flash(160, 120, 90, 20);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fcd34d', 30);
         } else if (ult.kind === 'bloom') {
           // Photosynthesis: a wash of sunlight; the plants firing are the show.
           this.wave(e.side, 150, 0xfde047, true);
