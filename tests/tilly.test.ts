@@ -29,7 +29,7 @@ describe('Tilly Cogsworth and Bolt', () => {
     expect(r.snapshots.every((s) => (s.pets ?? []).every((p) => p[2] === 0))).toBe(true);
   });
 
-  it('Fetch! parks Bolt, and the next Fetch! calls him home with a shield', () => {
+  it('Fetch! parks Bolt; he comes home (recalled, or scooped up by Tilly) with a shield', () => {
     let parked = 0, shields = 0;
     for (const r of fights()) {
       const ev = bolt(r.events, 0);
@@ -39,7 +39,10 @@ describe('Tilly Cogsworth and Bolt', () => {
       if (r.snapshots.some((s) => s.pets?.some((p) => p[2] === 0 && p[3] === 1))) parked++;
       const home = ev.find((e) => e.what === 'home');
       if (home) {
-        expect(ev.some((e) => e.what === 'recall' && e.t <= home.t)).toBe(true);
+        // Recalled first, unless Tilly walked into his circle and picked him up.
+        const recalled = ev.some((e) => e.what === 'recall' && e.t <= home.t);
+        const spot = r.snapshots.filter((s) => s.t <= home.t).at(-2);
+        if (!recalled) expect(spot?.pets?.find((p) => p[2] === 0)?.[3]).toBe(1);
         if (r.events.some((e) => e.kind === 'shield' && e.side === 0 && e.t === home.t)) shields++;
       }
     }
