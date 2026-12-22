@@ -766,6 +766,64 @@ var BURDOCK = {
   ult: { kind: "bloom", name: "Photosynthesis", icon: "\u{1F31E}", charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
   starter: ["warded_bracer", "thornbush"]
 };
+var TILLY = {
+  id: "tilly",
+  name: "Tilly Cogsworth",
+  title: "the Tinker",
+  role: "Mage",
+  baseHp: 88,
+  hpPerRound: 9,
+  baseAd: 5,
+  attackSpeed: 0.6,
+  body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
+  icon: "\u2699\uFE0F",
+  auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: "gear" },
+  passive: "Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, circling or running home, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.",
+  ultimate: "Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.",
+  armorMult: 1,
+  baseArmor: 16,
+  baseMr: 20,
+  mana: { start: 25, regen: 6, max: 100 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, nip: { base: 4, ap: 0.1, every: 0.5 }, bend: 40, bendAmp: 0.25 },
+  skills: [
+    {
+      name: "Fetch!",
+      desc: "Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.",
+      cost: 25,
+      cooldown: 6,
+      range: 300,
+      fx: "fetch",
+      damage: { base: 10, ap: 0.3, magic: true },
+      fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 }
+    },
+    {
+      name: "Rattle",
+      desc: "Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
+      cost: 25,
+      cooldown: 4,
+      range: 130,
+      fx: "rattle",
+      damage: { base: 12, ap: 0.35, magic: true },
+      rattle: { radius: 130, pull: { speed: 420, duration: 0.3 } },
+      moveSlow: { pct: 0.3, duration: 1.5 }
+    }
+  ],
+  ult: {
+    kind: "overwind",
+    name: "Overwind",
+    icon: "\u{1F4A5}",
+    charge: 90,
+    chargePerAuto: 7,
+    radius: 150,
+    damage: { base: 14, ap: 0.35 },
+    parts: 3,
+    scatter: [120, 240],
+    rebuild: 8,
+    perPart: 2,
+    afterRattle: 0.4
+  },
+  starter: ["primer_tome", "garnet_shard"]
+};
 var SAGE = {
   id: "sage",
   name: "Jinhou",
@@ -810,8 +868,8 @@ var SAGE = {
   ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 3, damage: { base: 4, ad: 0.4 } },
   starter: ["wooden_sword", "warded_bracer"]
 };
-var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, sage: SAGE };
-var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, SAGE];
+var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
+var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];
 
 // src/data/masteryCosmetics.ts
 var MASTERY_TIERS = [
@@ -831,7 +889,8 @@ var LOOK = {
   searra: { color: 16747069, emblem: "flame" },
   rex: { color: 6219926, emblem: "coin" },
   burdock: { color: 10212191, emblem: "leaf" },
-  sage: { color: 16498468, emblem: "gem" }
+  sage: { color: 16498468, emblem: "gem" },
+  tilly: { color: 14723146, emblem: "gem" }
 };
 var PLAIN = { color: 15253872, emblem: "gem" };
 var MASTERY_FRAMES = CHAMPION_LIST.flatMap((c) => {
@@ -1064,7 +1123,8 @@ function runStardust(wins, winsToWin = 10) {
 var UNRELEASED = {
   rex: "60c189b5",
   burdock: "d62efbb6",
-  sage: "737be2a4"
+  sage: "737be2a4",
+  tilly: "8b5cf646"
 };
 var isReleased = (championId) => !(championId in UNRELEASED);
 
@@ -2351,6 +2411,7 @@ var ULT_VOICE = {
   },
   sage: { lines: ["A thousand of me!", "Which one is real?", "Hairs to spare!", "Surrounded by greatness!"], pitch: 1.25, rate: 1.15, color: "#fbbf24", voice: "male" },
   burdock: { lines: ["The garden wakes!", "Rise and shine, little ones!", "Let it grow, let it grow!", "We bloom together!"], pitch: 0.7, rate: 0.9, color: "#86efac", voice: "male" },
+  tilly: { lines: ["Wind him up, let him go!", "Bolt, speak!", "Pieces everywhere. Worth it!", "Good boy, Bolt!"], pitch: 1.4, rate: 1.1, color: "#fcd34d", voice: "female" },
   fizzwick: { lines: ["Light it up!", "I'm gonna blow!", "Again. Again!", "Tick tick boom!"], pitch: 1.8, rate: 1.25, color: "#fb923c", voice: "male" }
 };
 var MOMENT_LINES = {
@@ -2365,6 +2426,7 @@ var MOMENT_LINES = {
   rex: { pick: ["Rex Revenue, at your service!", "Have I got a deal for you!"], win: ["Sold!", "A very profitable quarter."], ko: ["No refunds...", "I'll circle back."] },
   sage: { pick: ["The Great Sage has arrived!", "Heaven, take note."], win: ["Too easy!", "Not even one hair out of place."], ko: ["Just a clone...", "I'll be back from the stone."] },
   burdock: { pick: ["Let's plant something.", "Every seed counts."], win: ["A fine harvest.", "Blooming lovely."], ko: ["Back to the soil...", "Pruned."] },
+  tilly: { pick: ["Bolt, heel! We're up.", "Wound up and ready!"], win: ["Who's a good boy? Bolt is!", "Tightened every bolt."], ko: ["Need... a spare part...", "Bolt, fetch... help..."] },
   fizzwick: { pick: ["Fizzwick's on the job!", "Who wants explosions?"], win: ["Kaboom! Ha!", "Science wins again!"], ko: ["Ow. Too much boom.", "Back to the workshop..."] }
 };
 for (const [id, m] of Object.entries(MOMENT_LINES)) Object.assign(ULT_VOICE[id], m);

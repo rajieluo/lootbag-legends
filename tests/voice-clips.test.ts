@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLIP_FILES, VOICE_CLIPS, clipSlots } from '../src/data/voiceClips';
 import { ULT_VOICE } from '../src/data/voiceLines';
+import { UNRELEASED } from '../src/data/release';
 
 describe('recorded voice clips', () => {
   it('every file in voice/ is named after a line (<championId>-<lineNumber>, or doom-1)', () => {
@@ -20,13 +21,11 @@ describe('recorded voice clips', () => {
   });
 
   it('every champion has 2 pick, 2 win and 2 knockout lines, each with a clip', () => {
-    // The Great Sage's lines aren't recorded yet: they play in the robot voice until his clips land in voice/.
-    const NOT_RECORDED = new Set(['sage']);
     for (const [id, v] of Object.entries(ULT_VOICE)) {
       for (const set of ['pick', 'win', 'ko'] as const) {
         expect(v[set], `${id} ${set}`).toHaveLength(2);
-        if (NOT_RECORDED.has(id)) continue;
-        for (let n = 1; n <= 2; n++) expect(CLIP_FILES[`${id}-${set}-${n}`], `voice/${id}-${set}-${n}`).toBeTruthy();
+        // Unreleased champions get their recorded clips before release; until then the robot voice reads their lines.
+        if (!(id in UNRELEASED)) for (let n = 1; n <= 2; n++) expect(CLIP_FILES[`${id}-${set}-${n}`], `voice/${id}-${set}-${n}`).toBeTruthy();
       }
     }
     expect(clipSlots()['kesh-win-1']).toBe('Clean.');

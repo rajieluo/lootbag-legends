@@ -34,7 +34,7 @@ export const TRACKS: Record<Mood, Track> = {
   bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
   fight1: { file: 'fight-1.m4a', loop: 29.09090703, ...FIGHT }, // "Last Stool Standing"
   fight2: { file: 'fight-2.m4a', loop: 30.47619048, ...FIGHT }, // "Blades Drawn"
-  fight3: { file: 'fight-3.m4a', loop: 30, ...FIGHT }, // "The Highland Charge"
+  fight3: { file: 'fight-3.m4a', loop: 30, ...FIGHT }, // "The Duel"
   fatigue1: { file: 'fatigue-1.m4a', loop: 20.8695691, ...FIGHT }, // "Last Jig Standing"
   fatigue2: { file: 'fatigue-2.m4a', loop: 20.57142857, ...FIGHT }, // "Clash of Champions"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
@@ -50,7 +50,7 @@ export const EARLY_ROUNDS = 7;
 export const bagMood = (round = session.run?.round): Mood => (round === undefined ? 'menu' : round <= EARLY_ROUNDS ? 'bagEarly' : 'bagLate');
 
 /** A fight's song: rounds 1 to 5, 6 to 10, then the rest (Roger, Dec 21). */
-export const fightMood = (round: number): Mood => (round <= 5 ? 'fight1' : round <= 10 ? 'fight3' : 'fight2');
+export const fightMood = (round: number): Mood => (round <= 5 ? 'fight1' : round <= 10 ? 'fight2' : 'fight3');
 /** The song that takes over when fatigue starts, in turn by round. */
 export const fatigueMood = (round: number): Mood => (['fatigue1', 'fatigue2'] as const)[Math.max(0, round - 1) % 2];
 

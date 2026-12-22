@@ -607,6 +607,61 @@ export const BURDOCK: ChampionDef = {
 };
 
 /**
+ * Tilly Cogsworth, the Tinker (Roger, Dec 15): a ranged mage with Bolt, a brass clockwork dog. Bolt is a second body in the
+ * arena that is never targeted: he circles her, bends her gears toward the enemy,
+ * runs out and stays on Fetch!, bursts on Rattle, and blows apart on Overwind, after which she gathers his parts.
+ * All numbers are placeholders (Roger, Dec 15: tune later).
+ */
+export const TILLY: ChampionDef = {
+  id: 'tilly',
+  name: 'Tilly Cogsworth',
+  title: 'the Tinker',
+  role: 'Mage',
+  baseHp: 88,
+  hpPerRound: 9,
+  baseAd: 5,
+  attackSpeed: 0.6,
+  body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
+  icon: '⚙️',
+  auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: 'gear' },
+  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, circling or running home, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
+  ultimate: 'Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.',
+  armorMult: 1,
+  baseArmor: 16,
+  baseMr: 20,
+  mana: { start: 25, regen: 6, max: 100 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, nip: { base: 4, ap: 0.1, every: 0.5 }, bend: 40, bendAmp: 0.25 },
+  skills: [
+    {
+      name: 'Fetch!',
+      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.',
+      cost: 25,
+      cooldown: 6,
+      range: 300,
+      fx: 'fetch',
+      damage: { base: 10, ap: 0.3, magic: true },
+      fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 },
+    },
+    {
+      name: 'Rattle',
+      desc: 'Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.',
+      cost: 25,
+      cooldown: 4,
+      range: 130,
+      fx: 'rattle',
+      damage: { base: 12, ap: 0.35, magic: true },
+      rattle: { radius: 130, pull: { speed: 420, duration: 0.3 } },
+      moveSlow: { pct: 0.3, duration: 1.5 },
+    },
+  ],
+  ult: {
+    kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
+    damage: { base: 14, ap: 0.35 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
+  },
+  starter: ['primer_tome', 'garnet_shard'],
+};
+
+/**
  * The Great Sage (Roger, Dec 15; name, passive, ult and Legendary still to pick): a monkey king from Journey to the West.
  * His staff runs through his body and both ends hit as it spins. Ruyi Thrust shoots the staff out at the enemy and every
  * clone nearby thrusts too; Hair Clone drops a stationary clone that pops on one enemy bump, shot or ability and spins its own staff.
@@ -660,5 +715,5 @@ export const SAGE: ChampionDef = {
   starter: ['wooden_sword', 'warded_bracer'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, sage: SAGE };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, SAGE];
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];

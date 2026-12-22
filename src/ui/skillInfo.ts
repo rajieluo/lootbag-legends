@@ -4,7 +4,7 @@ import type { Upgrade } from '../game/grid';
 import { hasteMult, type FighterStats } from '../sim/combat';
 import { C, H, W, hex, text } from './theme';
 
-export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴', thrust: '🥢', clone: '🐒' };
+export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴', fetch: '🦴', rattle: '🔔', thrust: '🥢', clone: '🐒' };
 /** Ultimate icon for a champion. */
 export const ultIcon = (champ: ChampionDef) => champ.ult.icon;
 /** Short trigger label for the ultimate tile, e.g. "Ult · 90 charge". */
@@ -121,7 +121,7 @@ export function showSkillInfo(
     const ult = champ.ult;
     icon = ult.icon;
     title = `${ult.name} (ultimate)` + (isUpgraded(opts.upgrades, 2) ? ' ✦' : '');
-    meta = `Ult · ${ult.charge} charge · ${ult.kind === 'demo' ? 'once per fight' : 'fires every time it fills'}${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' || ult.kind === 'hairs' ? ` · range ${ult.range}` : ''}`;
+    meta = `Ult · ${ult.charge} charge · ${ult.kind === 'demo' ? 'once per fight' : 'fires every time it fills'}${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' || ult.kind === 'hairs' ? ` · range ${ult.range}` : ult.kind === 'overwind' ? ` · ${ult.radius} around Bolt` : ''}`;
     body = clean(champ.ultimate) + `\n\nCharges +1 per mana spent on A1 and A2, +${ult.chargePerAuto} per autoattack.`;
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
@@ -178,6 +178,10 @@ export function showSkillInfo(
       const v = ult.heal.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });
       total = `${ult.heal.base} base + scaling = ${Math.round(ult.heal.base + v)} healed, then every grown plant in the bag fires its active. Seeds and sprouts do nothing yet`;
+    } else if (ult.kind === 'overwind') {
+      const v = ult.damage.ap * st.ap;
+      scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap})`, value: v });
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage to an enemy within ${ult.radius} of Bolt, before crits and the target's MR. Bolt rebuilds in ${ult.rebuild}s, ${ult.perPart}s sooner for each of his ${ult.parts} parts Tilly picks up`;
     } else if (ult.kind === 'boom') {
       const mine = champ.skills.find((k) => k.trap?.look === 'mine')?.damage ?? { base: 0, ap: 0 };
       const v = (mine.ap ?? 0) * st.ap * ult.mult;

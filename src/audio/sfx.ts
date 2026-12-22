@@ -50,7 +50,7 @@ export type Sfx =
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
   | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'bark' | 'rebuilt' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
@@ -433,6 +433,18 @@ const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, Bb4: 4
 const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
+  // Bolt runs out on Fetch!: a tinny metal bark (two short yips through a resonant filter)
+  bark: (a, p) => {
+    [0, 0.11].forEach((at) => {
+      a.tone({ type: 'square', freq: 520 * p, to: 380 * p, dur: 0.07, gain: 0.08, at, lp: 2200 });
+      a.noise({ filter: 'bandpass', freq: 1800, q: 5, dur: 0.05, gain: 0.12, at });
+    });
+  },
+  // Bolt rebuilt: a ratchet clicking together, then a bright ding
+  rebuilt: (a, p) => {
+    for (let i = 0; i < 5; i++) a.noise({ filter: 'bandpass', freq: 3000 + i * 200, q: 6, dur: 0.03, gain: 0.15, at: i * 0.05 });
+    a.tone({ type: 'sine', freq: 1568 * p, dur: 0.4, gain: 0.15, at: 0.28 });
+  },
   cash: (a, p) => {
     // cash register: keys clack, the drawer slams out, and the bell rings a loud "ka-CHING" (Roger: make it louder)
     [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.035, gain: 0.3, at }));
@@ -818,6 +830,19 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.tone({ type: 'sine', freq: 90 * p, to: 70 * p, dur: 0.7, gain: 0.12, attack: 0.1 });
     },
   ],
+  tilly: [
+    // Fetch!: a whistle (two notes, up) and paws scrabbling off
+    (a, p) => {
+      a.tone({ type: 'sine', freq: 1400 * p, to: 2100 * p, dur: 0.14, gain: 0.1 });
+      a.tone({ type: 'sine', freq: 1600 * p, to: 2600 * p, dur: 0.16, gain: 0.1, at: 0.16 });
+      [0.1, 0.16, 0.22, 0.28].forEach((at) => a.noise({ filter: 'bandpass', freq: 2400, q: 5, dur: 0.03, gain: 0.08, at }));
+    },
+    // Rattle: a can of bolts shaken hard
+    (a, p) => {
+      for (let i = 0; i < 8; i++) a.noise({ filter: 'bandpass', freq: jit(3500, 0.3), q: 3, dur: 0.04, gain: 0.16, at: i * 0.035 });
+      a.tone({ type: 'triangle', freq: 180 * p, to: 120 * p, dur: 0.2, gain: 0.12 });
+    },
+  ],
   fizzwick: [
     // Blast Mine: a fuse hiss and a clunk as the mine drops
     (a, p) => {
@@ -884,6 +909,13 @@ const ULTS: Record<string, Synth> = {
     a.tone({ type: 'sawtooth', freq: 140 * p, to: 70 * p, dur: 0.9, gain: 0.14, attack: 0.08, lp: 900, vib: [7, 20] });
     a.tone({ type: 'square', freq: 95 * p, to: 55 * p, dur: 0.9, gain: 0.05, attack: 0.1, lp: 600 });
     a.noise({ filter: 'bandpass', freq: 900, to: 400, q: 1.2, dur: 1.0, gain: 0.3, attack: 0.1 });
+  },
+  // Overwind: a spring cranked tighter and tighter, then a burst of springs and cogs
+  tilly: (a, p) => {
+    for (let i = 0; i < 8; i++) a.noise({ filter: 'bandpass', freq: 2000 + i * 300, q: 6, dur: 0.03, gain: 0.12, at: i * (0.06 - i * 0.004) });
+    a.tone({ type: 'sawtooth', freq: 200 * p, to: 700 * p, dur: 0.4, gain: 0.05, lp: 1600 });
+    a.noise({ filter: 'lowpass', freq: 2500, to: 200, dur: 0.5, gain: 0.35, at: 0.4 });
+    for (let i = 0; i < 6; i++) a.tone({ type: 'triangle', freq: jit(1800 * p, 0.3), dur: 0.12, gain: 0.07, at: 0.42 + i * 0.05 });
   },
   // Big Boom: a rising fuse hiss, then a rolling chain of blasts
   fizzwick: (a, p) => {

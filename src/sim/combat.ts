@@ -114,6 +114,11 @@ export type BattleEvent =
   /** Seventy-Two Changes: `side` attacks `as` faster for `duration` s. */
   | { t: number; kind: 'buff'; side: Side; as: number; duration: number }
   | { t: number; kind: 'thrust'; side: Side; x0: number; y0: number; x1: number; y1: number }
+  /**
+   * Bolt (Tilly's clockwork dog) at x, y: ran out on Fetch! (`fetch`), was called home (`recall`) and got back (`home`),
+   * shook out Rattle (`rattle`), burst on Overwind (`burst`), Tilly picked up a part (`part`), or he rebuilt (`rebuilt`).
+   */
+  | { t: number; kind: 'bolt'; side: Side; what: 'fetch' | 'recall' | 'home' | 'rattle' | 'burst' | 'part' | 'rebuilt'; x: number; y: number }
   | { t: number; kind: 'fatigue'; amount: number };
 
 /** Projectile kinds in snapshots: 0 basic attack, 1 skill, 2 ultimate, 3 empowered/special, 4 telephone, 5 skateboard, 6 thrown item (Rex), 7 thorn (Burdock's plants). */
@@ -170,6 +175,13 @@ export interface Snapshot {
   scorch?: { cells: [number, number]; burn: [number, number]; dragon: [0 | 1, 0 | 1]; waves?: [number, number, number, number, Side][] };
   /** Poison stacks on each fighter from the enemy's Sporecap (left out when both are 0). */
   spores?: [number, number];
+  /**
+   * Bolt (Tilly's clockwork dog): x, y, owner, state (0 circling her, 1 parked, 2 running).
+   * parts: his scattered parts after Overwind (x, y, owner); rebuild: seconds until he is back, per side (0 = not rebuilding).
+   */
+  pets?: [number, number, Side, 0 | 1 | 2][];
+  parts?: [number, number, Side][];
+  rebuild?: [number, number];
   /** Orbiting weapon angle per side in radians, ever increasing (null for champions without one). */
   wpn?: [number | null, number | null];
   /** The Great Sage's clones: x, y, radius, owner, HP share left (0 to 1), staff angle, id, ultimate clone (1) or not (0). */
@@ -435,6 +447,43 @@ interface FighterRt extends FighterStats {
   pitchReady: boolean;
   /** Demo and Close's mark on this fighter: executed at or below this share of max HP (0 = not marked). */
   markThr: number;
+  /** Tilly: Bolt, her clockwork dog (null for everyone else). */
+  pet: PetRt | null;
+}
+
+/** Bolt's body radius (arena units); he is never targeted and never collides. */
+export const PET_R = 14;
+/** How close Tilly must come to one of Bolt's parts to pick it up (past her own edge). */
+export const PART_REACH = 10;
+
+/** Bolt's state in a fight. */
+interface PetRt {
+  x: number;
+  y: number;
+  /** Angle around Tilly while he circles her. */
+  ang: number;
+  mode: 'orbit' | 'park' | 'run' | 'broken';
+  /** When he last parked at his Fetch! spot (he runs home on his own a while later). */
+  parkedAt: number;
+  /** When Rattle last went off (Overwind waits a beat after it). */
+  rattledAt: number;
+  /** Next time his circling can nip the enemy. */
+  nipAt: number;
+  /** Where a run is headed: a fixed spot (Fetch!) or back home to Tilly. */
+  run: {
+    to: 'spot' | 'home';
+    x: number;
+    y: number;
+    speed: number;
+    /** Fetch!: the skill's landing, the knock aside, and whether it has hit the enemy yet. */
+    fetch?: { land: (t: number) => void; knock: { speed: number; duration: number }; past: number; hit: boolean };
+    /** Called home: the shield he brings. */
+    shield?: number;
+  } | null;
+  /** Where Fetch! left him, or null when he belongs at Tilly's side. */
+  spot: { x: number; y: number } | null;
+  rebuildAt: number;
+  parts: { x: number; y: number }[];
 }
 
 /** Varrie's My Best Weapon weapon: the Weapon in the bag with the highest shop price; ties go to more AD. */
@@ -655,6 +704,7 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
     pitchReady: false,
     markThr: 0,
+    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, nipAt: 0, mode: 'orbit', run: null, spot: null, rebuildAt: -1, parts: [] } : null,
     plants: [],
     // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
     ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
@@ -748,6 +798,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const [x, y] = plantSpot(it.p, side);
       return { it, plant: it.def.plant!, x, y, nextAt: 1 + 0.3 * (k % 5) };
     });
+    // Bolt starts at Tilly's side, toward the middle of the arena.
+    if (f.pet) {
+      f.pet.ang = Math.atan2(ARENA.h / 2 - f.y, ARENA.w / 2 - f.x);
+      const d = f.radius + f.champ.pet!.orbit;
+      f.pet.x = f.x + Math.cos(f.pet.ang) * d;
+      f.pet.y = f.y + Math.sin(f.pet.ang) * d;
+    }
   }
   const gap = () => Math.hypot(F[0].x - F[1].x, F[0].y - F[1].y) - F[0].radius - F[1].radius;
 
@@ -1466,16 +1523,27 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     }
   };
   /** Homing projectiles: they always reach their target, and their effects apply on impact. */
-  interface Projectile { side: Side; x: number; y: number; speed: number; kind: ProjKind; land: (t: number) => void }
+  /** `via` (Gear Toss): fly to this point first (Bolt, as he moves), then home on the enemy. */
+  interface Projectile { side: Side; x: number; y: number; speed: number; kind: ProjKind; land: (t: number) => void; via?: () => [number, number] }
   let projs: Projectile[] = [];
-  const launch = (side: Side, speed: number, kind: ProjKind, land: (t: number) => void, from?: { x: number; y: number }) => {
+  const launch = (side: Side, speed: number, kind: ProjKind, land: (t: number) => void, from?: { x: number; y: number }, via?: () => [number, number]) => {
     const f = from ?? F[side];
-    projs.push({ side, x: f.x, y: f.y, speed, kind, land });
+    projs.push({ side, x: f.x, y: f.y, speed, kind, land, ...(via ? { via } : {}) });
   };
   const stepProjectiles = (t: number) => {
     const keep: Projectile[] = [];
     for (const q of projs) {
       const target = F[1 - q.side];
+      // Gear Toss: on its way to Bolt, then it bends off him toward the enemy.
+      if (q.via) {
+        const [vx, vy] = q.via();
+        const d = Math.hypot(vx - q.x, vy - q.y);
+        const step = q.speed * TICK;
+        if (d <= step) { q.x = vx; q.y = vy; q.via = undefined; }
+        else { q.x += ((vx - q.x) / d) * step; q.y += ((vy - q.y) / d) * step; }
+        keep.push(q);
+        continue;
+      }
       const dx = target.x - q.x, dy = target.y - q.y;
       const d = Math.hypot(dx, dy);
       const step = q.speed * TICK;
@@ -1657,6 +1725,18 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       size: [round1(F[0].radius), round1(F[1].radius)],
       proj: projs.map((q) => [Math.round(q.x), Math.round(q.y), q.side, q.kind]),
       ...(F[0].markThr || F[1].markThr ? { mark: [F[0].markThr, F[1].markThr] as [number, number] } : {}),
+      ...(F[0].pet || F[1].pet
+        ? {
+            pets: F.flatMap((f, i) => {
+              const p = f.pet;
+              if (!p || p.mode === 'broken') return [];
+              const st = p.mode === 'orbit' ? 0 : p.mode === 'park' ? 1 : 2;
+              return [[Math.round(p.x), Math.round(p.y), i as Side, st] as [number, number, Side, 0 | 1 | 2]];
+            }),
+            parts: F.flatMap((f, i) => (f.pet?.parts ?? []).map((p) => [Math.round(p.x), Math.round(p.y), i as Side] as [number, number, Side])),
+            rebuild: F.map((f) => (f.pet?.mode === 'broken' ? round1(Math.max(0, f.pet.rebuildAt - t)) : 0)) as [number, number],
+          }
+        : {}),
       ...(F[0].champ.auto?.orbit || F[1].champ.auto?.orbit
         ? { wpn: F.map((f) => (f.champ.auto?.orbit ? round1(f.wpnAngle) : null)) as [number | null, number | null] }
         : {}),
@@ -1796,8 +1876,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const pitch = f.pitchReady && f.pitchAmp > 0 ? f.pitchAmp : 1;
     f.pitchReady = false;
     const dmg = Math.round(((auto?.adRatio ?? 1) * f.ad + (auto?.apRatio ?? 0) * f.ap) * (crit ? f.critMult : 1) * pitch);
+    // Gear Toss (Tilly): a gear whose path to the enemy passes near Bolt flies to him and bends off him, harder (drawn as kind 3).
+    const pet = f.pet, pd = f.champ.pet;
+    let bent = false;
+    if (auto?.projectile && pet && pd && (pet.mode === 'orbit' || pet.mode === 'park')) {
+      const foe = F[1 - side];
+      const toPet = Math.hypot(pet.x - f.x, pet.y - f.y), toFoe = Math.hypot(foe.x - f.x, foe.y - f.y);
+      if (toPet < toFoe && segmentHitsCircle(f.x, f.y, foe.x, foe.y, pet.x, pet.y, pd.bend + PET_R)) {
+        const amped = Math.round(dmg * (1 + pd.bendAmp));
+        launch(side, auto.projectile.speed, 3, (t2) => landAuto(side, t2, amped, crit, !!auto.magic), undefined, () => [pet.x, pet.y]);
+        bent = true;
+      }
+    }
     // Kind 3 on a non-Wren bolt: Hektor's charged Snare Shot (drawn in its own colour, Roger).
-    if (auto?.projectile) launch(side, auto.projectile.speed, f.fieldShot || pitch > 1 ? 3 : 0, (t2) => landAuto(side, t2, dmg, crit, !!auto.magic));
+    if (bent) { /* Gear Toss: already thrown */ }
+    else if (auto?.projectile) launch(side, auto.projectile.speed, f.fieldShot || pitch > 1 ? 3 : 0, (t2) => landAuto(side, t2, dmg, crit, !!auto.magic));
     else landAuto(side, t, dmg, crit, !!auto?.magic);
     // Tempest Bow: a second arrow for a share of the damage (no further on-hit effects).
     if (f.splitShot > 0) {
@@ -1870,6 +1963,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
     }
     reflectThorns(side, t);
+    // Wind-Up (Tilly): each basic attack that lands gives her mana.
+    if (f.champ.pet?.manaOnHit) f.mana = Math.min(f.champ.mana.max, f.mana + f.champ.pet.manaOnHit);
     // Varrie: every few basic attacks drop a blade past the enemy.
     if (f.champ.blades && f.autosLanded % f.champ.blades.perAutos === 0) dropBlades(side, 1);
     const stun = Math.max(melee ? f.attackStun : 0, crushStun);
@@ -1997,6 +2092,180 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   };
 
   /** `drop` (Big Boom's reseed): place this trap skill's trap at x, y, already armed, without a cast. */
+  // ---- Tilly's clockwork dog, Bolt ----
+  const hasPets = F.some((f) => !!f.pet);
+  /** Where Bolt belongs at Tilly's side, on his circle around her, at angle `ang`. */
+  const petHome = (f: FighterRt, ang: number): [number, number] => {
+    const d = f.radius + f.champ.pet!.orbit;
+    return [f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d];
+  };
+  /** Where Bolt runs when parked: a circle of radius park around his Fetch! spot (kept inside the walls), at angle `ang`. */
+  const parkPoint = (f: FighterRt, ang: number): [number, number] => {
+    const pet = f.pet!, r = f.champ.pet!.park, m = PET_R + 4;
+    return [Math.min(ARENA.w - m, Math.max(m, pet.spot!.x + Math.cos(ang) * r)), Math.min(ARENA.h - m, Math.max(m, pet.spot!.y + Math.sin(ang) * r))];
+  };
+  /** Is the enemy's body within `r` of Bolt (he is in one piece)? */
+  // Where Fetch! sends Bolt: just past the enemy, on the line from him through it.
+  const fetchSpot = (px: number, py: number, foe: FighterRt, past: number) => {
+    const dx = foe.x - px, dy = foe.y - py, d = Math.hypot(dx, dy) || 1, m = PET_R + 4, k = foe.radius + PET_R + past;
+    return { x: Math.min(ARENA.w - m, Math.max(m, foe.x + (dx / d) * k)), y: Math.min(ARENA.h - m, Math.max(m, foe.y + (dy / d) * k)) };
+  };
+  const fetchShield = (f: FighterRt) => {
+    const fe = f.champ.skills.find((k) => k.fetch)?.fetch;
+    return fe ? Math.round(fe.shield.base + fe.shield.ap * f.ap) : 0;
+  };
+  // Tilly: Bolt can Rattle when he is circling (her or his spot) or has just run through the enemy on Fetch!.
+  const canRattle = (pet: PetRt | null) =>
+    !!pet && (pet.mode === 'orbit' || pet.mode === 'park' || (pet.mode === 'run' && !!pet.run?.fetch?.hit));
+  // ...and Rattle could go off right now (off cooldown, mana for it).
+  const rattleReady = (f: FighterRt) => {
+    const k = f.champ.skills[1];
+    return !!k.rattle && canRattle(f.pet) && f.skillCd[1] <= 1e-9 && f.mana >= k.cost;
+  };
+  // Circling (her or his spot) or running home, Bolt nips an enemy he runs into (`from`: where he was a tick ago, for a run).
+  const nip = (side: Side, t: number, from?: [number, number]) => {
+    const f = F[side], pet = f.pet!, pd = f.champ.pet!, foe = F[1 - side];
+    if (t < pet.nipAt - 1e-9 || foe.hp <= 0 || f.hp <= 0 || t <= foe.stasisUntil) return;
+    const touch = from
+      ? segmentHitsCircle(from[0], from[1], pet.x, pet.y, foe.x, foe.y, foe.radius + PET_R)
+      : Math.hypot(foe.x - pet.x, foe.y - pet.y) <= foe.radius + PET_R;
+    if (!touch) return;
+    pet.nipAt = t + pd.nip.every;
+    const dmg = Math.round((pd.nip.base + pd.nip.ap * f.ap) * magicMult(f, foe));
+    const { blocked } = takeDamage(foe, dmg, t, true, 'skill');
+    events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit: false, magic: true, skill: 'Nip' });
+    reflectThorns(side, t);
+    checkSaves((1 - side) as Side, t);
+    checkSaves(side, t);
+  };
+  const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
+    !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
+  /** Send Bolt running home to Tilly (bringing `shield`, if any). */
+  const runHome = (f: FighterRt, shield?: number) => {
+    const pet = f.pet!;
+    pet.spot = null;
+    pet.mode = 'run';
+    pet.run = { to: 'home', x: pet.x, y: pet.y, speed: f.champ.pet!.speed, ...(shield ? { shield } : {}) };
+  };
+  /** Shove the enemy sideways off Bolt's path (Fetch!). */
+  const knockAside = (side: Side, t: number, ux: number, uy: number, knock: { speed: number; duration: number }) => {
+    const pet = F[side].pet!, foe = F[1 - side];
+    // Sideways to his run, toward whichever side of the path the enemy is on.
+    let nx = -uy, ny = ux;
+    if ((foe.x - pet.x) * nx + (foe.y - pet.y) * ny < 0) { nx = -nx; ny = -ny; }
+    const kb = knock.speed * (foe.champ.body.radius / foe.radius);
+    foe.vx = nx * kb;
+    foe.vy = ny * kb;
+    foe.knockSpeed = kb;
+    foe.knockUntil = t + knock.duration;
+    foe.knockDur = knock.duration;
+    events.push({ t, kind: 'knock', side });
+  };
+  const stepPets = (t: number) => {
+    for (const side of [0, 1] as const) {
+      const f = F[side], pet = f.pet, pd = f.champ.pet;
+      if (!pet || !pd) continue;
+      const fetchSk = f.champ.skills.find((k) => k.fetch);
+      const foe = F[1 - side];
+      if (pet.mode === 'broken') {
+        // Tilly picks up any part she touches; each one cuts the rebuild.
+        const ult = f.champ.ult;
+        for (const p of [...pet.parts]) {
+          if (f.hp <= 0 || Math.hypot(p.x - f.x, p.y - f.y) > f.radius + PART_REACH) continue;
+          pet.parts = pet.parts.filter((q) => q !== p);
+          if (ult.kind === 'overwind') pet.rebuildAt -= ult.perPart;
+          events.push({ t, kind: 'bolt', side, what: 'part', x: Math.round(p.x), y: Math.round(p.y) });
+        }
+        if (t >= pet.rebuildAt - 1e-9) {
+          pet.mode = 'orbit';
+          pet.parts = [];
+          pet.spot = null;
+          pet.ang = Math.atan2(foe.y - f.y, foe.x - f.x);
+          [pet.x, pet.y] = petHome(f, pet.ang);
+          events.push({ t, kind: 'bolt', side, what: 'rebuilt', x: Math.round(pet.x), y: Math.round(pet.y) });
+        }
+        continue;
+      }
+      if (pet.mode === 'orbit') {
+        pet.ang += 2 * Math.PI * pd.spin * TICK;
+        [pet.x, pet.y] = petHome(f, pet.ang);
+        nip(side, t);
+        continue;
+      }
+      // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
+      // Tilly walks into his circle: she scoops him up there and then, shield and all (Roger, Dec 22).
+      if (pet.mode === 'park' && pet.spot && f.hp > 0 && Math.hypot(f.x - pet.spot.x, f.y - pet.spot.y) <= pd.park + f.radius) {
+        pet.spot = null;
+        pet.run = null;
+        pet.mode = 'orbit';
+        pet.ang = Math.atan2(pet.y - f.y, pet.x - f.x);
+        [pet.x, pet.y] = petHome(f, pet.ang);
+        const sh = fetchShield(f);
+        if (sh > 0) {
+          addShield(f, sh);
+          events.push({ t, kind: 'shield', side, uid: -1, amount: sh });
+        }
+        events.push({ t, kind: 'bolt', side, what: 'home', x: Math.round(pet.x), y: Math.round(pet.y) });
+        continue;
+      }
+      // Parked long enough: home on his own, with Fetch!'s shield (Roger, Dec 22: out and back a lot).
+      if (pet.mode === 'park' && pet.spot && fetchSk?.fetch && t - pet.parkedAt >= fetchSk.fetch.recallAfter - 1e-9) {
+        runHome(f, fetchShield(f));
+        events.push({ t, kind: 'bolt', side, what: 'recall', x: Math.round(pet.x), y: Math.round(pet.y) });
+      }
+      if (pet.mode === 'park' && pet.spot) {
+        pet.ang += 2 * Math.PI * pd.spin * TICK;
+        [pet.x, pet.y] = parkPoint(f, pet.ang);
+        nip(side, t);
+        continue;
+      }
+      if (pet.mode === 'park' || !pet.run) continue;
+      const run = pet.run;
+      if (run.to === 'home') [run.x, run.y] = petHome(f, Math.atan2(pet.y - f.y, pet.x - f.x));
+      // Out to his spot: he heads for the nearest point of his circle around it.
+      // Fetch! tracks the enemy until he has run through it, so he no longer misses a target that moved; his spot ends up just past it.
+      if (run.fetch && !run.fetch.hit && foe.hp > 0 && pet.spot) pet.spot = fetchSpot(pet.x, pet.y, foe, run.fetch.past);
+      if (run.to === 'spot' && pet.spot) [run.x, run.y] = parkPoint(f, Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x));
+      const x0 = pet.x, y0 = pet.y;
+      const dx = run.x - pet.x, dy = run.y - pet.y;
+      const d = Math.hypot(dx, dy);
+      const step = run.speed * TICK;
+      const ux = dx / (d || 1), uy = dy / (d || 1);
+      const reach = d;
+      const arrived = reach <= step;
+      pet.x += ux * Math.min(step, reach);
+      pet.y += uy * Math.min(step, reach);
+      // Fetch!: running through the enemy knocks it aside (once per run).
+      if (run.fetch && !run.fetch.hit && foe.hp > 0 && segmentHitsCircle(x0, y0, pet.x, pet.y, foe.x, foe.y, foe.radius + PET_R)) {
+        run.fetch.hit = true;
+        const guarded = t <= foe.stasisUntil;
+        const shielded = Number.isFinite(foe.spellShieldCd) && t >= foe.spellShieldReadyAt && !guarded;
+        run.fetch.land(t);
+        if (!guarded && !shielded) knockAside(side, t, ux, uy, run.fetch.knock);
+        checkSaves((1 - side) as Side, t);
+        checkSaves(side, t);
+      }
+      // Running home through the enemy: a nip on the way (Roger, Dec 22).
+      if (run.to === 'home') nip(side, t, [x0, y0]);
+      if (!arrived) continue;
+      if (run.to === 'spot') {
+        pet.mode = 'park';
+        pet.parkedAt = t;
+        if (pet.spot) pet.ang = Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x);
+        pet.run = null;
+      } else {
+        pet.mode = 'orbit';
+        pet.ang = Math.atan2(pet.y - f.y, pet.x - f.x);
+        pet.run = null;
+        if (run.shield && f.hp > 0) {
+          addShield(f, run.shield);
+          events.push({ t, kind: 'shield', side, uid: -1, amount: run.shield });
+        }
+        events.push({ t, kind: 'bolt', side, what: 'home', x: Math.round(pet.x), y: Math.round(pet.y) });
+      }
+    }
+  };
+
   const castSkill = (side: Side, slot: 0 | 1, sk: SkillDef, t: number, drop?: { x: number; y: number }) => {
     const f = F[side];
     const foeSide = (1 - side) as Side;
@@ -2165,6 +2434,52 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         events.push({ t, kind: 'knock', side });
       }
     };
+    // Fetch! (Tilly): send Bolt out past the enemy, or call him home if he is out there.
+    if (sk.fetch && f.pet) {
+      const pet = f.pet, fe = sk.fetch;
+      if (pet.mode === 'broken') {
+        // In pieces: the cast only speeds his rebuild.
+        pet.rebuildAt -= fe.rebuildCut;
+        return;
+      }
+      if (pet.spot) {
+        runHome(f, fetchShield(f));
+        events.push({ t, kind: 'bolt', side, what: 'recall', x: Math.round(pet.x), y: Math.round(pet.y) });
+        return;
+      }
+      pet.spot = fetchSpot(pet.x, pet.y, foe, fe.past);
+      pet.mode = 'run';
+      pet.run = { to: 'spot', x: pet.spot.x, y: pet.spot.y, speed: fe.speed, fetch: { land, knock: fe.knock, past: fe.past, hit: false } };
+      events.push({ t, kind: 'bolt', side, what: 'fetch', x: Math.round(pet.x), y: Math.round(pet.y) });
+      return;
+    }
+    // Rattle (Tilly): a burst around Bolt that pulls the enemy toward him and slows it.
+    if (sk.rattle && f.pet) {
+      const pet = f.pet, rt = sk.rattle;
+      events.push({ t, kind: 'bolt', side, what: 'rattle', x: Math.round(pet.x), y: Math.round(pet.y) });
+      if (pet.mode === 'broken') return;
+      pet.rattledAt = t;
+      if (!nearPet(f, foe, rt.radius)) return;
+      const guarded = t <= foe.stasisUntil;
+      const shielded = Number.isFinite(foe.spellShieldCd) && t >= foe.spellShieldReadyAt && !guarded;
+      land(t);
+      if (!guarded && !shielded && foe.hp > 0) {
+        const dx = pet.x - foe.x, dy = pet.y - foe.y;
+        const d = Math.hypot(dx, dy);
+        // Pulled toward him (never past him: the pull fades out as it reaches him).
+        const sp = rt.pull.speed * (foe.champ.body.radius / foe.radius);
+        const dur = Math.min(rt.pull.duration, Math.max(0, d - foe.radius - PET_R) / Math.max(1, sp));
+        if (dur > TICK / 2) {
+          foe.vx = (dx / (d || 1)) * sp;
+          foe.vy = (dy / (d || 1)) * sp;
+          foe.knockSpeed = sp;
+          foe.knockUntil = t + dur;
+          foe.knockDur = dur;
+          events.push({ t, kind: 'knock', side });
+        }
+      }
+      return;
+    }
     // Bite (Searra, dragon form): the next basic attack bites, and it is ready now.
     if (sk.bite) {
       f.biteReady = sk.bite;
@@ -2361,6 +2676,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (t <= f.dragonUntil) return false;
     // Demo and Close fires once per fight: no more charge after it.
     if (f.champ.ult.kind === 'demo' && f.ultUsed) return false;
+    // Overwind: no charge while Bolt is in pieces.
+    if (f.pet?.mode === 'broken') return false;
     return !(f.champ.ult.kind === 'taunt' && t <= f.ultThornsUntil);
   }
 
@@ -2392,6 +2709,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     if (mines.length) checkMines(t);
     if (galaxies.length) stepOrreries(t);
     stepProjectiles(t);
+    if (hasPets) stepPets(t);
     if (blades.length) stepBlades(t);
     if (beams.length || burners.length || fields.length || burnAcc[0].amount || burnAcc[1].amount) stepZones(t);
     if (waves.length) stepWaves(t);
@@ -2476,14 +2794,20 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           checkSaves(side, t);
         }
         // Skills, cast in turn
-        const slot = f.nextSkill;
+        let slot = f.nextSkill;
+        // Tilly: no Rattle while Bolt is in pieces; Fetch! (which then only speeds his rebuild) goes instead.
+        if (f.pet?.mode === 'broken' && slot === 1) slot = 0;
+        // Tilly: Overwind full and Rattle ready, Rattle goes first (the burst follows a beat later).
+        if (f.champ.ult.kind === 'overwind' && f.ultCharge >= f.ultCost - 1e-9 && rattleReady(f)) slot = 1;
         // Dragonborn (Searra): dragon skills while the form lasts.
         const sk = t <= f.dragonUntil && f.champ.dragonSkills ? f.champ.dragonSkills[slot] : f.champ.skills[slot];
         // Nightfall Kris: the next cast of the reset skill is free.
         const cost = f.freeSkill === slot ? 0 : sk.cost;
         // My Best Weapon reaches as far as the weapon is long.
         const reach = sk.weaponSwing ? f.swingReach ?? sk.range : sk.range;
-        if (!taunted && f.skillCd[slot] <= 1e-9 && canTarget && f.mana >= cost && (g <= reach || (slot === 0 && f.snareQ))) {
+        // Tilly: Rattle reaches from Bolt, not from her; calling Bolt home (or speeding his rebuild) needs no range.
+        const inReach = sk.rattle ? canRattle(f.pet) : sk.fetch && f.pet && (f.pet.spot || f.pet.mode === 'broken') ? true : g <= reach;
+        if (!taunted && f.skillCd[slot] <= 1e-9 && canTarget && f.mana >= cost && (inReach || (slot === 0 && f.snareQ))) {
           if (f.freeSkill === slot) f.freeSkill = null;
           f.mana -= cost;
           if (ultCharging(f, t)) f.ultCharge += cost;
@@ -2578,7 +2902,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon' && ult.kind !== 'hairs') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon' && ult.kind !== 'hairs') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed)
+        // Overwind (Tilly) waits, fully charged, for the enemy to come within the burst around Bolt.
+        && (ult.kind !== 'overwind' || (nearPet(f, F[foeSide], ult.radius)
+          // ...and not while he is still running out on Fetch! (it used to blow him up before he reached the enemy)
+          && !(f.pet?.run?.fetch && !f.pet.run.fetch.hit)
+          // ...and Rattle first: if it is ready it goes now, and the burst comes `afterRattle` s after it.
+          && !rattleReady(f) && t >= (f.pet?.rattledAt ?? -99) + ult.afterRattle - 1e-9));
       if (ultReady) {
         f.ultCharge -= f.ultCost;
         f.ultUsed = true;
@@ -2600,6 +2930,33 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           }
           checkSaves(foeSide, t);
           checkSaves(side, t);
+        }
+      } else if (ult.kind === 'overwind') {
+        // Overwind (Tilly): Bolt bursts where he stands and breaks into parts scattered around the arena.
+        if (ultReady && f.pet) {
+          const pet = f.pet, foe = F[foeSide];
+          events.push({ t, kind: 'ult', side, amount: ult.parts });
+          events.push({ t, kind: 'bolt', side, what: 'burst', x: Math.round(pet.x), y: Math.round(pet.y) });
+          if (foe.hp > 0 && Math.hypot(foe.x - pet.x, foe.y - pet.y) - foe.radius <= ult.radius) {
+            const crit = ultCrit(f);
+            const dmg = Math.round((ult.damage.base + ult.damage.ap * f.ap) * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
+            const { blocked } = takeDamage(foe, dmg, t, true, 'ult');
+            events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic: true, skill: ult.name });
+            reflectThorns(side, t);
+            checkSaves(foeSide, t);
+            checkSaves(side, t);
+          }
+          // Parts fly out at even-ish angles from the burst, each a random distance away, kept inside the arena.
+          const m = 30, a0 = rng.next() * 2 * Math.PI;
+          pet.parts = Array.from({ length: ult.parts }, (_, n) => {
+            const a = a0 + ((n + 0.25 + rng.next() * 0.5) / ult.parts) * 2 * Math.PI;
+            const r = ult.scatter[0] + rng.next() * (ult.scatter[1] - ult.scatter[0]);
+            return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
+          });
+          pet.mode = 'broken';
+          pet.run = null;
+          pet.spot = null;
+          pet.rebuildAt = t + ult.rebuild;
         }
       } else if (ult.kind === 'bloom') {
         // Photosynthesis (Burdock): a heal, then every grown plant fires its active (boosters last, so they re-fire the rest).
