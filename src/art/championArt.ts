@@ -471,7 +471,45 @@ const burdock: Portrait = {
       '</g>',
   };
 
-export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock };
+/** The Great Sage: golden fur, a peach-pale face, a gold circlet, and a red staff with gold caps over his shoulder. */
+const sage: Portrait = {
+  bg: ['#fcd34d', '#7c1d12'],
+  art: `<g stroke="none">` +
+    rays(100, 96, 'rgba(255,240,190,0.10)', 14) +
+    // drifting clouds
+    [[34, 150, 1], [168, 58, 0.8], [26, 54, 0.7]].map(([x, y, k]) => ell(x, y, 22 * k, 9 * k, 'rgba(255,255,255,0.35)') + ell(x + 12 * k, y - 6 * k, 13 * k, 9 * k, 'rgba(255,255,255,0.35)')).join('') +
+    // the staff behind him, red with gold caps
+    line('M20 184 L184 20', '#b91c1c', 13) + line('M22 180 L180 22', 'rgba(255,140,120,0.35)', 4) +
+    line('M14 190 L32 172 M172 32 L190 14', '#fbbf24', 15) +
+    // red-and-gold armour, fur collar
+    path('M-4 206 Q4 150 62 142 L138 142 Q196 150 204 206Z', '#dc2626') + path('M100 142 L138 142 Q196 150 204 206 L100 206Z', '#991b1b') +
+    path('M60 150 Q100 170 140 150 L138 160 Q100 180 62 160Z', '#fbbf24') + path('M100 170 Q122 166 138 160 L140 150 Q120 162 100 164Z', '#d49a12') +
+    path('M62 142 Q80 132 100 140 Q120 132 138 142 Q120 152 100 148 Q80 152 62 142Z', '#c2873a') +
+    // ears
+    both(circ(58, 98, 13, '#b7742e') + circ(58, 98, 7, '#f3c9a0')) +
+    // golden fur head
+    path('M62 96 Q60 50 100 48 Q140 50 138 96 Q138 136 100 146 Q62 136 62 96Z', '#c98a3c') +
+    path('M100 48 Q140 50 138 96 Q138 136 100 146 Q126 128 126 94 Q124 62 100 48Z', '#a56a28') +
+    // tufts on the crown
+    path('M80 56 L84 34 L92 52 L100 30 L108 52 L116 34 L120 56Z', '#c98a3c') + path('M100 30 L108 52 L116 34 L120 56 L100 52Z', '#a56a28') +
+    // peach-pale face mask (heart shaped) and muzzle
+    path('M70 92 Q72 74 88 76 Q100 80 112 76 Q128 74 130 92 Q132 126 100 138 Q68 126 70 92Z', '#f6d3ae') +
+    path('M100 80 Q112 76 128 76 Q132 92 130 104 Q128 128 100 138Z', '#e3b78c') +
+    ell(100, 120, 18, 12, '#f9e0c4') +
+    // nose and a sly grin
+    ell(100, 110, 6, 3.6, '#5b3416') +
+    path('M84 122 Q100 134 118 120 Q102 128 84 122Z', '#5b2410') +
+    // eyes: gold irises with a hot glow, sharp brows
+    both(circ(84, 96, 10, 'rgba(255,190,40,0.35)') + ell(84, 96, 7, 5.5, '#fff7db') + circ(85, 96, 3.6, '#f59e0b') + circ(85, 96, 1.6, '#3a1a06')) +
+    path('M70 86 L94 84 L92 89 L72 92Z', '#7a4416') + path('M130 86 L106 84 L108 89 L128 92Z', '#5e320f') +
+    // the gold circlet
+    path('M64 76 Q100 60 136 76 L136 84 Q100 68 64 84Z', '#fbbf24') + path('M100 68 Q118 70 136 76 L136 84 Q118 76 100 74Z', '#d49a12') +
+    circ(100, 70, 4.5, '#ef4444') + both(path('M64 76 Q56 78 54 88 Q60 84 64 84Z', '#fbbf24')) +
+    spark(170, 150, 8) + spark(34, 26, 6) + spark(152, 104, 4, '#fde68a') +
+    '</g>',
+};
+
+export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock, sage };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */
 export function championSvg(id: string, px = 256): string | null {

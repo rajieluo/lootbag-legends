@@ -46,6 +46,7 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
   rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
     close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
+  sage: { lines: ['A thousand of me!', 'Which one is real?', 'Hairs to spare!', 'Surrounded by greatness!'], pitch: 1.25, rate: 1.15, color: '#fbbf24', voice: 'male' },
   burdock: { lines: ['The garden wakes!', 'Rise and shine, little ones!', 'Let it grow, let it grow!', 'We bloom together!'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
@@ -62,6 +63,7 @@ const MOMENT_LINES: Record<string, Pick<VoiceDef, 'pick' | 'win' | 'ko'>> = {
   hektor: { pick: ['Doom has chosen you.', 'Kneel, and fight.'], win: ['As foretold.', 'Doom is inevitable.'], ko: ['Doom... delayed.', 'This is not the end of Doom.'] },
   searra: { pick: ['The fire rises.', 'The hearth is warm. For now.'], win: ['Burned to a crisp.', 'Nothing left but embers.'], ko: ['My fire... flickers.', 'The flame will return.'] },
   rex: { pick: ['Rex Revenue, at your service!', 'Have I got a deal for you!'], win: ['Sold!', 'A very profitable quarter.'], ko: ['No refunds...', "I'll circle back."] },
+  sage: { pick: ['The Great Sage has arrived!', 'Heaven, take note.'], win: ['Too easy!', 'Not even one hair out of place.'], ko: ['Just a clone...', "I'll be back from the stone."] },
   burdock: { pick: ["Let's plant something.", 'Every seed counts.'], win: ['A fine harvest.', 'Blooming lovely.'], ko: ['Back to the soil...', 'Pruned.'] },
   fizzwick: { pick: ["Fizzwick's on the job!", 'Who wants explosions?'], win: ['Kaboom! Ha!', 'Science wins again!'], ko: ['Ow. Too much boom.', 'Back to the workshop...'] },
 };

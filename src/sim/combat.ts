@@ -102,6 +102,16 @@ export type BattleEvent =
   | { t: number; kind: 'leech'; side: Side; duration: number }
   /** Photosynthesis (Burdock): `side`'s plant `plant` (item uid `uid`) at x, y fired its active. */
   | { t: number; kind: 'bloom'; side: Side; uid: number; plant: string; x: number; y: number }
+  /** Hair Clone / Thousand Hairs (the Great Sage): `side` dropped clone `id` at x, y (radius r); `temp` = an ultimate clone that fades. */
+  | { t: number; kind: 'clone'; side: Side; id: number; x: number; y: number; r: number; temp: boolean }
+  /** An enemy shot or swing hit `side`'s clone `id` for `amount`; `left` = its HP share left (0 to 1). */
+  | { t: number; kind: 'cloneHit'; side: Side; id: number; x: number; y: number; amount: number; left: number }
+  /** `side`'s clone `id` is gone: destroyed (`broke`), replaced by a newer one, or faded (ultimate clones). */
+  | { t: number; kind: 'cloneGone'; side: Side; id: number; x: number; y: number; broke: boolean }
+  /** Ruyi Thrust / Thousand Hairs: a staff shot out from (x0, y0) toward (x1, y1) (a clone's, or the Great Sage's own). */
+  /** Seventy-Two Changes: `side` attacks `as` faster for `duration` s. */
+  | { t: number; kind: 'buff'; side: Side; as: number; duration: number }
+  | { t: number; kind: 'thrust'; side: Side; x0: number; y0: number; x1: number; y1: number }
   | { t: number; kind: 'fatigue'; amount: number };
 
 /** Projectile kinds in snapshots: 0 basic attack, 1 skill, 2 ultimate, 3 empowered/special, 4 telephone, 5 skateboard, 6 thrown item (Rex), 7 thorn (Burdock's plants). */
@@ -160,6 +170,8 @@ export interface Snapshot {
   spores?: [number, number];
   /** Orbiting weapon angle per side in radians, ever increasing (null for champions without one). */
   wpn?: [number | null, number | null];
+  /** The Great Sage's clones: x, y, radius, owner, HP share left (0 to 1), staff angle, id, ultimate clone (1) or not (0). */
+  clones?: [number, number, number, Side, number, number, number, 0 | 1][];
 }
 
 /** Exact per-fighter totals for the end-of-fight review (not rounded tick by tick). */
@@ -330,6 +342,8 @@ interface FighterRt extends FighterStats {
   /** Quickdraw-style self haste from a skill. */
   skillHasteAs: number;
   skillHasteUntil: number;
+  /** Seventy-Two Changes: bonus attack speed until this time. */
+  changesUntil: number;
   splitShot: number;
   nthHit: { every: number; base: number; ad: number } | null;
   currentHpOnHit: number;
@@ -592,6 +606,7 @@ function buildFighter(f: FighterInput): FighterRt {
     autosLanded: 0,
     skillHasteAs: 0,
     skillHasteUntil: -1,
+    changesUntil: -1,
     splitShot: Math.max(0, ...items.map((i) => i.def.splitShot ?? 0)),
     nthHit: items.map((i) => i.def.nthHit).filter((e) => e).sort((a, b) => b!.base - a!.base)[0] ?? null,
     currentHpOnHit: items.reduce((s, i) => s + (i.def.currentHpOnHit ?? 0), 0),
@@ -738,6 +753,15 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   /** `sturdy` boulders (Worldspine Core) never break from projectiles; `bounce` overrides the skill's bounce damage. */
   interface Rock { id: number; side: Side; x: number; y: number; r: number; until: number; hits: number; sturdy?: boolean; bounce?: { base: number; maxHp: number } }
   let rocks: Rock[] = [];
+  /** The Great Sage's clones (Hair Clone, Thousand Hairs). `swept`: the enemy's weapon angle when it last hit this clone. */
+  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: number; swept: number; until: number; temp: boolean }
+  let clones: Clone[] = [];
+  let cloneIds = 1;
+  /**
+   * While an enemy shot or swing lands on a clone instead of the champion: takeDamage hands the raw damage (no armor or
+   * magic resist) to the clone, and everything else the hit would have done to the champion is undone (hitClone).
+   */
+  let decoy: { owner: FighterRt; amount: number } | null = null;
   let rockIds = 0;
   /** Trapper's Snarebow traps: the enemy touching one is snared (can't move) and the trap is used up. */
   interface Trap { id: number; side: Side; x: number; y: number; r: number; until: number }
@@ -1425,6 +1449,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
     }
     for (const f of F) bounceOffRocks(f, t);
+    if (clones.length) for (const f of F) bounceOffClones(f, t);
     const [A, B] = F;
     const dx = B.x - A.x, dy = B.y - A.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1440,6 +1465,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (db < 0) { B.vx -= 2 * db * nx; B.vy -= 2 * db * ny; }
       // Boulders are solid: a ball shoved into one by the other ball is pushed back out.
       if (rocks.length) for (const f of F) bounceOffRocks(f, t);
+      if (clones.length) for (const f of F) bounceOffClones(f, t);
     }
   };
   /** Homing projectiles: they always reach their target, and their effects apply on impact. */
@@ -1467,6 +1493,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (wall.hits <= 0) removeRock(wall, t, true);
         continue;
       }
+      // A clone in the way takes the shot instead (the enemy never aims at clones, but they stand in the line of fire).
+      const body = clones.find((c) => c.side !== q.side && segmentHitsCircle(q.x, q.y, ex, ey, c.x, c.y, c.r));
+      if (body) {
+        hitClone(body, t, () => q.land(t));
+        continue;
+      }
       if (d - target.radius <= step) {
         q.land(t);
         checkSaves(0, t);
@@ -1478,6 +1510,93 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
     }
     projs = keep;
+  };
+  /**
+   * An enemy shot or swing lands on clone `c` instead of its owner: run the hit as usual, give its raw damage to the clone,
+   * then put the owner back exactly as it was (no damage, stun, slow or shove on the champion) and drop the hit's events.
+   */
+  const hitClone = (c: Clone, t: number, hit: () => void) => {
+    const owner = F[c.side];
+    const saved = { ...owner, skillCd: [...owner.skillCd] as typeof owner.skillCd };
+    const n = events.length;
+    decoy = { owner, amount: 0 };
+    try {
+      hit();
+    } finally {
+      const amount = decoy.amount;
+      decoy = null;
+      Object.assign(owner, saved);
+      events.length = n;
+      if (amount > 0) {
+        c.hp -= amount;
+        events.push({ t, kind: 'cloneHit', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), amount: Math.round(amount), left: round1(Math.max(0, c.hp / c.maxHp)) });
+        if (c.hp <= 0) removeClone(c, t, true);
+      }
+    }
+  };
+  const removeClone = (c: Clone, t: number, broke: boolean) => {
+    if (!clones.includes(c)) return;
+    clones = clones.filter((k) => k !== c);
+    events.push({ t, kind: 'cloneGone', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), broke });
+    // Seventy-Two Changes: a destroyed clone bursts into hair; he heals and spins faster for a moment.
+    const ch = F[c.side].champ.changes;
+    if (broke && ch && F[c.side].hp > 0) {
+      const f = F[c.side];
+      const healed = heal(f, ch.heal * f.maxHp, 'abilities');
+      if (healed > 0) events.push({ t, kind: 'heal', side: c.side, uid: -1, amount: round1(healed) });
+      f.changesUntil = t + ch.duration;
+      events.push({ t, kind: 'buff', side: c.side, as: ch.as, duration: ch.duration });
+    }
+  };
+  /** Drops a clone of `side` at x, y. Hair Clone's clones stay until destroyed (a new one past the cap replaces the oldest). */
+  const dropClone = (side: Side, x: number, y: number, t: number, temp: boolean, life = Infinity) => {
+    const f = F[side];
+    const cd = f.champ.skills.find((k) => k.clone)?.clone;
+    if (!cd) return null;
+    if (!temp) {
+      const mine = clones.filter((c) => c.side === side && !c.temp);
+      for (let n = mine.length; n >= cd.max; n--) removeClone(mine[mine.length - n], t, false);
+    }
+    const r = f.champ.body.radius;
+    x = Math.min(ARENA.w - r, Math.max(r, x));
+    y = Math.min(ARENA.h - r, Math.max(r, y));
+    const hp = cd.hp * f.maxHp;
+    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: -Infinity, swept: -Infinity, until: t + life, temp };
+    clones.push(c);
+    events.push({ t, kind: 'clone', side, id: c.id, x: Math.round(x), y: Math.round(y), r, temp });
+    return c;
+  };
+  /** A clone of `side` shoots its staff at the enemy for `amount` physical damage. */
+  const cloneThrust = (c: Clone, amount: number, t: number, src: 'skill' | 'ult', name: string) => {
+    const side = c.side, foe = F[1 - side];
+    events.push({ t, kind: 'thrust', side, x0: Math.round(c.x), y0: Math.round(c.y), x1: Math.round(foe.x), y1: Math.round(foe.y) });
+    if (t <= foe.stasisUntil || foe.hp <= 0) return;
+    const { blocked } = takeDamage(foe, amount, t, false, src);
+    events.push({ t, kind: 'hit', side, uid: -1, amount, blocked, crit: false, magic: false, skill: name });
+  };
+  /** The enemy bounces off clones like off a boulder (no damage); the Great Sage walks through his own. */
+  const bounceOffClones = (f: FighterRt, t: number) => {
+    const side = F.indexOf(f) as Side;
+    for (const c of clones) {
+      if (c.side === side) continue;
+      const dx = f.x - c.x, dy = f.y - c.y;
+      const d = Math.hypot(dx, dy);
+      const overlap = f.radius + c.r - d;
+      if (overlap <= 0) continue;
+      const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
+      f.x += nx * overlap;
+      f.y += ny * overlap;
+      const dot = f.vx * nx + f.vy * ny;
+      if (dot < 0) { f.vx -= 2 * dot * nx; f.vy -= 2 * dot * ny; }
+      if (t <= f.knockUntil) {
+        f.knockUntil = t;
+        const v = Math.hypot(f.vx, f.vy) || 1;
+        f.vx = (f.vx / v) * f.speed;
+        f.vy = (f.vy / v) * f.speed;
+      }
+      f.x = Math.min(ARENA.w - f.radius, Math.max(f.radius, f.x));
+      f.y = Math.min(ARENA.h - f.radius, Math.max(f.radius, f.y));
+    }
   };
   const removeRock = (k: Rock, t: number, broke: boolean) => {
     rocks = rocks.filter((r) => r !== k);
@@ -1560,6 +1679,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       ...(mines.length ? { mines: mines.map((m) => [Math.round(m.x), Math.round(m.y), m.r, m.side, t >= m.armAt - 1e-9 ? 1 : 0, m.look === 'tar' ? 1 : m.vx !== undefined ? 2 : 0] as [number, number, number, Side, 0 | 1, 0 | 1 | 2]) } : {}),
       ...(blades.length ? { blades: blades.map((b) => [Math.round(b.x), Math.round(b.y), b.side, b.flying ? 1 : 0, b.id] as [number, number, Side, 0 | 1, number]) } : {}),
       ...(traps.length ? { traps: traps.map((k) => [Math.round(k.x), Math.round(k.y), round1(k.r), k.side] as [number, number, number, Side]) } : {}),
+      ...(clones.length ? { clones: clones.map((c) => [Math.round(c.x), Math.round(c.y), c.r, c.side, round1(Math.max(0, c.hp / c.maxHp)), round1(c.ang), c.id, c.temp ? 1 : 0] as [number, number, number, Side, number, number, number, 0 | 1]) } : {}),
       ...(rocks.length ? { rocks: rocks.map((k) => [Math.round(k.x), Math.round(k.y), round1(k.r), k.side, k.hits] as [number, number, number, Side, number]) } : {}),
       ...(hasScorch
         ? {
@@ -1591,6 +1711,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
    * by 100 / (100 + stat). What's left hits shield first, then HP.
    */
   const takeDamage = (f: FighterRt, amount: number, t: number, magic = false, src: 'auto' | 'skill' | 'ult' | 'thorns' = 'auto', pierceVeil = false) => {
+    if (decoy && f === decoy.owner) {
+      decoy.amount += amount;
+      return { dealt: 0, hpLost: 0, blocked: 0 };
+    }
     const me = totals[F.indexOf(f)];
     const them = totals[1 - F.indexOf(f)];
     if (t <= (pierceVeil ? f.itemStasisUntil : f.stasisUntil)) {
@@ -1637,6 +1761,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const f = F[side];
     const foeSide = (1 - side) as Side;
     const foe = F[foeSide];
+    // A hit on a clone reflects nothing.
+    if (decoy) return;
     // Thorns loses ties to damage (Roger, Dec 1): a hit that kills the defender (with no revive left) reflects nothing.
     if (foe.hp <= 0 && !(foe.revive && !foe.revive.used)) return;
     const thorns = foe.thorns + (t <= foe.ultThornsUntil ? foe.ultThorns : 0);
@@ -2132,6 +2258,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       f.charge = { until: t + dur, vx: ux * ds.speed, vy: uy * ds.speed, land, hit: false, lastX: f.x, lastY: f.y, every: ds.every };
       return;
     }
+    // Hair Clone: a clone drops where he stands (nothing lands on the enemy, so a spell shield isn't spent).
+    if (sk.clone) {
+      dropClone(side, f.x, f.y, t, false);
+      return;
+    }
+    // Ruyi Thrust: the staff shoots out, and every clone near the enemy thrusts with it.
+    if (sk.cloneThrust) {
+      events.push({ t, kind: 'thrust', side, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(foe.x), y1: Math.round(foe.y) });
+      land(t);
+      const ct = sk.cloneThrust;
+      for (const c of clones.filter((k) => k.side === side && Math.hypot(foe.x - k.x, foe.y - k.y) - foe.radius - k.r <= ct.range)) {
+        cloneThrust(c, Math.round(dmg * ct.mult), t, 'skill', 'Clone Thrust');
+      }
+      return;
+    }
     if (sk.blink && t > foe.stasisUntil) blinkBehind(side, t);
     // Stonewall: the boulder always drops; its crush (damage and on-land effects) only if the enemy is close to it.
     if (sk.rock) {
@@ -2252,6 +2393,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   while (t < MAX_TIME - 1e-9 && winner === null) {
     t = round1(t + TICK);
     for (const k of rocks.filter((r) => t >= r.until - 1e-9)) removeRock(k, t, false);
+    for (const c of clones.filter((k) => t >= k.until - 1e-9)) removeClone(c, t, false);
     physics(t);
     if (traps.length) checkTraps(t);
     if (mines.length) checkMines(t);
@@ -2287,6 +2429,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         let as = 1 + f.as * (f.champ.asRatio ?? 1) + f.rampStacks * (f.rampAs?.perAttack ?? 0);
         if (t <= f.hasteUntil) as += f.hasteAs;
         if (t <= f.skillHasteUntil) as += f.skillHasteAs;
+        if (t <= f.changesUntil) as += f.champ.changes?.as ?? 0;
         // Berserker's Heart: bonus attack speed while Berserk, from the armor it took.
         if (t <= f.berserkUntil) as += f.berserkAs;
         // Cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.
@@ -2296,13 +2439,41 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         const orbit = f.champ.auto?.orbit;
         if (orbit) {
           // Orbiting weapon: spins faster with attack speed and hits whenever it sweeps over the enemy.
+          // A staff (2 ends) turns at half the rate, so attack speed still counts hits per second.
+          const ends = orbit.ends ?? 1;
           const a0 = f.wpnAngle;
-          f.wpnAngle += 2 * Math.PI * f.champ.attackSpeed * as * TICK;
-          if (canTarget && orbitSweepHits(f, F[foeSide], a0, f.wpnAngle, orbit.length) && a0 - f.wpnHitAt >= Math.PI) {
+          f.wpnAngle += (2 * Math.PI * f.champ.attackSpeed * as * TICK) / ends;
+          // One hit per end per pass: the next can only land half a turn later (a quarter turn with two ends).
+          const gate = Math.PI / ends;
+          if (canTarget && staffSweepHits(f, F[foeSide], a0, f.wpnAngle, orbit.length, ends) && a0 - f.wpnHitAt >= gate) {
             f.wpnHitAt = f.wpnAngle;
             basicAttack(side, t);
             checkSaves(foeSide, t);
             checkSaves(side, t);
+          }
+          // The swing also hits enemy clones it sweeps over (they take the hit instead of the champion).
+          for (const c of clones) {
+            if (c.side === side || !clones.includes(c)) continue;
+            if (staffSweepHits(f, c, a0, f.wpnAngle, orbit.length, ends) && a0 - c.swept >= gate) {
+              c.swept = f.wpnAngle;
+              hitClone(c, t, () => basicAttack(side, t));
+            }
+          }
+          // Hair Clone: each of his clones spins its own staff, slower, for a share of his AD.
+          const cd = f.champ.skills.find((k) => k.clone)?.clone;
+          if (cd) {
+            for (const c of clones) {
+              if (c.side !== side) continue;
+              const c0 = c.ang;
+              c.ang += (2 * Math.PI * f.champ.attackSpeed * as * cd.spin * TICK) / ends;
+              if (canTarget && F[foeSide].hp > 0 && staffSweepHits(c, F[foeSide], c0, c.ang, orbit.length, ends) && c0 - c.hitAt >= gate) {
+                c.hitAt = c.ang;
+                const dmg = Math.round(cd.autoAd * f.ad);
+                const { blocked } = takeDamage(F[foeSide], dmg, t, false, 'auto');
+                events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit: false, magic: false, skill: 'Clone Staff' });
+                checkSaves(foeSide, t);
+              }
+            }
           }
         }
         // The swing timer charges, then waits until the enemy is in reach.
@@ -2417,12 +2588,29 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           ultHold = t < f.orbitalHoldUntil - 1e-9;
         }
       }
-      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
+      const ultReady = !ultHold && f.hp > 0 && f.ultCharge >= f.ultCost - 1e-9 && ((ult.kind !== 'taunt' && ult.kind !== 'recall' && ult.kind !== 'dragon' && ult.kind !== 'hairs') || g <= ult.range) && !f.recalling && !f.orbital && t > f.dragonUntil && !(ult.kind === 'demo' && f.ultUsed);
       if (ultReady) {
         f.ultCharge -= f.ultCost;
         f.ultUsed = true;
       }
-      if (ult.kind === 'bloom') {
+      if (ult.kind === 'hairs') {
+        // Thousand Hairs (placeholder ult): clones pop up in a ring around the enemy, all thrust at once, and box it in.
+        if (ultReady) {
+          const foe = F[foeSide];
+          events.push({ t, kind: 'ult', side, amount: ult.count });
+          const dist = foe.radius + f.champ.body.radius + 14;
+          const a0 = Math.atan2(f.y - foe.y, f.x - foe.x) + Math.PI / ult.count;
+          const crit = ultCrit(f);
+          const amount = Math.round((ult.damage.base + ult.damage.ad * f.ad) * (crit ? f.skillCritMult : 1));
+          for (let k = 0; k < ult.count; k++) {
+            const a = a0 + (k * 2 * Math.PI) / ult.count;
+            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, ult.life);
+            if (c) cloneThrust(c, amount, t, 'ult', ult.name);
+          }
+          checkSaves(foeSide, t);
+          checkSaves(side, t);
+        }
+      } else if (ult.kind === 'bloom') {
         // Photosynthesis (Burdock): a heal, then every grown plant fires its active (boosters last, so they re-fire the rest).
         if (ultReady) {
           events.push({ t, kind: 'ult', side, amount: f.plants.length });
@@ -2716,6 +2904,24 @@ export function orbitSweepHits(
   const hw = d <= foe.radius ? Math.PI : Math.asin(Math.min(1, foe.radius / d));
   const start = (((Math.atan2(dy, dx) - hw - a0) % TAU) + TAU) % TAU;
   return start <= a1 - a0 || start + 2 * hw >= TAU;
+}
+
+/** orbitSweepHits for a weapon with `ends` evenly spaced ends (a staff through the body has 2). */
+export function staffSweepHits(
+  f: { x: number; y: number; radius?: number; r?: number },
+  foe: { x: number; y: number; radius?: number; r?: number },
+  a0: number,
+  a1: number,
+  length: number,
+  ends: number,
+): boolean {
+  const me = { x: f.x, y: f.y, radius: f.radius ?? f.r ?? 0 };
+  const them = { x: foe.x, y: foe.y, radius: foe.radius ?? foe.r ?? 0 };
+  for (let k = 0; k < ends; k++) {
+    const off = (k * 2 * Math.PI) / ends;
+    if (orbitSweepHits(me, them, a0 + off, a1 + off, length)) return true;
+  }
+  return false;
 }
 
 /** Does the segment (x0,y0)-(x1,y1) pass within r of (cx,cy)? */

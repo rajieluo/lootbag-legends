@@ -4,7 +4,7 @@ import type { Upgrade } from '../game/grid';
 import { hasteMult, type FighterStats } from '../sim/combat';
 import { C, H, W, hex, text } from './theme';
 
-export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴' };
+export const SKILL_ICON: Record<string, string> = { bash: '💥', ring: '🌋', bolt: '☄️', push: '🌬️', arrow: '🏹', buff: '⚡', blink: '🌘', rock: '🪨', fist: '👊', mine: '💣', tar: '🛢️', swing: '⚔️', dash: '💨', beam: '🔴', field: '🌀', fireball: '🔥', flamewave: '🌊', bite: '🦷', cleave: '🪓', phone: '📞', skate: '🛹', vine: '🌿', chomp: '🪴', thrust: '🥢', clone: '🐒' };
 /** Ultimate icon for a champion. */
 export const ultIcon = (champ: ChampionDef) => champ.ult.icon;
 /** Short trigger label for the ultimate tile, e.g. "Ult · 90 charge". */
@@ -33,8 +33,9 @@ export const upgradedLabel = (label: string, upgrades: Upgrade[] | undefined, sl
 /** Short "what does it scale with" label for a skill button, e.g. "AD · Armor". Slot 2 is the ultimate. */
 export function scalingTag(champ: ChampionDef, slot: number): string {
   if (slot === 2 && champ.ult.kind === 'bloom') return 'AD · Plants';
-  if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' || champ.ult.kind === 'demo' ? 'AD' : 'AP';
+  if (slot === 2) return champ.ult.kind === 'taunt' ? 'Armor'  : champ.ult.kind === 'grow' ? 'Max HP' : champ.ult.kind === 'volley' || champ.ult.kind === 'recall' || champ.ult.kind === 'demo' || champ.ult.kind === 'hairs' ? 'AD' : 'AP';
   if (champ.skills[slot].weaponSwing) return 'AD · Weapon';
+  if (champ.skills[slot].clone) return 'Max HP · AD';
   const d = champ.skills[slot].damage;
   if (!d) return '';
   return (Object.keys(STAT_LABEL) as ScaleKey[]).filter((k) => d[k]).map((k) => STAT_LABEL[k].name).join(' · ');
@@ -120,7 +121,7 @@ export function showSkillInfo(
     const ult = champ.ult;
     icon = ult.icon;
     title = `${ult.name} (ultimate)` + (isUpgraded(opts.upgrades, 2) ? ' ✦' : '');
-    meta = `Ult · ${ult.charge} charge · ${ult.kind === 'demo' ? 'once per fight' : 'fires every time it fills'}${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' ? ` · range ${ult.range}` : ''}`;
+    meta = `Ult · ${ult.charge} charge · ${ult.kind === 'demo' ? 'once per fight' : 'fires every time it fills'}${ult.kind === 'taunt' || ult.kind === 'grow' || ult.kind === 'recall' || ult.kind === 'dragon' || ult.kind === 'hairs' ? ` · range ${ult.range}` : ''}`;
     body = clean(champ.ultimate) + `\n\nCharges +1 per mana spent on A1 and A2, +${ult.chargePerAuto} per autoattack.`;
     if (ult.kind === 'orbital' && champ.upgrades?.ult && ult.upgrade) {
       const p = ult.upgrade.pool;
@@ -168,6 +169,11 @@ export function showSkillInfo(
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)})`, value: v });
       const b = ult.rarityBonus;
       total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} physical damage, +${b.Common} for a Common item, +${b.Rare} Rare, +${b.Epic} Epic. Never throws a Lucky Coin, a Legendary or a consumable. The thrown item pays its sell value after the fight. Execute: ${Math.round(ult.execute.per * 100)}% max HP per Lucky Coin in your bag, up to ${ult.execute.maxCoins} coins`;
+    } else if (ult.kind === 'hairs') {
+      const v = ult.damage.ad * st.ad;
+      scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)}) per clone`, value: v });
+      const each = ult.damage.base + v;
+      total = `${ult.damage.base} base + scaling = ${Math.round(each)} physical damage per clone, ${Math.round(each * ult.count)} for all ${ult.count}, before crits and the target's armor. The clones stay ${ult.life}s and soak hits like Hair Clone's`;
     } else if (ult.kind === 'bloom') {
       const v = ult.heal.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.heal.ad * 100)}% of AD (${Math.round(st.ad)}) healed`, value: v });

@@ -766,8 +766,52 @@ var BURDOCK = {
   ult: { kind: "bloom", name: "Photosynthesis", icon: "\u{1F31E}", charge: 80, chargePerAuto: 6, heal: { base: 6, ad: 0.25 } },
   starter: ["warded_bracer", "thornbush"]
 };
-var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
-var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
+var SAGE = {
+  id: "sage",
+  name: "Jinhou",
+  title: "the Great Sage",
+  role: "Fighter",
+  damage: "physical",
+  baseHp: 90,
+  hpPerRound: 9,
+  baseAd: 6,
+  attackSpeed: 0.75,
+  body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
+  icon: "\u{1F412}",
+  auto: { orbit: { length: 100, look: "staff", ends: 2 } },
+  passive: "Seventy-Two Changes: when one of his clones is destroyed, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff runs through him and both ends hit as it spins.",
+  changes: { heal: 0.04, as: 0.25, duration: 2 },
+  ultimate: "Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then box it in for 3s.",
+  armorMult: 1,
+  baseArmor: 10,
+  baseMr: 8,
+  mana: { start: 20, regen: 8, max: 100 },
+  skills: [
+    {
+      name: "Ruyi Thrust",
+      desc: "Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too, for 40% of that.",
+      cost: 25,
+      cooldown: 5,
+      range: 200,
+      fx: "thrust",
+      damage: { base: 6, ad: 0.7 },
+      cloneThrust: { range: 200, mult: 0.4 }
+    },
+    {
+      name: "Hair Clone",
+      desc: "Hair Clone (30 mana, 8s cooldown): drop a clone where Jinhou stands, up to 2. Enemies never aim at it, but their shots and spinning weapons hit it if they cross it. It has 25% of his max HP and no armor or magic resist, and spins its own staff for 35% AD.",
+      cost: 30,
+      cooldown: 8,
+      range: 320,
+      fx: "clone",
+      clone: { hp: 0.25, max: 2, autoAd: 0.35, spin: 0.5 }
+    }
+  ],
+  ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, life: 3, damage: { base: 4, ad: 0.4 } },
+  starter: ["wooden_sword", "warded_bracer"]
+};
+var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, sage: SAGE };
+var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, SAGE];
 
 // src/data/masteryCosmetics.ts
 var MASTERY_TIERS = [
@@ -786,7 +830,8 @@ var LOOK = {
   hektor: { color: 3453858, emblem: "reticle" },
   searra: { color: 16747069, emblem: "flame" },
   rex: { color: 6219926, emblem: "coin" },
-  burdock: { color: 10212191, emblem: "leaf" }
+  burdock: { color: 10212191, emblem: "leaf" },
+  sage: { color: 16498468, emblem: "gem" }
 };
 var PLAIN = { color: 15253872, emblem: "gem" };
 var MASTERY_FRAMES = CHAMPION_LIST.flatMap((c) => {
@@ -1018,7 +1063,8 @@ function runStardust(wins, winsToWin = 10) {
 // src/data/release.ts
 var UNRELEASED = {
   rex: "60c189b5",
-  burdock: "d62efbb6"
+  burdock: "d62efbb6",
+  sage: "737be2a4"
 };
 var isReleased = (championId) => !(championId in UNRELEASED);
 
@@ -2303,6 +2349,7 @@ var ULT_VOICE = {
     color: "#4ade80",
     voice: "male"
   },
+  sage: { lines: ["A thousand of me!", "Which one is real?", "Hairs to spare!", "Surrounded by greatness!"], pitch: 1.25, rate: 1.15, color: "#fbbf24", voice: "male" },
   burdock: { lines: ["The garden wakes!", "Rise and shine, little ones!", "Let it grow, let it grow!", "We bloom together!"], pitch: 0.7, rate: 0.9, color: "#86efac", voice: "male" },
   fizzwick: { lines: ["Light it up!", "I'm gonna blow!", "Again. Again!", "Tick tick boom!"], pitch: 1.8, rate: 1.25, color: "#fb923c", voice: "male" }
 };
@@ -2316,6 +2363,7 @@ var MOMENT_LINES = {
   hektor: { pick: ["Doom has chosen you.", "Kneel, and fight."], win: ["As foretold.", "Doom is inevitable."], ko: ["Doom... delayed.", "This is not the end of Doom."] },
   searra: { pick: ["The fire rises.", "The hearth is warm. For now."], win: ["Burned to a crisp.", "Nothing left but embers."], ko: ["My fire... flickers.", "The flame will return."] },
   rex: { pick: ["Rex Revenue, at your service!", "Have I got a deal for you!"], win: ["Sold!", "A very profitable quarter."], ko: ["No refunds...", "I'll circle back."] },
+  sage: { pick: ["The Great Sage has arrived!", "Heaven, take note."], win: ["Too easy!", "Not even one hair out of place."], ko: ["Just a clone...", "I'll be back from the stone."] },
   burdock: { pick: ["Let's plant something.", "Every seed counts."], win: ["A fine harvest.", "Blooming lovely."], ko: ["Back to the soil...", "Pruned."] },
   fizzwick: { pick: ["Fizzwick's on the job!", "Who wants explosions?"], win: ["Kaboom! Ha!", "Science wins again!"], ko: ["Ow. Too much boom.", "Back to the workshop..."] }
 };

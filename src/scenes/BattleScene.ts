@@ -528,7 +528,7 @@ export class BattleScene extends Phaser.Scene {
     };
     // Basic attack tile, first in the row.
     const ax = tileX(ATTACK);
-    text(this, ax + 40, y + 30, champ.auto?.orbit ? (champ.auto.orbit.look === 'boulder' ? '🪨' : '🗡️') : champ.auto?.projectile ? '🎯' : champ.auto?.look === 'dagger' ? '🔪' : '⚔️', 30).setOrigin(0.5);
+    text(this, ax + 40, y + 30, champ.auto?.orbit ? (champ.auto.orbit.look === 'boulder' ? '🪨' : champ.auto.orbit.look === 'staff' ? '🥢' : '🗡️') : champ.auto?.projectile ? '🎯' : champ.auto?.look === 'dagger' ? '🔪' : '⚔️', 30).setOrigin(0.5);
     text(this, ax + 40, y + 74, 'Attack', 13, '#a59fc0').setOrigin(0.5);
     this.add.zone(ax - 8, y - 6, 96, 96).setOrigin(0).setData('keepRange', true).setInteractive({ useHandCursor: true }).on('pointerup', tap(ATTACK));
     const iconT: Phaser.GameObjects.Text[] = [];
@@ -813,6 +813,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.a3) return;
     this.drawChain(pos);
     this.drawWeapons(pos, wpn);
+    this.drawClones(s);
     this.drawRocks();
     this.drawTraps();
     this.drawMines();
@@ -1790,6 +1791,10 @@ export class BattleScene extends Phaser.Scene {
         this.drawBoulderFlail(g, side, c, r, tip, ang);
         continue;
       }
+      if (orbit.look === 'staff') {
+        this.drawStaff(g, side, c.x, c.y, tip, ang, 1);
+        continue;
+      }
       const V = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
       const ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux;
       const at = (d: number, w = 0) => V(c.x + ux * d + px * w, c.y + uy * d + py * w);
@@ -1812,6 +1817,92 @@ export class BattleScene extends Phaser.Scene {
       const g0 = at(guard, 16), g1 = at(guard, -16);
       g.lineStyle(7, 0x1f2937, 1).lineBetween(g0.x, g0.y, g1.x, g1.y);
       g.lineStyle(4, SIDE_COLOR[side], 1).lineBetween(g0.x, g0.y, g1.x, g1.y);
+    }
+  }
+
+  /** The Great Sage's staff: red, gold-capped, straight through the body, both ends out to `tip`, with a faint swept trail. */
+  private drawStaff(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number, tip: number, ang: number, alpha: number) {
+    for (const end of [0, Math.PI]) {
+      for (let i = 1; i <= 4; i++) {
+        g.fillStyle(SIDE_COLOR[side], 0.14 * alpha * (1 - i / 5));
+        g.slice(x, y, tip, ang + end - i * 0.1, ang + end - (i - 1) * 0.1, false).fillPath();
+      }
+    }
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    g.lineStyle(9, 0x450a0a, alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
+    g.lineStyle(6, 0xdc2626, alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
+    g.lineStyle(2, 0xfca5a5, 0.6 * alpha).lineBetween(x - ux * tip, y - uy * tip, x + ux * tip, y + uy * tip);
+    for (const k of [1, -1]) {
+      g.lineStyle(10, 0xfbbf24, alpha).lineBetween(x + ux * k * (tip - 14), y + uy * k * (tip - 14), x + ux * k * tip, y + uy * k * tip);
+    }
+  }
+
+  /** The Great Sage's clones: see-through copies of his token, each spinning its own staff, with an HP ring. Ultimate clones are golden. */
+  private cloneViews = new Map<number, { c: Phaser.GameObjects.Container; icon: ChampIcon; ring: Phaser.GameObjects.Graphics }>();
+  private cloneG?: Phaser.GameObjects.Graphics;
+  private drawClones(s: Snapshot) {
+    if (!this.cloneG || !this.cloneG.scene) {
+      this.cloneViews.clear();
+      this.cloneG = this.add.graphics().setDepth(9);
+    }
+    const g = this.cloneG;
+    g.clear();
+    const seen = new Set<number>();
+    for (const [x, y, r, side, left, ang, id, temp] of s.clones ?? []) {
+      seen.add(id);
+      const p = this.screen([x, y]);
+      const R = r * AS;
+      let v = this.cloneViews.get(id);
+      if (!v) {
+        const c = this.add.container(p.x, p.y).setDepth(8).setAlpha(temp ? 0.75 : 0.6);
+        const body = this.add.graphics();
+        body.fillStyle(0x15121f, 1).fillCircle(0, 0, R);
+        const icon = champIcon(this, 0, 0, this.champs[side as Side].id, R * 2 - 4);
+        const ring = this.add.graphics();
+        c.add([body, icon.root, ring]);
+        v = { c, icon, ring };
+        this.cloneViews.set(id, v);
+      }
+      v.c.setPosition(p.x, p.y);
+      v.ring.clear();
+      v.ring.lineStyle(4, temp ? 0xfbbf24 : SIDE_COLOR[side as Side], 0.35).strokeCircle(0, 0, R);
+      v.ring.lineStyle(4, temp ? 0xfde68a : SIDE_COLOR[side as Side], 1).beginPath().arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left).strokePath();
+      const orbit = this.champs[side as Side].auto?.orbit;
+      if (orbit) this.drawStaff(g, side as Side, p.x, p.y, R + orbit.length * AS, ang, 0.7);
+    }
+    for (const [id, v] of this.cloneViews) {
+      if (seen.has(id)) continue;
+      v.c.destroy();
+      this.cloneViews.delete(id);
+    }
+  }
+
+  /** Ruyi Thrust: a staff shoots out from (x0, y0) to the enemy and snaps back. */
+  private staffThrust(side: Side, x0: number, y0: number, x1: number, y1: number) {
+    const a = this.screen([x0, y0]), b = this.screen([x1, y1]);
+    const g = this.add.graphics().setDepth(14);
+    const o = { u: 0 };
+    this.tweens.add({
+      targets: o, u: 1, duration: 110, yoyo: true, hold: 60, ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        const ex = a.x + (b.x - a.x) * o.u, ey = a.y + (b.y - a.y) * o.u;
+        g.clear();
+        g.lineStyle(12, SIDE_COLOR[side], 0.25).lineBetween(a.x, a.y, ex, ey);
+        g.lineStyle(7, 0xdc2626, 1).lineBetween(a.x, a.y, ex, ey);
+        g.fillStyle(0xfbbf24, 1).fillCircle(ex, ey, 7);
+      },
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  /** A clone pops (dropped) or bursts into golden hairs (destroyed or faded). */
+  private hairPuff(x: number, y: number, n: number) {
+    const p = this.screen([x, y]);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const l = this.add.graphics().setDepth(14).setPosition(p.x, p.y);
+      l.lineStyle(3, 0xfbbf24, 1).lineBetween(0, 0, Math.cos(a) * 10, Math.sin(a) * 10);
+      this.tweens.add({ targets: l, x: p.x + Math.cos(a) * 46, y: p.y + Math.sin(a) * 46, alpha: 0, angle: 90, duration: 420, ease: 'Quad.easeOut', onComplete: () => l.destroy() });
     }
   }
 
@@ -2109,6 +2200,7 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'skate') this.skateTrail(e.side); // Slide Deck: Rex rides off on a streak of wheel marks
         else if (sk.fx === 'vine') { /* Leechvine: the vine is drawn while it holds ('leech' event) */ }
         else if (sk.fx === 'chomp') this.chomp(e.side); // Flytrap: jaws snap shut on the enemy
+        else if (sk.fx === 'thrust' || sk.fx === 'clone') { /* Ruyi Thrust and Hair Clone: drawn from their 'thrust' and 'clone' events */ }
         else if (sk.fx === 'buff') this.fx2(e.side).quickdraw(this, () => this.ballPos(e.side), this.rad(e.side) * AS); // Quickdraw: speed lines whirl around the caster
         else this.wave(e.side, this.rad(e.side) * AS + 24, 0xe879f9, false); // bolt: a small flash; the bolt itself flies
         const p = this.ballPos(e.side);
@@ -2283,6 +2375,32 @@ export class BattleScene extends Phaser.Scene {
         floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.as * 100)}% AS`, '#f87171', 24);
         break;
       }
+      case 'thrust': {
+        if (!this.a3) this.staffThrust(e.side, e.x0, e.y0, e.x1, e.y1);
+        break;
+      }
+      case 'clone': {
+        if (!this.a3) this.hairPuff(e.x, e.y, e.temp ? 6 : 10);
+        break;
+      }
+      case 'cloneHit': {
+        const p = this.screen([e.x, e.y]);
+        floatText(this, p.x, p.y - 30, `-${e.amount}`, '#fde68a', 18);
+        break;
+      }
+      case 'cloneGone': {
+        if (!this.a3) this.hairPuff(e.x, e.y, e.broke ? 14 : 6);
+        if (e.broke) {
+          const p = this.screen([e.x, e.y]);
+          floatText(this, p.x, p.y + 30, 'Clone destroyed', '#fbbf24', 17);
+        }
+        break;
+      }
+      case 'buff': {
+        const p = this.ballPos(e.side);
+        floatText(this, p.x, p.y + 60, `Seventy-Two Changes +${Math.round(e.as * 100)}% AS`, '#fbbf24', 20);
+        break;
+      }
       case 'reset': {
         const p = this.ballPos(e.side);
         // Trapper's Snarebow snares reset Piercing Arrow; Nightfall Kris resets both skills.
@@ -2334,6 +2452,10 @@ export class BattleScene extends Phaser.Scene {
           // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
+        } else if (ult.kind === 'hairs') {
+          // Thousand Hairs: a golden flash; the clones popping up around the enemy are the show.
+          this.cameras.main.flash(140, 120, 90, 20);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fbbf24', 30);
         } else if (ult.kind === 'bloom') {
           // Photosynthesis: a wash of sunlight; the plants firing are the show.
           this.wave(e.side, 150, 0xfde047, true);

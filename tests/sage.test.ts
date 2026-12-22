@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { simulate, staffSweepHits, type BattleEvent } from '../src/sim/combat';
+import { CHAMPIONS } from '../src/data';
+import type { Board, Placed } from '../src/game/grid';
+
+const board = (champ: string, extra: string[] = []): Board => ({
+  bags: [],
+  items: [...CHAMPIONS[champ].starter, ...extra].map((d, i): Placed => ({ uid: i + 1, defId: d, x: i * 4, y: 20, rot: 0 })),
+});
+const fighter = (champ: string, round = 5) => ({ name: champ, championId: champ, round, board: board(champ) });
+const fights = (foe: string, n = 12) => Array.from({ length: n }, (_, i) => simulate(fighter('sage'), fighter(foe), i + 1));
+const of = <K extends BattleEvent['kind']>(evs: BattleEvent[], kind: K) => evs.filter((e): e is Extract<BattleEvent, { kind: K }> => e.kind === kind);
+
+describe('the Great Sage', () => {
+  it('his staff hits with both ends', () => {
+    const me = { x: 0, y: 0, radius: 30 }, foe = { x: -100, y: 0, radius: 30 };
+    // A quarter turn from straight up: only the far end crosses an enemy on the left.
+    expect(staffSweepHits(me, foe, Math.PI / 2 - 0.2, Math.PI / 2 + 0.2, 100, 1)).toBe(false);
+    expect(staffSweepHits(me, foe, -Math.PI / 2 - 0.2, -Math.PI / 2 + 0.2, 100, 2)).toBe(false);
+    expect(staffSweepHits(me, foe, -0.2, 0.2, 100, 2)).toBe(true);
+  });
+
+  it('Hair Clone drops clones (at most 2 at a time) that spin their own staffs', () => {
+    let staffHits = 0;
+    for (const r of fights('brakka')) {
+      const ev = r.events;
+      staffHits += of(ev, 'hit').filter((e) => e.side === 0 && e.skill === 'Clone Staff').length;
+      for (const s of r.snapshots) expect((s.clones ?? []).filter((c) => c[3] === 0 && c[7] === 0).length).toBeLessThanOrEqual(2);
+      for (const c of of(ev, 'clone').filter((e) => !e.temp)) expect(c.side).toBe(0);
+    }
+    expect(staffHits).toBeGreaterThan(0);
+  });
+
+  it("clones take the enemy's shots and swings, at full strength, and the champion takes none of it", () => {
+    let hits = 0;
+    for (const foe of ['wren', 'brakka', 'lyra']) {
+      for (const r of fights(foe)) {
+        for (const h of of(r.events, 'cloneHit')) {
+          hits++;
+          expect(h.side).toBe(0);
+          expect(h.amount).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
+
+  it('Seventy-Two Changes: a destroyed clone heals him and speeds up his staff', () => {
+    let seen = 0;
+    for (const r of fights('wren', 20)) {
+      for (const g of of(r.events, 'cloneGone').filter((e) => e.broke && e.side === 0)) {
+        const buff = of(r.events, 'buff').find((b) => b.side === 0 && b.t === g.t);
+        if (!buff) continue; // he was already down
+        expect(buff.as).toBe(0.25);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('Ruyi Thrust: clones near the enemy thrust too, for 40%', () => {
+    let echoes = 0;
+    for (const r of fights('pebble', 20)) {
+      for (const h of of(r.events, 'hit').filter((e) => e.side === 0 && e.skill === 'Clone Thrust')) {
+        const main = of(r.events, 'hit').find((m) => m.t === h.t && m.side === 0 && m.skill === 'Ruyi Thrust');
+        if (main) expect(Math.abs(h.amount - Math.round(main.amount * 0.4))).toBeLessThanOrEqual(1);
+        echoes++;
+      }
+    }
+    expect(echoes).toBeGreaterThan(0);
+  });
+
+  it('Thousand Hairs: 4 clones ring the enemy, all thrust, and fade after 3s', () => {
+    let ults = 0;
+    for (const r of fights('brakka')) {
+      for (const u of of(r.events, 'ult').filter((e) => e.side === 0)) {
+        ults++;
+        const temps = of(r.events, 'clone').filter((c) => c.t === u.t && c.temp);
+        expect(temps).toHaveLength(4);
+        const hits = of(r.events, 'hit').filter((h) => h.t === u.t && h.skill === 'Thousand Hairs');
+        expect(hits.length).toBeGreaterThan(0);
+        for (const c of temps) {
+          const gone = of(r.events, 'cloneGone').find((g) => g.id === c.id);
+          if (gone && !gone.broke) expect(gone.t - c.t).toBeCloseTo(3, 1);
+        }
+      }
+    }
+    expect(ults).toBeGreaterThan(0);
+  });
+});

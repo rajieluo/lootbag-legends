@@ -13,6 +13,7 @@
 export const UNRELEASED: Record<string, string> = {
   rex: '60c189b5',
   burdock: 'd62efbb6',
+  sage: '737be2a4',
 };
 
 /**
