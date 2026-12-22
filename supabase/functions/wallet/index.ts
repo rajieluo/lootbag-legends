@@ -815,7 +815,7 @@ var TILLY = {
     charge: 90,
     chargePerAuto: 7,
     radius: 150,
-    damage: { base: 12, ap: 0.3 },
+    damage: { base: 8, ap: 0.2 },
     parts: 3,
     scatter: [120, 240],
     rebuild: 8,
