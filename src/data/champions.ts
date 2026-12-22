@@ -658,7 +658,7 @@ export const TILLY: ChampionDef = {
     kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
     damage: { base: 22, ap: 0.35 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
   },
-  starter: ['primer_tome', 'garnet_shard'],
+  starter: ['primer_tome', 'null_mantle'],
 };
 
 /**

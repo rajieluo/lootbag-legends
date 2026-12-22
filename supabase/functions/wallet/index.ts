@@ -822,7 +822,7 @@ var TILLY = {
     perPart: 2,
     afterRattle: 0.4
   },
-  starter: ["primer_tome", "garnet_shard"]
+  starter: ["primer_tome", "null_mantle"]
 };
 var SAGE = {
   id: "sage",
