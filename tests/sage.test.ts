@@ -122,4 +122,16 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
     }
     expect(vanished).toBeGreaterThan(0);
   });
+
+  it('Golden Circlet: Thousand Hairs clones stay until popped, and he holds up to 5 clones', () => {
+    let lasted = 0;
+    for (let i = 0; i < 12; i++) {
+      const me = { name: 'sage', championId: 'sage', round: 10, board: board('sage', ['golden_circlet']) };
+      const r = simulate(me, fighter('lyra', 10), i + 1);
+      for (const s of r.snapshots) expect((s.clones ?? []).filter((c) => c[3] === 0).length).toBeLessThanOrEqual(5);
+      const born = new Map(of(r.events, 'clone').filter((c) => c.temp).map((c) => [c.id, c.t]));
+      for (const g of of(r.events, 'cloneGone')) if (born.has(g.id) && g.t - born.get(g.id)! > 3.2) lasted++;
+    }
+    expect(lasted).toBeGreaterThan(0);
+  });
 });

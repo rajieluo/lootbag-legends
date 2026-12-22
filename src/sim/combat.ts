@@ -386,6 +386,8 @@ interface FighterRt extends FighterStats {
   rootUntil: number;
   /** Nightfall Kris: the ultimate resets both skills; this slot is cast next. */
   ultResetSkill: 0 | 1 | null;
+  /** Golden Circlet: clone cap across Hair Clone and Thousand Hairs clones, which no longer fade (null = no Circlet). */
+  circletCap: number | null;
   /** Nightfall Kris: the next cast of this skill slot costs no mana. */
   freeSkill: 0 | 1 | null;
   /** Tar Pot on this fighter: moves this much slower until moveSlowUntil, and its next mine hit takes mineAmp more damage. */
@@ -416,6 +418,8 @@ interface FighterRt extends FighterStats {
   /** Doomsday Array: Orbital Laser leaves burning ground. */
   /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Runic Snare). */
   instantOrbital: boolean;
+  /** Spare Parts Kit (Tilly): Overwind's part count and mana per pickup. */
+  spareParts: { parts: number; mana: number } | null;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Runic Snare until this time (-1 = not holding). */
@@ -677,6 +681,7 @@ function buildFighter(f: FighterInput): FighterRt {
     rootUntil: -1,
     snareQ: false,
     ultResetSkill: items.find((i) => i.def.ultResetSkill !== undefined)?.def.ultResetSkill ?? null,
+    circletCap: items.find((i) => i.def.circlet)?.def.circlet?.maxClones ?? null,
     freeSkill: null,
     moveSlowPct: 0,
     moveSlowUntil: -1,
@@ -694,6 +699,7 @@ function buildFighter(f: FighterInput): FighterRt {
     up: new Set(champ.upgrades ? (f.board.upgrades ?? []).filter((u) => u === 'a1' || u === 'a2' || u === 'ult') : []),
     fieldShot: null,
     instantOrbital: items.some((i) => !!i.def.instantOrbital),
+    spareParts: items.find((i) => i.def.spareParts)?.def.spareParts ?? null,
     orbital: null,
     orbitalHoldUntil: -1,
     dragonUntil: -1,
@@ -1610,7 +1616,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const f = F[side];
     const cd = f.champ.skills.find((k) => k.clone)?.clone;
     if (!cd) return null;
-    if (!temp) {
+    if (f.circletCap !== null) {
+      // Golden Circlet: one shared cap for both kinds; past it the oldest clone goes (replaced, not popped).
+      const mine = clones.filter((c) => c.side === side);
+      for (let n = mine.length; n >= f.circletCap; n--) removeClone(mine[mine.length - n], t, false);
+    } else if (!temp) {
       const mine = clones.filter((c) => c.side === side && !c.temp);
       for (let n = mine.length; n >= cd.max; n--) removeClone(mine[mine.length - n], t, false);
     }
@@ -2174,6 +2184,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           if (f.hp <= 0 || Math.hypot(p.x - f.x, p.y - f.y) > f.radius + PART_REACH) continue;
           pet.parts = pet.parts.filter((q) => q !== p);
           if (ult.kind === 'overwind') pet.rebuildAt -= ult.perPart;
+          if (f.spareParts) f.mana = Math.min(f.champ.mana.max, f.mana + f.spareParts.mana);
           events.push({ t, kind: 'bolt', side, what: 'part', x: Math.round(p.x), y: Math.round(p.y) });
         }
         if (t >= pet.rebuildAt - 1e-9) {
@@ -2925,7 +2936,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const amount = Math.round((ult.damage.base + ult.damage.ad * f.ad) * (crit ? f.skillCritMult : 1));
           for (let k = 0; k < ult.count; k++) {
             const a = a0 + (k * 2 * Math.PI) / ult.count;
-            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, ult.life);
+            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, f.circletCap !== null ? Infinity : ult.life);
             if (c) cloneThrust(c, amount, t, 'ult', ult.name);
           }
           checkSaves(foeSide, t);
@@ -2948,8 +2959,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           }
           // Parts fly out at even-ish angles from the burst, each a random distance away, kept inside the arena.
           const m = 30, a0 = rng.next() * 2 * Math.PI;
-          pet.parts = Array.from({ length: ult.parts }, (_, n) => {
-            const a = a0 + ((n + 0.25 + rng.next() * 0.5) / ult.parts) * 2 * Math.PI;
+          const count = f.spareParts?.parts ?? ult.parts;
+          pet.parts = Array.from({ length: count }, (_, n) => {
+            const a = a0 + ((n + 0.25 + rng.next() * 0.5) / count) * 2 * Math.PI;
             const r = ult.scatter[0] + rng.next() * (ult.scatter[1] - ult.scatter[0]);
             return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
           });

@@ -121,12 +121,16 @@ export interface ItemDef {
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
   /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
+  /** Legendary (Tilly, Roger Dec 22): Overwind scatters `parts` parts instead of the ult's count, and each one she picks up gives `mana` mana. */
+  spareParts?: { parts: number; mana: number };
   /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Runic Snare. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
   bladeSheath?: { max: number; swing: number; slash?: number };
   /** Legendary (Kesh): the ultimate resets both skill cooldowns and makes this slot the next skill, free of mana. */
   ultResetSkill?: 0 | 1;
+  /** Legendary (the Great Sage, Roger Dec 22): Thousand Hairs clones never fade (they still pop on touch), and he can have up to `maxClones` clones of both kinds. */
+  circlet?: { maxClones: number };
   /** Each basic attack also fires a second arrow for this share of its damage (no further on-hit effects). */
   splitShot?: number;
   /** Every `every`-th basic attack that lands deals base + ad × AD bonus physical damage. */

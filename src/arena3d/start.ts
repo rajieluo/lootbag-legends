@@ -1,6 +1,6 @@
 import type { BattleResult } from '../sim/combat';
 import { Arena3D } from './arena3d';
-import { canLoad, loadPack } from './assets';
+import { canLoad, loadChampions, loadPack } from './assets';
 import { fightLooks, type SideLooks } from './looks';
 
 /**
@@ -35,6 +35,6 @@ export async function startArena3D(o: Start3D): Promise<Arena3D> {
 /** Fetch and unpack the models every fight needs, ahead of the first fight. */
 export function preload3D() {
   if (!canLoad()) return;
-  void loadPack('champions');
+  void loadChampions();
   void loadPack('props');
 }

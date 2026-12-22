@@ -27,7 +27,7 @@
  */
 import { CHAMPIONS } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
-import { dailyCanFace, dailyChampions, dailyFor } from './daily';
+import { dailyCanFace, dailyFoeChampions, dailyFor } from './daily';
 import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, restoreBoard, type GhostRun } from './ghosts';
 import type { Board } from './grid';
 
@@ -202,8 +202,8 @@ export function loadDailyFoes(day: string): Promise<DailyLineup | null> {
     p = (async () => {
       const runs = await ghosts.dailyFoeRuns(
         Date.parse(`${day}T00:00:00Z`), FOE_LIMIT,
-        // Only champions the daily can field, so the others' runs don't use up the limit.
-        day >= FOE_CAP_FROM ? dailyChampions() : undefined,
+        // Only champions a daily opponent can play, so the others' runs don't use up the limit.
+        day >= FOE_CAP_FROM ? dailyFoeChampions() : undefined,
       );
       if (!runs) return null;
       const lineup = pickLineup(day, runs);
