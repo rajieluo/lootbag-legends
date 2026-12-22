@@ -57,13 +57,14 @@ describe('the Great Sage', () => {
     expect(seen).toBeGreaterThan(0);
   });
 
-  it('Ruyi Thrust: clones near the enemy thrust too, for 40%', () => {
+  it('Ruyi Thrust: clones near the enemy thrust too, 40% for the nearest and half as much for each extra one', () => {
     let echoes = 0;
     for (const r of fights('pebble', 20)) {
-      for (const h of of(r.events, 'hit').filter((e) => e.side === 0 && e.skill === 'Clone Thrust')) {
-        const main = of(r.events, 'hit').find((m) => m.t === h.t && m.side === 0 && m.skill === 'Ruyi Thrust');
-        if (main) expect(Math.abs(h.amount - Math.round(main.amount * 0.4))).toBeLessThanOrEqual(1);
-        echoes++;
+      for (const main of of(r.events, 'hit').filter((m) => m.side === 0 && m.skill === 'Ruyi Thrust')) {
+        // The nearest clone thrusts for 40%, each extra one for half the one before (Roger, Dec 22).
+        const echo = of(r.events, 'hit').filter((h) => h.t === main.t && h.side === 0 && h.skill === 'Clone Thrust');
+        echo.forEach((h, i) => expect(Math.abs(h.amount - Math.round(main.amount * 0.4 * 0.5 ** i))).toBeLessThanOrEqual(1));
+        echoes += echo.length;
       }
     }
     expect(echoes).toBeGreaterThan(0);

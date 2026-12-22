@@ -638,13 +638,13 @@ export const SAGE: ChampionDef = {
   skills: [
     {
       name: 'Ruyi Thrust',
-      desc: 'Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too, for 40% of that.',
+      desc: 'Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too: the nearest for 40% of that, each extra one for half the one before.',
       cost: 25,
       cooldown: 5,
       range: 200,
       fx: 'thrust',
       damage: { base: 6, ad: 0.7 },
-      cloneThrust: { range: 200, mult: 0.4 },
+      cloneThrust: { range: 200, mult: 0.4, falloff: 0.5 },
     },
     {
       name: 'Hair Clone',

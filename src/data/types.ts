@@ -273,7 +273,7 @@ export interface SkillDef {
    * Ruyi Thrust (the Great Sage): every clone of the caster within `range` of the enemy (edge to edge) also thrusts its staff
    * at it, for `mult` × the skill's damage (physical skill damage, no on-land effects).
    */
-  cloneThrust?: { range: number; mult: number };
+  cloneThrust?: { range: number; mult: number; falloff: number };
   /**
    * Hair Clone (the Great Sage): drops a stationary clone where the caster stands. The enemy never aims at it, but its
    * projectiles and orbiting weapons that cross it hit it instead, and the enemy bounces off it like a boulder. The clone has

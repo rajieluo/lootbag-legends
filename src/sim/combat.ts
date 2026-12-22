@@ -2257,9 +2257,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       events.push({ t, kind: 'thrust', side, x0: Math.round(f.x), y0: Math.round(f.y), x1: Math.round(foe.x), y1: Math.round(foe.y) });
       land(t);
       const ct = sk.cloneThrust;
-      for (const c of clones.filter((k) => k.side === side && Math.hypot(foe.x - k.x, foe.y - k.y) - foe.radius - k.r <= ct.range)) {
-        cloneThrust(c, Math.round(dmg * ct.mult), t, 'skill', 'Clone Thrust');
-      }
+      // Each extra clone thrusts for less (Roger, Dec 22): nearest first at `mult`, then each one `falloff` times the one before.
+      const near = clones
+        .filter((k) => k.side === side && Math.hypot(foe.x - k.x, foe.y - k.y) - foe.radius - k.r <= ct.range)
+        .sort((a, b) => Math.hypot(foe.x - a.x, foe.y - a.y) - Math.hypot(foe.x - b.x, foe.y - b.y));
+      near.forEach((c, i) => cloneThrust(c, Math.round(dmg * ct.mult * ct.falloff ** i), t, 'skill', 'Clone Thrust'));
       return;
     }
     if (sk.blink && t > foe.stasisUntil) blinkBehind(side, t);
