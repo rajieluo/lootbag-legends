@@ -533,7 +533,7 @@ export class BattleScene extends Phaser.Scene {
     };
     // Basic attack tile, first in the row.
     const ax = tileX(ATTACK);
-    text(this, ax + 40, y + 30, champ.auto?.orbit ? (champ.auto.orbit.look === 'boulder' ? '🪨' : '🗡️') : champ.auto?.projectile ? '🎯' : champ.auto?.look === 'dagger' ? '🔪' : '⚔️', 30).setOrigin(0.5);
+    text(this, ax + 40, y + 30, champ.auto?.orbit ? (champ.auto.orbit.look === 'boulder' ? '🪨' : champ.auto.orbit.look === 'staff' ? '🥢' : '🗡️') : champ.auto?.projectile ? '🎯' : champ.auto?.look === 'dagger' ? '🔪' : '⚔️', 30).setOrigin(0.5);
     text(this, ax + 40, y + 74, 'Attack', 13, '#a59fc0').setOrigin(0.5);
     this.add.zone(ax - 8, y - 6, 96, 96).setOrigin(0).setData('keepRange', true).setInteractive({ useHandCursor: true }).on('pointerup', tap(ATTACK));
     const iconT: Phaser.GameObjects.Text[] = [];
@@ -817,12 +817,12 @@ export class BattleScene extends Phaser.Scene {
     this.clock.setText(`${s.t.toFixed(1)}s`);
     this.drawProjectiles();
     this.drawVines();
-    // Tilly's Bolt has no 3D model yet: he is drawn flat over either arena.
     this.drawPets(s);
     // The 3D arena draws the rest itself.
     if (this.a3) return;
     this.drawChain(pos);
     this.drawWeapons(pos, wpn);
+    this.drawClones(s);
     this.drawRocks();
     this.drawTraps();
     this.drawMines();
@@ -836,7 +836,7 @@ export class BattleScene extends Phaser.Scene {
   /**
    * Bolt: a small brass dog facing where he runs (or the enemy, when he sits still), with a wind-up key turning on his
    * back. His parts after Overwind lie on the floor glinting, and a
-   * countdown floats under Tilly until he is rebuilt.
+   * countdown floats under Tilly until he is rebuilt. The 3D arena has its own Bolt and parts: only the countdown shows there.
    */
   private drawPets(s: Snapshot) {
     const g = this.petG;
@@ -849,6 +849,7 @@ export class BattleScene extends Phaser.Scene {
     const k = Math.min(1, Math.max(0, f - i));
     const tt = this.elapsed;
     for (const [px, py, side] of snaps[i].parts ?? []) {
+      if (this.in3d(side)) continue;
       const p = this.screen([px, py]);
       const n = (px * 7 + py * 3) % 3;
       const glint = 0.5 + 0.5 * Math.sin(tt * 5 + px);
@@ -869,6 +870,7 @@ export class BattleScene extends Phaser.Scene {
     const next = snaps[j].pets ?? [];
     for (const q of snaps[i].pets ?? []) {
       const [bx, by, side, state] = q;
+      if (this.in3d(side)) continue;
       const nb = next.find((r) => r[2] === side);
       const x = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? bx + (nb[0] - bx) * k : bx;
       const y = nb && Math.hypot(nb[0] - bx, nb[1] - by) < 80 ? by + (nb[1] - by) * k : by;
@@ -1909,6 +1911,10 @@ export class BattleScene extends Phaser.Scene {
         this.drawBoulderFlail(g, side, c, r, tip, ang);
         continue;
       }
+      if (orbit.look === 'staff') {
+        this.drawStaff(g, side, c.x, c.y, r, orbit.length * AS, ang, 1, orbit.tangent);
+        continue;
+      }
       const V = (x: number, y: number) => new Phaser.Math.Vector2(x, y);
       const ux = Math.cos(ang), uy = Math.sin(ang), px = -uy, py = ux;
       const at = (d: number, w = 0) => V(c.x + ux * d + px * w, c.y + uy * d + py * w);
@@ -1931,6 +1937,101 @@ export class BattleScene extends Phaser.Scene {
       const g0 = at(guard, 16), g1 = at(guard, -16);
       g.lineStyle(7, 0x1f2937, 1).lineBetween(g0.x, g0.y, g1.x, g1.y);
       g.lineStyle(4, SIDE_COLOR[side], 1).lineBetween(g0.x, g0.y, g1.x, g1.y);
+    }
+  }
+
+  /**
+   * The Great Sage's staff: red and gold-capped. Tangent (Roger, Dec 22): a rod lying against the body's edge at `ang`,
+   * `half` px to the front and back of that point. Otherwise straight through the body, both ends out to r + half.
+   */
+  private drawStaff(g: Phaser.GameObjects.Graphics, side: Side, x: number, y: number, r: number, half: number, ang: number, alpha: number, tangent = false) {
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    // Rod direction and the point it is held at.
+    const dx = tangent ? -uy : ux, dy = tangent ? ux : uy;
+    const cx = tangent ? x + ux * r : x, cy = tangent ? y + uy * r : y;
+    const L = tangent ? half : r + half;
+    const x0 = cx - dx * L, y0 = cy - dy * L, x1 = cx + dx * L, y1 = cy + dy * L;
+    // Faint trail: where the rod was a moment ago.
+    for (let i = 1; i <= 3; i++) {
+      const a = ang - i * 0.12, vx = Math.cos(a), vy = Math.sin(a);
+      const ex = tangent ? -vy : vx, ey = tangent ? vx : vy;
+      const bx = tangent ? x + vx * r : x, by = tangent ? y + vy * r : y;
+      g.lineStyle(8, SIDE_COLOR[side], 0.12 * alpha * (1 - i / 4)).lineBetween(bx - ex * L, by - ey * L, bx + ex * L, by + ey * L);
+    }
+    g.lineStyle(9, 0x450a0a, alpha).lineBetween(x0, y0, x1, y1);
+    g.lineStyle(6, 0xdc2626, alpha).lineBetween(x0, y0, x1, y1);
+    g.lineStyle(2, 0xfca5a5, 0.6 * alpha).lineBetween(x0, y0, x1, y1);
+    for (const k of [1, -1]) g.lineStyle(10, 0xfbbf24, alpha).lineBetween(cx + dx * k * (L - 14), cy + dy * k * (L - 14), cx + dx * k * L, cy + dy * k * L);
+    // His grip where the rod meets the body.
+    if (tangent) g.fillStyle(0xc98a3c, alpha).fillCircle(cx, cy, 6);
+  }
+
+  /** The Great Sage's clones: see-through copies of his token, each spinning its own staff, with an HP ring. Ultimate clones are golden. */
+  private cloneViews = new Map<number, { c: Phaser.GameObjects.Container; icon: ChampIcon; ring: Phaser.GameObjects.Graphics }>();
+  private cloneG?: Phaser.GameObjects.Graphics;
+  private drawClones(s: Snapshot) {
+    if (!this.cloneG || !this.cloneG.scene) {
+      this.cloneViews.clear();
+      this.cloneG = this.add.graphics().setDepth(9);
+    }
+    const g = this.cloneG;
+    g.clear();
+    const seen = new Set<number>();
+    for (const [x, y, r, side, left, ang, id, temp] of s.clones ?? []) {
+      seen.add(id);
+      const p = this.screen([x, y]);
+      const R = r * AS;
+      let v = this.cloneViews.get(id);
+      if (!v) {
+        const c = this.add.container(p.x, p.y).setDepth(8).setAlpha(temp ? 0.75 : 0.6);
+        const body = this.add.graphics();
+        body.fillStyle(0x15121f, 1).fillCircle(0, 0, R);
+        const icon = champIcon(this, 0, 0, this.champs[side as Side].id, R * 2 - 4);
+        const ring = this.add.graphics();
+        c.add([body, icon.root, ring]);
+        v = { c, icon, ring };
+        this.cloneViews.set(id, v);
+      }
+      v.c.setPosition(p.x, p.y);
+      v.ring.clear();
+      v.ring.lineStyle(4, temp ? 0xfbbf24 : SIDE_COLOR[side as Side], 0.35).strokeCircle(0, 0, R);
+      v.ring.lineStyle(4, temp ? 0xfde68a : SIDE_COLOR[side as Side], 1).beginPath().arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left).strokePath();
+      const orbit = this.champs[side as Side].auto?.orbit;
+      if (orbit) this.drawStaff(g, side as Side, p.x, p.y, R, orbit.length * AS, ang, 0.7, orbit.tangent);
+    }
+    for (const [id, v] of this.cloneViews) {
+      if (seen.has(id)) continue;
+      v.c.destroy();
+      this.cloneViews.delete(id);
+    }
+  }
+
+  /** Ruyi Thrust: a staff shoots out from (x0, y0) to the enemy and snaps back. */
+  private staffThrust(side: Side, x0: number, y0: number, x1: number, y1: number) {
+    const a = this.screen([x0, y0]), b = this.screen([x1, y1]);
+    const g = this.add.graphics().setDepth(14);
+    const o = { u: 0 };
+    this.tweens.add({
+      targets: o, u: 1, duration: 110, yoyo: true, hold: 60, ease: 'Cubic.easeOut',
+      onUpdate: () => {
+        const ex = a.x + (b.x - a.x) * o.u, ey = a.y + (b.y - a.y) * o.u;
+        g.clear();
+        g.lineStyle(12, SIDE_COLOR[side], 0.25).lineBetween(a.x, a.y, ex, ey);
+        g.lineStyle(7, 0xdc2626, 1).lineBetween(a.x, a.y, ex, ey);
+        g.fillStyle(0xfbbf24, 1).fillCircle(ex, ey, 7);
+      },
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  /** A clone pops (dropped) or bursts into golden hairs (destroyed or faded). */
+  private hairPuff(x: number, y: number, n: number) {
+    const p = this.screen([x, y]);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const l = this.add.graphics().setDepth(14).setPosition(p.x, p.y);
+      l.lineStyle(3, 0xfbbf24, 1).lineBetween(0, 0, Math.cos(a) * 10, Math.sin(a) * 10);
+      this.tweens.add({ targets: l, x: p.x + Math.cos(a) * 46, y: p.y + Math.sin(a) * 46, alpha: 0, angle: 90, duration: 420, ease: 'Quad.easeOut', onComplete: () => l.destroy() });
     }
   }
 
@@ -2228,6 +2329,7 @@ export class BattleScene extends Phaser.Scene {
         else if (sk.fx === 'mine' || sk.fx === 'tar') this.wave(e.side, this.rad(e.side) * AS + 22, sk.fx === 'mine' ? 0xff9a3d : 0x6b4423, false); // traps: a small ring where it is set
         else if (sk.fx === 'beam' || sk.fx === 'field') { /* Hektor: the warning line and the field are drawn from the snapshot */ }
         else if (sk.fx === 'flamewave') { /* Searra: the wave is drawn from the snapshot */ }
+        else if (sk.fx === 'thrust' || sk.fx === 'clone') { /* Ruyi Thrust and Hair Clone: drawn from their 'thrust' and 'clone' events */ }
         else if (sk.fx === 'fireball') this.wave(e.side, this.rad(e.side) * AS + 24, 0xff7a1a, false);
         else if (sk.fx === 'bite') this.fx2(e.side).biteJaws(this, () => this.ballPos(e.side), () => this.ballPos((1 - e.side) as Side), this.rad(e.side) * AS); // Bite: jaws snap, the next swing bites
         else if (sk.fx === 'cleave' && !this.in3d(e.side)) this.cleaveArc(e.side);
@@ -2435,6 +2537,32 @@ export class BattleScene extends Phaser.Scene {
         floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.as * 100)}% AS`, '#f87171', 24);
         break;
       }
+      case 'thrust': {
+        if (!this.a3) this.staffThrust(e.side, e.x0, e.y0, e.x1, e.y1);
+        break;
+      }
+      case 'clone': {
+        if (!this.a3) this.hairPuff(e.x, e.y, e.temp ? 6 : 10);
+        break;
+      }
+      case 'cloneHit': {
+        const p = this.screen([e.x, e.y]);
+        floatText(this, p.x, p.y - 30, `-${e.amount}`, '#fde68a', 18);
+        break;
+      }
+      case 'cloneGone': {
+        if (!this.a3) this.hairPuff(e.x, e.y, e.broke ? 14 : 6);
+        if (e.broke) {
+          const p = this.screen([e.x, e.y]);
+          floatText(this, p.x, p.y + 30, 'Clone destroyed', '#fbbf24', 17);
+        }
+        break;
+      }
+      case 'buff': {
+        const p = this.ballPos(e.side);
+        floatText(this, p.x, p.y + 60, `Seventy-Two Changes +${Math.round(e.as * 100)}% AS`, '#fbbf24', 20);
+        break;
+      }
       case 'reset': {
         const p = this.ballPos(e.side);
         // Trapper's Snarebow snares reset Piercing Arrow; Nightfall Kris resets both skills.
@@ -2486,6 +2614,10 @@ export class BattleScene extends Phaser.Scene {
           // Orbital Laser: a red lock-on flash; the target circle and the strike are the show.
           this.cameras.main.flash(140, 120, 20, 20);
           floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#f87171', 30);
+        } else if (ult.kind === 'hairs') {
+          // Thousand Hairs: a golden flash; the clones popping up around the enemy are the show.
+          this.cameras.main.flash(140, 120, 90, 20);
+          floatText(this, p.x, p.y - 80, `${ult.name.toUpperCase()}! ${ult.icon}`, '#fbbf24', 30);
         } else if (ult.kind === 'overwind') {
           // Overwind: Bolt's burst ('bolt' burst event) is the show; a brass flash and the banner.
           this.cameras.main.flash(160, 120, 90, 20);
@@ -2851,7 +2983,10 @@ export class BattleScene extends Phaser.Scene {
   /** Reach from the edge of the ball (arena units), or null when it reaches anywhere in the arena. */
   private reach(side: Side, slot: number): number | null {
     const champ = this.champs[side];
-    if (slot === ATTACK) return champ.auto?.orbit ? champ.auto.orbit.length : champ.body.attackRange;
+    const o = champ.auto?.orbit;
+    // A tangent rod reaches from the centre to its tips: sqrt(r² + half²), past the body's edge by that minus r.
+    if (slot === ATTACK && o?.tangent) return Math.round(Math.hypot(champ.body.radius, o.length) - champ.body.radius);
+    if (slot === ATTACK) return o ? o.length : champ.body.attackRange;
     if (slot < 2) {
       const sk = champ.skills[slot];
       if (sk.weaponSwing) {

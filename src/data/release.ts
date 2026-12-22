@@ -8,11 +8,13 @@
  * anyone who digs into it can unlock a champion for themselves. It never changes what other players
  * see, because the pool filter runs on their own device.
  *
- * To release a champion, delete its line. Its recorded dev runs then join everyone's pool.
+ * To release a champion, delete its line. Its recorded dev runs then join everyone's pool. The daily doesn't
+ * pick it up by itself: add it to a new rotation there (ROTATION_V2 in game/daily.ts).
  */
 export const UNRELEASED: Record<string, string> = {
   rex: '60c189b5',
   burdock: 'd62efbb6',
+  sage: '737be2a4',
   tilly: '8b5cf646',
 };
 

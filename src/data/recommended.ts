@@ -118,6 +118,15 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     item: 'lucky_coin',
     why: 'His core item: gold every round, and each coin raises the execute line on Demo and Close.',
   },
+  sage: {
+    stats: [
+      { stat: 'as', why: 'His staff and his clones\' staffs spin faster, and both ends hit.' },
+      { stat: 'ad', why: 'His staff, Ruyi Thrust, his clones and Thousand Hairs all scale with AD.' },
+      { stat: 'hp', why: 'His clones get a share of his max HP, so they soak more hits.' },
+    ],
+    item: 'colossus_maul',
+    why: 'Attack damage and a big chunk of HP, which also makes his clones sturdier.',
+  },
   burdock: {
     stats: [
       { stat: 'ad', why: 'Leechvine, Flytrap, his basic attacks and most plants scale with AD.' },

@@ -12,10 +12,11 @@ import type { Inst } from './assets';
  * Some models have more groups (Searra and her dragon): WingL, WingR and Tail ride on the Torso, Flame on ArmL and
  * Jaw on the Head. A wing lifts with rz (positive on the left wing, negative on the right) and folds back with ry
  * (the same signs); a positive rx opens the jaw or tips the head down. s grows a group (the flame flickers).
+ * Body is no group of its own: it moves and turns the whole posed body about its middle, legs and all (a somersault).
  * A four-legged model (the dragon) has its front legs as ArmL / ArmR and its own base pose and clips.
  */
 interface Part { rx: number; ry: number; rz: number; dy: number; dz: number; s: number }
-const NAMES = ['Torso', 'Head', 'ArmL', 'ArmR', 'LegL', 'LegR', 'WingL', 'WingR', 'Tail', 'Jaw', 'Flame'] as const;
+const NAMES = ['Torso', 'Head', 'ArmL', 'ArmR', 'LegL', 'LegR', 'WingL', 'WingR', 'Tail', 'Jaw', 'Flame', 'Body'] as const;
 type Pose = Record<(typeof NAMES)[number], Part>;
 type Arm = 'ArmL' | 'ArmR';
 type Clip = [seconds: number, apply: (p: Pose, t: number, main: Arm, off: Arm) => void];
@@ -208,6 +209,105 @@ const CLIPS: Record<string, Clip> = {
     p.ArmR.rx += -0.5 * e;
     wings(p, 0.8 * e + shake * 2, 0.1 * e);
   }],
+  // ---- Tilly
+  toss: [0.36, (p, t, main, off) => {
+    // Gear Toss: the gear is already leaving her hand, so the arm is out at once, sidearm, and follows through across
+    const dir = main === 'ArmR' ? -1 : 1;
+    const up = min(1, t / 0.1) * min(1, (1 - t) / 0.4);
+    const across = clamp01(t / 0.45) * min(1, (1 - t) / 0.4);
+    p[main].rx += -1.45 * up;
+    p[main].rz += dir * 0.9 * up * (1 - t);
+    p[off].rx += 0.6 * up;
+    p.Torso.ry += dir * (0.55 * up * (1 - t) - 0.75 * across);
+    p.Torso.rx += 0.18 * across;
+    p.Torso.dz += 0.7 * across;
+  }],
+  fetch: [0.7, (p, t, main, off) => {
+    // Fetch!: a big overhand throw, then she stays pointing after him, wrench up, on her toes
+    const back = t < 0.22 ? t / 0.22 : max(0, 1 - (t - 0.22) / 0.1);
+    const out = clamp01((t - 0.22) / 0.1) * min(1, (1 - t) / 0.25);
+    p[main].rx += -3.0 * back - 1.6 * out;
+    p[off].rx += 0.5 * back - 2.5 * out;
+    p.Torso.rx += -0.25 * back + 0.28 * out;
+    p.Torso.dz += -0.3 * back + 0.7 * out;
+    p.Torso.dy += 0.35 * sin(PI * clamp01((t - 0.15) / 0.4));
+    p.Head.rx += -0.2 * out;
+  }],
+  rattle: [0.55, (p, t) => {
+    // Rattle: fists up and shaking, showing Bolt how it is done
+    const e = min(1, t / 0.15) * min(1, (1 - t) / 0.3);
+    const j = sin(t * 55) * e;
+    p.ArmL.rx += -2.0 * e + 0.35 * j;
+    p.ArmR.rx += -2.0 * e - 0.35 * j;
+    p.ArmL.rz += -0.25 * e;
+    p.ArmR.rz += 0.25 * e;
+    p.Torso.rz += 0.12 * j;
+    p.Head.rz += -0.14 * j;
+    p.Torso.dy += 0.2 * e;
+  }],
+  brace: [1.0, (p, t) => {
+    // Overwind: she ducks with her hands over her ears while Bolt goes up, then peeks and springs back
+    const e = min(1, t / 0.08) * min(1, (1 - t) / 0.25);
+    p.ArmL.rx += -2.75 * e;
+    p.ArmR.rx += -2.75 * e;
+    p.ArmL.rz += -0.45 * e;
+    p.ArmR.rz += 0.45 * e;
+    p.Torso.rx += 0.5 * e;
+    p.Torso.dy += -0.45 * e;
+    p.Head.rx += 0.3 * e;
+    p.Head.rz += sin(t * 40) * 0.05 * e;
+    p.Body.dy += 1.1 * sin(PI * clamp01((t - 0.75) / 0.25));
+  }],
+  scoop: [0.45, (p, t) => {
+    // one of Bolt's parts: down to grab it and up again with it held high
+    const down = sin(PI * clamp01(t / 0.5)), high = sin(PI * clamp01((t - 0.35) / 0.65));
+    p.Torso.rx += 0.75 * down;
+    p.ArmR.rx += -0.9 * down - 2.8 * high;
+    p.ArmL.rx += -0.9 * down;
+    p.Body.dy += 0.6 * high;
+  }],
+  // ---- Jinhou
+  thrust: [0.36, (p, t) => {
+    // Ruyi Thrust: both hands drive forward at once and the whole body goes with them
+    const out = min(1, t / 0.14) * min(1, (1 - t) / 0.45);
+    p.ArmL.rx += -1.55 * out;
+    p.ArmR.rx += -1.55 * out;
+    p.ArmL.rz += -0.3 * out;
+    p.ArmR.rz += 0.3 * out;
+    p.Torso.ry += 0.35 * out;
+    p.Torso.rx += 0.3 * out;
+    p.Torso.dz += 1.3 * out;
+    p.LegL.rx += -0.6 * out;
+    p.LegR.rx += 0.7 * out;
+    p.Tail.rx += -0.4 * out;
+  }],
+  pluck: [0.6, (p, t, _main, off) => {
+    // Hair Clone: a hair plucked from the back of his head, then blown off his open palm
+    const grab = min(1, t / 0.18) * max(0, 1 - max(0, t - 0.32) / 0.12);
+    const blow = clamp01((t - 0.36) / 0.12) * min(1, (1 - t) / 0.28);
+    p[off].rx += -2.8 * grab - 1.7 * blow;
+    p[off].rz += (off === 'ArmL' ? -1 : 1) * (0.45 * grab + 0.25 * blow);
+    p.Head.rx += -0.2 * grab + 0.3 * blow;
+    p.Head.dz += 0.25 * blow;
+    p.Torso.rx += -0.1 * grab + 0.2 * blow;
+    p.Tail.ry += 0.7 * (grab + blow);
+  }],
+  somersault: [0.95, (p, t) => {
+    // Thousand Hairs: he leaps and turns over once in the air, arms and legs tucked, and lands with them thrown wide
+    const e = sin(PI * min(1, t / 0.75));
+    const q = clamp01(t / 0.7), s = q * q * (3 - 2 * q);
+    const land = clamp01((t - 0.66) / 0.1) * min(1, (1 - t) / 0.2);
+    p.Body.dy += t < 0.75 ? 4.2 * e : 0;
+    p.Body.rx += 2 * PI * s;
+    p.LegL.rx += -1.3 * e - 0.3 * land;
+    p.LegR.rx += -1.3 * e + 0.3 * land;
+    p.ArmL.rx += -1.2 * e;
+    p.ArmR.rx += -1.2 * e;
+    p.ArmL.rz += 1.7 * land;
+    p.ArmR.rz += -1.7 * land;
+    p.Torso.dy += -0.4 * land;
+    p.Tail.rx += -0.8 * e;
+  }],
   hit: [0.2, (p, t) => {
     const e = 1 - t;
     p.Torso.rx += -0.32 * e;
@@ -218,7 +318,7 @@ const CLIPS: Record<string, Clip> = {
   }],
 };
 
-const SKIP = new Set(['Ring', 'Sword', 'Boulder']);
+const SKIP = new Set(['Ring', 'Sword', 'Boulder', 'Staff']);
 /** Groups that follow something other than the torso. */
 const PARENT: Record<string, string> = { Jaw: 'Head', Flame: 'ArmL' };
 const ROOT = new Set(['Torso', 'LegL', 'LegR', 'Drone']);
@@ -395,6 +495,11 @@ export class Rig {
     }
     const tj = this.torsoJoint;
     const g = this.groups;
+    // the whole body, turned about a point a little above the hips
+    const mid = tj.y + 1.3;
+    this.body.rotation.set(p.Body.rx, p.Body.ry, p.Body.rz);
+    this.body.position.set(0, -mid, 0).applyEuler(this.body.rotation);
+    this.body.position.y += mid + p.Body.dy;
     g.Torso.position.set(tj.x, tj.y + p.Torso.dy, tj.z + p.Torso.dz);
     g.Torso.rotation.set(p.Torso.rx, p.Torso.ry, p.Torso.rz);
     for (const name in g) {

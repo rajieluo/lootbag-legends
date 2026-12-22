@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type Phaser from 'phaser';
-import { canLoad, instance, loadPack } from '../arena3d/assets';
+import { canLoad, instance, loadChampions } from '../arena3d/assets';
 import { ANIM, CHAMP_MODEL } from '../arena3d/fighter';
 import { Rig } from '../arena3d/rig';
 import { wakeRendering } from './frameRate';
@@ -112,7 +112,7 @@ export async function searraModel(scene: Phaser.Scene, form: 'human' | 'dragon',
   if (flat()) return portraitModel(scene, form, px);
   try {
     if (!canLoad()) return portraitModel(scene, form, px);
-    await loadPack('champions');
+    await loadChampions();
     const size = Math.min(1024, Math.round(px * 2));
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: false, preserveDrawingBuffer: true });

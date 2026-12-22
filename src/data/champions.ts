@@ -661,5 +661,59 @@ export const TILLY: ChampionDef = {
   starter: ['primer_tome', 'garnet_shard'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY];
+/**
+ * The Great Sage (Roger, Dec 15; name, passive, ult and Legendary still to pick): a monkey king from Journey to the West.
+ * His staff runs through his body and both ends hit as it spins. Ruyi Thrust shoots the staff out at the enemy and every
+ * clone nearby thrusts too; Hair Clone drops a stationary clone that pops on one enemy bump, shot or ability and spins its own staff.
+ * Roger picked Seventy-Two Changes and Thousand Hairs to try (Dec 22). Sim vs bots (scripts/sage.ts, N=10): r1 63, r5 60, r9 50,
+ * r13 45 (54% overall), down from 61% with HP 95, AD 7 and attack speed 0.85. Dec 22 playtest (Roger): the staff became a tangent rod
+ * and Thousand Hairs clones vanish when touched (36%), so Hair Clone went 30 mana / 8s -> 20 mana / 5s (Roger: cooldown too long)
+ * and the rod 130 each way: r1 68, r5 ~55, r13 ~45 (55% overall, N=8), about 2 clones a fight (was 1.4).
+ */
+export const SAGE: ChampionDef = {
+  id: 'sage',
+  name: 'Jinhou',
+  title: 'the Great Sage',
+  role: 'Fighter',
+  damage: 'physical',
+  baseHp: 90,
+  hpPerRound: 9,
+  baseAd: 6,
+  attackSpeed: 0.75,
+  body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
+  icon: '🐒',
+  auto: { orbit: { length: 130, look: 'staff', ends: 2, tangent: true }, adRatio: 0.8 },
+  passive: 'Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.',
+  changes: { heal: 0.04, as: 0.25, duration: 2 },
+  ultimate: 'Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 3s. A clone the enemy touches bounces it back and vanishes.',
+  armorMult: 1,
+  baseArmor: 10,
+  baseMr: 8,
+  mana: { start: 20, regen: 8, max: 100 },
+  skills: [
+    {
+      name: 'Ruyi Thrust',
+      desc: 'Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too: the nearest for 40% of that, each extra one for half the one before.',
+      cost: 25,
+      cooldown: 5,
+      range: 200,
+      fx: 'thrust',
+      damage: { base: 6, ad: 0.7 },
+      cloneThrust: { range: 200, mult: 0.4, falloff: 0.5 },
+    },
+    {
+      name: 'Hair Clone',
+      desc: 'Hair Clone (20 mana, 5s cooldown): drop a clone where Jinhou stands, up to 2. It spins its own staff for 35% AD. Enemies never aim at it, but it pops when the enemy bumps into it or an enemy shot or ability hits it. Spinning weapons pass through.',
+      cost: 20,
+      cooldown: 5,
+      range: 320,
+      fx: 'clone',
+      clone: { max: 2, autoAd: 0.35, spin: 0.5 },
+    },
+  ],
+  ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 3, damage: { base: 4, ad: 0.4 } },
+  starter: ['wooden_sword', 'warded_bracer'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];

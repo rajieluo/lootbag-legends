@@ -824,8 +824,52 @@ var TILLY = {
   },
   starter: ["primer_tome", "garnet_shard"]
 };
-var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY };
-var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY];
+var SAGE = {
+  id: "sage",
+  name: "Jinhou",
+  title: "the Great Sage",
+  role: "Fighter",
+  damage: "physical",
+  baseHp: 90,
+  hpPerRound: 9,
+  baseAd: 6,
+  attackSpeed: 0.75,
+  body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
+  icon: "\u{1F412}",
+  auto: { orbit: { length: 130, look: "staff", ends: 2, tangent: true }, adRatio: 0.8 },
+  passive: "Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.",
+  changes: { heal: 0.04, as: 0.25, duration: 2 },
+  ultimate: "Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 3s. A clone the enemy touches bounces it back and vanishes.",
+  armorMult: 1,
+  baseArmor: 10,
+  baseMr: 8,
+  mana: { start: 20, regen: 8, max: 100 },
+  skills: [
+    {
+      name: "Ruyi Thrust",
+      desc: "Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too: the nearest for 40% of that, each extra one for half the one before.",
+      cost: 25,
+      cooldown: 5,
+      range: 200,
+      fx: "thrust",
+      damage: { base: 6, ad: 0.7 },
+      cloneThrust: { range: 200, mult: 0.4, falloff: 0.5 }
+    },
+    {
+      name: "Hair Clone",
+      desc: "Hair Clone (20 mana, 5s cooldown): drop a clone where Jinhou stands, up to 2. It spins its own staff for 35% AD. Enemies never aim at it, but it pops when the enemy bumps into it or an enemy shot or ability hits it. Spinning weapons pass through.",
+      cost: 20,
+      cooldown: 5,
+      range: 320,
+      fx: "clone",
+      clone: { max: 2, autoAd: 0.35, spin: 0.5 }
+    }
+  ],
+  ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 3, damage: { base: 4, ad: 0.4 } },
+  starter: ["wooden_sword", "warded_bracer"]
+};
+var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
+var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];
 
 // src/data/masteryCosmetics.ts
 var MASTERY_TIERS = [
@@ -845,6 +889,7 @@ var LOOK = {
   searra: { color: 16747069, emblem: "flame" },
   rex: { color: 6219926, emblem: "coin" },
   burdock: { color: 10212191, emblem: "leaf" },
+  sage: { color: 16498468, emblem: "gem" },
   tilly: { color: 14723146, emblem: "gem" }
 };
 var PLAIN = { color: 15253872, emblem: "gem" };
@@ -1078,6 +1123,7 @@ function runStardust(wins, winsToWin = 10) {
 var UNRELEASED = {
   rex: "60c189b5",
   burdock: "d62efbb6",
+  sage: "737be2a4",
   tilly: "8b5cf646"
 };
 var isReleased = (championId) => !(championId in UNRELEASED);
@@ -2377,6 +2423,7 @@ var ULT_VOICE = {
     color: "#4ade80",
     voice: "male"
   },
+  sage: { lines: ["A thousand of me!", "Which one is real?", "Hairs to spare!", "Surrounded by greatness!"], pitch: 1.25, rate: 1.15, color: "#fbbf24", voice: "male" },
   burdock: { lines: ["The garden wakes!", "Rise and shine, little ones!", "Let it grow, let it grow!", "We bloom together!"], pitch: 0.7, rate: 0.9, color: "#86efac", voice: "male" },
   tilly: { lines: ["Wind him up, let him go!", "Bolt, speak!", "Pieces everywhere. Worth it!", "Good boy, Bolt!"], pitch: 1.4, rate: 1.1, color: "#fcd34d", voice: "female" },
   fizzwick: { lines: ["Light it up!", "I'm gonna blow!", "Again. Again!", "Tick tick boom!"], pitch: 1.8, rate: 1.25, color: "#fb923c", voice: "male" }
@@ -2391,6 +2438,7 @@ var MOMENT_LINES = {
   hektor: { pick: ["Doom has chosen you.", "Kneel, and fight."], win: ["As foretold.", "Doom is inevitable."], ko: ["Doom... delayed.", "This is not the end of Doom."] },
   searra: { pick: ["The fire rises.", "The hearth is warm. For now."], win: ["Burned to a crisp.", "Nothing left but embers."], ko: ["My fire... flickers.", "The flame will return."] },
   rex: { pick: ["Rex Revenue, at your service!", "Have I got a deal for you!"], win: ["Sold!", "A very profitable quarter."], ko: ["No refunds...", "I'll circle back."] },
+  sage: { pick: ["The Great Sage has arrived!", "Heaven, take note."], win: ["Too easy!", "Not even one hair out of place."], ko: ["Just a clone...", "I'll be back from the stone."] },
   burdock: { pick: ["Let's plant something.", "Every seed counts."], win: ["A fine harvest.", "Blooming lovely."], ko: ["Back to the soil...", "Pruned."] },
   tilly: { pick: ["Bolt, heel! We're up.", "Wound up and ready!"], win: ["Who's a good boy? Bolt is!", "Tightened every bolt."], ko: ["Need... a spare part...", "Bolt, fetch... help..."] },
   fizzwick: { pick: ["Fizzwick's on the job!", "Who wants explosions?"], win: ["Kaboom! Ha!", "Science wins again!"], ko: ["Ow. Too much boom.", "Back to the workshop..."] }
