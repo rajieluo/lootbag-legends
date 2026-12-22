@@ -3,6 +3,7 @@ import { CHAMPIONS } from '../data';
 import { TWIST_BY_ID, dailyFor, twistText, dayKey, untilNext, type Daily } from '../game/daily';
 import { DAILY_BONUS_WINS, DAILY_STARDUST, DAILY_STARDUST_BONUS, dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
 import { dailyRunProblem, rankEntries } from '../game/dailyBoard';
+import { isPlayable } from '../game/devUnlock';
 import { ghosts, type DailyEntry } from '../game/ghosts';
 import { dailyLineup, loadDailyFoes } from '../game/dailyFoes';
 import { loadPastRuns } from '../game/runHistory';
@@ -82,7 +83,7 @@ export class DailyScene extends Phaser.Scene {
     const ix = px + pd / 2 + 32;
     text(this, ix, cy + 58, "TODAY'S CHAMPION", 19, INK.gold, { fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0, 0.5);
     fitText(text(this, ix, cy + 108, short(d.championId).toUpperCase(), 52, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0, 0.5), W - EDGE - 24 - ix);
-    text(this, ix, cy + 156, 'the same for everyone', 22, INK.dim).setOrigin(0, 0.5);
+    text(this, ix, cy + 156, isPlayable(d.championId) ? 'the same for everyone' : 'not unlocked yet · free to play today', 22, INK.dim).setOrigin(0, 0.5);
 
     // Twist card.
     const ty = cy + ch + 26, th = 176;
