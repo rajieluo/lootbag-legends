@@ -667,6 +667,21 @@ export const ITEM_ART: Record<string, string> = {
     path('M122 122 Q120 108 100 108 Q78 108 78 126 Q78 144 100 150 Q124 156 124 174 Q124 194 100 194 Q78 194 76 178', 'none', `stroke="#15803d" stroke-width="11" stroke-linecap="round"`) +
     line('M100 96 L100 206', '#15803d', 7) +
     spark(158, 40, 12, '#fff6c9') + spark(40, 250, 8, '#fde68a'),
+  golden_circlet: // Legendary, the Great Sage. 2x3: a gold headband ring seen from the front, curled tips, red gem, a strand of golden hair
+    circ(100, 150, 112, 'rgba(250,204,21,0.14)', NS) +
+    // the band: an open gold ring with curled ends at the top
+    path('M100 60 Q170 60 172 150 Q172 236 100 240 Q28 236 28 150 Q30 60 100 60Z', 'none', 'stroke="#b45309" stroke-width="30"') +
+    path('M100 60 Q170 60 172 150 Q172 236 100 240 Q28 236 28 150 Q30 60 100 60Z', 'none', 'stroke="#facc15" stroke-width="20"') +
+    path('M100 66 Q162 68 164 140', 'none', 'stroke="rgba(255,255,255,0.45)" stroke-width="6" stroke-linecap="round"') +
+    // curled tips meeting at the top
+    path('M84 46 Q70 24 88 18 Q104 16 100 34', 'none', 'stroke="#facc15" stroke-width="10" stroke-linecap="round"') +
+    path('M116 46 Q130 24 112 18 Q96 16 100 34', 'none', 'stroke="#facc15" stroke-width="10" stroke-linecap="round"') +
+    // red gem on the front of the band
+    path('M100 210 L124 236 L100 266 L76 236Z', '#b91c1c') +
+    path('M100 218 L114 236 L100 254 L86 236Z', '#f87171', NS) +
+    // a golden hair drifting through the ring
+    path('M70 120 Q100 100 112 140 Q122 176 146 170', 'none', 'stroke="#fde68a" stroke-width="3" stroke-linecap="round"') +
+    spark(160, 44, 12, '#fff6c9') + spark(38, 262, 8, '#fde68a'),
 };
 
 /**

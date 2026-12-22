@@ -1769,6 +1769,20 @@ var ITEMS = [
     stats: { ad: 18, as: 0.2 },
     pitchAmp: 2
   },
+  {
+    kind: "item",
+    id: "golden_circlet",
+    name: "Golden Circlet",
+    rarity: "Legendary",
+    w: 2,
+    h: 3,
+    tags: ["Gem", "Armor"],
+    icon: "\u{1F451}",
+    champion: "sage",
+    desc: "+40 HP. +20 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Unique.",
+    stats: { hp: 40, armor: 20 },
+    circlet: { maxClones: 5 }
+  },
   // Big bases (2x4)
   {
     kind: "item",

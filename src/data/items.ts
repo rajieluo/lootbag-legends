@@ -55,6 +55,8 @@ export const ITEMS: ItemDef[] = [
     desc: '+30 AP. +10 haste. When Dragonborn pins the enemy, Searra casts a free Fury Wing. Unique.', stats: { ap: 30, haste: 10 }, pinCleave: true },
   { kind: 'item', id: 'followup_cadence', name: 'Followup Cadence', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🛹', champion: 'rex',
     desc: '+18 AD. +20% attack speed. After each ability, your next basic attack deals double damage. Unique.', stats: { ad: 18, as: 0.2 }, pitchAmp: 2 },
+  { kind: 'item', id: 'golden_circlet', name: 'Golden Circlet', rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '👑', champion: 'sage',
+    desc: '+40 HP. +20 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Unique.', stats: { hp: 40, armor: 20 }, circlet: { maxClones: 5 } },
   // Big bases (2x4)
   { kind: 'item', id: 'ga_sword', name: 'H.A. Sword', rarity: 'Rare', w: 2, h: 4, tags: ['Weapon'], icon: '⚔️', price: 7,
     desc: '+20 AD.', stats: { ad: 20 } },
