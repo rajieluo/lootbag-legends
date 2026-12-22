@@ -13,6 +13,7 @@ screen opens; these files are not embedded in the page.
 | `fight-2.m4a` | Blades Drawn | the same, from round 11 |
 | `fatigue-1.m4a`, `fatigue-2.m4a` | Last Jig Standing, Clash of Champions | the rest of the fight once fatigue starts, in turn |
 | `victory.m4a` | Drinks on the House | results of a won run, once (after Doom's or Searra's fight if one arrives) |
+| `lost.m4a` | Another Round | results of a lost run, once |
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |
 
 `bag-late.m4a` is the whole song: its opening strum lands where the recording's final chord would, in time.

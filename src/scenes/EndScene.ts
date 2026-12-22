@@ -134,10 +134,10 @@ export class EndScene extends Phaser.Scene {
       this.doomPending = doomDue(run);
       // One arrival per screen: Doom first, Searra the run after (searraDue checks).
       this.searraPending = !this.doomPending && searraDue(run);
-      // A won run gets the victory tune (create), after Doom's or Searra's fight when one of them turns up.
+      // The run's tune plays on the results (create), after Doom's or Searra's fight when one of them turns up.
       music.rewind('victory');
-      if (run.wins < WINS_TO_WIN) sfx.play('runLost');
-      else if (this.doomPending || this.searraPending) sfx.play('runWon');
+      music.rewind('lost');
+      if (this.doomPending || this.searraPending) sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       return;
     }
     if (data?.past) {
@@ -154,7 +154,7 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
-    const tune = !this.doomPending && !this.searraPending && this.viewing?.wins >= WINS_TO_WIN ? 'victory' : null;
+    const tune = this.doomPending || this.searraPending ? null : this.viewing?.wins >= WINS_TO_WIN ? 'victory' : 'lost';
     music.play(this.loadingId || this.past ? 'menu' : tune);
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;

@@ -11,7 +11,7 @@
 import { session } from '../game/session';
 import { sfx } from './sfx';
 
-export type Mood = 'menu' | 'bagEarly' | 'bagLate' | 'fight1' | 'fight2' | 'fight3' | 'fatigue1' | 'fatigue2' | 'victory' | 'roundWon' | 'roundLost';
+export type Mood = 'menu' | 'bagEarly' | 'bagLate' | 'fight1' | 'fight2' | 'fight3' | 'fatigue1' | 'fatigue2' | 'victory' | 'lost' | 'roundWon' | 'roundLost';
 
 export interface Track {
   file: string;
@@ -20,7 +20,7 @@ export interface Track {
   /** Plays through once and stops. */
   once?: boolean;
   /** Sound effect played instead when the file can't be loaded. */
-  fallback?: 'runWon' | 'win' | 'lose';
+  fallback?: 'runWon' | 'runLost' | 'win' | 'lose';
   /** Seconds to fade in (FADE when left out). */
   fadeIn?: number;
 }
@@ -38,6 +38,7 @@ export const TRACKS: Record<Mood, Track> = {
   fatigue1: { file: 'fatigue-1.m4a', loop: 20.8695691, ...FIGHT }, // "Last Jig Standing"
   fatigue2: { file: 'fatigue-2.m4a', loop: 20.57142857, ...FIGHT }, // "Clash of Champions"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
+  lost: { file: 'lost.m4a', loop: 30, once: true, fallback: 'runLost' }, // "Another Round"
   roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win' },
   roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose' },
 };
