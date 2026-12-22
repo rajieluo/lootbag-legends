@@ -80,8 +80,8 @@ export interface GhostBackend {
   fetchOne?(runId: string): Promise<GhostRun | null>;
   /** The day's daily challenge entries, light rows without boards (leaderboard). */
   dailyEntries?(day: string): Promise<DailyEntry[]>;
-  /** Regular runs finished before `before` (ms), newest first, up to `limit`: candidates for a day's daily opponents (dailyFoes.ts). */
-  foeRuns?(before: number, limit: number): Promise<GhostRun[]>;
+  /** Regular runs finished before `before` (ms), newest first, up to `limit`, of `champions` only if given: candidates for a day's daily opponents (dailyFoes.ts). */
+  foeRuns?(before: number, limit: number, champions?: string[]): Promise<GhostRun[]>;
 }
 
 /** One player's daily run as the leaderboard lists it. */
@@ -325,9 +325,9 @@ export class GhostPool {
    * Candidate runs for a day's daily opponents (dailyFoes.ts), or null if they can't be read right now.
    * Backends that can't query by time (the artifact's shared db) offer the loaded pool instead.
    */
-  async dailyFoeRuns(before: number, limit: number): Promise<GhostRun[] | null> {
+  async dailyFoeRuns(before: number, limit: number, champions?: string[]): Promise<GhostRun[] | null> {
     try {
-      if (this.backend.foeRuns) return await this.backend.foeRuns(before, limit);
+      if (this.backend.foeRuns) return await this.backend.foeRuns(before, limit, champions);
       if (this.backend.kind === 'memory' && !this.loaded) return null;
       return this.backend.kind === 'local' ? await this.backend.load() : this.all();
     } catch (e) {
