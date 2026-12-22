@@ -145,6 +145,62 @@ describe('supabase accounts', () => {
   });
 });
 
+describe('changing the name', () => {
+  const cfg = { url: 'https://x.supabase.co', key: 'pk' };
+  const id = '11111111-1111-4111-8111-111111111111';
+  /** A signed-in player called `name`; `patch` answers the rename. */
+  function signedIn(name: string, patch: (body: any) => Response) {
+    const store = memStorage();
+    store['backpack-battler:supabase-session:v1'] = JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_at: Date.now() / 1000 + 3600, user_id: id });
+    store['backpack-battler:account:v1'] = JSON.stringify({ id, username: name });
+    store['backpack-battler:player-name'] = name;
+    const calls: { url: string; init: any }[] = [];
+    const server = { name, down: false };
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      calls.push({ url, init });
+      if (server.down) throw new TypeError('offline');
+      if (init.method === 'PATCH') return patch(JSON.parse(init.body));
+      return new Response(JSON.stringify([{ id, username: server.name }]));
+    });
+    return { store, calls, server, svc: supabaseAccounts(cfg, new AnonAuth(cfg)) };
+  }
+
+  it('changes only the name, keeps the id, and uses the new name on this device', async () => {
+    const { store, calls, svc } = signedIn('Roger', (b) => new Response(JSON.stringify([{ id, username: b.username }])));
+    expect(await svc.rename('  New   Name! ')).toEqual({ id, username: 'New Name' });
+    const patch = calls.find((c) => c.init.method === 'PATCH')!;
+    expect(patch.url).toContain(`profiles?id=eq.${id}`);
+    expect(JSON.parse(patch.init.body)).toEqual({ username: 'New Name' });
+    expect(await svc.me()).toEqual({ id, username: 'New Name' });
+    expect(store['backpack-battler:player-name']).toBe('New Name');
+  });
+
+  it('refuses taken, short and offensive names, and keeps the old one', async () => {
+    const { store, calls, svc } = signedIn('Roger', () => new Response('{"code":"23505"}', { status: 409 }));
+    await expect(svc.rename('Taken')).rejects.toThrow('That name is taken.');
+    await expect(svc.rename('ab')).rejects.toThrow('At least 3');
+    expect(await svc.rename('Roger')).toEqual({ id, username: 'Roger' });
+    expect(calls.filter((c) => c.init.method === 'PATCH')).toHaveLength(1);
+    expect(await svc.me()).toEqual({ id, username: 'Roger' });
+    expect(store['backpack-battler:player-name']).toBe('Roger');
+  });
+
+  it('says so when the database does not allow it yet (0007 not run)', async () => {
+    const { svc } = signedIn('Roger', () => new Response('{"code":"42501"}', { status: 403 }));
+    await expect(svc.rename('Other')).rejects.toThrow("can't be changed right now");
+  });
+
+  it('picks up a name changed on another device, and falls back to the known one offline', async () => {
+    const { store, server, svc } = signedIn('Roger', () => new Response('[]'));
+    server.down = true;
+    expect(await svc.me()).toEqual({ id, username: 'Roger' });
+    server.down = false;
+    server.name = 'Phone Name';
+    expect(await svc.me()).toEqual({ id, username: 'Phone Name' });
+    expect(store['backpack-battler:player-name']).toBe('Phone Name');
+  });
+});
+
 describe('password recovery', () => {
   const cfg = { url: 'https://x.supabase.co', key: 'pk' };
   it('signs up with a real email, and emails reset links back to the game', async () => {

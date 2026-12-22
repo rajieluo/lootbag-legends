@@ -16,9 +16,9 @@
 import type { GhostRun, GhostRound } from './ghosts';
 import { GAME_BUILD, GHOST_VERSION } from './ghosts';
 import type { PastRun } from './runHistory';
-import { cleanName, safeName } from './playerName';
+import { cleanName, safeName, setPlayerName } from './playerName';
 import { isOffensiveName } from './nameFilter';
-import { AuthError, RestError, supabaseAuth, supabaseConfig, supabaseRest, type AnonAuth, type SupabaseConfig } from './supabaseStore';
+import { AuthError, RestError, fetchNames, supabaseAuth, supabaseConfig, supabaseRest, type AnonAuth, type SupabaseConfig } from './supabaseStore';
 
 export const MAX_SAVED = 5;
 export const USERNAME_MIN = 3;
@@ -77,6 +77,8 @@ export interface AccountService {
   register(username: string, password: string, email: string): Promise<Profile>;
   /** Signs in with the account's email (or, for an account without one, its name). */
   signIn(nameOrEmail: string, password: string): Promise<Profile>;
+  /** Changes the account's name (Roger, Dec 22). The id, and everything tied to it, stays the same. */
+  rename(username: string): Promise<Profile>;
   /** The account's recovery email, or null if it has none. */
   recoveryEmail(): Promise<string | null>;
   setRecoveryEmail(email: string): Promise<void>;
@@ -200,6 +202,8 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
     const rows: { id: string; username: string }[] = await json(`profiles?select=id,username&id=eq.${id}`);
     return rows[0] ? { id: rows[0].id, username: rows[0].username } : null;
   };
+  /** The id whose name was read from the server on this page (the cached one may have been changed on another device). */
+  let checkedId: string | null = null;
   const setProfile = (p: Profile | null) => { profile = p; writeCachedProfile(p); return p; };
   const needProfile = async () => {
     const p = await svc.me();
@@ -217,8 +221,21 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       await auth.token();
       const id = auth.userId;
       if (!id) return null;
-      if (profile?.id === id) return profile;
-      return setProfile(await loadProfile(id));
+      if (profile?.id === id && checkedId === id) return profile;
+      const cached = profile?.id === id ? profile : null;
+      let now: Profile | null;
+      try {
+        now = await loadProfile(id);
+      } catch (e) {
+        if (cached) return cached; // offline: go on with the name we know
+        throw e;
+      }
+      // A rename on this page may have finished while we were asking.
+      if (checkedId === id) return profile;
+      checkedId = id;
+      // Renamed on another device: this device's new runs use the new name too.
+      if (now && cached && now.username !== cached.username) setPlayerName(now.username);
+      return setProfile(now);
     },
 
     async register(username, password, email) {
@@ -264,6 +281,27 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       const p = await loadProfile(auth.userId!);
       if (!p) { auth.signOut(); throw new AccountError('Wrong name or password.'); }
       return setProfile(p)!;
+    },
+
+    async rename(username) {
+      const me = await needProfile();
+      const name = cleanName(username);
+      const problem = usernameProblem(name);
+      if (problem) throw new AccountError(problem);
+      if (name === me.username) return me;
+      let rows: { id: string; username: string }[];
+      try {
+        rows = await json(`profiles?id=eq.${me.id}&select=id,username`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ username: name }) });
+      } catch (e) {
+        if (e instanceof RestError && e.status === 409) throw new AccountError('That name is taken.');
+        // 0007_change_name.sql hasn't been run yet: the database refuses the update.
+        if (e instanceof RestError && (e.status === 401 || e.status === 403)) throw new AccountError("Names can't be changed right now. Try again later.");
+        throw e;
+      }
+      if (!rows[0]) throw new AccountError("Names can't be changed right now. Try again later.");
+      checkedId = me.id;
+      setPlayerName(rows[0].username); // new runs from this device carry the new name
+      return setProfile({ id: me.id, username: rows[0].username })!;
     },
 
     async recoveryEmail() {
@@ -387,8 +425,10 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       const me = auth.userId;
       const rows: { id: string; owner_id: string; player_id: string; player_name: string | null; champion: string; wins: number; lives: number; target: number; beat: boolean; created_at: string; owner: { username: string } | null }[] =
         await json('challenge_results?select=*,owner:profiles(username)&order=created_at.desc&limit=100');
+      // The name stored with a result is the one the player had then: show their current one.
+      const names = await fetchNames(cfg, rows.map((r) => r.player_id)).catch((): Record<string, string> => ({}));
       return rows.map((r) => ({
-        id: r.id, ownerId: r.owner_id, ownerName: safeName(r.owner?.username) || 'A player', target: Number(r.target), playerName: safeName(r.player_name) || 'A player', championId: r.champion,
+        id: r.id, ownerId: r.owner_id, ownerName: safeName(r.owner?.username) || 'A player', target: Number(r.target), playerName: safeName(names[r.player_id]) || safeName(r.player_name) || 'A player', championId: r.champion,
         wins: r.wins, lives: r.lives, beat: r.beat, createdAt: Date.parse(r.created_at), mine: r.player_id === me,
       }));
     },
@@ -462,6 +502,7 @@ async function sharedAccounts(): Promise<AccountService | null> {
     me: async () => ({ id, username: await myName() }),
     register: no,
     signIn: no,
+    rename: no,
     recoveryEmail: async () => null,
     setRecoveryEmail: no,
     forgotPassword: no,

@@ -149,6 +149,20 @@ describe('player names on ghosts', () => {
     expect(pool.nameOf(g)).toBe('Roger');
   });
 
+  it('follows a renamed player by id: old runs and daily entries show the current name', async () => {
+    const run = newRun(8);
+    const g = ghostOf(run, 1, { build: GAME_BUILD, ownerId: 'u1', playerName: 'Old Name' });
+    const guest = ghostOf(run, 1, { build: GAME_BUILD, ownerId: 'u2', playerName: 'Guest' });
+    const entry = (r: GhostRun) => ({ runId: `d-${r.ownerId}`, ownerId: r.ownerId!, name: r.playerName!, championId: 'brakka', wins: 1, lives: 5, done: true, createdAt: 1 });
+    let name = 'New Name';
+    const pool = new GhostPool();
+    await pool.use({ kind: 'supabase', load: async () => [g, guest], save: async () => {}, names: async () => ({ u1: name }), dailyEntries: async () => [entry(g), entry(guest)] });
+    expect(pool.nameOf(g)).toBe('New Name');
+    expect(pool.nameOf(guest)).toBe('Guest'); // no account: the name stored with the run
+    name = 'Newer Name';
+    expect((await pool.dailyEntries('2026-12-22')).map((e) => e.name)).toEqual(['Newer Name', 'Guest']);
+  });
+
   it('falls back to "A player" without a name, and cleans names from other players', () => {
     const run = newRun(8);
     const pool = new GhostPool();

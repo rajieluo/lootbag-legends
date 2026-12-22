@@ -23,7 +23,8 @@ drop policy if exists "players create own profile" on public.profiles;
 drop policy if exists "players delete own profile" on public.profiles;
 create policy "anyone can read profiles" on public.profiles for select to anon, authenticated using (true);
 create policy "players create own profile" on public.profiles for insert to authenticated with check (id = (select auth.uid()));
--- Lets a sign-up that failed half way give its name back. Usernames can't be changed (no update policy).
+-- Lets a sign-up that failed half way give its name back. Changing a name: 0007_change_name.sql.
+-- (Re-running this file takes that permission away again: run 0007 after it.)
 create policy "players delete own profile" on public.profiles for delete to authenticated using (id = (select auth.uid()));
 revoke update, truncate on public.profiles from anon, authenticated;
 

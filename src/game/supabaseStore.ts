@@ -210,6 +210,29 @@ export async function fetchRun(cfg: SupabaseConfig, runId: string, f: typeof fet
   return rows[0]?.data ?? null;
 }
 
+/** Owner ids per name lookup, so the URL stays short. */
+const NAMES_PER_CALL = 80;
+
+/**
+ * Current account names by player id. The id never changes but the name can (Roger, Dec 22), so names stored
+ * with runs are only a fallback. Ids without an account are left out. Public reads, like share links.
+ */
+export async function fetchNames(cfg: SupabaseConfig, ids: string[], f: typeof fetch = fetch): Promise<Record<string, string>> {
+  const want = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  const calls: Promise<{ id: string; username: string }[]>[] = [];
+  for (let i = 0; i < want.length; i += NAMES_PER_CALL) {
+    calls.push(f(`${cfg.url}/rest/v1/profiles?select=id,username&id=in.(${want.slice(i, i + NAMES_PER_CALL).join(',')})`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+    }).then((res) => {
+      if (!res.ok) throw new Error(`names: ${res.status}`);
+      return res.json();
+    }));
+  }
+  const out: Record<string, string> = {};
+  for (const p of (await Promise.all(calls)).flat()) out[p.id] = p.username;
+  return out;
+}
+
 /** Most daily entries read for one day's leaderboard. */
 export const DAILY_LIMIT = 2000;
 
@@ -261,6 +284,7 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },
+    names: (ids) => fetchNames(cfg, ids),
     fetchOne: (runId) => fetchRun(cfg, runId),
     dailyEntries: (day) => fetchDailyEntries(cfg, day),
     foeRuns: (before, limit, champions) => fetchFoeRuns(cfg, before, limit, champions),

@@ -57,6 +57,15 @@ function input(type: string, placeholder: string, max: number, auto: string): HT
   i.setAttribute('aria-label', placeholder);
   return i;
 }
+/** A player name field: drops anything but letters, numbers and spaces as it's typed. */
+function nameInput(): HTMLInputElement {
+  const i = input('text', 'Player name', NAME_MAX, 'nickname');
+  i.addEventListener('input', () => {
+    const ok = i.value.replace(/[^A-Za-z0-9 ]+/g, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, NAME_MAX);
+    if (ok !== i.value) i.value = ok;
+  });
+  return i;
+}
 const section = (title: string) => {
   const s = el('div', `display:flex;flex-direction:column;gap:8px;border-top:1px solid ${COLORS.line};padding-top:14px;`);
   s.append(el('div', 'font-size:17px;font-weight:bold;', title));
@@ -145,11 +154,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     const hint = el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, tab === 'create'
       ? `Keep your runs, Stardust, cosmetics and mastery on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
       : 'Sign in with your email. Your Stardust, cosmetics and mastery come with you, and runs you play here from now on go to your account.');
-    const user = tab === 'create' ? input('text', 'Player name', NAME_MAX, 'nickname') : input('email', 'Email', 120, 'username');
-    if (tab === 'create') user.addEventListener('input', () => {
-      const ok = user.value.replace(/[^A-Za-z0-9 ]+/g, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, NAME_MAX);
-      if (ok !== user.value) user.value = ok;
-    });
+    const user = tab === 'create' ? nameInput() : input('email', 'Email', 120, 'username');
     const pass = input('password', 'Password', 72, tab === 'create' ? 'new-password' : 'current-password');
     const email = input('email', 'Email', 120, 'email');
     const submit = btn(tab === 'create' ? 'Create account' : 'Sign in', 'primary');
@@ -240,21 +245,60 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     setTimeout(() => email.focus(), 30);
   };
 
+  // --- Player name on the profile (Roger, Dec 22): the name can change, the account's id stays ---
+  const renderName = (svc: AccountService, slot: HTMLElement, p: Profile, editing = false) => {
+    if (!editing) {
+      const row = el('div', 'display:flex;align-items:center;gap:8px;');
+      row.append(el('div', 'flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;', `👤 ${p.username}`));
+      if (svc.passwords) {
+        const edit = btn('Change', 'small');
+        edit.setAttribute('aria-label', 'Change name');
+        edit.onclick = () => { say(''); renderName(svc, slot, p, true); };
+        row.append(edit);
+      }
+      slot.replaceChildren(row);
+      return;
+    }
+    const form = el('form', 'display:flex;gap:8px;');
+    const name = nameInput();
+    name.style.flex = '1';
+    name.value = p.username;
+    const cancel = btn('Cancel', 'small');
+    cancel.onclick = () => { say(''); renderName(svc, slot, p); };
+    const save = btn('Save', 'primary');
+    save.type = 'submit';
+    form.append(name, cancel, save);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      save.disabled = cancel.disabled = true;
+      say('Saving…');
+      try {
+        const now = await svc.rename(name.value);
+        me = now;
+        say(now.username === p.username ? '' : `You're now ${now.username}.`, 'good');
+        renderName(svc, slot, now);
+      } catch (err) { fail(err); save.disabled = cancel.disabled = false; }
+    });
+    slot.replaceChildren(form);
+    setTimeout(() => { name.focus(); name.select(); }, 30);
+  };
+
   // --- Signed in: profile, challenges, results ----------------------------------------------
   const renderProfile = async (svc: AccountService, p: Profile) => {
-    const top = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:10px;');
-    top.append(el('div', 'font-size:18px;', `👤 ${p.username}`));
+    const top = el('div');
+    renderName(svc, top, p);
+    const account = el('div', 'display:flex;');
     if (svc.passwords) {
       const out = btn('Sign out', 'small');
       out.onclick = async () => {
         out.disabled = true;
         try { await svc.signOut(); me = null; await render(); } catch (e) { fail(e); out.disabled = false; }
       };
-      top.append(out);
+      account.append(out);
     }
     const body = el('div', 'display:flex;flex-direction:column;gap:14px;');
     const recovery = el('div', 'display:flex;flex-direction:column;gap:8px;');
-    box.replaceChildren(header('Your profile'), top, recovery, status, body);
+    box.replaceChildren(header('Your profile'), top, recovery, ...(svc.passwords ? [account] : []), status, body);
     if (svc.passwords) void svc.recoveryEmail().then((addr) => renderRecovery(svc, recovery, addr)).catch(() => {});
     body.append(el('div', `color:${COLORS.dim};`, 'Loading…'));
     let mine: SavedGhost[] = [], inbox: Challenge[] = [], results: ChallengeResult[] = [], everyone: SavedGhost[] = [];
