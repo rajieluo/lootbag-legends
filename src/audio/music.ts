@@ -31,7 +31,7 @@ export interface Track {
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
-  bagEarly: { file: 'bag-early.m4a', loop: 69.23079365 }, // "Room for One More"
+  bagEarly: { file: 'bag-early.m4a', loop: 41.53848073 }, // "Room for One More"
   bagLate: { file: 'bag-late.m4a', intro: 19.55718821, loop: 32.8324263 }, // "Fiddler's Pockets"
   // Lower than the rest, so hits and skills stay clear over it.
   fight: { file: 'fight.m4a', loop: 48, gain: 0.7 }, // "The Arena Roars"
