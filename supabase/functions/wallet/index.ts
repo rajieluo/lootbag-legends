@@ -778,13 +778,13 @@ var TILLY = {
   body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
   icon: "\u2699\uFE0F",
   auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: "gear" },
-  passive: "Wind-Up: Bolt, her clockwork dog, circles her, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.",
+  passive: "Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.",
   ultimate: "Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.",
   armorMult: 1,
   baseArmor: 16,
   baseMr: 20,
   mana: { start: 25, regen: 6, max: 100 },
-  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, bend: 40, bendAmp: 0.25 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, nip: { base: 4, ap: 0.1, every: 0.5 }, bend: 40, bendAmp: 0.25 },
   skills: [
     {
       name: "Fetch!",
@@ -798,8 +798,8 @@ var TILLY = {
     },
     {
       name: "Rattle",
-      desc: "Rattle (20 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
-      cost: 20,
+      desc: "Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
+      cost: 25,
       cooldown: 4,
       range: 130,
       fx: "rattle",
@@ -822,7 +822,7 @@ var TILLY = {
     perPart: 2,
     afterRattle: 0.4
   },
-  starter: ["sparkcaster_wand", "garnet_shard"]
+  starter: ["primer_tome", "garnet_shard"]
 };
 var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY };
 var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY];

@@ -85,13 +85,29 @@ describe('Tilly Cogsworth and Bolt', () => {
   it('Wind-Up: each basic attack that lands gives Tilly mana', () => {
     const per = CHAMPIONS.tilly.pet!.manaOnHit;
     expect(per).toBeGreaterThan(0);
-    // Same fight with the bonus on and off: on, she casts more.
-    const casts = (r: ReturnType<typeof simulate>) => r.events.filter((e) => e.kind === 'cast' && e.side === 0).length;
-    const on = fights('lyra').reduce((a, r) => a + casts(r), 0);
-    CHAMPIONS.tilly.pet!.manaOnHit = 0;
-    const off = fights('lyra').reduce((a, r) => a + casts(r), 0);
-    CHAMPIONS.tilly.pet!.manaOnHit = per;
-    expect(on).toBeGreaterThan(off);
+    // Right after a basic attack lands (before any other change that tick could add up), her mana jumps by about that much.
+    const r = simulate(fighter('tilly'), fighter('pebble'), 3);
+    const lands = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && !e.skill);
+    expect(lands.length).toBeGreaterThan(0);
+    let jumps = 0;
+    for (const h of lands) {
+      const i = r.snapshots.findIndex((s) => s.t >= h.t - 1e-9);
+      if (i < 1) continue;
+      const d = r.snapshots[i].mana[0] - r.snapshots[i - 1].mana[0];
+      if (d >= per - 1) jumps++;
+    }
+    expect(jumps).toBeGreaterThan(0);
+  });
+
+  it('Circling Bolt nips an enemy he runs into, at most once per gap', () => {
+    const every = CHAMPIONS.tilly.pet!.nip.every;
+    let nips = 0;
+    for (const r of fights('brakka')) {
+      const ts = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Nip').map((e) => e.t);
+      nips += ts.length;
+      for (let i = 1; i < ts.length; i++) expect(ts[i] - ts[i - 1]).toBeGreaterThanOrEqual(every - 1e-6);
+    }
+    expect(nips).toBeGreaterThan(0);
   });
 
   it('Gear Toss: some gears bend off Bolt (drawn as kind 3)', () => {

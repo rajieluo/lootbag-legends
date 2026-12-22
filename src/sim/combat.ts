@@ -451,6 +451,8 @@ interface PetRt {
   parkedAt: number;
   /** When Rattle last went off (Overwind waits a beat after it). */
   rattledAt: number;
+  /** Next time his circling can nip the enemy. */
+  nipAt: number;
   /** Where a run is headed: a fixed spot (Fetch!) or back home to Tilly. */
   run: {
     to: 'spot' | 'home';
@@ -685,7 +687,7 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
     pitchReady: false,
     markThr: 0,
-    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, mode: 'orbit', run: null, spot: null, rebuildAt: -1, parts: [] } : null,
+    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, nipAt: 0, mode: 'orbit', run: null, spot: null, rebuildAt: -1, parts: [] } : null,
     plants: [],
     // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
     ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
@@ -2005,6 +2007,19 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const k = f.champ.skills[1];
     return !!k.rattle && canRattle(f.pet) && f.skillCd[1] <= 1e-9 && f.mana >= k.cost;
   };
+  // Circling (her or his spot), Bolt nips an enemy he runs into.
+  const nip = (side: Side, t: number) => {
+    const f = F[side], pet = f.pet!, pd = f.champ.pet!, foe = F[1 - side];
+    if (t < pet.nipAt - 1e-9 || foe.hp <= 0 || f.hp <= 0 || t <= foe.stasisUntil) return;
+    if (Math.hypot(foe.x - pet.x, foe.y - pet.y) > foe.radius + PET_R) return;
+    pet.nipAt = t + pd.nip.every;
+    const dmg = Math.round((pd.nip.base + pd.nip.ap * f.ap) * magicMult(f, foe));
+    const { blocked } = takeDamage(foe, dmg, t, true, 'skill');
+    events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit: false, magic: true, skill: 'Nip' });
+    reflectThorns(side, t);
+    checkSaves((1 - side) as Side, t);
+    checkSaves(side, t);
+  };
   const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
     !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
   /** Send Bolt running home to Tilly (bringing `shield`, if any). */
@@ -2056,6 +2071,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (pet.mode === 'orbit') {
         pet.ang += 2 * Math.PI * pd.spin * TICK;
         [pet.x, pet.y] = petHome(f, pet.ang);
+        nip(side, t);
         continue;
       }
       // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
@@ -2082,6 +2098,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       if (pet.mode === 'park' && pet.spot) {
         pet.ang += 2 * Math.PI * pd.spin * TICK;
         [pet.x, pet.y] = parkPoint(f, pet.ang);
+        nip(side, t);
         continue;
       }
       if (pet.mode === 'park' || !pet.run) continue;
