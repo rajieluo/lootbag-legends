@@ -14,7 +14,7 @@ import { RECOMMENDED } from '../data/recommended';
 import { UNLOCK_CODES, isReleased } from '../data/release';
 import { hashSeed } from '../sim/rng';
 
-export type TwistId = 'rich' | 'bags' | 'ahead' | 'bounty' | 'reroll' | 'headstart' | 'savings' | 'refund' | 'lucky' | 'orchard' | 'slam' | 'sale';
+export type TwistId = 'rich' | 'bags' | 'ahead' | 'bounty' | 'reroll' | 'headstart' | 'savings' | 'refund' | 'lucky' | 'orchard' | 'slam' | 'sale' | 'fragile';
 
 export interface Twist {
   id: TwistId;
@@ -28,7 +28,8 @@ export const TWISTS: Twist[] = [
   { id: 'rich', icon: '💰', name: 'Rich Start', text: 'Start with 12 gold instead of 6.' },
   { id: 'bags', icon: '🎒', name: 'Bag Day', text: 'Start with a free Satchel in storage.' },
   { id: 'ahead', icon: '⏩', name: 'Fast Forward', text: 'Shops roll as if it were 2 rounds later.' },
-  { id: 'bounty', icon: '🪙', name: 'Bounty', text: 'Each win pays 3 gold instead of 1.' },
+  // Bounty pays streak gold from TWISTS_V3_FROM (Roger, Dec 15); before that each win paid 3 (OLD_BOUNTY_TEXT).
+  { id: 'bounty', icon: '🪙', name: 'Bounty', text: 'Each win pays 1 bonus gold per win in your current streak.' },
   { id: 'reroll', icon: '🔄', name: 'Free Reroll', text: 'The first reroll each round is free.' },
   // Added Dec 15 (Roger); in the rotation from TWISTS_V2_FROM.
   { id: 'headstart', icon: '🛡️', name: 'Head Start', text: 'Start with a finished item instead of your 2 starter parts.' },
@@ -38,11 +39,13 @@ export const TWISTS: Twist[] = [
   { id: 'orchard', icon: '🍎', name: 'Orchard', text: 'Start with 3 Apples in storage.' },
   { id: 'slam', icon: '🔨', name: 'Slamming', text: 'Every second item you combine gives a free random part.' },
   { id: 'sale', icon: '🏷️', name: 'Sale Day', text: 'Shop items that cost 4 gold or more cost 1 less.' },
+  // Added Dec 15 (Roger).
+  { id: 'fragile', icon: '🏺', name: 'Fragile', text: 'Items you sell are gone for good: they never show up in your shop again.' },
 ];
 /** How many twists were in the rotation before TWISTS_V2_FROM. */
 const TWISTS_V1 = 5;
 /**
- * First day of the 11-twist rotation (Roger, Dec 15). Days before it keep the 5-twist schedule they were
+ * First day of the full twist rotation (Roger, Dec 15). Days before it keep the 5-twist schedule they were
  * played with, so their leaderboards still verify. If this ships later than the date, move it to the
  * day after the deploy.
  */
@@ -54,6 +57,17 @@ export const TWISTS_V2_FROM = '2026-12-16';
  */
 export const TWIST_NERF_FROM = '2026-12-17';
 export const SALE_MIN_PRICE = 4;
+/**
+ * First day of the 13-twist rotation with Fragile (Roger, Dec 15; shipped Dec 22). It starts on Bounty, and
+ * Bounty pays streak gold from this day on. Earlier days keep the 12-twist schedule and the flat 3-gold
+ * Bounty they were played with, so their leaderboards still verify.
+ */
+export const TWISTS_V3_FROM = '2026-12-24';
+/** How many twists were in the rotation from TWISTS_V2_FROM until TWISTS_V3_FROM. */
+const TWISTS_V2 = 12;
+const OLD_BOUNTY_TEXT = 'Each win pays 3 gold instead of 1.';
+/** Bounty's streak gold (on from TWISTS_V3_FROM) rather than the flat 3 gold per win. */
+export const streakBounty = (day: string) => day >= TWISTS_V3_FROM;
 export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t])) as Record<TwistId, Twist>;
 
 /** What a daily run carries in its RunState and its uploaded ghost row. */
@@ -100,13 +114,19 @@ export function dailyFor(day = dayKey()): Daily {
   return { day, number, seed: hashSeed('daily', day), championId: CHAMPIONS[championId] ? championId : 'brakka', twist: twistFor(day) };
 }
 
-/** The day's twist: the 5-twist schedule before TWISTS_V2_FROM, then the full list, starting with the first new twist. */
+/**
+ * The day's twist: the 5-twist schedule before TWISTS_V2_FROM, the 12-twist one starting on Head Start until
+ * TWISTS_V3_FROM, then the full list starting on Bounty.
+ */
 function twistFor(day: string): TwistId {
   const oldIdx = (n: number) => (Math.max(0, n) * step(TWISTS_V1) + 1) % TWISTS_V1;
   const n = dailyNumber(day) - 1;
   const n0 = dailyNumber(TWISTS_V2_FROM) - 1;
+  const n1 = dailyNumber(TWISTS_V3_FROM) - 1;
   if (n < n0) return TWISTS[oldIdx(n)].id;
-  return TWISTS[(TWISTS_V1 + (n - n0) * step(TWISTS.length)) % TWISTS.length].id;
+  if (n < n1) return TWISTS[(TWISTS_V1 + (n - n0) * step(TWISTS_V2)) % TWISTS_V2].id;
+  const bounty = TWISTS.findIndex((t) => t.id === 'bounty');
+  return TWISTS[(bounty + (n - n1) * step(TWISTS.length)) % TWISTS.length].id;
 }
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 /** A step through a list of `len` that visits every entry and never stays put. */
@@ -127,10 +147,12 @@ export function headStartItem(championId: string): string | null {
   return parts.find((id) => craftCost(id) !== null) ?? parts[0] ?? null;
 }
 
-/** A day's twist text, naming the Head Start item for the day's champion. */
-export function twistText(d: Pick<Daily, 'twist' | 'championId'>): string {
+/** A day's twist text, naming the Head Start item for the day's champion (and the flat Bounty on days before streak gold). */
+export function twistText(d: Pick<Daily, 'twist' | 'championId'> & { day?: string }): string {
   const item = d.twist === 'headstart' ? headStartItem(d.championId) : null;
-  return item ? `Start with ${ITEM_BY_ID[item].name} instead of your 2 starter parts.` : TWIST_BY_ID[d.twist].text;
+  if (item) return `Start with ${ITEM_BY_ID[item].name} instead of your 2 starter parts.`;
+  if (d.twist === 'bounty' && d.day && !streakBounty(d.day)) return OLD_BOUNTY_TEXT;
+  return TWIST_BY_ID[d.twist].text;
 }
 
 /** Orchard: Apples waiting in storage at the start. */

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
+import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, TWISTS_V3_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
 import { dailyStreak, finishDaily, loadDailyRun, resultFor, startDaily } from '../src/game/dailyStore';
 import { compareEntries, dailyRunProblem, rankEntries } from '../src/game/dailyBoard';
 import { GhostPool, ghosts, type DailyEntry } from '../src/game/ghosts';
-import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, type RunState } from '../src/game/run';
+import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, winGold, type RunState } from '../src/game/run';
 import { CHAMPIONS, RECIPES, craftCost } from '../src/data';
 import { BAG_BY_ID, ITEM_BY_ID, priceOf } from '../src/data';
 import { recordRunStats } from '../src/game/playerStats';
@@ -52,7 +52,7 @@ describe('daily challenge', () => {
       prev = d;
     }
     // Every twist comes up within a cycle of the full rotation.
-    const seen = new Set(Array.from({ length: TWISTS.length }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V2_FROM) + i * 86_400_000)).twist));
+    const seen = new Set(Array.from({ length: TWISTS.length }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V3_FROM) + i * 86_400_000)).twist));
     expect(seen.size).toBe(TWISTS.length);
   });
 
@@ -60,6 +60,10 @@ describe('daily challenge', () => {
     const old = ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'].map((d) => dailyFor(d).twist);
     expect(old).toEqual(['bags', 'reroll', 'ahead', 'rich']);
     expect(dailyFor(TWISTS_V2_FROM).twist).toBe('headstart');
+    // Dec 16-23 keep the 12-twist schedule; the 13-twist one (with Fragile) starts on Bounty.
+    const v2 = Array.from({ length: 8 }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V2_FROM) + i * 86_400_000)).twist);
+    expect(v2).toEqual(['headstart', 'slam', 'bounty', 'lucky', 'bags', 'savings', 'sale', 'reroll']);
+    expect(dailyFor(TWISTS_V3_FROM).twist).toBe('bounty');
   });
 
   it('gives every player the same shops and opponents', () => {
@@ -103,6 +107,49 @@ describe('daily challenge', () => {
     expect(ahead.some((r) => r.shop.some((o) => o.defId && ITEM_BY_ID[o.defId]?.rarity === 'Rare'))).toBe(true);
     const normal = Array.from({ length: 40 }, (_, s) => newRun(s, 'brakka'));
     expect(normal.some((r) => r.shop.some((o) => o.defId && ITEM_BY_ID[o.defId]?.rarity === 'Rare'))).toBe(false);
+  });
+
+  it('applies Bounty (streak gold) and Fragile', () => {
+    const tw = (twist: TwistId, day = TWISTS_V3_FROM) => newRun(1, 'brakka', { daily: { day, twist } });
+    // Days before streak gold (Dec 18 drew Bounty) keep the flat 3 gold a win.
+    const old = tw('bounty', '2026-12-18');
+    old.history.push({ round: 1, won: true, enemy: 'x' }, { round: 2, won: true, enemy: 'x' });
+    expect(winGold(old)).toBe(3);
+    expect(twistText({ ...dailyFor('2026-12-18') })).toBe('Each win pays 3 gold instead of 1.');
+    expect(twistText({ ...dailyFor(TWISTS_V3_FROM) })).toContain('current streak');
+    // Bounty: 1 bonus gold per win in the current streak, this win included; a loss resets it.
+    const b = tw('bounty');
+    const rec = (won: boolean) => b.history.push({ round: b.history.length + 1, won, enemy: 'x' });
+    rec(true);
+    expect(winGold(b)).toBe(2);
+    rec(true); rec(true);
+    expect(winGold(b)).toBe(4);
+    rec(false); rec(true);
+    expect(winGold(b)).toBe(2);
+    expect(winGold(tw('rich'))).toBe(1);
+    // Paid with the next round's income.
+    const bf = tw('bounty');
+    const g0 = bf.gold;
+    applyResult(bf, fight(bf));
+    expect(bf.gold - g0).toBe(7 + (bf.history[0].won ? 2 : 0));
+    // Fragile: a sold item never shows up again (bags still do); other twists keep offering it.
+    const offered = (r: RunState, id: string) => {
+      let seen = false;
+      for (let i = 0; i < 60; i++) {
+        r.gold = 99;
+        reroll(r);
+        seen ||= r.shop.some((o) => o.defId === id);
+      }
+      return seen;
+    };
+    for (const [twist, shows] of [['fragile', false], ['rich', true]] as const) {
+      const r = tw(twist);
+      const id = r.shop.find((o) => o.defId && ITEM_BY_ID[o.defId])!.defId!;
+      r.bench.push({ uid: 999, defId: id, rot: 0 });
+      expect(sell(r, 999)).toBe(true);
+      expect(r.gone ?? []).toEqual(twist === 'fragile' ? [id] : []);
+      expect(offered(r, id)).toBe(shows);
+    }
   });
 
   it('applies the Dec 15 twists', () => {
@@ -183,7 +230,7 @@ describe('daily challenge', () => {
 
   it('verifies honest runs on every twist', () => {
     // Pebble too: his Head Start item is a shop-only Rare, which round 1 can't normally have.
-    for (const [day, t] of [...TWISTS.map((t) => ['2026-12-20', t.id] as const), ['2026-12-22', 'headstart'] as const]) {
+    for (const [day, t] of [...TWISTS.map((t) => ['2026-12-20', t.id] as const), ['2026-12-22', 'headstart'] as const, ['2026-12-28', 'bounty'] as const]) {
       const d = { ...dailyFor(day), twist: t };
       for (let p = 0; p < 3; p++) {
         const run = newRun(d.seed, d.championId, { daily: d });

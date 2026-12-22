@@ -10,7 +10,7 @@ import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
+import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
@@ -69,6 +69,8 @@ export interface RunState {
   daily?: DailyTag;
   /** "Beat my profile" challenge (game/challenge.ts): every opponent is one of that player's saved runs. Own save slot, never recorded as a ghost. */
   challenge?: ChallengeState;
+  /** Fragile daily twist: items sold this run, never offered again. */
+  gone?: string[];
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -107,8 +109,15 @@ export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity =
 
 /** Gold a run starts with (Rich Start daily twist: 12). */
 export const startGold = (daily?: DailyTag) => (daily?.twist === 'rich' ? 12 : START_GOLD);
-/** Gold for winning a fight, paid with the next round's income (Bounty daily twist: 3). */
-export const winGold = (run: Pick<RunState, 'daily'>) => (run.daily?.twist === 'bounty' ? 3 : 1);
+/**
+ * Gold for winning a fight, paid with the next round's income. Bounty daily twist: 1 more per win in the
+ * current streak, this win included (1st win in a row +1, 2nd +2, ...); a flat 3 per win before
+ * TWISTS_V3_FROM. Call after the fight is in the history.
+ */
+export const winGold = (run: RunState) => {
+  if (run.daily?.twist !== 'bounty') return 1;
+  return streakBounty(run.daily.day) ? 1 + winStreak(run) : 3;
+};
 /** What the next reroll costs (Free Reroll daily twist: the first one each round is free). */
 export const rerollCost = (run: Pick<RunState, 'daily' | 'rerolls'>) => (run.daily?.twist === 'reroll' && run.rerolls === 0 ? 0 : REROLL_COST);
 /** The round shops roll for (Fast Forward daily twist: 2 rounds ahead). */
@@ -263,7 +272,9 @@ export function rollShop(run: RunState): void {
   }
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
   const sr = shopRound(run);
-  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
+  // Fragile daily twist: items sold this run are gone from the pool.
+  const gone = new Set(run.gone ?? []);
+  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr && !gone.has(i.id));
   const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);
   // Bag Day doubled bag odds until TWIST_NERF_FROM (Roger, Dec 16: now just the free Satchel).
   const bagBoost = run.daily?.twist === 'bags' && run.daily.day < TWIST_NERF_FROM ? 2 : 1;
@@ -381,6 +392,8 @@ export function sell(run: RunState, uid: number): boolean {
   if (!canSell(run, uid)) return false;
   const f = find(run, uid)!;
   run.gold += sellPrice(run, f.p.defId);
+  // Fragile daily twist: a sold item never shows up in the shop again (bags still do).
+  if (run.daily?.twist === 'fragile' && getDef(f.p.defId).kind === 'item' && !(run.gone ??= []).includes(f.p.defId)) run.gone.push(f.p.defId);
   remove(run, uid);
   return true;
 }
