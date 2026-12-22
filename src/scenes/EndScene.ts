@@ -157,6 +157,7 @@ export class EndScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(C.bg);
     const tune = this.doomPending || this.searraPending ? null : this.viewing?.wins >= WINS_TO_WIN ? 'victory' : 'lost';
     music.play(this.loadingId || this.past ? 'menu' : tune);
+    if (!this.past) music.next({ ready: ['menu'] });
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {

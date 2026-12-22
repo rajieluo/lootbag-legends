@@ -1,13 +1,15 @@
 /**
  * Background music: one looping track per mood, crossfaded when the screen changes.
  *
- * The tracks are separate files (public/music/, copied next to index.html), fetched the first time their screen
- * opens, so the page itself stays small. If a file can't be fetched (offline, or the one-file artifact build),
- * the game simply has no music there.
+ * The tracks are separate files (public/music/, copied next to index.html), so the page itself stays small. Each
+ * screen gets the next screen's track ready (`next`), so it starts at once (Roger, Dec 22). If a file can't be
+ * fetched (offline, or the one-file artifact build), the game simply has no music there.
  *
  * Loops: each file carries LEAD seconds of its own end in front and a little of its start behind. Playback loops
  * between LEAD and LEAD + `loop`, inside that padding, so the silence audio encoders add never lands on the join.
  */
+import { loadDailyRun } from '../game/dailyStore';
+import { WINS_TO_WIN, isOver, loadRun, type RunState } from '../game/run';
 import { session } from '../game/session';
 import { sfx } from './sfx';
 
@@ -60,6 +62,27 @@ export const SCENE_MOOD: Record<string, Mood | null | (() => Mood)> = {
   shop: () => bagMood(), recipes: () => bagMood(),
 };
 
+/** What plays after a screen: `ready` is downloaded and decoded, `later` (a step further on) only downloaded. */
+export interface UpNext { ready: Mood[]; later?: Mood[] }
+
+/** From a menu: the bag screen of the saved run, or of a new one, and then its fight. */
+const nextFromMenu = (saved: RunState | null): UpNext => {
+  const round = saved?.round ?? 1;
+  return { ready: [bagMood(round)], later: [fightMood(round), bagMood(1), fightMood(1)] };
+};
+/** From the bag screen: this round's fight, then its result jingles and fatigue song. */
+export const nextFromBag = (round: number): UpNext => ({ ready: [fightMood(round)], later: ['roundWon', 'roundLost', fatigueMood(round)] });
+/** Once a fight's result is counted: the results screen's tune, or the next round's bag screen. */
+export const nextFromResult = (run: Pick<RunState, 'wins' | 'lives' | 'round'>): Mood =>
+  run.wins >= WINS_TO_WIN ? 'victory' : isOver(run as RunState) ? 'lost' : bagMood(run.round);
+
+/** What to get ready when a scene opens. Fights and the results screen say so themselves; screens left out keep what the one before asked for. */
+const SCENE_NEXT: Record<string, () => UpNext> = {
+  menu: () => nextFromMenu(loadRun()),
+  daily: () => nextFromMenu(loadDailyRun()),
+  shop: () => nextFromBag(session.run?.round ?? 1),
+};
+
 export const LEAD = 0.2;
 /** Under the sound effects and voices: the files are levelled to -16 LUFS. */
 const GAIN = 0.2;
@@ -76,8 +99,13 @@ class Music {
   private position: Partial<Record<Mood, number>> = {};
   /** `once` tracks that have played to their end. */
   private done = new Set<Mood>();
-  /** Files fetched ahead of time, until they are played. */
-  private ahead: Partial<Record<Mood, Promise<ArrayBuffer>>> = {};
+  /** Every file downloaded so far (all of them together are about 4 MB), so none is fetched twice. */
+  private files = new Map<Mood, Promise<ArrayBuffer>>();
+  /** Tracks decoded ahead of time, until they are played. */
+  private decoded = new Map<Mood, Promise<AudioBuffer>>();
+  private upNext: Required<UpNext> = { ready: [], later: [] };
+  /** Counts `prepare` calls, so an older one stops when a newer one starts. */
+  private preparing = 0;
 
   constructor() {
     sfx.onLevel = () => this.update();
@@ -102,16 +130,53 @@ class Music {
     this.play(mood);
   }
 
-  /** Download a track before its screen opens, so it starts on time. */
-  prefetch(mood: Mood) {
-    if (sfx.level <= 0 || this.ahead[mood]) return;
-    const file = this.download(mood);
-    file.catch(() => { delete this.ahead[mood]; }); // tried again when it is played
-    this.ahead[mood] = file;
+  /** Get the tracks that may play after this one ready. Replaces the last call's list. */
+  next({ ready, later = [] }: UpNext) {
+    this.upNext = { ready: [...ready], later };
+    // Decoded audio is big (10 to 20 MB a track), so only what may play next is kept.
+    for (const mood of this.decoded.keys()) if (!ready.includes(mood)) this.decoded.delete(mood);
+    void this.prepare();
+  }
+
+  /** One at a time, soonest first, so they don't slow each other down. Before the first tap nothing can be decoded yet, only downloaded. */
+  private async prepare() {
+    const turn = ++this.preparing;
+    const { ready, later } = this.upNext;
+    for (const mood of [...(this.want ? [this.want] : []), ...ready, ...later]) {
+      if (turn !== this.preparing || sfx.level <= 0) return; // muted: nothing is downloaded
+      const ctx = sfx.context;
+      try {
+        // Not decoded again when it is what plays now (`start` takes it off the list).
+        await (ctx && mood !== this.want && this.upNext.ready.includes(mood) ? this.decode(ctx, mood) : this.file(mood));
+      } catch { /* tried again when it is played */ }
+    }
+  }
+
+  private file(mood: Mood) {
+    let file = this.files.get(mood);
+    if (!file) {
+      file = this.download(mood);
+      this.files.set(mood, file);
+      file.catch(() => this.files.delete(mood));
+    }
+    return file;
+  }
+
+  private decode(ctx: AudioContext, mood: Mood) {
+    let buf = this.decoded.get(mood);
+    if (!buf) {
+      // Decoding empties the buffer it is given, so it gets a copy.
+      buf = this.file(mood).then((f) => ctx.decodeAudioData(f.slice(0)));
+      this.decoded.set(mood, buf);
+      const mine = buf;
+      buf.catch(() => { if (this.decoded.get(mood) === mine) this.decoded.delete(mood); });
+    }
+    return buf;
   }
 
   private async download(mood: Mood) {
-    const res = await fetch(new URL(`music/${TRACKS[mood].file}`, document.baseURI));
+    // A stalled download gives up in the end, so the next visit can try again.
+    const res = await fetch(new URL(`music/${TRACKS[mood].file}`, document.baseURI), { signal: AbortSignal.timeout?.(60_000) });
     if (!res.ok) throw new Error(String(res.status));
     return res.arrayBuffer();
   }
@@ -130,6 +195,7 @@ class Music {
     const target = sfx.level > 0 ? this.want : null;
     if (this.now && this.now.mood !== target) this.stop(ctx);
     if (target && !this.now) void this.start(ctx, target);
+    void this.prepare(); // the sound came back on, or the first tap made decoding possible
   }
 
   private async start(ctx: AudioContext, mood: Mood) {
@@ -137,12 +203,14 @@ class Music {
     this.loading = mood;
     let buf: AudioBuffer | null = null;
     try {
-      const file = this.ahead[mood] ?? this.download(mood);
-      delete this.ahead[mood];
-      buf = await ctx.decodeAudioData(await file);
+      const ahead = this.decode(ctx, mood);
+      // Not kept once it plays: decoded audio is big.
+      this.decoded.delete(mood);
+      this.upNext.ready = this.upNext.ready.filter((m) => m !== mood);
+      buf = await ahead;
     } catch { /* no music on this screen; the next visit tries again */ }
     if (this.loading === mood) this.loading = null;
-    // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
+    // The screen may have changed while it loaded.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
     const { loop, once, fallback, fadeIn = FADE } = TRACKS[mood];
     if (!buf) {
@@ -196,7 +264,11 @@ export function installMusic(game: import('phaser').Game) {
   for (const scene of game.scene.scenes) {
     const mood = SCENE_MOOD[scene.scene.key];
     if (mood === undefined) continue;
-    const start = () => music.play(typeof mood === 'function' ? mood() : mood);
+    const next = SCENE_NEXT[scene.scene.key];
+    const start = () => {
+      music.play(typeof mood === 'function' ? mood() : mood);
+      if (next) music.next(next());
+    };
     scene.events.on('create', start);
     if (scene.scene.isActive()) start(); // the first scene is already up by the time the game is ready
   }
