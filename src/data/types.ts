@@ -66,7 +66,7 @@ export interface ItemDef {
   skillCrit?: boolean;
   /** Your skill and ultimate crits deal this multiplier (instead of 1.75x). Basic attacks are unaffected. Highest applies. */
   skillCritMult?: number;
-  /** Used instead of skillCritMult while no other item in the bag gives crit chance. */
+  /** Used instead of skillCritMult unless a different skillCrit item is in the bag. */
   skillCritMultAlone?: number;
   /** Converted crit: your basic attacks no longer roll crit chance; all of it goes to skills and the ultimate instead. */
   critToSkills?: boolean;
