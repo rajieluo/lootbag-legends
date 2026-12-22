@@ -34,7 +34,7 @@ export const TRACKS: Record<Mood, Track> = {
   bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
   fight1: { file: 'fight-1.m4a', loop: 29.09090703, ...FIGHT }, // "Last Stool Standing"
   fight2: { file: 'fight-2.m4a', loop: 30.47619048, ...FIGHT }, // "Blades Drawn"
-  fight3: { file: 'fight-3.m4a', loop: 30, ...FIGHT }, // "The Highland Charge"
+  fight3: { file: 'fight-3.m4a', loop: 30, ...FIGHT }, // "The Duel"
   fatigue1: { file: 'fatigue-1.m4a', loop: 20.8695691, ...FIGHT }, // "Last Jig Standing"
   fatigue2: { file: 'fatigue-2.m4a', loop: 20.57142857, ...FIGHT }, // "Clash of Champions"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
