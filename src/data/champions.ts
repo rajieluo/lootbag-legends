@@ -656,7 +656,7 @@ export const TILLY: ChampionDef = {
   ],
   ult: {
     kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
-    damage: { base: 30, ap: 0.7 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2,
+    damage: { base: 30, ap: 0.7 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
   },
   starter: ['sparkcaster_wand', 'garnet_shard'],
 };

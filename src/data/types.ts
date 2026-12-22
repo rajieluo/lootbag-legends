@@ -546,6 +546,8 @@ export interface UltOverwindDef {
   scatter: [number, number];
   rebuild: number;
   perPart: number;
+  /** If Rattle is ready too, it goes first and the burst follows this many seconds later (Roger, Dec 22). */
+  afterRattle: number;
 }
 
 export type UltDef = UltOverwindDef | UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;

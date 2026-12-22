@@ -449,6 +449,8 @@ interface PetRt {
   mode: 'orbit' | 'park' | 'run' | 'broken';
   /** When he last parked at his Fetch! spot (he runs home on his own a while later). */
   parkedAt: number;
+  /** When Rattle last went off (Overwind waits a beat after it). */
+  rattledAt: number;
   /** Where a run is headed: a fixed spot (Fetch!), back home to Tilly, or at the enemy (Wind-Up lunge). */
   run: {
     to: 'spot' | 'home' | 'foe';
@@ -684,7 +686,7 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
     pitchReady: false,
     markThr: 0,
-    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, mode: 'orbit', run: null, spot: null, wind: 0, rebuildAt: -1, parts: [] } : null,
+    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, mode: 'orbit', run: null, spot: null, wind: 0, rebuildAt: -1, parts: [] } : null,
     plants: [],
     // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
     ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
@@ -1996,6 +1998,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const fe = f.champ.skills.find((k) => k.fetch)?.fetch;
     return fe ? Math.round(fe.shield.base + fe.shield.ap * f.ap) : 0;
   };
+  // Tilly: Bolt can Rattle when he is circling (her or his spot) or has just run through the enemy on Fetch!.
+  const canRattle = (pet: PetRt | null) =>
+    !!pet && (pet.mode === 'orbit' || pet.mode === 'park' || (pet.mode === 'run' && !!pet.run?.fetch?.hit));
+  // ...and Rattle could go off right now (off cooldown, mana for it).
+  const rattleReady = (f: FighterRt) => {
+    const k = f.champ.skills[1];
+    return !!k.rattle && canRattle(f.pet) && f.skillCd[1] <= 1e-9 && f.mana >= k.cost;
+  };
   const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
     !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
   /** Send Bolt running home to Tilly (bringing `shield`, if any). */
@@ -2324,6 +2334,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const pet = f.pet, rt = sk.rattle;
       events.push({ t, kind: 'bolt', side, what: 'rattle', x: Math.round(pet.x), y: Math.round(pet.y) });
       if (pet.mode === 'broken') return;
+      pet.rattledAt = t;
       if (!nearPet(f, foe, rt.radius)) return;
       const guarded = t <= foe.stasisUntil;
       const shielded = Number.isFinite(foe.spellShieldCd) && t >= foe.spellShieldReadyAt && !guarded;
@@ -2616,6 +2627,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         let slot = f.nextSkill;
         // Tilly: no Rattle while Bolt is in pieces; Fetch! (which then only speeds his rebuild) goes instead.
         if (f.pet?.mode === 'broken' && slot === 1) slot = 0;
+        // Tilly: Overwind full and Rattle ready, Rattle goes first (the burst follows a beat later).
+        if (f.champ.ult.kind === 'overwind' && f.ultCharge >= f.ultCost - 1e-9 && rattleReady(f)) slot = 1;
         // Dragonborn (Searra): dragon skills while the form lasts.
         const sk = t <= f.dragonUntil && f.champ.dragonSkills ? f.champ.dragonSkills[slot] : f.champ.skills[slot];
         // Nightfall Kris: the next cast of the reset skill is free.
@@ -2623,7 +2636,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         // My Best Weapon reaches as far as the weapon is long.
         const reach = sk.weaponSwing ? f.swingReach ?? sk.range : sk.range;
         // Tilly: Rattle reaches from Bolt, not from her; calling Bolt home (or speeding his rebuild) needs no range.
-        const inReach = sk.rattle ? !!f.pet && f.pet.mode !== 'run' && f.pet.mode !== 'broken' : sk.fetch && f.pet && (f.pet.spot || f.pet.mode === 'broken') ? true : g <= reach;
+        const inReach = sk.rattle ? canRattle(f.pet) : sk.fetch && f.pet && (f.pet.spot || f.pet.mode === 'broken') ? true : g <= reach;
         if (!taunted && f.skillCd[slot] <= 1e-9 && canTarget && f.mana >= cost && (inReach || (slot === 0 && f.snareQ))) {
           if (f.freeSkill === slot) f.freeSkill = null;
           f.mana -= cost;
@@ -2723,7 +2736,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         // Overwind (Tilly) waits, fully charged, for the enemy to come within the burst around Bolt.
         && (ult.kind !== 'overwind' || (nearPet(f, F[foeSide], ult.radius)
           // ...and not while he is still running out on Fetch! (it used to blow him up before he reached the enemy)
-          && !(f.pet?.run?.fetch && !f.pet.run.fetch.hit)));
+          && !(f.pet?.run?.fetch && !f.pet.run.fetch.hit)
+          // ...and Rattle first: if it is ready it goes now, and the burst comes `afterRattle` s after it.
+          && !rattleReady(f) && t >= (f.pet?.rattledAt ?? -99) + ult.afterRattle - 1e-9));
       if (ultReady) {
         f.ultCharge -= f.ultCost;
         f.ultUsed = true;

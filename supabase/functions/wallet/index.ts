@@ -819,7 +819,8 @@ var TILLY = {
     parts: 3,
     scatter: [120, 240],
     rebuild: 8,
-    perPart: 2
+    perPart: 2,
+    afterRattle: 0.4
   },
   starter: ["sparkcaster_wand", "garnet_shard"]
 };
