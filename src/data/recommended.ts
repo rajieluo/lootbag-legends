@@ -122,10 +122,10 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
     stats: [
       { stat: 'as', why: 'His staff and his clones\' staffs spin faster, and both ends hit.' },
       { stat: 'ad', why: 'His staff, Ruyi Thrust, his clones and Thousand Hairs all scale with AD.' },
-      { stat: 'hp', why: 'His clones get a share of his max HP, so they soak more hits.' },
+      { stat: 'hp', why: 'He fights up close, and his clones only buy him time.' },
     ],
-    item: 'colossus_maul',
-    why: 'Attack damage and a big chunk of HP, which also makes his clones sturdier.',
+    item: 'fallen_kings_edge',
+    why: 'Attack damage, attack speed and lifesteal for a staff that hits with both ends.',
   },
   burdock: {
     stats: [

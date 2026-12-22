@@ -111,7 +111,7 @@ export type BattleEvent =
   /** `side`'s clone `id` is gone: destroyed (`broke`), replaced by a newer one, or faded (ultimate clones). */
   | { t: number; kind: 'cloneGone'; side: Side; id: number; x: number; y: number; broke: boolean }
   /** Ruyi Thrust / Thousand Hairs: a staff shot out from (x0, y0) toward (x1, y1) (a clone's, or the Great Sage's own). */
-  /** Seventy-Two Changes: `side` attacks `as` faster for `duration` s. */
+  /** Seventy-Two Changes: `side` now attacks `as` faster in total for the rest of the fight (`duration`: how long the effect shows). */
   | { t: number; kind: 'buff'; side: Side; as: number; duration: number }
   | { t: number; kind: 'thrust'; side: Side; x0: number; y0: number; x1: number; y1: number }
   /**
@@ -356,8 +356,8 @@ interface FighterRt extends FighterStats {
   /** Quickdraw-style self haste from a skill. */
   skillHasteAs: number;
   skillHasteUntil: number;
-  /** Seventy-Two Changes: bonus attack speed until this time. */
-  changesUntil: number;
+  /** Seventy-Two Changes: attack speed stacks gained this fight (each permanent). */
+  changesStacks: number;
   splitShot: number;
   nthHit: { every: number; base: number; ad: number } | null;
   currentHpOnHit: number;
@@ -663,7 +663,7 @@ function buildFighter(f: FighterInput): FighterRt {
     autosLanded: 0,
     skillHasteAs: 0,
     skillHasteUntil: -1,
-    changesUntil: -1,
+    changesStacks: 0,
     splitShot: Math.max(0, ...items.map((i) => i.def.splitShot ?? 0)),
     nthHit: items.map((i) => i.def.nthHit).filter((e) => e).sort((a, b) => b!.base - a!.base)[0] ?? null,
     currentHpOnHit: items.reduce((s, i) => s + (i.def.currentHpOnHit ?? 0), 0),
@@ -822,7 +822,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   interface Rock { id: number; side: Side; x: number; y: number; r: number; until: number; hits: number; sturdy?: boolean; bounce?: { base: number; maxHp: number } }
   let rocks: Rock[] = [];
   /** The Great Sage's clones (Hair Clone, Thousand Hairs). One touch pops them: an enemy bump, shot or ability. */
-  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: [number, number]; until: number; temp: boolean }
+  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: [number, number]; until: number; temp: boolean; granted: boolean }
   let clones: Clone[] = [];
   let cloneIds = 1;
   let rockIds = 0;
@@ -1570,7 +1570,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // A clone in the way stops the shot and pops (Roger, Dec 22): the enemy never aims at clones, but they stand in the line of fire.
       const body = clones.find((c) => c.side !== q.side && segmentHitsCircle(q.x, q.y, ex, ey, c.x, c.y, c.r));
       if (body) {
-        removeClone(body, t, true);
+        removeClone(body, t, !body.temp);
         continue;
       }
       if (d - target.radius <= step) {
@@ -1600,19 +1600,28 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       }
     }
   };
-  const removeClone = (c: Clone, t: number, broke: boolean) => {
+  /** Seventy-Two Changes: +`as` attack speed for the rest of the fight, stacking (Roger, Dec 22). */
+  const changesStack = (side: Side, t: number) => {
+    const f = F[side], ch = f.champ.changes;
+    if (!ch || f.hp <= 0) return;
+    f.changesStacks++;
+    events.push({ t, kind: 'buff', side, as: round1(ch.as * f.changesStacks * 100) / 100, duration: 1 });
+  };
+  /**
+   * A clone goes. `broke`: the enemy popped a Hair Clone (he heals). `touched`: the enemy popped it by bumping into it,
+   * which gives an attack speed stack, ult clones included (Roger, Dec 22), unless Golden Circlet already gave it when it appeared.
+   */
+  const removeClone = (c: Clone, t: number, broke: boolean, touched = false) => {
     if (!clones.includes(c)) return;
     clones = clones.filter((k) => k !== c);
     events.push({ t, kind: 'cloneGone', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), broke });
-    // Seventy-Two Changes: a destroyed clone bursts into hair; he heals and spins faster for a moment.
-    const ch = F[c.side].champ.changes;
-    if (broke && ch && F[c.side].hp > 0) {
-      const f = F[c.side];
+    const f = F[c.side], ch = f.champ.changes;
+    if (!ch || f.hp <= 0) return;
+    if (broke && !c.temp) {
       const healed = heal(f, ch.heal * f.maxHp, 'abilities');
       if (healed > 0) events.push({ t, kind: 'heal', side: c.side, uid: -1, amount: round1(healed) });
-      f.changesUntil = t + ch.duration;
-      events.push({ t, kind: 'buff', side: c.side, as: ch.as, duration: ch.duration });
     }
+    if (touched && !c.granted) changesStack(c.side, t);
   };
   /** Drops a clone of `side` at x, y. Hair Clone's clones stay until destroyed (a new one past the cap replaces the oldest). */
   const dropClone = (side: Side, x: number, y: number, t: number, temp: boolean, life = Infinity) => {
@@ -1632,9 +1641,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     y = Math.min(ARENA.h - r, Math.max(r, y));
     // One touch pops a clone, so it has no real HP pool (kept at 1 for the drawn ring).
     const hp = 1;
-    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: [-Infinity, -Infinity], until: t + life, temp };
+    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: [-Infinity, -Infinity], until: t + life, temp, granted: false };
     clones.push(c);
     events.push({ t, kind: 'clone', side, id: c.id, x: Math.round(x), y: Math.round(y), r, temp });
+    // Golden Circlet (Roger, Dec 22): every clone gives its Seventy-Two Changes stack as soon as it appears.
+    if (f.circletCap !== null) {
+      c.granted = true;
+      changesStack(side, t);
+    }
     return c;
   };
   /** A clone of `side` shoots its staff at the enemy for `amount` physical damage. */
@@ -1658,7 +1672,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // (it isn't destroyed, so no Seventy-Two Changes).
       // Roger, Dec 22: a clone the enemy bumps into bounces it back and pops. Hair Clone's counts as destroyed (Seventy-Two Changes);
       // a Thousand Hairs clone just vanishes.
-      removeClone(c, t, !c.temp);
+      removeClone(c, t, !c.temp, true);
       const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
       f.x += nx * overlap;
       f.y += ny * overlap;
@@ -2765,7 +2779,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         let as = 1 + f.as * (f.champ.asRatio ?? 1) + f.rampStacks * (f.rampAs?.perAttack ?? 0);
         if (t <= f.hasteUntil) as += f.hasteAs;
         if (t <= f.skillHasteUntil) as += f.skillHasteAs;
-        if (t <= f.changesUntil) as += f.champ.changes?.as ?? 0;
+        as += f.changesStacks * (f.champ.changes?.as ?? 0);
         // Berserker's Heart: bonus attack speed while Berserk, from the armor it took.
         if (t <= f.berserkUntil) as += f.berserkAs;
         // Cap: at most MAX_ATTACKS_PER_SEC basic attacks per second.

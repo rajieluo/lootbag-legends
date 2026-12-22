@@ -837,9 +837,9 @@ var SAGE = {
   body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
   icon: "\u{1F412}",
   auto: { orbit: { length: 130, look: "staff", ends: 2, tangent: true }, adRatio: 0.8 },
-  passive: "Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP and attacks 25% faster for 2s. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.",
-  changes: { heal: 0.04, as: 0.25, duration: 2 },
-  ultimate: "Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 3s. A clone the enemy touches bounces it back and vanishes.",
+  passive: "Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP. Each clone the enemy bumps into, ult clones too, makes him attack 10% faster for the rest of the fight. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.",
+  changes: { heal: 0.04, as: 0.1 },
+  ultimate: "Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 5s. A clone the enemy touches bounces it back and vanishes.",
   armorMult: 1,
   baseArmor: 10,
   baseMr: 8,
@@ -865,7 +865,7 @@ var SAGE = {
       clone: { max: 2, autoAd: 0.35, spin: 0.5 }
     }
   ],
-  ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 3, damage: { base: 4, ad: 0.4 } },
+  ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 5, damage: { base: 4, ad: 0.4 } },
   starter: ["wooden_sword", "warded_bracer"]
 };
 var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
@@ -1779,8 +1779,8 @@ var ITEMS = [
     tags: ["Gem", "Armor"],
     icon: "\u{1F451}",
     champion: "sage",
-    desc: "+40 HP. +20 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Unique.",
-    stats: { hp: 40, armor: 20 },
+    desc: "+25 HP. +10 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Each new clone gives its Seventy-Two Changes attack speed at once. Unique.",
+    stats: { hp: 25, armor: 10 },
     circlet: { maxClones: 5 }
   },
   {
