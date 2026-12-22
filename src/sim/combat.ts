@@ -278,9 +278,9 @@ interface FighterRt extends FighterStats {
   growthCap: number;
   startGrowth: number;
   knockUntil: number;
-  /** Orbiting weapon (Brakka): its angle, and the angle at its last hit (one hit per pass). */
+  /** Orbiting weapon (Brakka): its angle, and the angle at its last hit per end (one hit per end per pass). */
   wpnAngle: number;
-  wpnHitAt: number;
+  wpnHitAt: [number, number];
   knockSpeed: number;
   knockDur: number;
   ultBoltsLeft: number;
@@ -594,7 +594,7 @@ function buildFighter(f: FighterInput): FighterRt {
     veilUntil: -1,
     knockUntil: -1,
     wpnAngle: 0,
-    wpnHitAt: -Infinity,
+    wpnHitAt: [-Infinity, -Infinity],
     knockSpeed: 0,
     knockDur: 1,
     ultBoltsLeft: 0,
@@ -754,7 +754,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
   interface Rock { id: number; side: Side; x: number; y: number; r: number; until: number; hits: number; sturdy?: boolean; bounce?: { base: number; maxHp: number } }
   let rocks: Rock[] = [];
   /** The Great Sage's clones (Hair Clone, Thousand Hairs). `swept`: the enemy's weapon angle when it last hit this clone. */
-  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: number; swept: number; until: number; temp: boolean }
+  interface Clone { id: number; side: Side; x: number; y: number; r: number; hp: number; maxHp: number; ang: number; hitAt: [number, number]; swept: [number, number]; until: number; temp: boolean }
   let clones: Clone[] = [];
   let cloneIds = 1;
   /**
@@ -1561,7 +1561,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     x = Math.min(ARENA.w - r, Math.max(r, x));
     y = Math.min(ARENA.h - r, Math.max(r, y));
     const hp = cd.hp * f.maxHp;
-    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: -Infinity, swept: -Infinity, until: t + life, temp };
+    const c: Clone = { id: cloneIds++, side, x, y, r, hp, maxHp: hp, ang: f.wpnAngle + Math.PI / 2, hitAt: [-Infinity, -Infinity], swept: [-Infinity, -Infinity], until: t + life, temp };
     clones.push(c);
     events.push({ t, kind: 'clone', side, id: c.id, x: Math.round(x), y: Math.round(y), r, temp });
     return c;
@@ -1583,12 +1583,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const d = Math.hypot(dx, dy);
       const overlap = f.radius + c.r - d;
       if (overlap <= 0) continue;
-      // Thousand Hairs (Roger, Dec 22): the enemy breaks out of the ring by touching a clone, which vanishes
+      // Thousand Hairs (Roger, Dec 22): a clone the enemy touches bounces it back, then vanishes, so the ring can't trap it
       // (it isn't destroyed, so no Seventy-Two Changes).
-      if (c.temp) {
-        removeClone(c, t, false);
-        continue;
-      }
+      if (c.temp) removeClone(c, t, false);
       const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
       f.x += nx * overlap;
       f.y += ny * overlap;
@@ -2449,11 +2446,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           const ends = orbit.ends ?? 1;
           const a0 = f.wpnAngle;
           f.wpnAngle += (2 * Math.PI * f.champ.attackSpeed * as * TICK) / ends;
-          // One hit per end per pass: the next can only land half a turn later (a quarter turn with two ends).
-          // A tangent rod touches a nearby enemy with its front and then its back, well under half a turn apart, so it uses the same quarter turn.
-          const gate = Math.PI / ends;
-          if (canTarget && weaponHits(f, F[foeSide], a0, f.wpnAngle, orbit) && a0 - f.wpnHitAt >= gate) {
-            f.wpnHitAt = f.wpnAngle;
+          // One hit per end per pass: each end keeps its own timer and can hit again half a turn after its last hit,
+          // so the back end of a staff is never blocked by a front-end hit just before it (Roger, Dec 22).
+          const gate = Math.PI;
+          const foeF = F[foeSide];
+          const e0 = weaponEnd(f, foeF, f.wpnAngle, orbit);
+          if (canTarget && weaponHits(f, foeF, a0, f.wpnAngle, orbit) && a0 - f.wpnHitAt[e0] >= gate) {
+            f.wpnHitAt[e0] = f.wpnAngle;
             basicAttack(side, t);
             checkSaves(foeSide, t);
             checkSaves(side, t);
@@ -2461,8 +2460,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           // The swing also hits enemy clones it sweeps over (they take the hit instead of the champion).
           for (const c of clones) {
             if (c.side === side || !clones.includes(c)) continue;
-            if (weaponHits(f, c, a0, f.wpnAngle, orbit) && a0 - c.swept >= gate) {
-              c.swept = f.wpnAngle;
+            const ce = weaponEnd(f, c, f.wpnAngle, orbit);
+            if (weaponHits(f, c, a0, f.wpnAngle, orbit) && a0 - c.swept[ce] >= gate) {
+              c.swept[ce] = f.wpnAngle;
               hitClone(c, t, () => basicAttack(side, t));
             }
           }
@@ -2473,8 +2473,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
               if (c.side !== side) continue;
               const c0 = c.ang;
               c.ang += (2 * Math.PI * f.champ.attackSpeed * as * cd.spin * TICK) / ends;
-              if (canTarget && F[foeSide].hp > 0 && weaponHits(c, F[foeSide], c0, c.ang, orbit) && c0 - c.hitAt >= gate) {
-                c.hitAt = c.ang;
+              const he = weaponEnd(c, F[foeSide], c.ang, orbit);
+              if (canTarget && F[foeSide].hp > 0 && weaponHits(c, F[foeSide], c0, c.ang, orbit) && c0 - c.hitAt[he] >= gate) {
+                c.hitAt[he] = c.ang;
                 const dmg = Math.round(cd.autoAd * f.ad);
                 const { blocked } = takeDamage(F[foeSide], dmg, t, false, 'auto');
                 events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit: false, magic: false, skill: 'Clone Staff' });
@@ -2605,7 +2606,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         if (ultReady) {
           const foe = F[foeSide];
           events.push({ t, kind: 'ult', side, amount: ult.count });
-          const dist = foe.radius + f.champ.body.radius + 14;
+          // Spread out (Roger, Dec 22): the ring sits well clear of the enemy, with room to move before it hits a clone.
+          const dist = foe.radius + f.champ.body.radius + ult.spread;
           const a0 = Math.atan2(f.y - foe.y, f.x - foe.x) + Math.PI / ult.count;
           const crit = ultCrit(f);
           const amount = Math.round((ult.damage.base + ult.damage.ad * f.ad) * (crit ? f.skillCritMult : 1));
@@ -2937,6 +2939,19 @@ export function weaponHits(
     if (segmentHitsCircle(x0, y0, x1, y1, foe.x, foe.y, fr)) return true;
   }
   return false;
+}
+
+/** Which end of a two-ended weapon (0 or 1) is the one on the enemy's side; a one-ended weapon is always 0. */
+export function weaponEnd(
+  f: { x: number; y: number },
+  foe: { x: number; y: number },
+  ang: number,
+  orbit: { ends?: number; tangent?: boolean },
+): 0 | 1 {
+  if ((orbit.ends ?? 1) < 2) return 0;
+  const x = Math.atan2(foe.y - f.y, foe.x - f.x) - ang;
+  // A tangent rod's two halves lie either side of the grip; a staff through the body points each end the opposite way.
+  return (orbit.tangent ? Math.sin(x) : Math.cos(x)) >= 0 ? 0 : 1;
 }
 
 /** orbitSweepHits for a weapon with `ends` evenly spaced ends (a staff through the body has 2). */

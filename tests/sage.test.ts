@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { simulate, staffSweepHits, tangentRod, weaponHits, type BattleEvent } from '../src/sim/combat';
+import { simulate, staffSweepHits, tangentRod, weaponEnd, weaponHits, type BattleEvent } from '../src/sim/combat';
 import { CHAMPIONS } from '../src/data';
 import type { Board, Placed } from '../src/game/grid';
 
@@ -101,9 +101,11 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
     expect(weaponHits(me, { x: 340, y: 200, radius: 20 }, 0, 0, orbit)).toBe(true); // near the front end
     expect(weaponHits(me, { x: 340, y: 400, radius: 20 }, 0, 0, orbit)).toBe(true); // near the back end
     expect(weaponHits(me, { x: 200, y: 300, radius: 20 }, 0, 0, orbit)).toBe(false); // on the far side
+    // Each end keeps its own hit timer, so the back end isn't blocked right after a front-end hit.
+    expect(weaponEnd(me, { x: 340, y: 200 }, 0, orbit)).not.toBe(weaponEnd(me, { x: 340, y: 400 }, 0, orbit));
   });
 
-  it('a Thousand Hairs clone the enemy touches vanishes without setting off Seventy-Two Changes', () => {
+  it('a Thousand Hairs clone the enemy touches bounces it and vanishes without setting off Seventy-Two Changes', () => {
     let vanished = 0;
     for (const r of fights('brakka', 20)) {
       const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));

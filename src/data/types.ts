@@ -523,7 +523,7 @@ export interface UltBloomDef {
 /**
  * Thousand Hairs (the Great Sage, Roger's pick to try, Dec 22): `count` short-lived clones pop up in a ring around
  * the enemy (within `range`). Each thrusts at once for damage.base + damage.ad × AD physical, then stands for `life` s,
- * soaking hits like Hair Clone's clones (same HP share). The enemy breaks out by touching one: it vanishes (Roger, Dec 22).
+ * soaking hits like Hair Clone's clones (same HP share). The enemy breaks out by touching one: it bounces off, and the clone vanishes (Roger, Dec 22).
  */
 export interface UltHairsDef {
   kind: 'hairs';
@@ -534,6 +534,8 @@ export interface UltHairsDef {
   chargePerAuto: number;
   range: number;
   count: number;
+  /** Gap between the enemy's body and each clone's body when the ring appears. */
+  spread: number;
   life: number;
   damage: { base: number; ad: number };
 }
