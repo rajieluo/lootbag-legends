@@ -2074,6 +2074,21 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         continue;
       }
       // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
+      // Tilly walks into his circle: she scoops him up there and then, shield and all (Roger, Dec 22).
+      if (pet.mode === 'park' && pet.spot && f.hp > 0 && Math.hypot(f.x - pet.spot.x, f.y - pet.spot.y) <= pd.park + f.radius) {
+        pet.spot = null;
+        pet.run = null;
+        pet.mode = 'orbit';
+        pet.ang = Math.atan2(pet.y - f.y, pet.x - f.x);
+        [pet.x, pet.y] = petHome(f, pet.ang);
+        const sh = fetchShield(f);
+        if (sh > 0) {
+          addShield(f, sh);
+          events.push({ t, kind: 'shield', side, uid: -1, amount: sh });
+        }
+        events.push({ t, kind: 'bolt', side, what: 'home', x: Math.round(pet.x), y: Math.round(pet.y) });
+        continue;
+      }
       // Parked long enough: home on his own, with Fetch!'s shield (Roger, Dec 22: out and back a lot).
       if (pet.mode === 'park' && pet.spot && fetchSk?.fetch && t - pet.parkedAt >= fetchSk.fetch.recallAfter - 1e-9) {
         runHome(f, fetchShield(f));
