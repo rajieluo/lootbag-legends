@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAUNTLET_SAVE_KEY, START_GOLD, incomeFor, isOver, loadRun, runWon, saveRun, type BattleSetup } from '../src/game/run';
 import { BOSS_ROUNDS, GAUNTLET_LIVES, GAUNTLET_ROUNDS, TOGETHER_ROUNDS, bossFor, roundKind } from '../src/game/gauntlet';
-import { applyDuoRound, duoFights, duoIncome, giveItem, giveProblem, hasGiven, newDuoRun, showChampion, swapChampion, takeBack, togetherFoe } from '../src/game/duo';
+import { duoFight, duoIncome, recordDuoFight, turnChampion, giveItem, giveProblem, hasGiven, newDuoRun, showChampion, swapChampion, takeBack, togetherFoe } from '../src/game/duo';
 import { duoXp } from '../src/game/mastery';
 import { duoGhostId } from '../src/game/run';
 import { ghosts } from '../src/game/ghosts';
@@ -16,6 +16,19 @@ const store = new Map<string, string>();
 
 const forced = (setup: BattleSetup, won: boolean): BattleSetup => ({ ...setup, result: { ...setup.result, winner: won ? 0 : 1 } });
 const DAY = '2026-12-15';
+
+type Duo = ReturnType<typeof newDuoRun>;
+/** Plays one whole round (both turns on a split round), forcing each fight's result; returns the fights. */
+function playRound(run: Duo, results: boolean | boolean[] = true, fighter?: string): BattleSetup[] {
+  const out: BattleSetup[] = [];
+  for (let i = 0; i < 2; i++) {
+    const won = Array.isArray(results) ? results[i] ?? true : results;
+    const s = forced(duoFight(run, fighter), won);
+    out.push(s);
+    if (recordDuoFight(run, s).done) break;
+  }
+  return out;
+}
 
 describe('Duo Gauntlet rounds', () => {
   it('split, split, together, split, split, boss, three times (Roger, Dec 15)', () => {
@@ -59,10 +72,9 @@ describe('Duo Gauntlet run', () => {
 
   it('split rounds play both champions against different opponents; each lost fight costs a life', () => {
     const run = newDuoRun(3, ['wren', 'pebble'], { day: DAY });
-    const fights = duoFights(run);
+    const fights = playRound(run, [true, false]);
     expect(fights.map((f) => f.champions[0])).toEqual(['wren', 'pebble']);
     expect(fights[0].seed).not.toBe(fights[1].seed);
-    applyDuoRound(run, [forced(fights[0], true), forced(fights[1], false)]);
     expect(run.lives).toBe(GAUNTLET_LIVES - 1);
     expect(run.history.map((h) => [h.round, h.champions?.[0], h.won])).toEqual([[1, 'wren', true], [1, 'pebble', false]]);
     expect(run.round).toBe(2);
@@ -71,8 +83,7 @@ describe('Duo Gauntlet run', () => {
   it('pays both champions a normal income, plus win gold per fight won', () => {
     const run = newDuoRun(4, ['brakka', 'kesh'], { day: DAY });
     const g0 = run.gold;
-    const fights = duoFights(run);
-    applyDuoRound(run, fights.map((f) => forced(f, true)));
+    playRound(run, true);
     // Spoils come out of the income (Gauntlet rule), the rest is 2 incomes + 2 win gold.
     const spoilsCost = run.spoils ? run.spoils.gold + 1 : 0;
     expect(run.gold - g0).toBe(2 * incomeFor(2) + 2 - spoilsCost);
@@ -82,27 +93,26 @@ describe('Duo Gauntlet run', () => {
     const run = newDuoRun(5, ['brakka', 'lyra'], { day: DAY });
     run.round = 3;
     expect(duoIncome(run)).toEqual({ income: 2 * incomeFor(4), bonus: incomeFor(4) });
-    const fights = duoFights(run, 'lyra');
+    const g0 = run.gold;
+    const fights = playRound(run, false, 'lyra');
     expect(fights).toHaveLength(1);
     expect(fights[0].champions[0]).toBe('lyra');
-    const g0 = run.gold;
-    applyDuoRound(run, [forced(fights[0], false)]);
     expect(run.lives).toBe(GAUNTLET_LIVES - 1);
     const spoils = (r: typeof run) => (r.spoils ? r.spoils.gold + 1 : 0);
     expect(run.gold - g0).toBe(3 * incomeFor(4) - spoils(run));
     // Round 4 (split) still pays the bonus, round 5 doesn't.
     expect(duoIncome(run).bonus).toBe(incomeFor(5));
-    applyDuoRound(run, duoFights(run).map((f) => forced(f, true)));
+    playRound(run, true);
     expect(duoIncome(run).bonus).toBe(0);
   });
 
   it('boss rounds: the picked champion fights the boss, a loss costs 2 lives', () => {
     const run = newDuoRun(6, ['pebble', 'lyra'], { day: DAY });
     run.round = 6;
-    const [f] = duoFights(run, 'pebble');
+    const boss = bossFor(run)!.championId;
+    const [f] = playRound(run, false, 'pebble');
     expect(f.enemySource).toBe('boss');
-    expect(f.champions).toEqual(['pebble', bossFor(run)!.championId]);
-    applyDuoRound(run, [forced(f, false)]);
+    expect(f.champions).toEqual(['pebble', boss]);
     expect(run.lives).toBe(GAUNTLET_LIVES - 2);
   });
 
@@ -112,7 +122,7 @@ describe('Duo Gauntlet run', () => {
     let guard = 0;
     while (!isOver(run) && guard++ < 40) {
       const kind = roundKind(run.round);
-      applyDuoRound(run, duoFights(run, kind === 'split' ? undefined : 'brakka').map((f) => forced(f, true)));
+      playRound(run, true, kind === 'split' ? undefined : 'brakka');
       run.reward = undefined;
     }
     expect(run.round).toBe(18);
@@ -124,7 +134,7 @@ describe('Duo Gauntlet run', () => {
 
   it('records one ghost per champion; a later duo meets those boards, never its own', () => {
     const a = newDuoRun(8, ['brakka', 'lyra'], { day: DAY });
-    applyDuoRound(a, duoFights(a));
+    playRound(a, true);
     const ga = ghosts.all().find((r) => r.runId === duoGhostId(a.runId!, 'brakka'));
     const gb = ghosts.all().find((r) => r.runId === duoGhostId(a.runId!, 'lyra'));
     expect(ga?.championId).toBe('brakka');
@@ -178,7 +188,7 @@ describe('Duo Gauntlet item gives', () => {
     expect(giveProblem(run, 5000)).toMatch(/Legendar/);
     expect(giveProblem(run, 5001)).toMatch(/bags/);
     expect(giveItem(run, run.board.items[0].uid).ok).toBe(true);
-    applyDuoRound(run, duoFights(run, 'brakka'));
+    playRound(run, true, 'brakka');
     expect(run.duo.gifts).toBeUndefined();
   });
 
@@ -186,21 +196,49 @@ describe('Duo Gauntlet item gives', () => {
     const run = newDuoRun(11, ['pebble', 'wren'], { day: DAY });
     run.round = 3;
     const foe = togetherFoe(run);
-    const fought = duoFights(structuredClone(run), 'wren')[0];
+    const fought = duoFight(structuredClone(run), 'wren');
     expect(fought.champions[1]).toBe(foe.championId);
     expect(fought.enemyBoard).toEqual(foe.board);
-    expect(duoFights(structuredClone(run), 'pebble')[0].champions[1]).toBe(foe.championId);
+    expect(duoFight(structuredClone(run), 'pebble').champions[1]).toBe(foe.championId);
   });
 
   it('keeps a separate score: history names both champions, mastery XP goes to whoever fought', () => {
     const run = newDuoRun(12, ['brakka', 'lyra'], { day: DAY });
     run.test = true;
-    applyDuoRound(run, duoFights(run).map((s, i) => forced(s, i === 0)));
+    playRound(run, [true, false]);
     const past = summarize(run);
     expect(past.duo).toEqual(['brakka', 'lyra']);
     expect(past.mode).toBe('gauntlet');
     expect(duoXp(past, 'brakka')).toBe(20);
     expect(duoXp(past, 'lyra')).toBe(5);
+  });
+
+  it('split rounds go one champion at a time: the second shops after the first fight, income after both', () => {
+    const run = newDuoRun(13, ['kesh', 'lyra'], { day: DAY });
+    run.test = true;
+    expect(turnChampion(run)).toBe('kesh');
+    const g0 = run.gold;
+    const first = forced(duoFight(run), false);
+    expect(first.champions[0]).toBe('kesh');
+    expect(recordDuoFight(run, first).done).toBe(false);
+    // Lives drop now; gold and the round wait for the second fight.
+    expect(run.lives).toBe(GAUNTLET_LIVES - 1);
+    expect(run.round).toBe(1);
+    expect(run.gold).toBe(g0);
+    expect(run.championId).toBe('lyra');
+    expect(turnChampion(run)).toBe('lyra');
+    // The turn survives a save and reload.
+    saveRun(run);
+    const back = loadRun(GAUNTLET_SAVE_KEY) as Duo;
+    expect(back.duo.turn).toBe(1);
+    const second = forced(duoFight(back), true);
+    expect(second.champions[0]).toBe('lyra');
+    expect(second.ghost?.runId ?? 'bot').not.toBe(first.ghost?.runId ?? 'x');
+    expect(recordDuoFight(back, second).done).toBe(true);
+    expect(back.round).toBe(2);
+    expect(back.gold).toBe(g0 + 2 * incomeFor(2) + 1);
+    expect(back.duo.turn).toBeUndefined();
+    expect(back.championId).toBe('kesh');
   });
 });
 

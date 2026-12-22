@@ -261,7 +261,8 @@ export function rollShop(run: RunState): void {
     });
     return;
   }
-  const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
+  // Duo Gauntlet: each champion gets its own shop rolls (the first champion keeps the solo seed).
+  const rng = new Rng(run.duo && run.duo.order[1] === run.championId ? hashSeed(run.seed, 'shop', run.round, run.rerolls, 'duo2') : hashSeed(run.seed, 'shop', run.round, run.rerolls));
   const sr = shopRound(run);
   const fullPool = itemPoolFor(run.championId, isGauntlet(run)).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
   const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);

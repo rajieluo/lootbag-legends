@@ -42,6 +42,12 @@ export interface DuoState {
   gifts?: DuoGift[];
   /** Rounds still to come that pay a together round's extra income. */
   bonus?: number;
+  /** Split rounds (Roger, Dec 22): 1 once the first champion has shopped and fought; the second shops and fights next. */
+  turn?: number;
+  /** Fights won so far this round (each pays win gold when the round settles). */
+  roundWins?: number;
+  /** Split rounds: the ghost the first champion met, so the second never meets it too. */
+  avoid?: string[];
 }
 
 export type DuoRun = RunState & { duo: DuoState };
@@ -150,23 +156,70 @@ export function takeBack(run: DuoRun, from: string): { ok: boolean; reason?: str
 
 // ---- Fighting ----
 
+/** Split rounds: whose turn it is to shop and fight (the first champion, then the second). */
+export const turnChampion = (run: DuoRun) => run.duo.order[run.duo.turn ?? 0];
+
 /**
- * The round's fights. Split rounds: both champions in pick order, each against its own opponent (never the
- * same one). Together and boss rounds: only `fighter`. Every fight is played out now; nothing is applied
- * until applyDuoRound. Leaves the run showing the champion that fought last.
+ * This round's next fight. Split rounds (Roger, Dec 22): the champion whose turn it is, against its own
+ * opponent (never the ghost the first champion met). Together and boss rounds: `fighter`.
+ * Nothing is applied until recordDuoFight.
  */
-export function duoFights(run: DuoRun, fighter?: string): BattleSetup[] {
+export function duoFight(run: DuoRun, fighter?: string): BattleSetup {
   if (duoKind(run) !== 'split') {
     showChampion(run, fighter ?? run.championId);
-    return [fight(run)];
+    return fight(run);
   }
-  const out: BattleSetup[] = [];
-  for (const id of run.duo.order) {
-    showChampion(run, id);
-    const avoid = out.map((s) => s.ghost?.runId).filter((x): x is string => !!x);
-    out.push(fight(run, true, { salt: duoSlotOf(run, id), avoid, noInterest: out.length > 0 }));
+  const id = turnChampion(run);
+  showChampion(run, id);
+  return fight(run, true, { salt: duoSlotOf(run, id), avoid: run.duo.avoid ?? [], noInterest: (run.duo.turn ?? 0) > 0 });
+}
+
+/**
+ * Records one fight (lives, history, ghost, used-up items) for the champion that fought it. After a split
+ * round's first fight the second champion's turn begins (back to the shop); otherwise the round settles.
+ * Returns whether the round is done.
+ */
+export function recordDuoFight(run: DuoRun, setup: BattleSetup): { done: boolean } {
+  showChampion(run, setup.champions[0]);
+  if (recordFight(run, setup)) run.duo.roundWins = (run.duo.roundWins ?? 0) + 1;
+  if (duoKind(run) === 'split' && (run.duo.turn ?? 0) === 0 && !isOver(run)) {
+    run.duo.turn = 1;
+    run.duo.avoid = setup.ghost ? [setup.ghost.runId] : [];
+    showChampion(run, turnChampion(run));
+    return { done: false };
   }
-  return out;
+  finishDuoRound(run);
+  return { done: true };
+}
+
+/**
+ * Settles a Duo Gauntlet round once its fights have played: both champions' income into the shared purse,
+ * win gold per fight won, a together round's bonus income, upgrades, spoils and both shops.
+ */
+function finishDuoRound(run: DuoRun): void {
+  const kind = duoKind(run);
+  const wins = run.duo.roundWins ?? 0;
+  run.duo.gifts = undefined;
+  run.duo.turn = undefined;
+  run.duo.roundWins = undefined;
+  run.duo.avoid = undefined;
+  showChampion(run, run.duo.order[0]);
+  if (isOver(run)) return;
+  // A together round pays its bonus with this income and the next one.
+  if (kind === 'together') run.duo.bonus = TOGETHER_BONUS_ROUNDS;
+  const bonusPaid = (run.duo.bonus ?? 0) > 0;
+  if (bonusPaid) run.duo.bonus! -= 1;
+  run.round++;
+  run.rerolls = 0;
+  const both = [run, run.duo.other];
+  for (const c of both) grantUpgrades(c.championId, run.round, c.board);
+  const coins = both.reduce((s, c) => s + c.board.items.reduce((t, i) => t + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0), 0);
+  const income = incomeFor(run.round);
+  const spoils = run.test ? undefined : spoilsFor(run);
+  run.gold += 2 * income + (bonusPaid ? income : 0) + coins + wins * winGold(run) - (spoils ? PRICE[spoils.tier] : 0);
+  if (spoils) run.spoils = spoils;
+  rollShop(run);
+  withOther(run, () => rollShop(run));
 }
 
 /**
@@ -186,40 +239,6 @@ export function togetherFoe(run: DuoRun): PoolSlot {
   return foe;
 }
 let foeCache: { key: string; foe: PoolSlot } | null = null;
-
-/** Fight `i` of `setups`, as the fight screen shows it: "Fight 1 of 2". */
-export const fightLabel = (setups: BattleSetup[], i: number) => (setups.length > 1 ? `Fight ${i + 1} of ${setups.length}` : '');
-
-/**
- * Applies a whole Duo Gauntlet round once its fights have played: each fight's result for the champion that
- * fought it (lives, history, ghost, used-up items), then the next round: both champions' income into the shared
- * purse, win gold per fight won, a together round's bonus income, upgrades, spoils and both shops.
- */
-export function applyDuoRound(run: DuoRun, setups: BattleSetup[]): void {
-  const kind = duoKind(run);
-  let wins = 0;
-  for (const s of setups) {
-    showChampion(run, s.champions[0]);
-    if (recordFight(run, s)) wins++;
-  }
-  run.duo.gifts = undefined;
-  if (isOver(run)) return;
-  // A together round pays its bonus with this income and the next one.
-  if (kind === 'together') run.duo.bonus = TOGETHER_BONUS_ROUNDS;
-  const bonusPaid = (run.duo.bonus ?? 0) > 0;
-  if (bonusPaid) run.duo.bonus! -= 1;
-  run.round++;
-  run.rerolls = 0;
-  const both = [run, run.duo.other];
-  for (const c of both) grantUpgrades(c.championId, run.round, c.board);
-  const coins = both.reduce((s, c) => s + c.board.items.reduce((t, i) => t + (ITEM_BY_ID[i.defId]?.goldPerRound ?? 0), 0), 0);
-  const income = incomeFor(run.round);
-  const spoils = run.test ? undefined : spoilsFor(run);
-  run.gold += 2 * income + (bonusPaid ? income : 0) + coins + wins * winGold(run) - (spoils ? PRICE[spoils.tier] : 0);
-  if (spoils) run.spoils = spoils;
-  rollShop(run);
-  withOther(run, () => rollShop(run));
-}
 
 /** What the next round pays, for the shop's income line: both incomes, plus a together round's bonus if one is due. */
 export function duoIncome(run: DuoRun): { income: number; bonus: number } {

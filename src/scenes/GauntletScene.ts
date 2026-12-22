@@ -81,7 +81,7 @@ export class GauntletScene extends Phaser.Scene {
 
     // ---- rules ----
     const rules = [
-      '⚔️  Split rounds: both champions fight, one after the other',
+      '⚔️  Split rounds: one champion shops and fights, then the other',
       '🤝  Together rounds (3, 9, 15): see the opponent, pick who fights. Each may give the other one item',
       `👑  Bosses at rounds ${BOSS_ROUNDS.join(', ')}: pick who fights. A boss loss costs 2 lives`,
       `❤️  ${GAUNTLET_LIVES} lives and one purse, shared. Both champions earn income every round`,

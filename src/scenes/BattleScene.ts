@@ -11,7 +11,7 @@ import { sendReplay } from '../ui/replayShare';
 import { isSaved, replayId, saveReplay } from '../game/savedReplays';
 import { getPlayerName } from '../game/playerName';
 import { BOSS_LOSS_LIVES, BOSS_ROUNDS, GAUNTLET_ROUNDS, isGauntlet } from '../game/gauntlet';
-import { applyDuoRound, fightLabel, isDuo, type DuoRun } from '../game/duo';
+import { duoKind, isDuo, recordDuoFight, turnChampion } from '../game/duo';
 import { FIGHT_TIPS, tutorialOver } from '../game/tutorial';
 import { bigItemCount, markDoomEarned } from '../game/doomEvent';
 import { streakBadge } from '../ui/streakBadge';
@@ -186,7 +186,7 @@ export class BattleScene extends Phaser.Scene {
       // Doom's arrival (game/doomEvent.ts): outside the run, so no round or streak.
       text(this, W / 2, 26, `☄️ DOOM · ${battle.doom.tier} Epic/Legendary items`, 24, '#f87171', { fontStyle: 'bold' }).setOrigin(0.5);
     } else {
-      const roundT = text(this, W / 2, 26, run && isGauntlet(run) ? `Round ${this.round}/${GAUNTLET_ROUNDS}` + (!replay && session.duo && session.duo.setups.length > 1 ? ` · ${fightLabel(session.duo.setups, session.duo.index)}` : '') : `Round ${this.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
+      const roundT = text(this, W / 2, 26, run && isGauntlet(run) ? `Round ${this.round}/${GAUNTLET_ROUNDS}` + (!replay && isDuo(run) && duoKind(run) === 'split' ? ` · Fight ${(run.duo.turn ?? 0) + 1} of 2` : '') : `Round ${this.round}`, 24, '#a59fc0', { fontStyle: 'bold' }).setOrigin(0.5);
       // Win streak going into this fight (Roger: fights won in a row this run).
       streakBadge(this, W / 2 + roundT.width / 2 + 12, 26, winStreak(run!), { size: 18 });
     }
@@ -2768,18 +2768,15 @@ export class BattleScene extends Phaser.Scene {
     const won = battle.result.winner === 0;
     // Doom's fight (game/doomEvent.ts) is outside the run: nothing is recorded, and Hektor unlocks win or lose.
     const doom = replay ? undefined : battle.doom;
-    // Duo Gauntlet round in progress (split rounds: two fights back to back).
-    const duo = !replay && !doom && isDuo(run) && session.duo ? session.duo : null;
-    const duoMore = !!duo && duo.index < duo.setups.length - 1;
+    // Duo Gauntlet (Roger, Dec 22): after a split round's first fight, the second champion shops and fights next.
+    const duo = !replay && !doom && isDuo(run) ? run : null;
+    let duoMore = false;
     if (doom) markDoomEarned();
     // A replay is only watched: no gold, trophies, lives, ghost recording, match log or stats.
     else if (!replay) {
       if (duo) {
-        // Duo Gauntlet: the round is applied once its last fight has played.
-        if (!duoMore) {
-          applyDuoRound(run as DuoRun, duo.setups);
-          saveRun(run);
-        }
+        duoMore = !recordDuoFight(duo, battle).done;
+        saveRun(run);
       } else {
         applyResult(run, battle);
         saveRun(run);
@@ -2814,17 +2811,9 @@ export class BattleScene extends Phaser.Scene {
         box.add(text(this, 0, y, 'Items changed since this fight, so the replay can differ from the real result.', 16, '#fbbf24', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
         y += 28;
       }
-    } else if (duo && duoMore) {
-      // First fight of a split round: nothing is applied yet, the other champion fights next.
-      const name = CHAMPIONS[battle.champions[0]]?.name.split(/[ ,]/)[0] ?? 'Your champion';
-      box.add(text(this, 0, top + 112, `${fightLabel(duo.setups, duo.index)} · ${name} ${won ? 'won' : 'lost'}`, 24, '#e7e2f7').setOrigin(0.5));
-      box.add(text(this, 0, y, 'Lives and gold for the round are settled after both fights.', 16, '#a59fc0', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
-      y += 28;
     } else {
     const lost = battle.boss ? BOSS_LOSS_LIVES : 1;
-    const rec = text(this, 0, top + 112, duo && duo.setups.length > 1
-      ? `${duo.setups.map((s) => `${CHAMPIONS[s.champions[0]]?.name.split(/[ ,]/)[0]} ${s.result.winner === 0 ? '✅' : '❌'}`).join('  ')}    ❤️ ${run.lives}`
-      : isGauntlet(run)
+    const rec = text(this, 0, top + 112, isGauntlet(run)
       ? `${won ? (battle.boss ? '👑 Boss down' : '+1 win') : `-${lost} ${lost === 1 ? 'life' : 'lives'}`}    👑 ${run.bosses ?? 0}/${BOSS_ROUNDS.length}    ❤️ ${run.lives}`
       : `${won ? '+1 trophy' : '-1 life'}    🏆 ${run.wins}/10    ❤️ ${run.lives}`, 24, '#e7e2f7').setOrigin(0.5);
     box.add(rec);
@@ -2843,6 +2832,10 @@ export class BattleScene extends Phaser.Scene {
         : '🤖 No player board recorded for this round yet, so you fought a bot';
       box.add(text(this, 0, y, line, 16, battle.boss ? '#fde68a' : g0 ? '#c4b5fd' : '#a59fc0', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
       y += g0?.dropped.length ? 50 : 28;
+    }
+    if (duoMore && isDuo(run)) {
+      box.add(text(this, 0, y, `Fight 1 of 2 done. Next, ${CHAMPIONS[turnChampion(run)]?.name.split(/[ ,]/)[0]} shops and fights. Round income comes after.`, 16, '#fde68a', { align: 'center', wordWrap: { width: 620 } }).setOrigin(0.5, 0));
+      y += 28;
     }
     const used = battle.playerBoard.items.filter((i) => isConsumable(i.defId)).map((i) => ITEM_BY_ID[i.defId].name);
     if (used.length && !doom) {
@@ -2954,23 +2947,15 @@ export class BattleScene extends Phaser.Scene {
     // Replays (Roger, Dec 5): a row to watch again, send the fight as a link, or save it on this device,
     // above the button that moves on. The tutorial keeps its single button.
     const fought = run?.history[run.history.length - 1];
-    const rp: Replay | undefined = replay ?? (run && !run.tutorial && fought && !duoMore
+    const rp: Replay | undefined = replay ?? (run && !run.tutorial && fought
       ? { setup: battle, round: fought.round, outdated: false, rec: fought, runId: run.runId, exit: { label: '', go: () => {} } }
       : undefined);
     let leave: Replay['exit'];
     if (replay) leave = replay.exit;
     else if (duo && duoMore) {
-      const next = duo.setups[duo.index + 1];
-      leave = {
-        label: `Next: ${CHAMPIONS[next.champions[0]]?.name.split(/[ ,]/)[0]} fights`,
-        go: () => {
-          duo.index++;
-          session.battle = next;
-          this.scene.restart({});
-        },
-      };
+      // Split round: back to the shop for the second champion's turn.
+      leave = { label: `${CHAMPIONS[turnChampion(duo)]?.name.split(/[ ,]/)[0]}'s turn`, go: () => this.scene.start('shop', {}) };
     } else {
-      if (duo) session.duo = null;
       const over = isOver(run);
       leave = {
         label: over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round',

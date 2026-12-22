@@ -29,11 +29,11 @@ import { BOSS_ROUNDS, GAUNTLET_ROUNDS, boonText, bossFor, bossName, dayKey, isGa
 import { showBossInfo, showRewardPicker, showSpoilsPicker } from '../ui/gauntletView';
 import { ackStep, tutorialAllows, type Action } from '../game/tutorial';
 import { TutorialCoach, type CoachLayout } from '../ui/tutorialCoach';
-import { duoFights, duoIncome, duoKind, duoSlotOf, giveItem, giveProblem, isDuo, swapChampion, takeBack, togetherFoe, type DuoRun } from '../game/duo';
+import { duoFight, duoIncome, duoKind, duoSlotOf, giveItem, giveProblem, isDuo, showChampion, swapChampion, takeBack, togetherFoe, turnChampion, type DuoRun } from '../game/duo';
 import type { RoundKind } from '../game/gauntlet';
 
 /** Duo Gauntlet: what kind of round it is, under the round number. */
-const KIND_LABEL: Record<RoundKind, string> = { split: '⚔️ Split · both fight', together: '🤝 Together · pick 1', boss: '👑 Boss · pick 1' };
+const KIND_LABEL: Record<RoundKind, string> = { split: '⚔️ Split · one at a time', together: '🤝 Together · pick 1', boss: '👑 Boss · pick 1' };
 
 const CELL = 72;
 const BX = (W - BOARD_W * CELL) / 2; // board left
@@ -93,6 +93,9 @@ export class ShopScene extends Phaser.Scene {
     this.resultPanel = null;
     this.rotateDrag = null;
     this.coach = this.run.tutorial ? new TutorialCoach(this, this.coachLayout()) : null;
+    // Duo split rounds: the shop opens on the champion whose turn it is.
+    const r0 = this.run;
+    if (isDuo(r0) && duoKind(r0) === 'split') showChampion(r0, turnChampion(r0));
     // Tapping empty space (not an item, card or button) clears the selection and shows your stats again.
     this.input.on('pointerup', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.dragging || p.getDistance() > 10 || over.length) return;
@@ -418,7 +421,7 @@ export class ShopScene extends Phaser.Scene {
     else this.renderPool(24, H - 14 - FIGHT_H, POOL_W, FIGHT_H);
     const fx = 24 + POOL_W + 12 + (bossTile ? 88 : 0);
     if (bossTile) this.renderBossTile(24 + POOL_W + 12, H - 14 - FIGHT_H, 76, FIGHT_H);
-    L(button(this, (fx + W - 24) / 2, H - 14 - FIGHT_H / 2, W - 24 - fx, FIGHT_H, bossNow ? '👑  Fight the boss!' : duo && duoKind(run) === 'split' ? '⚔️  Fight! ×2' : '⚔️  Fight!', () => this.startFight(), { fill: bossNow ? 0x7c2d12 : 0x9a3412, size: bossNow ? 28 : 34 }));
+    L(button(this, (fx + W - 24) / 2, H - 14 - FIGHT_H / 2, W - 24 - fx, FIGHT_H, bossNow ? '👑  Fight the boss!' : '⚔️  Fight!', () => this.startFight(), { fill: bossNow ? 0x7c2d12 : 0x9a3412, size: bossNow ? 28 : 34 }));
     // Everything above is rebuilt on each change and never redrawn in place, so its shapes can be images:
     // a live Graphics is re-traced on every frame while you drag (battery).
     freezeStaticGraphics(this.layer);
@@ -1088,9 +1091,12 @@ export class ShopScene extends Phaser.Scene {
       L(g);
       const icon = champIcon(this, cx, cy, id, d).root.setAlpha(on ? 1 : 0.55);
       L(icon);
-      L(text(this, cx, 72, CHAMPIONS[id].name.split(/[ ,]/)[0], 12, on ? '#fde68a' : '#a59fc0', { fontStyle: on ? 'bold' : 'normal' }).setOrigin(0.5));
+      // Split rounds (Roger, Dec 22): one champion's turn at a time, so the other tab says "next" or "done".
+      const split = duoKind(run) === 'split';
+      const label = !on && split ? ((run.duo.turn ?? 0) === 0 ? 'next' : 'done') : CHAMPIONS[id].name.split(/[ ,]/)[0];
+      L(text(this, cx, 72, label, 12, on ? '#fde68a' : '#a59fc0', { fontStyle: on ? 'bold' : 'normal' }).setOrigin(0.5));
       if (gifted.has(id)) L(text(this, cx + d / 2, cy - d / 2 + 4, '🎁', 16).setOrigin(0.5));
-      if (on) return;
+      if (on || split) return;
       const z = this.add.zone(cx - d / 2 - 6, 0, d + 12, 80).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         if (this.dragging) return;
@@ -1114,7 +1120,9 @@ export class ShopScene extends Phaser.Scene {
     const name = (id: string) => CHAMPIONS[id].name.split(/[ ,]/)[0];
     let ly = y + 26;
     const note = kind === 'split'
-      ? `Split round: ${name(run.duo.order[0])} fights, then ${name(run.duo.order[1])}. Tap a portrait up top to shop for the other.`
+      ? (run.duo.turn ?? 0) === 0
+        ? `Split round: ${name(run.duo.order[0])} shops and fights first, then ${name(run.duo.order[1])} gets a turn.`
+        : `Split round: ${name(run.duo.order[1])}'s turn to shop and fight. The round's income comes after this fight.`
       : kind === 'together'
       ? 'Together round: pick who fights after you tap Fight. Each champion may give one item to the other (tap an item, then 🎁 Give).'
       : 'Boss round: pick who fights the boss after you tap Fight.';
@@ -1168,17 +1176,16 @@ export class ShopScene extends Phaser.Scene {
       root.add(miniBoard(this, board, cx + 14, CY + 214, CW - 28, 90));
       root.add(button(this, cx + CW / 2, CY + CHh - 30, CW - 28, 46, 'Send in', () => {
         root.destroy();
-        this.goFight(duoFights(run, id));
+        this.goFight(duoFight(run, id));
       }, { size: 20, fill: boss ? 0x7c2d12 : 0x9a3412 }));
     });
     root.add(button(this, W / 2, PY + PH - 40, 220, 50, 'Back', () => root.destroy(), { size: 20 }));
   }
 
-  /** Starts a Duo Gauntlet round's fights (one, or two back to back on split rounds). */
-  private goFight(setups: ReturnType<typeof duoFights>) {
+  /** Starts a Duo Gauntlet fight (the turn's champion on split rounds, the picked one otherwise). */
+  private goFight(setup: ReturnType<typeof duoFight>) {
     const run = this.run;
-    session.duo = { setups, index: 0 };
-    session.battle = setups[0];
+    session.battle = setup;
     sfx.play('fightStart');
     saveRun(run);
     this.scene.start('battle', {});
@@ -1189,6 +1196,7 @@ export class ShopScene extends Phaser.Scene {
     if (!this.allowed({ kind: 'fight' }, { x: W - 200, y: H - 90 })) return;
     if (needsUpgradePick(run.championId, run.round, run.board)) return this.showUpgradePick();
     if (isDuo(run)) {
+      if (duoKind(run) === 'split') return this.goFight(duoFight(run));
       // Either champion may need Hektor's upgrade pick first.
       const o = run.duo.other;
       if (needsUpgradePick(o.championId, run.round, o.board)) {
@@ -1198,10 +1206,8 @@ export class ShopScene extends Phaser.Scene {
         this.render();
         return this.showUpgradePick();
       }
-      if (duoKind(run) === 'split') return this.goFight(duoFights(run));
       return this.pickFighter(run);
     }
-    session.duo = null;
     session.battle = fight(run);
     sfx.play('fightStart');
     saveRun(run);
