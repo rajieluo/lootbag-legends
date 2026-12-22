@@ -14,7 +14,7 @@ create table if not exists public.profiles (
   username   text not null check (username ~ '^[A-Za-z0-9]+( [A-Za-z0-9]+)*$' and char_length(username) between 3 and 18),
   created_at timestamptz not null default now()
 );
--- Case-insensitive: "Roger" and "roger" are the same name.
+-- Case-insensitive: "Roger" and "roger" are the same name. (0007_change_name.sql lets players share a name.)
 create unique index if not exists profiles_username_key on public.profiles (lower(username));
 
 alter table public.profiles enable row level security;

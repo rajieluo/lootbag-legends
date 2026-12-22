@@ -8,10 +8,11 @@
  */
 import { CHAMPIONS } from '../data';
 import {
-  AccountError, MAX_SAVED, isAuthLinkHash, PASSWORD_MIN, accounts, cleanGhostName, GHOST_NAME_MAX,
+  AccountError, MAX_SAVED, handleOf, isAuthLinkHash, PASSWORD_MIN, accounts, cleanGhostName, GHOST_NAME_MAX,
   type AccountService, type Challenge, type ChallengeResult, type Profile, type SavedGhost,
 } from '../game/accounts';
 import { NAME_MAX, setPlayerName } from '../game/playerName';
+import { tryDevCode } from '../game/devUnlock';
 import { askPlayerName } from './nameDialog';
 import { FONT } from './theme';
 import { wakeRendering } from './frameRate';
@@ -152,7 +153,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     tSign.onclick = () => renderSignIn(svc, 'signin');
     tabs.append(tCreate, tSign);
     const hint = el('div', `font-size:14px;color:${COLORS.dim};line-height:1.4;`, tab === 'create'
-      ? `Keep your runs, Stardust, cosmetics and mastery on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
+      ? `Keep your runs, Stardust, cosmetics and mastery on every device, save up to ${MAX_SAVED} runs to your profile and challenge other players. Your name is ${NAME_MAX} letters, numbers or spaces at most, and it's what opponents see. You can change it any time. You sign in with your email, and it's how you reset a forgotten password. Nobody else sees it.`
       : 'Sign in with your email. Your Stardust, cosmetics and mastery come with you, and runs you play here from now on go to your account.');
     const user = tab === 'create' ? nameInput() : input('email', 'Email', 120, 'username');
     const pass = input('password', 'Password', 72, tab === 'create' ? 'new-password' : 'current-password');
@@ -249,7 +250,10 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
   const renderName = (svc: AccountService, slot: HTMLElement, p: Profile, editing = false) => {
     if (!editing) {
       const row = el('div', 'display:flex;align-items:center;gap:8px;');
-      row.append(el('div', 'flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;', `👤 ${p.username}`));
+      const who = el('div', 'flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;', `👤 ${p.username}`);
+      // The player's permanent number: what tells them apart from others with the same name.
+      if (p.tag) who.append(el('span', `color:${COLORS.dim};user-select:text;-webkit-user-select:text;`, ` #${p.tag}`));
+      row.append(who);
       if (svc.passwords) {
         const edit = btn('Change', 'small');
         edit.setAttribute('aria-label', 'Change name');
@@ -270,6 +274,13 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
     form.append(name, cancel, save);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      // A champion's unlock code (Roger, Dec 22) works here as in the name dialog: it never becomes the account's name.
+      const dev = tryDevCode(name.value);
+      if (dev) {
+        say(dev.unlocked ? `🧪 ${dev.name} unlocked on this device. Enter the code again to lock it.` : `🧪 ${dev.name} locked again on this device.`, 'good');
+        renderName(svc, slot, p);
+        return;
+      }
       save.disabled = cancel.disabled = true;
       say('Saving…');
       try {
@@ -338,7 +349,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
         : 'Save a run first, then send your profile.'));
       if (svc.sendByName) {
         const row = el('form', 'display:flex;gap:8px;');
-        const to = input('text', 'Player name', NAME_MAX, 'off');
+        const to = input('text', p.tag ? 'Name or Name#1234' : 'Player name', NAME_MAX + 10, 'off');
         to.style.flex = '1';
         const go = btn('Send', 'primary');
         go.type = 'submit';
@@ -346,7 +357,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
         row.addEventListener('submit', async (e) => {
           e.preventDefault();
           go.disabled = true;
-          try { await svc.send(to.value); say(`Sent to ${to.value.trim()}.`, 'good'); to.value = ''; } catch (err) { fail(err); }
+          try { const sent = await svc.send(to.value); say(`Sent to ${handleOf(sent)}.`, 'good'); to.value = ''; } catch (err) { fail(err); }
           go.disabled = false;
         });
         if (!mine.length) { to.disabled = true; go.disabled = true; }
@@ -373,7 +384,7 @@ export async function openAccountPanel(opts: AccountPanelOpts): Promise<void> {
       const ib = section(`📬 Challenges for you${inbox.length ? ` (${inbox.length})` : ''}`);
       for (const c of inbox) {
         const row = el('div', 'display:flex;align-items:center;gap:8px;background:#221d36;border-radius:12px;padding:10px 12px;');
-        row.append(el('div', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;', `${c.fromName} challenged you`));
+        row.append(el('div', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;', `${handleOf({ username: c.fromName, tag: c.fromTag })} challenged you`));
         const play = btn('Play', 'primary');
         play.onclick = () => { close(); opts.onPlay(c.fromId); };
         const x = btn('✕', 'small');

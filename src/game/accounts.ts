@@ -1,7 +1,8 @@
 /**
  * Player accounts, saved ghosts and ghost challenges (Roger, Dec 3).
  *
- * - Account: a unique username + password. In the hosted game (Supabase) it upgrades the player's
+ * - Account: a name + password. Names can change and can be shared (Roger, Dec 22): the account's id never changes,
+ *   and players tell each other apart by its short public form, the number in "Roger#4821". In the hosted game (Supabase) it upgrades the player's
  *   anonymous user in place, so its id, ghost runs and everything else carry over. Signing in on
  *   another device brings the same account back. In the prototype artifact, the claude.ai profile
  *   is the account (no sign-up).
@@ -25,7 +26,21 @@ export const USERNAME_MIN = 3;
 export const GHOST_NAME_MAX = 30;
 export const PASSWORD_MIN = 6;
 
-export interface Profile { id: string; username: string }
+export interface Profile {
+  id: string;
+  username: string;
+  /** The player's permanent public number (missing until 0007_change_name.sql is run, and in the artifact). */
+  tag?: number;
+}
+
+/** A player as others can address them: "Roger#4821". */
+export const handleOf = (p: { username: string; tag?: number }) => (p.tag ? `${p.username}#${p.tag}` : p.username);
+
+/** Reads what a player typed to find someone: "Roger", "Roger#4821" or "#4821". */
+export function parseHandle(raw: string): { name: string; tag: number | null } {
+  const m = /^([^#]*)#\s*(\d{4,9})\s*$/.exec(raw);
+  return m ? { name: cleanName(m[1]), tag: Number(m[2]) } : { name: cleanName(raw), tag: null };
+}
 
 export interface SavedGhost {
   id: string;
@@ -45,6 +60,7 @@ export interface Challenge {
   id: string;
   fromId: string;
   fromName: string;
+  fromTag?: number;
   createdAt: number;
 }
 
@@ -96,8 +112,8 @@ export interface AccountService {
   deleteGhost(id: string): Promise<void>;
   /** A player's profile and its saved runs (for a challenge), or null if there's no such player. */
   profile(ownerId: string): Promise<{ owner: Profile; ghosts: SavedGhost[] } | null>;
-  /** Sends your profile to a player's challenge inbox. */
-  send(username: string): Promise<void>;
+  /** Sends your profile to a player's challenge inbox ("Roger", "Roger#4821" or "#4821"); returns who got it. */
+  send(player: string): Promise<Profile>;
   inbox(): Promise<Challenge[]>;
   dismiss(challengeId: string): Promise<void>;
   /** Results on your profile and your own challenge runs, newest first. */
@@ -190,6 +206,11 @@ const fromGhostRow = (r: GhostRow): SavedGhost => ({
   id: r.id, ownerId: r.owner_id, ownerName: safeName(r.owner?.username) || 'A player', name: r.name,
   championId: r.champion, wins: r.wins, lives: r.lives, rounds: r.rounds, createdAt: Date.parse(r.created_at), run: r.data,
 });
+// Profiles are read with select=*: `tag` doesn't exist until 0007_change_name.sql is run, and naming it would fail.
+interface ProfileRow { id: string; username: string; tag?: number | null }
+const fromProfileRow = (r: ProfileRow): Profile => ({ id: r.id, username: r.username, ...(r.tag ? { tag: r.tag } : {}) });
+/** A name refused because another player has it: only before 0007_change_name.sql, which lets players share names. */
+const nameTaken = (e: unknown) => e instanceof RestError && e.status === 409 && /profiles_username_key/.test(e.message);
 const GHOST_SELECT = 'id,owner_id,name,champion,wins,lives,rounds,created_at,data,owner:profiles(username)';
 
 export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseAuth(cfg)): AccountService {
@@ -199,8 +220,8 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
   if (profile && auth.userId && profile.id !== auth.userId) profile = null;
 
   const loadProfile = async (id: string): Promise<Profile | null> => {
-    const rows: { id: string; username: string }[] = await json(`profiles?select=id,username&id=eq.${id}`);
-    return rows[0] ? { id: rows[0].id, username: rows[0].username } : null;
+    const rows: ProfileRow[] = await json(`profiles?select=*&id=eq.${id}`);
+    return rows[0] ? fromProfileRow(rows[0]) : null;
   };
   /** The id whose name was read from the server on this page (the cached one may have been changed on another device). */
   let checkedId: string | null = null;
@@ -246,11 +267,16 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       if (!recovery) throw new AccountError(email?.trim() ? "That email doesn't look right." : 'Enter your email. You sign in with it, and it lets you reset a forgotten password.');
       if (password.length < PASSWORD_MIN) throw new AccountError(`Password: at least ${PASSWORD_MIN} characters.`);
       if (await svc.me()) throw new AccountError('You already have an account. Sign out first.');
-      // Claim the name first (unique, case-insensitive), as the current anonymous user.
+      // Make the profile first, as the current anonymous user. The database gives it its number.
+      const create = () => rest('profiles', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ id: auth.userId, username: name }) });
       try {
-        await rest('profiles', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ id: auth.userId, username: name }) });
+        await create().catch((e) => {
+          // Two sign-ups drew the same number at the same moment: try once more.
+          if (e instanceof RestError && e.status === 409 && /profiles_tag_key/.test(e.message)) return create();
+          throw e;
+        });
       } catch (e) {
-        if (e instanceof RestError && e.status === 409) throw new AccountError('That name is taken.');
+        if (nameTaken(e)) throw new AccountError('That name is taken.');
         throw e;
       }
       // Then make the anonymous user permanent: placeholder email, then the password.
@@ -262,7 +288,7 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
         await rest(`profiles?id=eq.${auth.userId}`, { method: 'DELETE' }).catch(() => {});
         throw authMessage(e, recovery ? 'That email is already used by another account.' : 'That name is taken.');
       }
-      return setProfile({ id: auth.userId!, username: name })!;
+      return setProfile((await loadProfile(auth.userId!).catch(() => null)) ?? { id: auth.userId!, username: name })!;
     },
 
     async signIn(nameOrEmail, password) {
@@ -289,11 +315,11 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       const problem = usernameProblem(name);
       if (problem) throw new AccountError(problem);
       if (name === me.username) return me;
-      let rows: { id: string; username: string }[];
+      let rows: ProfileRow[];
       try {
-        rows = await json(`profiles?id=eq.${me.id}&select=id,username`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ username: name }) });
+        rows = await json(`profiles?id=eq.${me.id}&select=*`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ username: name }) });
       } catch (e) {
-        if (e instanceof RestError && e.status === 409) throw new AccountError('That name is taken.');
+        if (nameTaken(e)) throw new AccountError('That name is taken.');
         // 0007_change_name.sql hasn't been run yet: the database refuses the update.
         if (e instanceof RestError && (e.status === 401 || e.status === 403)) throw new AccountError("Names can't be changed right now. Try again later.");
         throw e;
@@ -301,7 +327,7 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       if (!rows[0]) throw new AccountError("Names can't be changed right now. Try again later.");
       checkedId = me.id;
       setPlayerName(rows[0].username); // new runs from this device carry the new name
-      return setProfile({ id: me.id, username: rows[0].username })!;
+      return setProfile(fromProfileRow(rows[0]))!;
     },
 
     async recoveryEmail() {
@@ -391,29 +417,35 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       return { owner, ghosts: rows.map(fromGhostRow) };
     },
 
-    async send(username) {
+    async send(player) {
       const me = await needProfile();
-      const name = cleanName(username);
-      if (!name) throw new AccountError('Enter a player name.');
-      const found: { id: string; username: string }[] = await json(`profiles?select=id,username&username=ilike.${encodeURIComponent(name.replace(/[%_]/g, ''))}`);
-      const to = found.find((f) => f.username.toLowerCase() === name.toLowerCase());
-      if (!to) throw new AccountError(`No player called "${name}".`);
-      if (to.id === me.id) throw new AccountError("That's you!");
+      const { name, tag } = parseHandle(player);
+      if (!name && !tag) throw new AccountError('Enter a player name.');
+      const rows: ProfileRow[] = await json(tag ? `profiles?select=*&tag=eq.${tag}` : `profiles?select=*&username=ilike.${encodeURIComponent(name)}&limit=3`);
+      const found = rows.map(fromProfileRow);
+      if (!found.length) throw new AccountError(tag ? `No player has the number #${tag}.` : `No player called "${name}".`);
+      const others = found.filter((f) => f.id !== me.id);
+      if (!others.length) throw new AccountError("That's you!");
+      if (others.length > 1) throw new AccountError(`More than one player is called ${name}. Add their number, like ${name}#4821.`);
+      const to = others[0];
+      // A mistyped number would reach a stranger.
+      if (tag && name && to.username.toLowerCase() !== name.toLowerCase()) throw new AccountError(`#${tag} is called ${safeName(to.username) || 'something else'}. Check the name and number.`);
       if (!(await svc.myGhosts()).length) throw new AccountError('Save a run to your profile first.');
       try {
         await rest('challenges', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ from_id: me.id, to_id: to.id }) });
       } catch (e) {
-        if (e instanceof RestError && e.status === 409) throw new AccountError(`Already sent to ${to.username}.`);
+        if (e instanceof RestError && e.status === 409) throw new AccountError(`Already sent to ${handleOf(to)}.`);
         throw e;
       }
+      return to;
     },
 
     async inbox() {
       const p = await svc.me();
       if (!p) return [];
-      const rows: { id: string; from_id: string; created_at: string; from: { username: string } | null }[] = await json(
-        `challenges?select=id,from_id,created_at,from:profiles!challenges_from_id_fkey(username)&to_id=eq.${p.id}&order=created_at.desc&limit=50`);
-      return rows.map((r) => ({ id: r.id, fromId: r.from_id, fromName: safeName(r.from?.username) || 'A player', createdAt: Date.parse(r.created_at) }));
+      const rows: { id: string; from_id: string; created_at: string; from: { username: string; tag?: number | null } | null }[] = await json(
+        `challenges?select=id,from_id,created_at,from:profiles!challenges_from_id_fkey(*)&to_id=eq.${p.id}&order=created_at.desc&limit=50`);
+      return rows.map((r) => ({ id: r.id, fromId: r.from_id, fromName: safeName(r.from?.username) || 'A player', ...(r.from?.tag ? { fromTag: r.from.tag } : {}), createdAt: Date.parse(r.created_at) }));
     },
 
     async dismiss(id) {
