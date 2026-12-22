@@ -58,7 +58,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'golden_circlet', name: 'Golden Circlet', rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '👑', champion: 'sage',
     desc: '+25 HP. +10 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Each new clone gives its Seventy-Two Changes attack speed at once. Unique.', stats: { hp: 25, armor: 10 }, circlet: { maxClones: 5 } },
   { kind: 'item', id: 'spare_parts_kit', name: 'Spare Parts Kit', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🧰', champion: 'tilly',
-    desc: '+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Unique.', stats: { ap: 40, haste: 10 }, spareParts: { parts: 5, mana: 20 } },
+    desc: '+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Overwind also gives Tilly Fetch!\'s shield. Unique.', stats: { ap: 40, haste: 10 }, spareParts: { parts: 5, mana: 20, shield: true } },
   // Big bases (2x4)
   { kind: 'item', id: 'ga_sword', name: 'H.A. Sword', rarity: 'Rare', w: 2, h: 4, tags: ['Weapon'], icon: '⚔️', price: 7,
     desc: '+20 AD.', stats: { ad: 20 } },

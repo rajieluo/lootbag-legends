@@ -788,12 +788,12 @@ var TILLY = {
   skills: [
     {
       name: "Fetch!",
-      desc: "Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP while he stays with her.",
+      desc: "Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 7 + 25% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.",
       cost: 25,
       cooldown: 6,
       range: 300,
       fx: "fetch",
-      damage: { base: 10, ap: 0.3, magic: true },
+      damage: { base: 7, ap: 0.25, magic: true },
       fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 }
     },
     {
@@ -815,14 +815,14 @@ var TILLY = {
     charge: 90,
     chargePerAuto: 7,
     radius: 150,
-    damage: { base: 14, ap: 0.35 },
+    damage: { base: 22, ap: 0.35 },
     parts: 3,
     scatter: [120, 240],
     rebuild: 8,
     perPart: 2,
     afterRattle: 0.4
   },
-  starter: ["primer_tome", "garnet_shard"]
+  starter: ["primer_tome", "null_mantle"]
 };
 var SAGE = {
   id: "sage",
@@ -1793,9 +1793,9 @@ var ITEMS = [
     tags: ["Magic"],
     icon: "\u{1F9F0}",
     champion: "tilly",
-    desc: "+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Unique.",
+    desc: "+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Overwind also gives Tilly Fetch!'s shield. Unique.",
     stats: { ap: 40, haste: 10 },
-    spareParts: { parts: 5, mana: 20 }
+    spareParts: { parts: 5, mana: 20, shield: true }
   },
   // Big bases (2x4)
   {

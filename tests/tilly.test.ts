@@ -99,24 +99,6 @@ describe('Tilly Cogsworth and Bolt', () => {
     expect(jumps).toBeGreaterThan(0);
   });
 
-  it("Bolt's shield lasts only while he is with her: sending him out on Fetch! or Overwind takes what is left", () => {
-    let checked = 0;
-    for (const r of fights('lyra', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])) {
-      const ev = bolt(r.events, 0);
-      for (const out of ev.filter((e) => e.what === 'fetch' || e.what === 'burst')) {
-        const home = [...ev].reverse().find((e) => e.what === 'home' && e.t < out.t);
-        if (!home) continue;
-        const gain = r.events.find((e) => e.kind === 'shield' && e.side === 0 && e.t === home.t);
-        const before = [...r.snapshots].reverse().find((s) => s.t < out.t - 1e-9);
-        const after = r.snapshots.find((s) => s.t >= out.t - 1e-9);
-        if (!gain || !before || !after || before.shield[0] <= 0) continue;
-        checked++;
-        expect(after.shield[0]).toBeLessThan(before.shield[0]);
-      }
-    }
-    expect(checked).toBeGreaterThan(0);
-  });
-
   it('Circling Bolt nips an enemy he runs into, at most once per gap', () => {
     const every = CHAMPIONS.tilly.pet!.nip.every;
     let nips = 0;

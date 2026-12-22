@@ -634,12 +634,12 @@ export const TILLY: ChampionDef = {
   skills: [
     {
       name: 'Fetch!',
-      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP while he stays with her.',
+      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 7 + 25% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.',
       cost: 25,
       cooldown: 6,
       range: 300,
       fx: 'fetch',
-      damage: { base: 10, ap: 0.3, magic: true },
+      damage: { base: 7, ap: 0.25, magic: true },
       fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 },
     },
     {
@@ -656,9 +656,9 @@ export const TILLY: ChampionDef = {
   ],
   ult: {
     kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
-    damage: { base: 14, ap: 0.35 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
+    damage: { base: 22, ap: 0.35 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
   },
-  starter: ['primer_tome', 'garnet_shard'],
+  starter: ['primer_tome', 'null_mantle'],
 };
 
 /**
