@@ -458,7 +458,7 @@ interface FighterRt extends FighterStats {
 /** Bolt's body radius (arena units); he is never targeted and never collides. */
 export const PET_R = 14;
 /** How close Tilly must come to one of Bolt's parts to pick it up (past her own edge). */
-export const PART_REACH = 10;
+export const PART_REACH = 34;
 
 /** Bolt's state in a fight. */
 interface PetRt {

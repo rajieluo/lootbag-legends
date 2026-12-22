@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHAMPIONS, type ChampionDef } from '../data';
-import { TICK, type BattleEvent, type BattleResult, type Snapshot } from '../sim/combat';
+import { PART_REACH, TICK, type BattleEvent, type BattleResult, type Snapshot } from '../sim/combat';
 import { instance, loadChampions, loadPack, model, tintMaterial, type Inst } from './assets';
 import { Batches } from './batch';
 import { ANIM, Fighter, SCALE, SIDE_COLOR, toWorld, type FighterOpts } from './fighter';
@@ -615,11 +615,13 @@ export class Arena3D {
       const to = toWorld(V2, x, y, 0);
       M1.compose(V1.lerpVectors(p.from, to, q).setY(0.15 + 7 * 4 * q * (1 - q) * 0.7), Q1.setFromEuler(E1.set((1 - q) * 9, clock * 0.9 + x, (1 - q) * 7)), ONE);
       const pool = this.prop(p.model);
-      if (pool.ok) pool.take(M1, 1.5);
+      if (pool.ok) pool.take(M1, 2.4);
       if (q >= 1) {
         const glint = 0.5 + 0.5 * Math.sin(clock * 5 + x);
-        this.batches.disc(toWorld(V1, x, y, 0.08), 2.4, 0.05, SIDE_COLOR[side], 0.5);
-        this.batches.disc(toWorld(V1, x, y, 0.1), 1.9, 0.06, 0xfcd34d, 0.35 + 0.25 * glint);
+        // the disc is the grab area (PART_REACH, in studs)
+        const R = PART_REACH / SCALE;
+        this.batches.disc(toWorld(V1, x, y, 0.08), R, 0.05, SIDE_COLOR[side], 0.5);
+        this.batches.disc(toWorld(V1, x, y, 0.1), R * 0.8, 0.06, 0xfcd34d, 0.35 + 0.25 * glint);
       }
     }
     for (const key of this.parts.keys()) if (!lying.has(key)) this.parts.delete(key);

@@ -18,7 +18,7 @@ import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
 import * as fx2d from '../ui/abilityFx';
 import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeRing';
-import { ARENA, FATIGUE_START, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
+import { ARENA, FATIGUE_START, FIRE_CELL, PART_REACH, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
@@ -853,18 +853,20 @@ export class BattleScene extends Phaser.Scene {
       const p = this.screen([px, py]);
       const n = (px * 7 + py * 3) % 3;
       const glint = 0.5 + 0.5 * Math.sin(tt * 5 + px);
-      g.fillStyle(0xfcd34d, 0.18 + 0.12 * glint).fillCircle(p.x, p.y, 22);
-      g.lineStyle(2, SIDE_COLOR[side as Side], 0.7).strokeCircle(p.x, p.y, 22);
-      if (n === 0) fx2d.gear(g, p.x, p.y, 12, tt * 0.6 + px, 0xd4a64a, 0x7c5a1e);
+      // The ring is the grab area: Tilly picks the part up once her body reaches it (Roger, Dec 22: bigger, easier to grab).
+      const R = PART_REACH * AS, Z = 1.6;
+      g.fillStyle(0xfcd34d, 0.18 + 0.12 * glint).fillCircle(p.x, p.y, R);
+      g.lineStyle(3, SIDE_COLOR[side as Side], 0.75).strokeCircle(p.x, p.y, R);
+      if (n === 0) fx2d.gear(g, p.x, p.y, 12 * Z, tt * 0.6 + px, 0xd4a64a, 0x7c5a1e);
       else if (n === 1) {
         // a coil spring
-        g.lineStyle(4, 0xb8862e, 1);
-        for (let c = 0; c < 4; c++) g.strokeEllipse(p.x - 9 + c * 6, p.y, 6, 16);
+        g.lineStyle(4 * Z, 0xb8862e, 1);
+        for (let c = 0; c < 4; c++) g.strokeEllipse(p.x + (-9 + c * 6) * Z, p.y, 6 * Z, 16 * Z);
       } else {
         // his head: a brass dome with an ear and an eye
-        g.fillStyle(0x7c5a1e, 1).fillTriangle(p.x - 10, p.y - 4, p.x - 4, p.y - 16, p.x + 1, p.y - 5);
-        g.fillStyle(0xd4a64a, 1).fillCircle(p.x, p.y, 10);
-        g.fillStyle(0x1f1408, 1).fillCircle(p.x + 4, p.y - 2, 2.2);
+        g.fillStyle(0x7c5a1e, 1).fillTriangle(p.x - 10 * Z, p.y - 4 * Z, p.x - 4 * Z, p.y - 16 * Z, p.x + 1 * Z, p.y - 5 * Z);
+        g.fillStyle(0xd4a64a, 1).fillCircle(p.x, p.y, 10 * Z);
+        g.fillStyle(0x1f1408, 1).fillCircle(p.x + 4 * Z, p.y - 2 * Z, 2.2 * Z);
       }
     }
     const next = snaps[j].pets ?? [];
