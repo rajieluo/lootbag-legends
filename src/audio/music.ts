@@ -21,16 +21,12 @@ export interface Track {
   once?: boolean;
   /** Sound effect played instead when the file can't be loaded. */
   fallback?: 'runWon' | 'win' | 'lose';
-  /** Loudness against the other tracks (1 when left out). */
-  gain?: number;
   /** Seconds to fade in (FADE when left out). */
   fadeIn?: number;
-  /** Keeps its volume under voice lines: the fighters speak right over these. */
-  noDuck?: boolean;
 }
 
-/** Fight songs start on their first beat, and lower than the rest so hits and skills stay clear over them. */
-const FIGHT = { gain: 0.7, fadeIn: 0.05 };
+/** Fight songs start on their first beat, so they barely fade in. */
+const FIGHT = { fadeIn: 0.05 };
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
@@ -42,8 +38,8 @@ export const TRACKS: Record<Mood, Track> = {
   fatigue1: { file: 'fatigue-1.m4a', loop: 20.8695691, ...FIGHT }, // "Last Jig Standing"
   fatigue2: { file: 'fatigue-2.m4a', loop: 20.57142857, ...FIGHT }, // "Clash of Champions"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
-  roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win', noDuck: true },
-  roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose', noDuck: true },
+  roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win' },
+  roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose' },
 };
 
 /** The last round whose bag screen plays the early tune (Roger, Dec 21). */
@@ -66,7 +62,6 @@ export const LEAD = 0.2;
 /** Under the sound effects and voices: the files are levelled to -16 LUFS. */
 const GAIN = 0.2;
 const FADE = 0.8;
-const DUCKED = 0.35;
 
 interface Playing { mood: Mood; src: AudioBufferSourceNode; gain: GainNode; startedAt: number }
 
@@ -74,7 +69,6 @@ class Music {
   private want: Mood | null = null;
   private now: Playing | null = null;
   private bus: GainNode | null = null;
-  private duckGain: GainNode | null = null;
   private loading: Mood | null = null;
   /** Where each track was when it last stopped, so the bag tune carries on after a fight instead of restarting. */
   private position: Partial<Record<Mood, number>> = {};
@@ -85,7 +79,6 @@ class Music {
 
   constructor() {
     sfx.onLevel = () => this.update();
-    sfx.onVoice = (seconds) => this.duck(seconds);
   }
 
   /** Switch to a mood's track (null fades out). Calling it again with the same mood changes nothing. */
@@ -124,12 +117,11 @@ class Music {
   private update() {
     const ctx = sfx.context;
     if (!ctx) return; // no tap yet: sfx calls onLevel when the audio context opens
-    if (!this.bus || !this.duckGain) {
+    if (!this.bus) {
       this.bus = ctx.createGain();
       this.bus.gain.value = 0;
-      this.duckGain = ctx.createGain();
       // Past the effects' compressor, which would make the music pump with every hit.
-      this.duckGain.connect(this.bus).connect(ctx.destination);
+      this.bus.connect(ctx.destination);
     }
     this.bus.gain.setTargetAtTime(sfx.level * GAIN, ctx.currentTime, 0.03);
     // Muted: stop altogether, so nothing is downloaded and the audio hardware can sleep.
@@ -150,7 +142,7 @@ class Music {
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
-    const { loop, once, fallback, noDuck, gain: loudness = 1, fadeIn = FADE } = TRACKS[mood];
+    const { loop, once, fallback, fadeIn = FADE } = TRACKS[mood];
     if (!buf) {
       if (fallback) sfx.play(fallback);
       if (once) this.done.add(mood);
@@ -166,8 +158,8 @@ class Music {
     }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(loudness, ctx.currentTime + (once ? 0.02 : fadeIn));
-    src.connect(gain).connect(noDuck ? this.bus! : this.duckGain!);
+    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + (once ? 0.02 : fadeIn));
+    src.connect(gain).connect(this.bus!);
     src.start(0, once ? from : LEAD + from);
     const playing = { mood, src, gain, startedAt: ctx.currentTime - from };
     this.now = playing;
@@ -192,16 +184,6 @@ class Music {
     p.gain.gain.setTargetAtTime(0, t, FADE / 4);
     p.src.stop(t + FADE * 1.5);
     sfx.keepAwake(false);
-  }
-
-  /** Dip under a voice line. */
-  private duck(seconds: number) {
-    const ctx = sfx.context;
-    if (!ctx || !this.duckGain) return;
-    const g = this.duckGain.gain;
-    g.cancelScheduledValues(ctx.currentTime);
-    g.setTargetAtTime(DUCKED, ctx.currentTime, 0.08);
-    g.setTargetAtTime(1, ctx.currentTime + seconds, 0.3);
   }
 }
 

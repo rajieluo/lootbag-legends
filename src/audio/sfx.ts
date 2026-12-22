@@ -80,8 +80,6 @@ class SfxEngine {
   private awake = false;
   /** Called when the volume changes and when the audio context opens (audio/music.ts follows both). */
   onLevel?: () => void;
-  /** Called when a voice line starts, with its length in seconds (the music dips under it). */
-  onVoice?: (seconds: number) => void;
   volume = 0.7;
   muted = false;
 
@@ -945,7 +943,7 @@ class Voice {
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
-      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; sfx.onVoice?.(dur); return dur; }
+      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return dur; }
     }
     if (!this.supported) return null;
     try {
@@ -959,7 +957,6 @@ class Voice {
       speechSynthesis.speak(u);
       const est = (300 + line.length * 70 / (opts.rate ?? 1)) / 1000;
       this.busyUntil = now + est * 1000;
-      sfx.onVoice?.(est);
       return est;
     } catch { return null; }
   }
