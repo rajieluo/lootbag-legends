@@ -814,6 +814,8 @@ export class BattleScene extends Phaser.Scene {
     this.clock.setText(`${s.t.toFixed(1)}s`);
     this.drawProjectiles();
     this.drawVines();
+    // Tilly's Bolt has no 3D model yet: he is drawn flat over either arena.
+    this.drawPets(s);
     // The 3D arena draws the rest itself.
     if (this.a3) return;
     this.drawChain(pos);
@@ -824,7 +826,6 @@ export class BattleScene extends Phaser.Scene {
     this.drawDoom();
     this.drawScorch(s);
     this.drawBlades();
-    this.drawPets(s);
   }
 
   // ---------- Tilly's clockwork dog, Bolt ----------
