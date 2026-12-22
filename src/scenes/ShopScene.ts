@@ -1115,9 +1115,9 @@ export class ShopScene extends Phaser.Scene {
   /** Duo Gauntlet lines in the champion panel: next round's income, and this round's gifts (with take back). */
   private renderDuoInfo(run: DuoRun, y: number) {
     const L = (o: Phaser.GameObjects.GameObject) => this.layer.add(o);
-    const { income, bonus } = duoIncome(run);
+    const income = duoIncome(run);
     const kind = duoKind(run);
-    L(text(this, 36, y, `🪙 Own gold each. Next round: +${income} income each${bonus ? ` +${bonus} together bonus` : ''}, +${winGoldText(run)} per win`, 15, hex(C.gold)));
+    L(text(this, 36, y, `🪙 Own gold each. Next round: +${income} income each, +${winGoldText(run)} per win`, 15, hex(C.gold)));
     const name = (id: string) => CHAMPIONS[id].name.split(/[ ,]/)[0];
     let ly = y + 26;
     const note = kind === 'split'

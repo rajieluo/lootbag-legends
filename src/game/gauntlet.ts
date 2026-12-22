@@ -1,11 +1,11 @@
 /**
  * Duo Gauntlet (Roger, Dec 15; replaces the solo Gauntlet of Dec 2-3): you play two champions through 18 rounds.
  * - Rounds come in three blocks of split, split, together, split, split, boss (bosses at 6, 12 and 18).
- *   Split rounds: both champions fight, one after the other, each against its own opponent.
+ *   Split rounds (Roger, Dec 22): the first champion shops and fights, then the second, each against its own opponent.
  *   Together rounds: the opponent is shown first and you send one champion; each champion may give the other 1 item.
  *   Boss rounds: you scout the boss and send one champion.
- * - One shared purse: each champion earns a normal run's income every round, and a together round adds one more
- *   income to each of the next two rounds. One shared pool of lives: every lost fight costs 1, a boss loss 2.
+ * - Each champion has its own gold (Roger, Dec 22) and earns a normal run's income every round, whoever fought.
+ *   One shared pool of lives: every lost fight costs 1, a boss loss 2.
  * - Round 6: a champion Gatekeeper board; rounds 12 and 18: unique bosses with their own kits (data/bosses.ts,
  *   data/bossChampions.ts). One per round is picked each UTC day, the same for everyone.
  * - Beating a boss gives a pick of 1 of 3 Epics or a free bag expansion. The shop scouts the next boss from round 1.
@@ -32,8 +32,6 @@ export const roundKind = (round: number): RoundKind =>
 export const GAUNTLET_LIVES = 15;
 /** Lives lost to a boss (any other lost fight costs 1). */
 export const BOSS_LOSS_LIVES = 2;
-/** After a together round, this many following rounds each pay one extra income (Roger, Dec 15: "10 per"). */
-export const TOGETHER_BONUS_ROUNDS = 2;
 /** The "free bag expansion" reward. */
 export const BAG_REWARD = ['satchel', 'satchel'];
 export const BAG_REWARD_ID = 'bags';

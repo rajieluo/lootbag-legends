@@ -94,24 +94,18 @@ describe('Duo Gauntlet run', () => {
     expect(run.duo.other.gold - k0).toBe(incomeFor(2) + 1);
   });
 
-  it('together rounds: one fighter, and one extra income for each of the next two rounds', () => {
+  it('together rounds: one fighter; both champions get regular income, whoever fought (Roger, Dec 22)', () => {
     const run = newDuoRun(5, ['brakka', 'lyra'], { day: DAY });
     run.round = 3;
-    const half = Math.ceil(incomeFor(4) / 2);
-    expect(duoIncome(run)).toEqual({ income: incomeFor(4), bonus: half });
+    expect(duoIncome(run)).toBe(incomeFor(4));
     const g0 = run.gold, l0 = run.duo.other.gold;
     const fights = playRound(run, false, 'lyra');
     expect(fights).toHaveLength(1);
     expect(fights[0].champions[0]).toBe('lyra');
     expect(run.lives).toBe(GAUNTLET_LIVES - 1);
     const spoils = (r: typeof run) => (r.spoils ? r.spoils.gold + 1 : 0);
-    // The bonus (one income) is split between the two purses.
-    expect(run.gold - g0).toBe(incomeFor(4) + half - spoils(run));
-    expect(run.duo.other.gold - l0).toBe(incomeFor(4) + half);
-    // Round 4 (split) still pays the bonus, round 5 doesn't.
-    expect(duoIncome(run).bonus).toBe(Math.ceil(incomeFor(5) / 2));
-    playRound(run, true);
-    expect(duoIncome(run).bonus).toBe(0);
+    expect(run.gold - g0).toBe(incomeFor(4) - spoils(run));
+    expect(run.duo.other.gold - l0).toBe(incomeFor(4));
   });
 
   it('boss rounds: the picked champion fights the boss, a loss costs 2 lives', () => {

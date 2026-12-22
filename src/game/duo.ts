@@ -14,7 +14,7 @@ import {
   spoilsFor, winGold, type BattleSetup, type Offer, type Owned, type PoolSlot, type RunState,
 } from './run';
 import { damageProfile } from '../sim/damageProfile';
-import { GAUNTLET_LIVES, TOGETHER_BONUS_ROUNDS, dayKey, roundKind, type RoundKind } from './gauntlet';
+import { GAUNTLET_LIVES, dayKey, roundKind, type RoundKind } from './gauntlet';
 
 /** One champion's own part of a Duo Gauntlet run. */
 export interface DuoSlot {
@@ -43,8 +43,6 @@ export interface DuoState {
   other: DuoSlot;
   /** Items given this round (together rounds only: each champion may give one). */
   gifts?: DuoGift[];
-  /** Rounds still to come that pay a together round's extra income. */
-  bonus?: number;
   /** Split rounds (Roger, Dec 22): 1 once the first champion has shopped and fought; the second shops and fights next. */
   turn?: number;
   /** Split rounds: the ghost the first champion met, so the second never meets it too. */
@@ -202,21 +200,16 @@ export function recordDuoFight(run: DuoRun, setup: BattleSetup): { done: boolean
 
 /**
  * Settles a Duo Gauntlet round once its fights have played: each champion's own income into its own purse
- * (plus half a together round's bonus each), upgrades, spoils and both shops.
+ * (regular income for both, whoever fought: Roger, Dec 22), upgrades, spoils and both shops.
  */
 function finishDuoRound(run: DuoRun): void {
-  const kind = duoKind(run);
   run.duo.gifts = undefined;
   run.duo.turn = undefined;
   run.duo.avoid = undefined;
   showChampion(run, run.duo.order[0]);
   if (isOver(run)) return;
-  // A together round pays its bonus with this income and the next one.
-  if (kind === 'together') run.duo.bonus = TOGETHER_BONUS_ROUNDS;
-  const bonusPaid = (run.duo.bonus ?? 0) > 0;
-  if (bonusPaid) run.duo.bonus! -= 1;
   run.round++;
-  const pay = incomeFor(run.round) + (bonusPaid ? bonusShare(run.round) : 0);
+  const pay = incomeFor(run.round);
   const both: DuoSlot[] = [run, run.duo.other];
   for (const c of both) {
     grantUpgrades(c.championId, run.round, c.board);
@@ -251,13 +244,7 @@ export function togetherFoe(run: DuoRun): PoolSlot {
 }
 let foeCache: { key: string; foe: PoolSlot } | null = null;
 
-/** A together round's bonus: one normal income per round, split between the two purses (rounded up). */
-const bonusShare = (round: number) => Math.ceil(incomeFor(round) / 2);
-
-/** What the next round pays EACH champion, for the shop's income line: its income, plus its share of a together bonus. */
-export function duoIncome(run: DuoRun): { income: number; bonus: number } {
-  const bonusNext = duoKind(run) === 'together' || (run.duo.bonus ?? 0) > 0;
-  return { income: incomeFor(run.round + 1), bonus: bonusNext ? bonusShare(run.round + 1) : 0 };
-}
+/** What the next round pays EACH champion, for the shop's income line: regular income, whoever fought. */
+export const duoIncome = (run: DuoRun): number => incomeFor(run.round + 1);
 
 const shortName = (id: string) => CHAMPIONS[id]?.name.split(' ')[0] ?? id;
