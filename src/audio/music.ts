@@ -48,8 +48,9 @@ export const EARLY_ROUNDS = 7;
 /** The bag screen's music for a round; without a run (recipes opened from the menu) the menu music stays. */
 export const bagMood = (round = session.run?.round): Mood => (round === undefined ? 'menu' : round <= EARLY_ROUNDS ? 'bagEarly' : 'bagLate');
 
-/** A fight's song, a different one each round; and the one that takes over when fatigue starts. */
-export const fightMood = (round: number): Mood => (['fight1', 'fight2', 'fight3'] as const)[Math.max(0, round - 1) % 3];
+/** A fight's song: rounds 1 to 5, 6 to 10, then the rest (Roger, Dec 21). */
+export const fightMood = (round: number): Mood => (round <= 5 ? 'fight1' : round <= 10 ? 'fight3' : 'fight2');
+/** The song that takes over when fatigue starts, in turn by round. */
 export const fatigueMood = (round: number): Mood => (['fatigue1', 'fatigue2'] as const)[Math.max(0, round - 1) % 2];
 
 /** Music by scene. `battle` picks for itself (by round, and again at fatigue). `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */

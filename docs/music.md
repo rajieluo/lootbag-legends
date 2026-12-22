@@ -8,7 +8,9 @@ screen opens; these files are not embedded in the page.
 | `menu.m4a` | Road of Legends | main menu and the screens around it |
 | `bag-early.m4a` | Room for One More | bag (shop) screen and recipes, rounds 1 to 7 |
 | `bag-late.m4a` | Fiddler's Pockets | bag (shop) screen and recipes, from round 8 |
-| `fight-1.m4a`, `fight-2.m4a`, `fight-3.m4a` | Last Stool Standing, Blades Drawn, The Highland Charge | fights, one per round in turn, until fatigue starts (30 s) |
+| `fight-1.m4a` | Last Stool Standing | fights in rounds 1 to 5, until fatigue starts (30 s) |
+| `fight-3.m4a` | The Highland Charge | the same, rounds 6 to 10 |
+| `fight-2.m4a` | Blades Drawn | the same, from round 11 |
 | `fatigue-1.m4a`, `fatigue-2.m4a` | Last Jig Standing, Clash of Champions | the rest of the fight once fatigue starts, in turn |
 | `victory.m4a` | Drinks on the House | results of a won run, once (after Doom's or Searra's fight if one arrives) |
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |

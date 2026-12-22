@@ -29,8 +29,8 @@ describe('music', () => {
     expect(bagMood(undefined)).toBe('menu');
   });
 
-  it('the fight songs take turns by round', () => {
-    expect([1, 2, 3, 4].map(fightMood)).toEqual(['fight1', 'fight2', 'fight3', 'fight1']);
+  it('the fight song goes by round, and the fatigue songs take turns', () => {
+    expect([0, 1, 5, 6, 10, 11, 20].map(fightMood)).toEqual(['fight1', 'fight1', 'fight1', 'fight3', 'fight3', 'fight2', 'fight2']);
     expect([0, 1, 2, 3].map(fatigueMood)).toEqual(['fatigue1', 'fatigue1', 'fatigue2', 'fatigue1']);
   });
 
