@@ -798,14 +798,14 @@ var TILLY = {
     },
     {
       name: "Rattle",
-      desc: "Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 30% for 1.5s.",
+      desc: "Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 12 + 35% AP magic damage. It pulls the enemy toward him and slows it by 50% for 1.5s.",
       cost: 25,
       cooldown: 4,
       range: 130,
       fx: "rattle",
       damage: { base: 12, ap: 0.35, magic: true },
       rattle: { radius: 130, pull: { speed: 420, duration: 0.3 } },
-      moveSlow: { pct: 0.3, duration: 1.5 }
+      moveSlow: { pct: 0.5, duration: 1.5 }
     }
   ],
   ult: {
