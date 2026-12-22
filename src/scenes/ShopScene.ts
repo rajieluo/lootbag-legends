@@ -711,14 +711,15 @@ export class ShopScene extends Phaser.Scene {
     return i;
   }
 
-  /** Gold glow on the combine target: its backpack cells, or its storage slot. */
-  private glowTarget(tgt: { item: { uid: number; defId: string }; slot?: number }, hint: string, result: string) {
-    if (tgt.slot === undefined) return this.drawCombineGlow(tgt.item as Placed, hint, result);
+  /** Glow on the combine target (its backpack cells, or its storage slot): gold, or red when `blocked`. */
+  private glowTarget(tgt: { item: { uid: number; defId: string }; slot?: number }, hint: string, result: string, blocked = false) {
+    if (tgt.slot === undefined) return this.drawCombineGlow(tgt.item as Placed, hint, result, blocked);
     this.showResult(result);
     const x = BENCH_X + tgt.slot * (SLOT + SLOT_GAP);
-    this.preview.fillStyle(C.gold, 0.45).fillRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
-    this.preview.lineStyle(4, C.gold, 1).strokeRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
-    this.combineHint.setText(hint).setVisible(true);
+    const color = blocked ? C.bad : C.gold;
+    this.preview.fillStyle(color, 0.45).fillRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
+    this.preview.lineStyle(4, color, 1).strokeRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
+    this.setCombineHint(hint, blocked);
   }
 
   /** Drag a shop card into the backpack, storage, or onto a recipe partner to buy it there. */
@@ -754,8 +755,11 @@ export class ShopScene extends Phaser.Scene {
       this.preview.clear();
       this.hideCombine();
       const tgt = this.combineTargetFor(defId, p);
-      if (tgt && canAfford(run(), shopPrice(run(), defId))) {
-        this.glowTarget(tgt, `✨ Drop to buy and combine into ${getDef(tgt.result).name}`, tgt.result);
+      if (tgt) {
+        // Too expensive: still show what it would make, in red, and say why it can't be bought (Roger).
+        const afford = canAfford(run(), shopPrice(run(), defId));
+        const name = getDef(tgt.result).name;
+        this.glowTarget(tgt, afford ? `✨ Drop to buy and combine into ${name}` : `${run().gold < 0 ? "In debt: can't" : 'Not enough gold to'} buy and make ${name}`, tgt.result, !afford);
         return;
       }
       if (p.y >= BENCH_Y - 30 || p.y <= SHOP_BOTTOM + 20) return;
@@ -914,20 +918,25 @@ export class ShopScene extends Phaser.Scene {
     this.resultPanel = resultCard(this, resultId, 24, SHOP_Y + 6, W - 48, SHOP_BOTTOM - SHOP_Y - 20).setDepth(26).setData('id', resultId);
   }
 
+  private setCombineHint(hint: string, blocked: boolean) {
+    this.combineHint.setText(hint).setColor(blocked ? '#fca5a5' : '#fde68a').setBackgroundColor(blocked ? '#3a1212' : '#3a2d0a').setVisible(true);
+  }
+
   private hideCombine() {
     this.combineHint.setVisible(false);
     this.resultPanel?.setVisible(false);
   }
 
-  private drawCombineGlow(item: { defId: string; x: number; y: number; rot: Rot }, hint: string, result?: string) {
+  private drawCombineGlow(item: { defId: string; x: number; y: number; rot: Rot }, hint: string, result?: string, blocked = false) {
     if (result) this.showResult(result);
-    this.preview.fillStyle(C.gold, 0.45);
-    this.preview.lineStyle(4, C.gold, 1);
+    const color = blocked ? C.bad : C.gold;
+    this.preview.fillStyle(color, 0.45);
+    this.preview.lineStyle(4, color, 1);
     for (const [cx, cy] of cellsOf(item)) {
       this.preview.fillRoundedRect(BX + cx * CELL + 3, BY + cy * CELL + 3, CELL - 6, CELL - 6, 8);
       this.preview.strokeRoundedRect(BX + cx * CELL + 3, BY + cy * CELL + 3, CELL - 6, CELL - 6, 8);
     }
-    this.combineHint.setText(hint).setVisible(true);
+    this.setCombineHint(hint, blocked);
   }
 
   private dropTarget(uid: number, v: Phaser.GameObjects.Container, p: Phaser.Input.Pointer, rot: Rot): Where | 'sell' | { combine: number } | null {
