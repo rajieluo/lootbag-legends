@@ -2560,7 +2560,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'buff': {
         const p = this.ballPos(e.side);
-        floatText(this, p.x, p.y + 60, `Seventy-Two Changes +${Math.round(e.as * 100)}% AS`, '#fbbf24', 20);
+        floatText(this, p.x, p.y + 60, `Seventy-Two Changes: +${Math.round(e.as * 100)}% AS`, '#fbbf24', 20);
         break;
       }
       case 'reset': {
