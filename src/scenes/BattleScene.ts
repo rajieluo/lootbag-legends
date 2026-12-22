@@ -5,7 +5,7 @@ import { BOARD_H, BOARD_W, size, type Board } from '../game/grid';
 import { drawItem } from '../ui/itemView';
 import { artKey } from '../ui/artTextures';
 import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger, upgradedLabel } from '../ui/skillInfo';
-import { applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
+import { WINS_TO_WIN, applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
 import type { Replay } from '../game/replay';
 import { sendReplay } from '../ui/replayShare';
 import { isSaved, replayId, saveReplay } from '../game/savedReplays';
@@ -18,10 +18,11 @@ import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
 import * as fx2d from '../ui/abilityFx';
 import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeRing';
-import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
+import { ARENA, FATIGUE_START, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
+import { fatigueMood, fightMood, music } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
@@ -106,6 +107,8 @@ export class BattleScene extends Phaser.Scene {
   private done = false;
   /** In slow motion toward the killing blow, then playing the loser's death animation. */
   private slowmo = false;
+  /** Fatigue has started, and its music with it. */
+  private fatigued = false;
   /** The knockout and win lines were started (endLines). */
   private endLinesSaid = false;
   private dying = false;
@@ -206,6 +209,7 @@ export class BattleScene extends Phaser.Scene {
     this.nextEvent = 0;
     this.done = false;
     this.slowmo = false;
+    this.fatigued = false;
     this.endLinesSaid = false;
     this.dying = false;
     this.tweens.timeScale = 1;
@@ -228,6 +232,10 @@ export class BattleScene extends Phaser.Scene {
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
     voice.preloadMoments(this.champs.map((c) => c.id), ['win', 'ko']);
+    music.sting(fightMood(this.round));
+    if (battle.result.duration > FATIGUE_START) music.prefetch(fatigueMood(this.round));
+    music.prefetch('roundWon');
+    music.prefetch('roundLost');
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -2500,6 +2508,10 @@ export class BattleScene extends Phaser.Scene {
     }
     if (!this.slowmo && battle.result.duration - this.elapsed <= SLOWMO_SIM) this.startSlowmo();
     this.elapsed = Math.min(battle.result.duration, this.elapsed + (delta / 1000) * (this.slowmo ? SLOWMO_RATE : this.speed));
+    if (!this.fatigued && this.elapsed >= FATIGUE_START) {
+      this.fatigued = true;
+      music.sting(fatigueMood(this.round));
+    }
     this.draw3d(delta);
     const events = battle.result.events;
     let shown = 0;
@@ -2551,6 +2563,7 @@ export class BattleScene extends Phaser.Scene {
   private playDeath() {
     if (this.dying || this.done) return;
     this.dying = true;
+    music.play(null); // the result's jingle comes next
     this.tweens.timeScale = 1;
     const battle = session.battle!;
     const won = battle.result.winner === 0;
@@ -2788,11 +2801,12 @@ export class BattleScene extends Phaser.Scene {
       saveRun(run);
     }
     if (!deathPlayed) {
+      music.play(null);
       voice.stop();
       sfx.play('death', won ? 0.8 : 1);
       this.endLines();
     }
-    this.time.delayedCall(450, () => sfx.play(won ? 'win' : 'lose'));
+    this.time.delayedCall(450, () => music.sting(won ? 'roundWon' : 'roundLost'));
 
     const shade = this.add.graphics().setDepth(80);
     shade.fillStyle(0x000000, 0.7).fillRect(0, 0, W, H);
@@ -2951,6 +2965,7 @@ export class BattleScene extends Phaser.Scene {
     if (replay) leave = replay.exit;
     else {
       const over = isOver(run);
+      if (run.wins >= WINS_TO_WIN) music.prefetch('victory'); // the results screen plays it
       leave = {
         label: over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round',
         // Always pass data: Phaser reuses a scene's last start data otherwise (an old run's history).

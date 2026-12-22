@@ -15,6 +15,7 @@ import { installCloudSave } from './game/cloudSave';
 import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
 import { loadArenaArt } from './ui/arenaView';
+import { installMusic } from './audio/music';
 import { installFrameRate } from './ui/frameRate';
 import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
 import { arena3dEnabled } from './arena3d/settings';
@@ -60,6 +61,7 @@ void loadFonts().then(() => {
   } as Phaser.Types.Core.GameConfig);
   installFrameRate(game);
   installRightClickRotate(game);
+  game.events.once('ready', () => installMusic(game));
 
   // Placeholder item art (SVG -> textures); items show their emoji until it is ready.
   loadItemArt(game);

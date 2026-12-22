@@ -14,6 +14,7 @@ import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
+import { music } from '../audio/music';
 import { searraBattle, searraDue, searraTier } from '../game/searraEvent';
 import { searraArrival } from '../ui/searraArrival';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
@@ -130,10 +131,13 @@ export class EndScene extends Phaser.Scene {
         finishDaily(run);
         stardustPaid += Math.max(0, stardust() - before);
       }
-      sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
       // One arrival per screen: Doom first, Searra the run after (searraDue checks).
       this.searraPending = !this.doomPending && searraDue(run);
+      // The run's tune plays on the results (create), after Doom's or Searra's fight when one of them turns up.
+      music.rewind('victory');
+      music.rewind('lost');
+      if (this.doomPending || this.searraPending) sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       return;
     }
     if (data?.past) {
@@ -150,6 +154,8 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
+    const tune = this.doomPending || this.searraPending ? null : this.viewing?.wins >= WINS_TO_WIN ? 'victory' : 'lost';
+    music.play(this.loadingId || this.past ? 'menu' : tune);
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {
