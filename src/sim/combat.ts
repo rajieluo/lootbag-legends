@@ -420,6 +420,8 @@ interface FighterRt extends FighterStats {
   instantOrbital: boolean;
   /** Spare Parts Kit (Tilly): Overwind's part count and mana per pickup. */
   spareParts: { parts: number; mana: number } | null;
+  /** Tilly: how much of her shield Bolt brought home; it lasts only while he is with her (Fetch! or Overwind takes what is left). */
+  boltShield: number;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Runic Snare until this time (-1 = not holding). */
@@ -700,6 +702,7 @@ function buildFighter(f: FighterInput): FighterRt {
     fieldShot: null,
     instantOrbital: items.some((i) => !!i.def.instantOrbital),
     spareParts: items.find((i) => i.def.spareParts)?.def.spareParts ?? null,
+    boltShield: 0,
     orbital: null,
     orbitalHoldUntil: -1,
     dragonUntil: -1,
@@ -1816,6 +1819,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const landed = ((amount * 100) / (100 + stat)) * (f.chargeReduce ? 1 - f.chargeReduce.amount : 1);
     const fromShield = Math.min(f.shield, landed);
     f.shield -= fromShield;
+    // Hits wear down Bolt's shield first (it is the one that can be taken away).
+    if (f.boltShield > 0) f.boltShield = Math.max(0, f.boltShield - fromShield);
     const hpLost = landed - fromShield;
     f.hp -= hpLost;
     me.mitigated += amount - landed;
@@ -2148,6 +2153,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     checkSaves((1 - side) as Side, t);
     checkSaves(side, t);
   };
+  // Bolt leaves her side (Fetch! or Overwind): whatever is left of the shield he brought goes with him (Roger, Dec 22).
+  const dropBoltShield = (f: FighterRt) => {
+    const gone = Math.min(f.boltShield, f.shield);
+    f.shield -= gone;
+    f.boltShield = 0;
+  };
   const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
     !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
   /** Send Bolt running home to Tilly (bringing `shield`, if any). */
@@ -2214,6 +2225,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         const sh = fetchShield(f);
         if (sh > 0) {
           addShield(f, sh);
+          f.boltShield += sh;
           events.push({ t, kind: 'shield', side, uid: -1, amount: sh });
         }
         events.push({ t, kind: 'bolt', side, what: 'home', x: Math.round(pet.x), y: Math.round(pet.y) });
@@ -2270,6 +2282,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         pet.run = null;
         if (run.shield && f.hp > 0) {
           addShield(f, run.shield);
+          f.boltShield += run.shield;
           events.push({ t, kind: 'shield', side, uid: -1, amount: run.shield });
         }
         events.push({ t, kind: 'bolt', side, what: 'home', x: Math.round(pet.x), y: Math.round(pet.y) });
@@ -2458,6 +2471,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         events.push({ t, kind: 'bolt', side, what: 'recall', x: Math.round(pet.x), y: Math.round(pet.y) });
         return;
       }
+      dropBoltShield(f);
       pet.spot = fetchSpot(pet.x, pet.y, foe, fe.past);
       pet.mode = 'run';
       pet.run = { to: 'spot', x: pet.spot.x, y: pet.spot.y, speed: fe.speed, fetch: { land, knock: fe.knock, past: fe.past, hit: false } };
@@ -2965,6 +2979,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
             const r = ult.scatter[0] + rng.next() * (ult.scatter[1] - ult.scatter[0]);
             return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
           });
+          dropBoltShield(f);
           pet.mode = 'broken';
           pet.run = null;
           pet.spot = null;
