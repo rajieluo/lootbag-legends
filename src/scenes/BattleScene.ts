@@ -5,7 +5,7 @@ import { BOARD_H, BOARD_W, size, type Board } from '../game/grid';
 import { drawItem } from '../ui/itemView';
 import { artKey } from '../ui/artTextures';
 import { SKILL_ICON, scalingTag, showSkillInfo, ultTrigger, upgradedLabel } from '../ui/skillInfo';
-import { WINS_TO_WIN, applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
+import { applyResult, isOver, saveRun, winStreak, type BattleSetup } from '../game/run';
 import type { Replay } from '../game/replay';
 import { sendReplay } from '../ui/replayShare';
 import { isSaved, replayId, saveReplay } from '../game/savedReplays';
@@ -22,7 +22,7 @@ import { ARENA, FATIGUE_START, FIRE_CELL, PART_REACH, FIRE_COLS, FIRE_ROWS, TICK
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
-import { fatigueMood, fightMood, music } from '../audio/music';
+import { bagMood, fatigueMood, fightMood, music, nextFromResult } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
@@ -236,9 +236,10 @@ export class BattleScene extends Phaser.Scene {
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
     voice.preloadMoments(this.champs.map((c) => c.id), ['win', 'ko']);
     music.sting(fightMood(this.round));
-    if (battle.result.duration > FATIGUE_START) music.prefetch(fatigueMood(this.round));
-    music.prefetch('roundWon');
-    music.prefetch('roundLost');
+    music.next({
+      ready: [battle.result.winner === 0 ? 'roundWon' : 'roundLost', ...(battle.result.duration > FATIGUE_START ? [fatigueMood(this.round)] : [])],
+      later: [replay ? 'menu' : bagMood(this.round + 1)],
+    });
 
     if (replay) {
       // Replay: clearly marked, so it never reads as a live fight.
@@ -3099,7 +3100,11 @@ export class BattleScene extends Phaser.Scene {
       sfx.play('death', won ? 0.8 : 1);
       this.endLines();
     }
-    this.time.delayedCall(450, () => music.sting(won ? 'roundWon' : 'roundLost'));
+    this.time.delayedCall(450, () => {
+      music.sting(won ? 'roundWon' : 'roundLost');
+      // A replay of the fight just played goes back to its run; any other goes to the menu.
+      music.next({ ready: [run && (!replay || replay.runId === run.runId) ? nextFromResult(run) : 'menu'] });
+    });
 
     const shade = this.add.graphics().setDepth(80);
     shade.fillStyle(0x000000, 0.7).fillRect(0, 0, W, H);
@@ -3258,7 +3263,6 @@ export class BattleScene extends Phaser.Scene {
     if (replay) leave = replay.exit;
     else {
       const over = isOver(run);
-      if (run.wins >= WINS_TO_WIN) music.prefetch('victory'); // the results screen plays it
       leave = {
         label: over ? 'See results' : tutorialOver(run) ? 'Finish tutorial' : 'Next round',
         // Always pass data: Phaser reuses a scene's last start data otherwise (an old run's history).

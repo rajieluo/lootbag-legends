@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { LEAD, SCENE_MOOD, TRACKS, bagMood, fatigueMood, fightMood } from '../src/audio/music';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sfx } from '../src/audio/sfx';
+import { LEAD, SCENE_MOOD, TRACKS, bagMood, fatigueMood, fightMood, music, nextFromBag, nextFromResult } from '../src/audio/music';
 
 const files = import.meta.glob('../public/music/*.m4a', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const sources = import.meta.glob(['../src/main.ts', '../src/scenes/*.ts'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -39,5 +40,55 @@ describe('music', () => {
     const keys = classes.map((c) => /super\('(\w+)'\)/.exec(sources[`../src/scenes/${c}.ts`])![1]);
     expect(keys.length).toBeGreaterThan(5);
     expect(keys.filter((k) => !(k in SCENE_MOOD))).toEqual(['battle', 'end']);
+  });
+});
+
+describe('getting the next screen\'s music ready', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('knows what comes after each screen', () => {
+    expect(nextFromBag(6).ready).toEqual(['fight2']);
+    expect(nextFromResult({ wins: 3, lives: 2, round: 7 })).toBe('bagEarly');
+    expect(nextFromResult({ wins: 3, lives: 2, round: 8 })).toBe('bagLate');
+    expect(nextFromResult({ wins: 10, lives: 2, round: 12 })).toBe('victory');
+    expect(nextFromResult({ wins: 3, lives: 0, round: 8 })).toBe('lost');
+  });
+
+  it('downloads each file once, decodes only what plays next, and plays it without loading again', async () => {
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    const fetched: string[] = [];
+    vi.stubGlobal('document', { baseURI: 'http://x/' });
+    vi.stubGlobal('fetch', async (url: URL) => { fetched.push(url.pathname.replace('/music/', '')); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; });
+    const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+    const node = () => ({ gain: param(), connect: (n: unknown) => n, start: vi.fn(), stop() {} });
+    const sources: ReturnType<typeof node>[] = [];
+    const ctx = {
+      currentTime: 0, destination: {}, createGain: node,
+      createBufferSource: () => { const n = node(); sources.push(n); return n; },
+      decodeAudioData: vi.fn(async () => ({})),
+    };
+    let open = false; // no tap yet
+    vi.spyOn(sfx, 'context', 'get').mockImplementation(() => (open ? ctx as unknown as AudioContext : null));
+    vi.spyOn(sfx, 'keepAwake').mockImplementation(() => {});
+
+    music.play('menu');
+    music.next({ ready: ['bagEarly'], later: ['fight1'] });
+    await settle();
+    expect(fetched).toEqual(['menu.m4a', 'bag-early.m4a', 'fight-1.m4a']);
+    expect(ctx.decodeAudioData).not.toHaveBeenCalled();
+
+    open = true;
+    sfx.onLevel!();
+    await settle();
+    expect(sources).toHaveLength(1);
+    expect(ctx.decodeAudioData).toHaveBeenCalledTimes(2); // the menu's and the bag screen's
+
+    music.play('bagEarly');
+    music.next({ ready: ['fight1'] });
+    await settle();
+    expect(sources).toHaveLength(2);
+    expect(ctx.decodeAudioData).toHaveBeenCalledTimes(3); // only the fight's is new
+    expect(fetched).toHaveLength(3);
+    music.play(null);
   });
 });
