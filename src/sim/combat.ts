@@ -1979,6 +1979,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const d = f.radius + f.champ.pet!.orbit;
     return [f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d];
   };
+  /** Where Bolt runs when parked: a circle of radius park around his Fetch! spot (kept inside the walls), at angle `ang`. */
+  const parkPoint = (f: FighterRt, ang: number): [number, number] => {
+    const pet = f.pet!, r = f.champ.pet!.park, m = PET_R + 4;
+    return [Math.min(ARENA.w - m, Math.max(m, pet.spot!.x + Math.cos(ang) * r)), Math.min(ARENA.h - m, Math.max(m, pet.spot!.y + Math.sin(ang) * r))];
+  };
   /** Is the enemy's body within `r` of Bolt (he is in one piece)? */
   const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
     !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
@@ -2046,10 +2051,18 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         [pet.x, pet.y] = petHome(f, pet.ang);
         continue;
       }
+      // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
+      if (pet.mode === 'park' && pet.spot) {
+        pet.ang += 2 * Math.PI * pd.spin * TICK;
+        [pet.x, pet.y] = parkPoint(f, pet.ang);
+        continue;
+      }
       if (pet.mode === 'park' || !pet.run) continue;
       const run = pet.run;
       if (run.to === 'foe') { run.x = foe.x; run.y = foe.y; }
       if (run.to === 'home') [run.x, run.y] = petHome(f, Math.atan2(pet.y - f.y, pet.x - f.x));
+      // Out to his spot: he heads for the nearest point of his circle around it.
+      if (run.to === 'spot' && pet.spot) [run.x, run.y] = parkPoint(f, Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x));
       const x0 = pet.x, y0 = pet.y;
       const dx = run.x - pet.x, dy = run.y - pet.y;
       const d = Math.hypot(dx, dy);
@@ -2084,6 +2097,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         runBack(f);
       } else if (run.to === 'spot') {
         pet.mode = 'park';
+        if (pet.spot) pet.ang = Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x);
         pet.run = null;
       } else {
         pet.mode = 'orbit';

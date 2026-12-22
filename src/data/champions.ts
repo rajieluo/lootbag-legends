@@ -630,11 +630,11 @@ export const TILLY: ChampionDef = {
   baseArmor: 16,
   baseMr: 20,
   mana: { start: 25, regen: 6, max: 100 },
-  pet: { orbit: 34, spin: 0.5, speed: 420, wind: 4, lunge: { speed: 650, base: 8, ap: 0.25 }, bend: 40, bendAmp: 0.25 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, wind: 4, park: 55, lunge: { speed: 650, base: 8, ap: 0.25 }, bend: 40, bendAmp: 0.25 },
   skills: [
     {
       name: 'Fetch!',
-      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and stays there. Cast again to call him home: he shields Tilly for 10 + 20% AP when he gets back.',
+      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. Cast again to call him home: he shields Tilly for 10 + 20% AP when he gets back.',
       cost: 25,
       cooldown: 6,
       range: 300,

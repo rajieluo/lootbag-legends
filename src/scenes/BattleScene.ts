@@ -872,7 +872,7 @@ export class BattleScene extends Phaser.Scene {
       const p = this.screen([x, y]);
       const foe = this.ballPos((1 - side) as Side);
       const moving = nb && Math.hypot(nb[0] - bx, nb[1] - by) > 3;
-      const ang = state >= 2 && moving ? Math.atan2(nb![1] - by, nb![0] - bx) : Math.atan2(foe.y - p.y, foe.x - p.x);
+      const ang = state >= 1 && moving ? Math.atan2(nb![1] - by, nb![0] - bx) : Math.atan2(foe.y - p.y, foe.x - p.x);
       const windMax = this.champs[side as Side].pet?.wind ?? 4;
       this.drawDog(g, p.x, p.y, ang, side as Side, state, wind / windMax, tt);
     }
@@ -892,9 +892,10 @@ export class BattleScene extends Phaser.Scene {
     const S = 1.25;
     const c = Math.cos(ang), sn = Math.sin(ang);
     const P = (fx: number, fy: number) => [x + (c * fx - sn * fy) * S, y + (sn * fx + c * fy) * S] as const;
-    const run = state >= 2;
-    // Running: a speed streak behind him; lunging: hot orange.
-    if (run) {
+    // Parked, he runs circles round his spot (Roger, Dec 22), so he trots then too.
+    const run = state >= 1;
+    // Running out, home or at the enemy: a speed streak behind him; lunging: hot orange.
+    if (state >= 2) {
       const [tx, ty] = P(-30, 0);
       g.lineStyle(10, state === 3 ? 0xfb923c : 0xfcd34d, 0.25).lineBetween(tx, ty, x, y);
     }
@@ -941,8 +942,6 @@ export class BattleScene extends Phaser.Scene {
       const on = w < Math.round(wound * n);
       g.fillStyle(on ? 0xfcd34d : 0x3b2f12, on ? 1 : 0.7).fillCircle(x - (n - 1) * 4 + w * 8, y - 20 * S, 2.6);
     }
-    // parked: a little flag-like ring under him so it reads as "staying here"
-    if (state === 1) g.lineStyle(2, SIDE_COLOR[side], 0.55).strokeCircle(x, y + 2, 20 * S);
   }
 
   // ---------- Searra's fire ----------

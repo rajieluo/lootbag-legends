@@ -655,11 +655,13 @@ export interface ChampionDef {
    * Bolt (Tilly): a clockwork dog, a second body in the arena that is never targeted and never blocks. He circles her at
    * `orbit` units from her edge, `spin` turns per second. Wind-Up: each of her basic attacks that lands winds him one notch;
    * at `wind` notches he lunges at the enemy at `lunge.speed` for lunge.base + lunge.ap × AP magic damage, bounces off and runs
-   * back (to his parked spot if Fetch! left him out). Gear Toss: a gear whose path passes within `bend` of him (and is
+   * back (to his parked spot if Fetch! left him out, where he runs circles of radius `park`). Gear Toss: a gear whose path passes within `bend` of him (and is
    * headed roughly toward the enemy) bends off him toward the enemy for `bendAmp` more damage.
    */
   pet?: {
     orbit: number; spin: number; speed: number; wind: number;
+    /** Parked after Fetch!: he runs circles of this radius around his spot. */
+    park: number;
     lunge: { speed: number; base: number; ap: number };
     bend: number; bendAmp: number;
   };
