@@ -547,6 +547,8 @@ export interface UltOverwindDef {
   rebuild: number;
   perPart: number;
   /** If Rattle is ready too, it goes first and the burst follows this many seconds later (Roger, Dec 22). */
+  /** Each Wind-Up notch Bolt holds adds this much to the burst (0.15 = +15% per notch); the burst uses them all up (Roger, Dec 22). */
+  perWind: number;
   afterRattle: number;
 }
 

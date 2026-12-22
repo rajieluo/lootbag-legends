@@ -41,7 +41,8 @@ describe('Tilly Cogsworth and Bolt', () => {
       if (home) {
         // Recalled first, unless Tilly walked into his circle and picked him up.
         const recalled = ev.some((e) => e.what === 'recall' && e.t <= home.t);
-        const spot = r.snapshots.filter((s) => s.t <= home.t).at(-2);
+        const before = r.snapshots.filter((s) => s.t <= home.t);
+        const spot = before[before.length - 2];
         if (!recalled) expect(spot?.pets?.find((p) => p[2] === 0)?.[3]).toBe(1);
         if (r.events.some((e) => e.kind === 'shield' && e.side === 0 && e.t === home.t)) shields++;
       }

@@ -451,6 +451,8 @@ interface PetRt {
   parkedAt: number;
   /** When Rattle last went off (Overwind waits a beat after it). */
   rattledAt: number;
+  /** Has lunged since he last filled up (he stays fully wound, for Overwind, until it uses the notches up). */
+  lunged: boolean;
   /** Where a run is headed: a fixed spot (Fetch!), back home to Tilly, or at the enemy (Wind-Up lunge). */
   run: {
     to: 'spot' | 'home' | 'foe';
@@ -686,7 +688,7 @@ function buildFighter(f: FighterInput): FighterRt {
     pitchAmp: Math.max(0, ...items.map((i) => i.def.pitchAmp ?? 0)),
     pitchReady: false,
     markThr: 0,
-    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, mode: 'orbit', run: null, spot: null, wind: 0, rebuildAt: -1, parts: [] } : null,
+    pet: champ.pet ? { x: 0, y: 0, ang: 0, parkedAt: 0, rattledAt: -99, lunged: false, mode: 'orbit', run: null, spot: null, wind: 0, rebuildAt: -1, parts: [] } : null,
     plants: [],
     // Worldtree Sapling: Photosynthesis needs less charge (Unique: the biggest cut applies).
     ultCost: champ.ult.charge * (1 - Math.max(0, ...items.map((i) => i.def.plant?.ultDiscount ?? 0))),
@@ -2055,6 +2057,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           pet.parts = [];
           pet.spot = null;
           pet.wind = 0;
+          pet.lunged = false;
           pet.ang = Math.atan2(foe.y - f.y, foe.x - f.x);
           [pet.x, pet.y] = petHome(f, pet.ang);
           events.push({ t, kind: 'bolt', side, what: 'rebuilt', x: Math.round(pet.x), y: Math.round(pet.y) });
@@ -2062,8 +2065,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         continue;
       }
       // Fully wound: lunge at the enemy from wherever he is (circling her or parked).
-      if (pet.wind >= pd.wind && (pet.mode === 'orbit' || pet.mode === 'park') && f.hp > 0 && foe.hp > 0 && t > foe.veilUntil) {
-        pet.wind = 0;
+      // Fully wound: one lunge, and he stays wound (the notches power Overwind, which uses them up).
+      if (pet.wind >= pd.wind && !pet.lunged && (pet.mode === 'orbit' || pet.mode === 'park') && f.hp > 0 && foe.hp > 0 && t > foe.veilUntil) {
+        pet.lunged = true;
         pet.mode = 'run';
         pet.run = { to: 'foe', x: foe.x, y: foe.y, speed: pd.lunge.speed };
         events.push({ t, kind: 'bolt', side, what: 'lunge', x: Math.round(pet.x), y: Math.round(pet.y) });
@@ -2766,7 +2770,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           events.push({ t, kind: 'bolt', side, what: 'burst', x: Math.round(pet.x), y: Math.round(pet.y) });
           if (foe.hp > 0 && Math.hypot(foe.x - pet.x, foe.y - pet.y) - foe.radius <= ult.radius) {
             const crit = ultCrit(f);
-            const dmg = Math.round((ult.damage.base + ult.damage.ap * f.ap) * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
+            // Each Wind-Up notch he holds makes the burst bigger.
+            const wound = 1 + ult.perWind * pet.wind;
+            const dmg = Math.round((ult.damage.base + ult.damage.ap * f.ap) * wound * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
             const { blocked } = takeDamage(foe, dmg, t, true, 'ult');
             events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic: true, skill: ult.name });
             reflectThorns(side, t);
@@ -2784,6 +2790,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           pet.run = null;
           pet.spot = null;
           pet.wind = 0;
+          pet.lunged = false;
           pet.rebuildAt = t + ult.rebuild;
         }
       } else if (ult.kind === 'bloom') {

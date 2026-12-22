@@ -624,8 +624,8 @@ export const TILLY: ChampionDef = {
   body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
   icon: '⚙️',
   auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: 'gear' },
-  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and winds up with each of her basic attacks. Fully wound, he lunges at the enemy, bounces off and runs back. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
-  ultimate: 'Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.',
+  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and winds up a notch with each of her basic attacks, up to 4. Fully wound, he lunges at the enemy once and stays wound; every notch makes Overwind hit harder. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
+  ultimate: 'Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts, +25% damage per Wind-Up notch, and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.',
   armorMult: 1,
   baseArmor: 16,
   baseMr: 20,
@@ -656,7 +656,7 @@ export const TILLY: ChampionDef = {
   ],
   ult: {
     kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
-    damage: { base: 30, ap: 0.7 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
+    damage: { base: 12, ap: 0.3 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, perWind: 0.25, afterRattle: 0.4,
   },
   starter: ['sparkcaster_wand', 'garnet_shard'],
 };
