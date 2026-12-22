@@ -416,6 +416,8 @@ interface FighterRt extends FighterStats {
   /** Doomsday Array: Orbital Laser leaves burning ground. */
   /** Doomsday Array: Orbital Laser strikes at once (no countdown, no wait for a Runic Snare). */
   instantOrbital: boolean;
+  /** Spare Parts Kit (Tilly): Overwind's part count and mana per pickup. */
+  spareParts: { parts: number; mana: number } | null;
   /** Orbital Laser: the target circle while it counts down. */
   orbital: { x: number; y: number; start: number; lockAt: number; r: number } | null;
   /** Orbital Laser: holding a full charge for the next Runic Snare until this time (-1 = not holding). */
@@ -694,6 +696,7 @@ function buildFighter(f: FighterInput): FighterRt {
     up: new Set(champ.upgrades ? (f.board.upgrades ?? []).filter((u) => u === 'a1' || u === 'a2' || u === 'ult') : []),
     fieldShot: null,
     instantOrbital: items.some((i) => !!i.def.instantOrbital),
+    spareParts: items.find((i) => i.def.spareParts)?.def.spareParts ?? null,
     orbital: null,
     orbitalHoldUntil: -1,
     dragonUntil: -1,
@@ -2174,6 +2177,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           if (f.hp <= 0 || Math.hypot(p.x - f.x, p.y - f.y) > f.radius + PART_REACH) continue;
           pet.parts = pet.parts.filter((q) => q !== p);
           if (ult.kind === 'overwind') pet.rebuildAt -= ult.perPart;
+          if (f.spareParts) f.mana = Math.min(f.champ.mana.max, f.mana + f.spareParts.mana);
           events.push({ t, kind: 'bolt', side, what: 'part', x: Math.round(p.x), y: Math.round(p.y) });
         }
         if (t >= pet.rebuildAt - 1e-9) {
@@ -2948,8 +2952,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
           }
           // Parts fly out at even-ish angles from the burst, each a random distance away, kept inside the arena.
           const m = 30, a0 = rng.next() * 2 * Math.PI;
-          pet.parts = Array.from({ length: ult.parts }, (_, n) => {
-            const a = a0 + ((n + 0.25 + rng.next() * 0.5) / ult.parts) * 2 * Math.PI;
+          const count = f.spareParts?.parts ?? ult.parts;
+          pet.parts = Array.from({ length: count }, (_, n) => {
+            const a = a0 + ((n + 0.25 + rng.next() * 0.5) / count) * 2 * Math.PI;
             const r = ult.scatter[0] + rng.next() * (ult.scatter[1] - ult.scatter[0]);
             return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
           });

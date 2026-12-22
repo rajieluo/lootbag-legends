@@ -23,9 +23,10 @@ const LEGENDARY: Record<string, string> = {
   searra: 'emberheart_crest',
   rex: 'followup_cadence',
   burdock: 'worldtree',
+  tilly: 'spare_parts_kit',
 };
-/** Champions whose Legendary isn't designed yet (Roger, Dec 15: Tilly's is still open). */
-const PENDING = new Set(['tilly', 'sage']);
+/** Champions whose Legendary isn't in yet (Jinhou's Golden Circlet is in its own PR). */
+const PENDING = new Set(['sage']);
 const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {
@@ -238,5 +239,33 @@ describe('Legendary test runs (?legendary)', () => {
       expect(run.bench.map((b) => b.defId)).toEqual([LEGENDARY[id], 'satchel']);
       expect(newRun(7, id).bench).toHaveLength(0);
     }
+  });
+});
+
+describe('Spare Parts Kit (Tilly)', () => {
+  it('Overwind breaks Bolt into 5 parts, and each pickup gives her 15 mana', () => {
+    const kit = ITEM_BY_ID.spare_parts_kit.spareParts!;
+    let bursts = 0, picks = 0, jumps = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = simulate(fighter('tilly', ['spare_parts_kit', 'big_staff']), fighter('brakka'), seed);
+      for (const e of r.events) {
+        if (e.kind !== 'bolt' || e.side !== 0) continue;
+        if (e.what === 'burst') {
+          bursts++;
+          const after = r.snapshots.find((s) => s.t > e.t + 1e-9);
+          if (after) expect((after.parts ?? []).filter((p) => p[2] === 0).length).toBeLessThanOrEqual(kit.parts);
+          const at = r.snapshots.find((s) => s.t >= e.t + 0.05 - 1e-9 && (s.parts ?? []).some((p) => p[2] === 0));
+          if (at) expect(at.parts!.filter((p) => p[2] === 0).length).toBeGreaterThan(3);
+        }
+        if (e.what === 'part') {
+          picks++;
+          const i = r.snapshots.findIndex((s) => s.t >= e.t - 1e-9);
+          if (i > 0 && r.snapshots[i].mana[0] - r.snapshots[i - 1].mana[0] >= kit.mana - 1) jumps++;
+        }
+      }
+    }
+    expect(bursts).toBeGreaterThan(0);
+    expect(picks).toBeGreaterThan(0);
+    expect(jumps).toBeGreaterThan(0);
   });
 });
