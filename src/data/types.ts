@@ -121,6 +121,8 @@ export interface ItemDef {
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
   /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
+  /** Legendary (Tilly, Roger Dec 22): Overwind scatters `parts` parts instead of the ult's count, and each one she picks up gives `mana` mana. */
+  spareParts?: { parts: number; mana: number };
   /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Runic Snare. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */

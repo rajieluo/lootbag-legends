@@ -91,10 +91,22 @@ export const msToNextDay = (now = Date.now()) => DAY_MS - (now % DAY_MS);
 export const prevDay = (day: string) => dayKey(Date.parse(day) - DAY_MS);
 
 /**
- * Champions a daily can use: released ones that nobody has to unlock first (so not Hektor, whom each
- * player unlocks through Doom). The same list on every device, so everyone gets the same champion.
+ * First day the daily's champion can be one that players still have to unlock (Roger, Dec 22): Hektor and Searra.
+ * Everyone plays them that day; it doesn't unlock them for normal runs. Earlier days keep the old rotation, so
+ * their leaderboards still verify. If this ships later than the date, move it to the day after the deploy.
  */
-export const dailyChampions = () => CHAMPION_LIST.filter((c) => isReleased(c.id) && !(c.id in UNLOCK_CODES)).map((c) => c.id);
+export const DAILY_LOCKED_FROM = '2026-12-24';
+/**
+ * The champion rotations, written out so that releasing a champion can't change the schedule of days already
+ * played. To add a newly released one, start a new list with its own first day, as DAILY_LOCKED_FROM does.
+ * Never an unreleased champion: the daily shows its champion to everyone (Roger, Dec 22).
+ */
+const ROTATION_V1 = ['brakka', 'lyra', 'pebble', 'wren', 'kesh', 'fizzwick', 'varro'];
+const ROTATION_V2 = [...ROTATION_V1, 'hektor', 'searra'];
+/** Champions the daily rotates through on `day`. The same list on every device, so everyone gets the same champion. */
+export const dailyChampions = (day = dayKey()): string[] => (day >= DAILY_LOCKED_FROM ? ROTATION_V2 : ROTATION_V1);
+/** Champions a daily's opponents may play: released ones that nobody has to unlock first (no Hektor before Doom). */
+export const dailyFoeChampions = () => CHAMPION_LIST.filter((c) => isReleased(c.id) && !(c.id in UNLOCK_CODES)).map((c) => c.id);
 
 export interface Daily extends DailyTag {
   number: number;
@@ -108,9 +120,11 @@ export interface Daily extends DailyTag {
  */
 export function dailyFor(day = dayKey()): Daily {
   const number = dailyNumber(day);
-  const champs = dailyChampions();
-  const n = Math.max(0, number - 1);
-  const championId = champs[(n * step(champs.length)) % champs.length] ?? 'brakka';
+  const champs = dailyChampions(day);
+  // The rotation with locked champions starts on Hektor.
+  const locked = day >= DAILY_LOCKED_FROM;
+  const n = Math.max(0, locked ? number - dailyNumber(DAILY_LOCKED_FROM) : number - 1);
+  const championId = champs[((locked ? champs.indexOf('hektor') : 0) + n * step(champs.length)) % champs.length] ?? 'brakka';
   return { day, number, seed: hashSeed('daily', day), championId: CHAMPIONS[championId] ? championId : 'brakka', twist: twistFor(day) };
 }
 
@@ -168,7 +182,7 @@ export function slamParts(championId: string): string[] {
 }
 
 /** Champions daily bots may play: the same fixed list on every device (never this device's unlocks). */
-export const dailyCanFace = (championId: string) => dailyChampions().includes(championId);
+export const dailyCanFace = (championId: string) => dailyFoeChampions().includes(championId);
 
 /** "4h 12m" until the next challenge. */
 export function untilNext(now = Date.now()): string {

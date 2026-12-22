@@ -1783,6 +1783,20 @@ var ITEMS = [
     stats: { hp: 40, armor: 20 },
     circlet: { maxClones: 5 }
   },
+  {
+    kind: "item",
+    id: "spare_parts_kit",
+    name: "Spare Parts Kit",
+    rarity: "Legendary",
+    w: 2,
+    h: 3,
+    tags: ["Magic"],
+    icon: "\u{1F9F0}",
+    champion: "tilly",
+    desc: "+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Unique.",
+    stats: { ap: 40, haste: 10 },
+    spareParts: { parts: 5, mana: 20 }
+  },
   // Big bases (2x4)
   {
     kind: "item",
