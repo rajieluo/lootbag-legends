@@ -3,6 +3,7 @@ import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } fr
 import { TWIST_BY_ID, dailyFor, untilNext } from '../game/daily';
 import { dailyStreak, loadDailyRun, resultFor } from '../game/dailyStore';
 import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
+import { SEARRA_ID, searraRunsLeft } from '../game/searraEvent';
 import { loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { loadChallengeRun } from '../game/run';
 import { accounts } from '../game/accounts';
@@ -14,12 +15,17 @@ import { loadPastRuns } from '../game/runHistory';
 import { session } from '../game/session';
 import { ghosts } from '../game/ghosts';
 import { C, FONT_DISPLAY, H, INK, W, button, text } from '../ui/theme';
+import { arena3dEnabled } from '../arena3d/settings';
+import { wornBy } from '../game/wardrobe';
+import { champion3dHero, champion3dStill } from '../ui/champion3d';
 import { glow, nightBackground, panel, panelTexture } from '../ui/paint';
+import { openCosmetics } from '../ui/cosmeticsNav';
 import { icon, type IconName } from '../ui/icons';
 import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
 import { volumeSlider } from '../ui/soundButton';
-import { sfx } from '../audio/sfx';
+import { showFightSettings } from '../ui/fightSettings';
+import { sfx, voice } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
 import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
@@ -33,11 +39,11 @@ import { replayCodeFromUrl } from '../game/replayLink';
 import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
-import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
+import { seasonView } from '../game/seasonPass';
+import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
-import { championBorder } from '../data/masteryCosmetics';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
 let sharedPending = shareCodeFromUrl();
@@ -54,7 +60,7 @@ let challengeLinkHandled = false;
 const EDGE = 24, GAP = 12, ROW1_Y = 56, SLIDER_W = 170, FULL = W - 2 * EDGE;
 const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
 const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT + 26;
-const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1008;
+const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1001, NAV_H = 84, FIGHTS_Y = 1077;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
 
@@ -137,12 +143,13 @@ export class MenuScene extends Phaser.Scene {
     this.runButtons();
     this.navRow();
 
-    // Footer, from the bottom: Ko-fi link, ghost pool line, then the test-mode note if any.
-    if (TEST_LEGENDARY) text(this, W / 2, H - 102, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    // Footer, from the bottom: Ko-fi link, ghost pool line (or the test-mode note), then the fight settings.
+    if (TEST_LEGENDARY) text(this, W / 2, H - 70, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
+    this.fightSettingsButton();
     this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
-    const poolText = text(this, W / 2, H - 70, '', 17, INK.dim).setOrigin(0.5);
+    const poolText = text(this, W / 2, H - 70, '', 17, INK.dim).setOrigin(0.5).setVisible(!TEST_LEGENDARY);
     const showPool = () => {
       if (!poolText.active) return;
       const before = poolText.text;
@@ -158,6 +165,16 @@ export class MenuScene extends Phaser.Scene {
     // Re-check while the pool loads. A plain timer, not a scene timer: those keep the game loop drawing
     // 30 frames a second until they finish (ui/frameRate.ts); this only wakes it when the line changes.
     for (let i = 1; i <= 10; i++) setTimeout(showPool, i * 1000);
+  }
+
+  /** 3D fights or the classic ball view, and the battery saver (Roger, Dec 21: moved here from the Outfits screen). */
+  private fightSettingsButton() {
+    button(this, W / 2, FIGHTS_Y + this.below, 260, 44, `⚙ 3D fights: ${arena3dEnabled() ? 'ON' : 'OFF'}`, () => {
+      this.sheet = showFightSettings(this, () => {
+        this.sheet = undefined;
+        if (this.syncPending) this.scene.restart();
+      });
+    }, { size: 20 });
   }
 
   /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */
@@ -197,20 +214,28 @@ export class MenuScene extends Phaser.Scene {
       const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
       const x = W / 2 + (col - (inRow - 1) / 2) * step, y = ROSTER_Y + row * ROSTER_PITCH;
       this.rosterAt[c.id] = { x, y, d };
-      champIcon(this, x, y, c.id, d);
+      const face = champIcon(this, x, y, c.id, d);
+      if (arena3dEnabled()) champion3dStill(this, face.root, d, c.id, wornBy(c.id));
+      // The champion's own mastery frame (Roger, Dec 21) round its roster portrait.
+      frameImage(this, x, y, d * 0.9, ownFrame(c.id, this.mastery));
       // Mastery level (Roger, Dec 12): a small crest on the lower right once the champion has any XP.
-      // Mastery 10 (Roger, Dec 12): the champion's own border round its roster portrait.
-      if (champMastery(this.mastery, c.id).level >= MAX_LEVEL) frameImage(this, x, y, d * 0.9, championBorder(c.id));
       if (this.mastery.xp[c.id]) masteryCrest(this, x + d * 0.36, y + d * 0.36, champMastery(this.mastery, c.id), Math.round(d * 0.2));
       // Dev-unlocked, not released yet: a small tag on the portrait's lower edge.
       if (!isReleased(c.id)) text(this, x, y + d / 2 - 6, 'DEV', 12, '#fbbf24', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
       this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true })
-        .on('pointerup', () => { if (c.id !== this.picked) { sfx.play('click'); this.pick(c.id); } });
+        .on('pointerup', () => {
+          if (c.id === this.picked) return;
+          sfx.play('click');
+          this.pick(c.id);
+          // Pick line (Roger, Dec 17), only on a tap, so opening the menu stays quiet.
+          voice.preloadMoments(this.champs.map((ch) => ch.id), ['pick']);
+          voice.moment(c.id, 'pick', { interrupt: true });
+        });
     });
-    locked.forEach((_c, j) => {
+    locked.forEach((c, j) => {
       const i = this.champs.length + j;
       const row = i < perRow ? 0 : 1, col = row ? i - perRow : i, inRow = row ? n - perRow : perRow;
-      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step);
+      this.lockedSlot(W / 2 + (col - (inRow - 1) / 2) * step, ROSTER_Y + row * ROSTER_PITCH, d, step, c.id);
     });
     // A second row pushes the buttons below it down.
     this.below = (rows - 1) * ROSTER_PITCH;
@@ -286,10 +311,11 @@ export class MenuScene extends Phaser.Scene {
    * Cosmetics with your Stardust (Roger, Dec 12).
    */
   private navRow() {
-    // How to play joined this row when the daily card took its place (Roger, Dec 12): five across.
-    const third = (FULL - 4 * GAP) / 5;
+    // How to play joined this row when the daily card took its place (Roger, Dec 12), and the season with the 3D
+    // port: six across.
+    const third = (FULL - 5 * GAP) / 6;
     const nav = (i: number, name: IconName, label: string, onClick: () => void, count = 0) => {
-      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, 96, label, onClick, { size: 17 });
+      const b = button(this, EDGE + third / 2 + i * (third + GAP), NAV_Y + this.below, third, NAV_H, label, onClick, { size: 15 });
       b.label.setFontStyle('bold').setY(22);
       b.add(icon(this, 0, -18, name, 30));
       if (count) {
@@ -313,7 +339,7 @@ export class MenuScene extends Phaser.Scene {
     nav(3, 'film', 'Replays', () => showSavedReplays(this), loadSavedReplays().length);
     // Cosmetics: the Stardust balance sits where the other buttons have their icon; a dot when a look was just given.
     const cs = loadCosmetics();
-    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, 96, 'Cosmetics', () => this.scene.start('cosmetics'), { size: 17 });
+    const b = button(this, EDGE + third / 2 + 4 * (third + GAP), NAV_Y + this.below, third, NAV_H, 'Cosmetics', () => openCosmetics(this, this.picked), { size: 15 });
     b.label.setFontStyle('bold').setY(22);
     const bal = text(this, 0, -18, String(cs.stardust), 22, INK.gold, { fontStyle: 'bold' }).setOrigin(0.5);
     const star = icon(this, 0, -18, 'stardust', 24, 0xbfa8ff);
@@ -321,9 +347,16 @@ export class MenuScene extends Phaser.Scene {
     star.setX(14 - bal.width / 2 - 16);
     b.add([star, bal]);
     if (cs.unseen.length) {
-      const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -96 / 2 + 14, 7);
+      const dot = this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -NAV_H / 2 + 14, 7);
       b.add(dot);
     }
+    // The season: its pass tier where the other buttons have their icon; a dot when a reward is waiting.
+    const sv = seasonView();
+    const sb = button(this, EDGE + third / 2 + 5 * (third + GAP), NAV_Y + this.below, third, NAV_H, 'Season', () => this.scene.start('season'), { size: 15 });
+    sb.label.setFontStyle('bold').setY(22);
+    if (sv.season) sb.add(text(this, 0, -18, `Tier ${sv.tier}`, 19, `#${sv.season.color2.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
+    else sb.add(icon(this, 0, -18, 'chart', 30));
+    if (sv.waiting || (sv.season && !sv.seen)) sb.add(this.add.graphics().fillStyle(0xf87171, 1).fillCircle(third / 2 - 14, -NAV_H / 2 + 14, 7));
     if (takeReopenReplays()) this.time.delayedCall(0, () => showSavedReplays(this));
   }
 
@@ -470,19 +503,24 @@ export class MenuScene extends Phaser.Scene {
   /**
    * A champion this player hasn't unlocked (Roger, Dec 5): Hektor waits behind a lock until Doom arrives at the end of
    * any finished run. No portrait, so who it is stays a surprise until the reveal; tapping it gives the hint.
+   * Searra (Roger, Dec 21) waits the same way until her arrival after the third run; her slot glows like embers.
    */
-  private lockedSlot(x: number, y: number, d: number, step: number) {
+  private lockedSlot(x: number, y: number, d: number, step: number, id: string) {
+    const her = id === SEARRA_ID, left = her ? searraRunsLeft() : 0;
+    const hint = !her ? 'Someone is watching your runs… finish one to find out who.'
+      : left > 1 ? `Something stirs in the embers… finish ${left} more runs to wake it.` : 'Something stirs in the embers… finish a run to wake it.';
+    const ink = her ? '#fdba74' : '#fca5a5';
     const g = this.add.graphics();
-    g.fillStyle(0x1a0c14, 1).fillCircle(x, y, d / 2);
-    g.lineStyle(2, 0xef4444, 0.75).strokeCircle(x, y, d / 2);
+    g.fillStyle(her ? 0x1c0f08 : 0x1a0c14, 1).fillCircle(x, y, d / 2);
+    g.lineStyle(2, her ? 0xfb923c : 0xef4444, 0.75).strokeCircle(x, y, d / 2);
     text(this, x, y - 2, '🔒', Math.round(d * 0.36)).setOrigin(0.5);
-    text(this, x, y + d / 2 - 6, '???', 13, '#fca5a5', { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
+    text(this, x, y + d / 2 - 6, '???', 13, ink, { fontStyle: 'bold', stroke: '#120f26', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(5);
     let tip: Phaser.GameObjects.Text | undefined;
     this.add.zone(x, y, step, ROSTER_PITCH).setInteractive({ useHandCursor: true }).on('pointerup', () => {
       sfx.play('deny');
       tip?.destroy();
-      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, 'Someone is watching your runs… finish one to find out who.', 19, '#fca5a5',
-        { fontStyle: 'bold', backgroundColor: '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
+      const t = fitWidth(text(this, W / 2, y - d / 2 - 30, hint, 19, ink,
+        { fontStyle: 'bold', backgroundColor: her ? '#2a1608' : '#2a0f14', padding: { x: 14, y: 8 } }).setOrigin(0.5).setDepth(60), W - 40);
       tip = t;
       this.tweens.add({ targets: t, alpha: 0, delay: 1800, duration: 400, onComplete: () => t.destroy() });
       wakeRendering();
@@ -511,8 +549,11 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.fillStyle(0x120f26, 1).fillCircle(px, py, PORTRAIT / 2 + 5);
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(px, py, PORTRAIT / 2 + 5);
-    root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, champIcon(this, px, py, c.id, PORTRAIT).root]);
-    // Equipped frame (cosmetics), else the champion's mastery 10 border: a little over the portrait's edge, so it fits the card.
+    const face = champIcon(this, px, py, c.id, PORTRAIT);
+    root.add([panel(this, EDGE, HERO_Y, FULL, HERO_H), glow(this, px, py, PORTRAIT / 2 + 34), ring, face.root]);
+    // In 3D mode (Roger, Dec 21) the champion's model, in its outfit, takes the portrait's place and turns once round.
+    if (arena3dEnabled()) champion3dHero(this, face.root, PORTRAIT, c.id, wornBy(c.id));
+    // The frame this champion wears (shop or its own mastery frame): a little over the portrait's edge, so it fits the card.
     const frame = frameImage(this, px, py, PORTRAIT * 0.84, portraitFrame(c.id, this.mastery));
     if (frame) root.add(frame);
     let y = HERO_Y + 40;
@@ -561,7 +602,7 @@ export class MenuScene extends Phaser.Scene {
     const ring = this.add.graphics();
     ring.lineStyle(2.5, 0xe8c170, 1).strokeCircle(pcx, pcy, pd / 2 + 4);
     body.add([ring, champIcon(this, pcx, pcy, c.id, pd).root]);
-    const border = champMastery(this.mastery, c.id).level >= MAX_LEVEL ? frameImage(this, pcx, pcy, pd * 0.9, championBorder(c.id)) : null;
+    const border = frameImage(this, pcx, pcy, pd * 0.9, ownFrame(c.id, this.mastery));
     if (border) body.add(border);
     const hx = X + pd + 22, hw = IW - pd - 22 - 50;
     body.add(fitWidth(text(this, hx, y + 2, c.name.toUpperCase(), 34, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1 }), hw));

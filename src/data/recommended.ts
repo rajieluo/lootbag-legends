@@ -33,8 +33,8 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
       { stat: 'hp', why: 'More HP means a bigger max HP shield, and he lasts long enough to taunt again.' },
       { stat: 'ad', why: 'Shield Bash and his basic attacks hit harder, so taunted enemies take real damage.' },
     ],
-    item: 'angels_bargain',
-    why: 'Attack damage and armor in one item, and the revive gives Brakka a second taunt cycle.',
+    item: 'colossus_maul',
+    why: 'Attack damage and a big chunk of HP, and Crushing Blow adds max HP damage and a stun to his sword swings.',
   },
   lyra: {
     stats: [
@@ -93,20 +93,21 @@ export const RECOMMENDED: Record<string, RecommendedBuild> = {
   hektor: {
     stats: [
       { stat: 'ap', why: 'Doom Laser, its fire wall, Orbital Laser and his zaps all scale with AP.' },
-      { stat: 'haste', why: 'More Slow Fields means more Orbital Laser hits and more beams lined up on the enemy.' },
+      { stat: 'haste', why: 'More Runic Snares means more Orbital Laser hits and more beams lined up on the enemy.' },
       { stat: 'manaRegen', why: 'Mana spent charges Orbital Laser, and his skills need it to keep the zones coming.' },
     ],
     item: 'wizards_overhat',
-    why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Field Shot and Orbital Laser.',
+    why: 'His core item: lots of AP, and bonus magic damage on every beam, fire wall, Snare Shot and Orbital Laser.',
   },
+  // Roger, Dec 21: a tanky mage. Sorrowveil; AP, then HP, then resists.
   searra: {
     stats: [
       { stat: 'ap', why: 'Fireblast, Flame Wave, her burn, Gorge and Fury Wing all scale with AP.' },
-      { stat: 'hp', why: 'She fights up close, and her burn and healing win the long fights she wants.' },
-      { stat: 'manaRegen', why: 'More casts set more of the arena on fire and fill Dragonborn sooner.' },
+      { stat: 'hp', why: 'She fights up close and wants long fights: the more of the floor burns, the more she heals.' },
+      { stat: 'armor', why: 'Armor and magic resist keep her standing in her fire while it does the work.' },
     ],
-    item: 'gloomfire_staff',
-    why: 'Her core item: AP for every flame, plus the HP to stay in the fight while the fire spreads.',
+    item: 'sorrowveil',
+    why: 'A second burn on every skill, and the HP to stand in the fire while the floor fills with it.',
   },
   rex: {
     stats: [

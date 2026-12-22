@@ -11,7 +11,7 @@ import { ghostRoundProblem } from './ghostCheck';
 import { cleanBoard, type DailyEntry, type GhostRun } from './ghosts';
 import { SAVINGS_MAX, START_LIVES, WINS_TO_WIN, replayDailyFight } from './run';
 import type { Board } from './grid';
-import { ORCHARD_APPLES, headStartItem, slamParts, type Daily } from './daily';
+import { ORCHARD_APPLES, headStartItem, slamParts, streakBounty, type Daily } from './daily';
 
 /** Better entries first: more wins, then more lives left, then whoever finished first. */
 export const compareEntries = (a: DailyEntry, b: DailyEntry) => b.wins - a.wins || b.lives - a.lives || a.createdAt - b.createdAt;
@@ -42,8 +42,8 @@ const combinesIn = (id: string): number => {
  */
 function twistGold(d: Daily, round: number, board: Board): number {
   if (d.twist === 'rich') return 6;
-  // Bounty: a streak bonus of 1, 2, 3, ... at most, if every fight so far was won.
-  if (d.twist === 'bounty') return ((round - 1) * round) / 2;
+  // Bounty: a streak bonus of 1, 2, 3, ... at most, if every fight so far was won (flat +2 a win before streak gold).
+  if (d.twist === 'bounty') return streakBounty(d.day) ? ((round - 1) * round) / 2 : 2 * (round - 1);
   if (d.twist === 'bags') return priceOf('satchel');
   if (d.twist === 'savings') return SAVINGS_MAX * (round - 1);
   if (d.twist === 'orchard') return ORCHARD_APPLES * priceOf('apple');

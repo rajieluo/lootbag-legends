@@ -108,7 +108,7 @@ export function fireball(g: G, x: number, y: number, ang: number, t: number, n: 
   }
 }
 
-/** Hektor's Field Shot: a spinning cyan core in two orbiting arcs, dragging a crackle of lightning. */
+/** Hektor's Snare Shot: a spinning cyan core in two orbiting arcs, dragging a crackle of lightning. */
 export function fieldShot(g: G, x: number, y: number, ang: number, t: number) {
   const at = frame(x, y, ang);
   g.fillStyle(0x22d3ee, 0.2 + 0.1 * Math.sin(t * 25)).fillCircle(x, y, 24);

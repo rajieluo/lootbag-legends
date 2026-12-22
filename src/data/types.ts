@@ -48,6 +48,8 @@ export interface ItemDef {
   stats?: Stats;
   /** Overrides the rarity price (big bases and finished items). */
   price?: number;
+  /** Overrides the sell value (normally half the price, rounded down). */
+  sell?: number;
   /** Your basic attacks crit for this multiplier instead of 1.75x. */
   critMult?: number;
   /** Healing from lifesteal above max HP becomes shield, up to this cap. */
@@ -117,7 +119,7 @@ export interface ItemDef {
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
   /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
-  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
+  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Runic Snare. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
   bladeSheath?: { max: number; swing: number; slash?: number };
@@ -258,7 +260,7 @@ export interface SkillDef {
    */
   beam?: { length: number; width: number; delay: number; spread: number; back: number; wall: { duration: number; base: number; ap: number } };
   /**
-   * Slow Field (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
+   * Runic Snare (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
    * `slow` slower; the first time a field catches it, the caster's next basic attack that lands adds `shot.base + shot.ap × AP` magic skill damage.
    * Upgraded: the first time the enemy steps in, it is pulled toward the field's centre at `pull` units/s for FIELD_PULL_TIME s (then it can walk out).
    */
@@ -268,8 +270,10 @@ export interface SkillDef {
   /**
    * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
    * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.
+   * `ultReach`: a wave still rolling when her ult fires travels this much farther (Roger: the ult's drive used to carry the
+   * enemy out of its path).
    */
-  flameWave?: { width: number; depth: number; speed: number; distance: number };
+  flameWave?: { width: number; depth: number; speed: number; distance: number; ultReach?: number };
   /**
    * Bite (Searra, dragon form): the next basic attack is a bite. It adds base + ap × AP magic skill damage, heals heal.base + heal.ap × AP
    * and sets a circle of `ignite` on fire under the enemy. Against a burning enemy: damage × burningDamage, healing × burningHeal.
@@ -420,7 +424,7 @@ export interface UltRecallDef {
 /**
  * Orbital-style (Hektor's Orbital Laser): a target circle of `radius` appears on the enemy and drifts after it at `follow`
  * units/s; after `lock` s a beam strikes the circle for base + ap × AP magic damage if the enemy's body is in it. If the
- * enemy is inside one of the caster's Slow Fields, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
+ * enemy is inside one of the caster's Runic Snares, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
  * Upgraded: the circle locks after `upgrade.lock` s and the strike leaves a fire pool (radius `radius`) for `upgrade.pool.duration` s
  * burning for pool.base + pool.ap × AP magic damage per second while the enemy touches it.
  */
@@ -436,8 +440,8 @@ export interface UltOrbitalDef {
   radius: number;
   damage: { base: number; ap: number };
   /**
-   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Slow Field and the next
-   * Slow Field is due within this many seconds, so the strike lands on a slowed enemy.
+   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Runic Snare and the next
+   * Runic Snare is due within this many seconds, so the strike lands on a slowed enemy.
    */
   waitForField?: number;
   /** Orbital+ (Roger Dec 5): every strike burns the ground underneath, a circle of `radius` for `duration` s, base + ap × AP magic damage per second. */
@@ -538,6 +542,8 @@ export interface ChampionDef {
   name: string;
   title: string;
   role: string;
+  /** Main damage type, for shop odds: off-type Rare/Epic damage items show up less (OFF_TYPE_WEIGHT in run.ts). Leave out for mixed damage (Pebble). */
+  damage?: 'physical' | 'magic';
   baseHp: number;
   hpPerRound: number;
   baseAd: number;
@@ -595,14 +601,15 @@ export interface ChampionDef {
    * one is upgraded too, and from round `ult` the ultimate. Picks are kept on the board (Board.upgrades), so ghosts fight with them.
    */
   upgrades?: { first: number; second: number; ult: number };
-  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
+  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Runic Snares takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
   /**
-   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy standing in her fire is
-   * checked every `tick` s and burns for `duration` s (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack).
+   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
+   * while standing in her fire (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack). Fury Wing's second
+   * stack lasts `breathDuration` s, and it too burns only in the fire.
    * She heals `heal` of her max HP per second while standing in it, and moves `slow` slower there (not in dragon form).
    */
-  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; duration: number; tick: number; heal: number; slow: number };
+  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; breathDuration: number; heal: number; slow: number };
   /** Searra's dragon-form skills, used in place of `skills` while her dragon ultimate lasts. */
   dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */

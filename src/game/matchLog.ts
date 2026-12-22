@@ -57,7 +57,10 @@ export interface MatchSide {
   taken: number; fatigue: number; mitigated: number; absorbed: number;
   /** Damage this side ignored while invulnerable (e.g. a revive's fall). */
   invulnerable: number;
-  healed: number; regen: number; lifesteal: number; potions: number; revive: number; shieldGained: number;
+  healed: number; regen: number; lifesteal: number;
+  /** Champion skills, passives, ultimates and plants. Missing in fights saved before Dec 21, 2026, which counted these under potions (Leechvine under lifesteal). */
+  abilityHeal?: number;
+  potions: number; revive: number; shieldGained: number;
   autos: number; crits: number; casts: number; stuns: number; ults: number; firstUlt: number | null;
 }
 
@@ -103,8 +106,8 @@ export function matchLog(setup: FightLike): MatchLog {
       physical: n(T.dealt.physical), magic: n(T.dealt.magic), biggest: s.biggest,
       taken: n(T.taken.enemy + T.taken.fatigue), fatigue: n(T.taken.fatigue), mitigated: n(T.mitigated), absorbed: n(T.absorbed),
       invulnerable: n(T.invulnerable ?? 0),
-      healed: n(T.healed.regen + T.healed.lifesteal + T.healed.items + T.healed.revive),
-      regen: n(T.healed.regen), lifesteal: n(T.healed.lifesteal), potions: n(T.healed.items), revive: n(T.healed.revive),
+      healed: n(T.healed.regen + T.healed.lifesteal + T.healed.abilities + T.healed.items + T.healed.revive),
+      regen: n(T.healed.regen), lifesteal: n(T.healed.lifesteal), abilityHeal: n(T.healed.abilities), potions: n(T.healed.items), revive: n(T.healed.revive),
       shieldGained: n(T.shieldGained),
       autos: s.autos, crits: s.crits, casts: s.casts, stuns: s.stuns,
       ults: s.ultTimes.length, firstUlt: s.ultTimes.length ? Math.round(s.ultTimes[0] * 10) / 10 : null,
@@ -129,7 +132,7 @@ export const MATCH_COLUMNS = [
   'opp_kind', 'opp_champion', 'opp_run_id', 'opp_wins', 'opp_lives', 'duration',
   ...(['me', 'opp'] as const).flatMap((p) => [
     'hp', 'max_hp', 'dealt', 'auto', 'skill', 'ult', 'thorns', 'physical', 'magic', 'biggest', 'taken', 'fatigue', 'mitigated',
-    'absorbed', 'invulnerable', 'healed', 'regen', 'lifesteal', 'potions', 'revive', 'shield_gained', 'autos', 'crits', 'casts', 'stuns', 'ults', 'first_ult',
+    'absorbed', 'invulnerable', 'healed', 'regen', 'lifesteal', 'ability_heal', 'potions', 'revive', 'shield_gained', 'autos', 'crits', 'casts', 'stuns', 'ults', 'first_ult',
   ].map((c) => `${p}_${c}`)),
   'items', 'opp_items', 'fought_at',
 ] as const;
@@ -144,13 +147,13 @@ export function matchRows(run: GhostRun): Record<string, Cell>[] {
   return rounds.map((r) => {
     const f = r.fight;
     const sideCols = (p: 'me' | 'opp', s?: MatchSide) => {
-      const v = (x: keyof MatchSide) => (s ? s[x] : null);
+      const v = (x: keyof MatchSide) => (s?.[x] ?? null);
       return {
         [`${p}_hp`]: v('hp'), [`${p}_max_hp`]: v('maxHp'), [`${p}_dealt`]: v('dealt'), [`${p}_auto`]: v('auto'),
         [`${p}_skill`]: v('skill'), [`${p}_ult`]: v('ult'), [`${p}_thorns`]: v('thorns'), [`${p}_physical`]: v('physical'),
         [`${p}_magic`]: v('magic'), [`${p}_biggest`]: v('biggest'), [`${p}_taken`]: v('taken'), [`${p}_fatigue`]: v('fatigue'), [`${p}_mitigated`]: v('mitigated'),
         [`${p}_absorbed`]: v('absorbed'), [`${p}_invulnerable`]: v('invulnerable'), [`${p}_healed`]: v('healed'), [`${p}_regen`]: v('regen'),
-        [`${p}_lifesteal`]: v('lifesteal'), [`${p}_potions`]: v('potions'), [`${p}_revive`]: v('revive'),
+        [`${p}_lifesteal`]: v('lifesteal'), [`${p}_ability_heal`]: v('abilityHeal'), [`${p}_potions`]: v('potions'), [`${p}_revive`]: v('revive'),
         [`${p}_shield_gained`]: v('shieldGained'), [`${p}_autos`]: v('autos'), [`${p}_crits`]: v('crits'), [`${p}_casts`]: v('casts'),
         [`${p}_stuns`]: v('stuns'), [`${p}_ults`]: v('ults'), [`${p}_first_ult`]: v('firstUlt'),
       };

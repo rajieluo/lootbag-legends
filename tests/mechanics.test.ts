@@ -18,7 +18,7 @@ describe('new mechanics', () => {
       const w = r.winner;
       const T = r.totals[w];
       const last = r.snapshots[r.snapshots.length - 1];
-      const healed = T!.healed.regen + T!.healed.lifesteal + T!.healed.items + T!.healed.revive;
+      const healed = T!.healed.regen + T!.healed.lifesteal + T!.healed.abilities + T!.healed.items + T!.healed.revive;
       const lost = T!.taken.enemy + T!.taken.fatigue - T!.absorbed - healed;
       expect(Math.abs(last.maxHp[w] - last.hp[w] - lost)).toBeLessThanOrEqual(1);
       if (w === 0) expect(T!.healed.regen).toBeGreaterThan(0);

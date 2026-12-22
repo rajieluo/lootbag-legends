@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { TWISTS, TWISTS_V2_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
+import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, TWISTS_V3_FROM, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
 import { dailyStreak, finishDaily, loadDailyRun, resultFor, startDaily } from '../src/game/dailyStore';
 import { compareEntries, dailyRunProblem, rankEntries } from '../src/game/dailyBoard';
 import { GhostPool, ghosts, type DailyEntry } from '../src/game/ghosts';
 import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, winGold, type RunState } from '../src/game/run';
 import { CHAMPIONS, RECIPES, craftCost } from '../src/data';
-import { ITEM_BY_ID, priceOf } from '../src/data';
+import { BAG_BY_ID, ITEM_BY_ID, priceOf } from '../src/data';
 import { recordRunStats } from '../src/game/playerStats';
 import { summarize } from '../src/game/runHistory';
 import '../src/game/dailyRewards';
@@ -52,7 +52,7 @@ describe('daily challenge', () => {
       prev = d;
     }
     // Every twist comes up within a cycle of the full rotation.
-    const seen = new Set(Array.from({ length: TWISTS.length }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V2_FROM) + i * 86_400_000)).twist));
+    const seen = new Set(Array.from({ length: TWISTS.length }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V3_FROM) + i * 86_400_000)).twist));
     expect(seen.size).toBe(TWISTS.length);
   });
 
@@ -60,6 +60,10 @@ describe('daily challenge', () => {
     const old = ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'].map((d) => dailyFor(d).twist);
     expect(old).toEqual(['bags', 'reroll', 'ahead', 'rich']);
     expect(dailyFor(TWISTS_V2_FROM).twist).toBe('headstart');
+    // Dec 16-23 keep the 12-twist schedule; the 13-twist one (with Fragile) starts on Bounty.
+    const v2 = Array.from({ length: 8 }, (_, i) => dailyFor(dayKey(Date.parse(TWISTS_V2_FROM) + i * 86_400_000)).twist);
+    expect(v2).toEqual(['headstart', 'slam', 'bounty', 'lucky', 'bags', 'savings', 'sale', 'reroll']);
+    expect(dailyFor(TWISTS_V3_FROM).twist).toBe('bounty');
   });
 
   it('gives every player the same shops and opponents', () => {
@@ -106,7 +110,13 @@ describe('daily challenge', () => {
   });
 
   it('applies Bounty (streak gold) and Fragile', () => {
-    const tw = (twist: TwistId) => newRun(1, 'brakka', { daily: { day: '2026-12-20', twist } });
+    const tw = (twist: TwistId, day = TWISTS_V3_FROM) => newRun(1, 'brakka', { daily: { day, twist } });
+    // Days before streak gold (Dec 18 drew Bounty) keep the flat 3 gold a win.
+    const old = tw('bounty', '2026-12-18');
+    old.history.push({ round: 1, won: true, enemy: 'x' }, { round: 2, won: true, enemy: 'x' });
+    expect(winGold(old)).toBe(3);
+    expect(twistText({ ...dailyFor('2026-12-18') })).toBe('Each win pays 3 gold instead of 1.');
+    expect(twistText({ ...dailyFor(TWISTS_V3_FROM) })).toContain('current streak');
     // Bounty: 1 bonus gold per win in the current streak, this win included; a loss resets it.
     const b = tw('bounty');
     const rec = (won: boolean) => b.history.push({ round: b.history.length + 1, won, enemy: 'x' });
@@ -180,13 +190,28 @@ describe('daily challenge', () => {
     expect(rares('lucky')).toBeGreaterThan(rares() * 1.4);
     // Orchard: 3 Apples in storage.
     expect(tw('orchard').bench.map((b) => b.defId)).toEqual(['apple', 'apple', 'apple']);
-    // Sale Day: 1 gold off, never under 1.
+    // Sale Day (Roger, Dec 16): 1 gold off items costing 4 or more; before Dec 17, 1 off everything, never under 1.
     const sale = tw('sale');
-    for (const o of sale.shop) if (o.defId) expect(shopPrice(sale, o.defId)).toBe(Math.max(1, priceOf(o.defId) - 1));
-    // Slamming: a combine drops a free part in storage; the same moves get the same part.
+    for (const id of ['apple', 'wooden_sword', 'ga_sword', 'satchel']) {
+      const p = priceOf(id);
+      expect(shopPrice(sale, id)).toBe(p >= SALE_MIN_PRICE ? p - 1 : p);
+      expect(shopPrice({ daily: { day: '2026-12-16', twist: 'sale' } }, id)).toBe(Math.max(1, p - 1));
+    }
+    // Bag Day: bag odds double only before Dec 17 (now just the free Satchel).
+    const bagOffers = (day: string, twist?: TwistId) => Array.from({ length: 200 }, (_, s) => {
+      const r = newRun(s, 'brakka', twist ? { daily: { day, twist } } : {});
+      return r.shop.filter((o) => o.defId && BAG_BY_ID[o.defId]).length;
+    }).reduce((a, b) => a + b, 0);
+    expect(bagOffers('2026-12-20', 'bags')).toBe(bagOffers('2026-12-20', 'rich'));
+    expect(bagOffers('2026-12-15', 'bags')).toBeGreaterThan(bagOffers('2026-12-15', 'rich') * 1.3);
+    // Slamming (Roger, Dec 17): every second combine drops a free part in storage; the same moves get the same part.
     const slam = () => {
       const r = tw('slam');
       const rec = RECIPES.find((x) => ITEM_BY_ID[x.a]?.rarity === 'Common' && ITEM_BY_ID[x.b]?.rarity === 'Common' && !ITEM_BY_ID[x.a].champion && !ITEM_BY_ID[x.b].champion)!;
+      r.bench = [{ uid: 800, defId: rec.a, rot: 0 }, { uid: 801, defId: rec.b, rot: 0 }];
+      const first = combineOnto(r, 800, 801);
+      expect(first.result).toBe(rec.result);
+      expect(first.bonus).toBeUndefined();
       r.bench = [{ uid: 900, defId: rec.a, rot: 0 }, { uid: 901, defId: rec.b, rot: 0 }];
       const res = combineOnto(r, 900, 901);
       expect(res.result).toBe(rec.result);
@@ -205,7 +230,7 @@ describe('daily challenge', () => {
 
   it('verifies honest runs on every twist', () => {
     // Pebble too: his Head Start item is a shop-only Rare, which round 1 can't normally have.
-    for (const [day, t] of [...TWISTS.map((t) => ['2026-12-20', t.id] as const), ['2026-12-22', 'headstart'] as const]) {
+    for (const [day, t] of [...TWISTS.map((t) => ['2026-12-20', t.id] as const), ['2026-12-22', 'headstart'] as const, ['2026-12-28', 'bounty'] as const]) {
       const d = { ...dailyFor(day), twist: t };
       for (let p = 0; p < 3; p++) {
         const run = newRun(d.seed, d.championId, { daily: d });
