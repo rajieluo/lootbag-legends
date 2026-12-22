@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { GhostPool, GAME_BUILD, restoreBoard, type GhostRun } from '../src/game/ghosts';
+import { GhostPool, GAME_BUILD, isLuckyStart, restoreBoard, type GhostRun } from '../src/game/ghosts';
 import { NAME_MAX, cleanName, nameProblem, safeName } from '../src/game/playerName';
 import { isOffensiveName } from '../src/game/nameFilter';
 import { applyResult, fight, newRun } from '../src/game/run';
 import { canPlaceItem } from '../src/game/grid';
+import { CHAMPIONS } from '../src/data';
 
 const ghostOf = (r: ReturnType<typeof newRun>, round: number, extra: Partial<GhostRun> = {}): GhostRun => ({
   v: 1, runId: `g-${round}-${Math.random()}`, championId: r.championId, source: 'player', build: 'test',
@@ -109,6 +110,40 @@ describe('ghosts (async PvP)', () => {
     expect(dropped).toContain('item_that_was_removed');
     expect(board.items.some((i) => i.defId === 'item_that_was_removed')).toBe(false);
     for (const it of board.items) expect(canPlaceItem(board, it, it.uid)).toBe(true);
+  });
+});
+
+describe('lucky starts (a purple item on round 1 or 2)', () => {
+  const withItem = (r: ReturnType<typeof newRun>, round: number, id: string) => {
+    const g = ghostOf(r, round);
+    g.rounds[String(round)].board.items.push({ uid: 99, defId: id, x: 0, y: 0, rot: 0 });
+    return g;
+  };
+
+  it('are never opponents; blues and later purples still are', () => {
+    const run = newRun(3);
+    for (const [round, id, faced] of [
+      [1, 'boundless_edge', false], [2, 'boundless_edge', false], [3, 'boundless_edge', true], [2, 'ga_sword', true],
+      [2, 'giants_belt', false], // an old id that now means the purple Titan's Girdle
+    ] as const) {
+      const pool = new GhostPool();
+      pool.add(withItem(run, round, id));
+      expect(pool.matchup({ ...newRun(8), round }).ghosts.length, `${id} r${round}`).toBe(faced ? 1 : 0);
+    }
+  });
+
+  it("keep the same run's later rounds in the pool", () => {
+    const run = newRun(3);
+    const g = withItem(run, 1, 'boundless_edge');
+    g.rounds['3'] = { ...structuredClone(g.rounds['1']), round: 3 };
+    const pool = new GhostPool();
+    pool.add(g);
+    expect(pool.matchup({ ...newRun(8), round: 1 }).ghosts).toEqual([]);
+    expect(pool.matchup({ ...newRun(8), round: 3 }).ghosts.map((r) => r.runId)).toEqual([g.runId]);
+  });
+
+  it('no champion starts with one', () => {
+    for (const id of Object.keys(CHAMPIONS)) expect(isLuckyStart(ghostOf(newRun(3, id), 1), 1), id).toBe(false);
   });
 });
 
