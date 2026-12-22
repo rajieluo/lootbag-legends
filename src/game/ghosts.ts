@@ -12,6 +12,7 @@
 import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
+import type { StartRule } from '../sim/combat';
 import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed } from './grid';
 import type { RoundRecord, RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
@@ -63,7 +64,7 @@ export interface GhostRun {
   /** Set when the run is shared (Roger, Dec 4): the opponent's board in the last fight, for short links. */
   final?: { enemyBoard: Board };
   /** Sent replays (Roger, Dec 5), by round: the opponent's board in that fight, for short replay links. */
-  replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
+  replays?: Record<string, { enemyBoard: Board; names?: [string, string]; startRule?: StartRule }>;
   /** Daily challenge runs (Roger, Dec 12): the day and twist. Never fought as ghosts; read for the day's leaderboard. */
   daily?: DailyTag;
 }
@@ -286,7 +287,7 @@ export class GhostPool {
    * link can replay it. Resolves true once saved to Supabase; false otherwise (the caller then makes
    * a link that carries everything). Runs from earlier visits are fetched first.
    */
-  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string]): Promise<boolean> {
+  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string], startRule?: StartRule): Promise<boolean> {
     if (this.backend.kind !== 'supabase') return false;
     let g = this.runs.get(runId);
     try {
@@ -298,7 +299,7 @@ export class GhostPool {
       if (!g || !g.rounds[String(round)]) return false;
       // Only this player's own runs can be written (the database checks the owner too).
       if (g.ownerId && this.backend.ownerId && g.ownerId !== this.backend.ownerId) return false;
-      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}) };
+      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}), ...(startRule ? { startRule } : {}) };
       await this.saving.get(runId);
       await this.backend.save(structuredClone(g));
       return true;

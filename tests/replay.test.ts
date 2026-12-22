@@ -109,11 +109,12 @@ describe('replay links', () => {
     for (const h of run.history) g.rounds[String(h.round)].fight = { opp: { kind: 'bot', champion: h.champions![1] }, duration: h.duration } as never;
     const rec = run.history[1];
     expect(replayFromGhost(g, rec.round)).toBeNull();
-    expect(await pool.storeReplay(run.runId!, rec.round, rec.enemyBoard!, ['Rog', 'Old Tomas'])).toBe(true);
+    expect(await pool.storeReplay(run.runId!, rec.round, rec.enemyBoard!, ['Rog', 'Old Tomas'], rec.startRule)).toBe(true);
     const stored = saved[saved.length - 1];
     const got = replayFromGhost(stored, rec.round)!;
     expect(got.playerName).toBe('Rog');
     expect(got.rec.enemy).toBe('Old Tomas');
+    expect(got.rec.startRule).toBe(rec.startRule);
     const a = replaySetup(rec, run.runId)!, b = replaySetup(got.rec, got.runId)!;
     expect(b.setup.result.duration).toBe(a.setup.result.duration);
     expect(b.outdated).toBe(false);
