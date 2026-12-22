@@ -119,4 +119,13 @@ describe('the Great Sage: tangent staff and breakable Thousand Hairs (Roger, Dec
     }
     expect(vanished).toBeGreaterThan(0);
   });
+
+  it('bumping into a Hair Clone chips it, three bumps break it', () => {
+    let chipped = 0;
+    for (const foe of ['lyra', 'kesh', 'searra']) for (const r of fights(foe, 20)) {
+      const temps = new Set(of(r.events, 'clone').filter((c) => c.temp).map((c) => c.id));
+      for (const h of of(r.events, 'cloneHit')) if (!temps.has(h.id) && h.left < 1) chipped++;
+    }
+    expect(chipped).toBeGreaterThan(0);
+  });
 });

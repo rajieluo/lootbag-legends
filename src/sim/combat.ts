@@ -1586,6 +1586,15 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       // Thousand Hairs (Roger, Dec 22): a clone the enemy touches bounces it back, then vanishes, so the ring can't trap it
       // (it isn't destroyed, so no Seventy-Two Changes).
       if (c.temp) removeClone(c, t, false);
+      else {
+        // Bumping into a clone chips it (Roger, Dec 22): enemies that can't sweep clones away still break them by walking into them.
+        const bump = F[c.side].champ.skills.find((k) => k.clone)?.clone?.bump ?? 0;
+        if (bump > 0) {
+          c.hp -= bump * c.maxHp;
+          events.push({ t, kind: 'cloneHit', side: c.side, id: c.id, x: Math.round(c.x), y: Math.round(c.y), amount: Math.round(bump * c.maxHp), left: round1(Math.max(0, c.hp / c.maxHp)) });
+          if (c.hp <= 1e-9) removeClone(c, t, true);
+        }
+      }
       const nx = d > 1e-6 ? dx / d : 0, ny = d > 1e-6 ? dy / d : -1;
       f.x += nx * overlap;
       f.y += ny * overlap;
