@@ -674,7 +674,7 @@ export interface ChampionDef {
     manaOnHit: number;
     /** Parked after Fetch!: he runs circles of this radius around his spot. */
     park: number;
-    /** Circling (her or his spot), he nips an enemy he runs into: magic damage, at most once per `every` s (Roger, Dec 22). */
+    /** Circling (her or his spot) or running home, he nips an enemy he runs into: magic damage, at most once per `every` s (Roger, Dec 22). */
     nip: { base: number; ap: number; every: number };
     bend: number; bendAmp: number;
   };

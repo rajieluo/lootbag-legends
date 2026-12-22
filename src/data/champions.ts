@@ -624,7 +624,7 @@ export const TILLY: ChampionDef = {
   body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
   icon: '⚙️',
   auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: 'gear' },
-  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
+  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, circling or running home, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
   ultimate: 'Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.',
   armorMult: 1,
   baseArmor: 16,

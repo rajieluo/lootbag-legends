@@ -2007,11 +2007,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
     const k = f.champ.skills[1];
     return !!k.rattle && canRattle(f.pet) && f.skillCd[1] <= 1e-9 && f.mana >= k.cost;
   };
-  // Circling (her or his spot), Bolt nips an enemy he runs into.
-  const nip = (side: Side, t: number) => {
+  // Circling (her or his spot) or running home, Bolt nips an enemy he runs into (`from`: where he was a tick ago, for a run).
+  const nip = (side: Side, t: number, from?: [number, number]) => {
     const f = F[side], pet = f.pet!, pd = f.champ.pet!, foe = F[1 - side];
     if (t < pet.nipAt - 1e-9 || foe.hp <= 0 || f.hp <= 0 || t <= foe.stasisUntil) return;
-    if (Math.hypot(foe.x - pet.x, foe.y - pet.y) > foe.radius + PET_R) return;
+    const touch = from
+      ? segmentHitsCircle(from[0], from[1], pet.x, pet.y, foe.x, foe.y, foe.radius + PET_R)
+      : Math.hypot(foe.x - pet.x, foe.y - pet.y) <= foe.radius + PET_R;
+    if (!touch) return;
     pet.nipAt = t + pd.nip.every;
     const dmg = Math.round((pd.nip.base + pd.nip.ap * f.ap) * magicMult(f, foe));
     const { blocked } = takeDamage(foe, dmg, t, true, 'skill');
@@ -2127,6 +2130,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         checkSaves((1 - side) as Side, t);
         checkSaves(side, t);
       }
+      // Running home through the enemy: a nip on the way (Roger, Dec 22).
+      if (run.to === 'home') nip(side, t, [x0, y0]);
       if (!arrived) continue;
       if (run.to === 'spot') {
         pet.mode = 'park';
