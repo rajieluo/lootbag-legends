@@ -304,9 +304,8 @@ export interface SkillDef {
     knock: { speed: number; duration: number };
     shield: { base: number; ap: number };
     rebuildCut: number;
-    /** Parked this long (s), he runs home on his own, shield and all; Rattle sends him home `afterRattle` s after its burst. */
+    /** Parked this long (s), he runs home on his own, shield and all (Roger, Dec 22: 4s, Rattle doesn't cut it short). */
     recallAfter: number;
-    afterRattle: number;
   };
   /**
    * Rattle (Tilly): a burst of `radius` around Bolt (wherever he is). Casts whenever Bolt is not mid-run, even with nobody near (Roger, Dec 22).

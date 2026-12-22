@@ -2064,7 +2064,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
         continue;
       }
       // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
-      // Parked long enough (or just after a Rattle): home on his own, with Fetch!'s shield (Roger, Dec 22: out and back a lot).
+      // Parked long enough: home on his own, with Fetch!'s shield (Roger, Dec 22: out and back a lot).
       if (pet.mode === 'park' && pet.spot && fetchSk?.fetch && t - pet.parkedAt >= fetchSk.fetch.recallAfter - 1e-9) {
         runHome(f, fetchShield(f));
         events.push({ t, kind: 'bolt', side, what: 'recall', x: Math.round(pet.x), y: Math.round(pet.y) });
@@ -2324,9 +2324,6 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number): Battle
       const pet = f.pet, rt = sk.rattle;
       events.push({ t, kind: 'bolt', side, what: 'rattle', x: Math.round(pet.x), y: Math.round(pet.y) });
       if (pet.mode === 'broken') return;
-      // Out at his spot, Rattle sends him home a beat after the burst.
-      const fe = f.champ.skills.find((k) => k.fetch)?.fetch;
-      if (pet.mode === 'park' && fe) pet.parkedAt = Math.min(pet.parkedAt, t - fe.recallAfter + fe.afterRattle);
       if (!nearPet(f, foe, rt.radius)) return;
       const guarded = t <= foe.stasisUntil;
       const shielded = Number.isFinite(foe.spellShieldCd) && t >= foe.spellShieldReadyAt && !guarded;

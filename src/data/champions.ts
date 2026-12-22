@@ -634,13 +634,13 @@ export const TILLY: ChampionDef = {
   skills: [
     {
       name: 'Fetch!',
-      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after Rattle or 2.5s, or when cast again, and shields Tilly for 10 + 20% AP.',
+      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 10 + 30% AP magic damage, and runs circles there. He comes home after 4s, or when cast again, and shields Tilly for 10 + 20% AP.',
       cost: 25,
       cooldown: 6,
       range: 300,
       fx: 'fetch',
       damage: { base: 10, ap: 0.3, magic: true },
-      fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 2.5, afterRattle: 0.3 },
+      fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 },
     },
     {
       name: 'Rattle',
