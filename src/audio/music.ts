@@ -11,7 +11,7 @@
 import { session } from '../game/session';
 import { sfx } from './sfx';
 
-export type Mood = 'menu' | 'bagEarly' | 'bagLate' | 'fight' | 'victory' | 'roundWon' | 'roundLost';
+export type Mood = 'menu' | 'bagEarly' | 'bagLate' | 'fight1' | 'fight2' | 'fight3' | 'fatigue1' | 'fatigue2' | 'victory' | 'roundWon' | 'roundLost';
 
 export interface Track {
   file: string;
@@ -23,16 +23,24 @@ export interface Track {
   fallback?: 'runWon' | 'win' | 'lose';
   /** Loudness against the other tracks (1 when left out). */
   gain?: number;
+  /** Seconds to fade in (FADE when left out). */
+  fadeIn?: number;
   /** Keeps its volume under voice lines: the fighters speak right over these. */
   noDuck?: boolean;
 }
+
+/** Fight songs start on their first beat, and lower than the rest so hits and skills stay clear over them. */
+const FIGHT = { gain: 0.7, fadeIn: 0.05 };
 
 export const TRACKS: Record<Mood, Track> = {
   menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
   bagEarly: { file: 'bag-early.m4a', loop: 41.53848073 }, // "Room for One More"
   bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
-  // Lower than the rest, so hits and skills stay clear over it.
-  fight: { file: 'fight.m4a', loop: 48, gain: 0.7 }, // "The Arena Roars"
+  fight1: { file: 'fight-1.m4a', loop: 29.09090703, ...FIGHT }, // "Last Stool Standing"
+  fight2: { file: 'fight-2.m4a', loop: 30.47619048, ...FIGHT }, // "Blades Drawn"
+  fight3: { file: 'fight-3.m4a', loop: 30, ...FIGHT }, // "The Highland Charge"
+  fatigue1: { file: 'fatigue-1.m4a', loop: 20.8695691, ...FIGHT }, // "Last Jig Standing"
+  fatigue2: { file: 'fatigue-2.m4a', loop: 20.57142857, ...FIGHT }, // "Clash of Champions"
   victory: { file: 'victory.m4a', loop: 30, once: true, fallback: 'runWon' }, // "Drinks on the House"
   roundWon: { file: 'round-won.m4a', loop: 3.37, once: true, fallback: 'win', noDuck: true },
   roundLost: { file: 'round-lost.m4a', loop: 3.8, once: true, fallback: 'lose', noDuck: true },
@@ -44,11 +52,14 @@ export const EARLY_ROUNDS = 7;
 /** The bag screen's music for a round; without a run (recipes opened from the menu) the menu music stays. */
 export const bagMood = (round = session.run?.round): Mood => (round === undefined ? 'menu' : round <= EARLY_ROUNDS ? 'bagEarly' : 'bagLate');
 
-/** Music by scene. `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
+/** A fight's song, a different one each round; and the one that takes over when fatigue starts. */
+export const fightMood = (round: number): Mood => (['fight1', 'fight2', 'fight3'] as const)[Math.max(0, round - 1) % 3];
+export const fatigueMood = (round: number): Mood => (['fatigue1', 'fatigue2'] as const)[Math.max(0, round - 1) % 2];
+
+/** Music by scene. `battle` picks for itself (by round, and again at fatigue). `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
 export const SCENE_MOOD: Record<string, Mood | null | (() => Mood)> = {
   menu: 'menu', index: 'menu', cosmetics: 'menu', outfits: 'menu', season: 'menu', daily: 'menu',
   shop: () => bagMood(), recipes: () => bagMood(),
-  battle: 'fight', // BattleScene stops it when the fight is decided
 };
 
 export const LEAD = 0.2;
@@ -90,7 +101,7 @@ class Music {
     delete this.position[mood];
   }
 
-  /** Play a `once` track from the start, even if it has played before. */
+  /** Play a track from its start, even if it has played before. */
   sting(mood: Mood) {
     this.rewind(mood);
     this.play(mood);
@@ -139,7 +150,7 @@ class Music {
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded. Decoded audio is big (about 20 MB), so it is not kept.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
-    const { loop, once, fallback, noDuck, gain: loudness = 1 } = TRACKS[mood];
+    const { loop, once, fallback, noDuck, gain: loudness = 1, fadeIn = FADE } = TRACKS[mood];
     if (!buf) {
       if (fallback) sfx.play(fallback);
       if (once) this.done.add(mood);
@@ -155,7 +166,7 @@ class Music {
     }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(loudness, ctx.currentTime + (once ? 0.02 : FADE));
+    gain.gain.linearRampToValueAtTime(loudness, ctx.currentTime + (once ? 0.02 : fadeIn));
     src.connect(gain).connect(noDuck ? this.bus! : this.duckGain!);
     src.start(0, once ? from : LEAD + from);
     const playing = { mood, src, gain, startedAt: ctx.currentTime - from };

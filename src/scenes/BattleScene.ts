@@ -18,11 +18,11 @@ import { session } from '../game/session';
 import { reviewStats } from '../game/matchLog';
 import * as fx2d from '../ui/abilityFx';
 import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeRing';
-import { ARENA, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
+import { ARENA, FATIGUE_START, FIRE_CELL, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
 import { sfx, voice, type Sfx } from '../audio/sfx';
-import { music } from '../audio/music';
+import { fatigueMood, fightMood, music } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
 import { champIcon, type ChampIcon } from '../ui/championView';
@@ -107,6 +107,8 @@ export class BattleScene extends Phaser.Scene {
   private done = false;
   /** In slow motion toward the killing blow, then playing the loser's death animation. */
   private slowmo = false;
+  /** Fatigue has started, and its music with it. */
+  private fatigued = false;
   /** The knockout and win lines were started (endLines). */
   private endLinesSaid = false;
   private dying = false;
@@ -207,6 +209,7 @@ export class BattleScene extends Phaser.Scene {
     this.nextEvent = 0;
     this.done = false;
     this.slowmo = false;
+    this.fatigued = false;
     this.endLinesSaid = false;
     this.dying = false;
     this.tweens.timeScale = 1;
@@ -229,6 +232,8 @@ export class BattleScene extends Phaser.Scene {
     this.champs = [CHAMPIONS[ids[0]] ?? CHAMPIONS.brakka, CHAMPIONS[ids[1]] ?? CHAMPIONS.brakka];
     voice.preload(this.champs.flatMap((c) => ULT_VOICE[c.id]?.lines ?? []));
     voice.preloadMoments(this.champs.map((c) => c.id), ['win', 'ko']);
+    music.sting(fightMood(this.round));
+    if (battle.result.duration > FATIGUE_START) music.prefetch(fatigueMood(this.round));
     music.prefetch('roundWon');
     music.prefetch('roundLost');
 
@@ -2503,6 +2508,10 @@ export class BattleScene extends Phaser.Scene {
     }
     if (!this.slowmo && battle.result.duration - this.elapsed <= SLOWMO_SIM) this.startSlowmo();
     this.elapsed = Math.min(battle.result.duration, this.elapsed + (delta / 1000) * (this.slowmo ? SLOWMO_RATE : this.speed));
+    if (!this.fatigued && this.elapsed >= FATIGUE_START) {
+      this.fatigued = true;
+      music.sting(fatigueMood(this.round));
+    }
     this.draw3d(delta);
     const events = battle.result.events;
     let shown = 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD, SCENE_MOOD, TRACKS, bagMood } from '../src/audio/music';
+import { LEAD, SCENE_MOOD, TRACKS, bagMood, fatigueMood, fightMood } from '../src/audio/music';
 
 const files = import.meta.glob('../public/music/*.m4a', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const sources = import.meta.glob(['../src/main.ts', '../src/scenes/*.ts'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -29,10 +29,15 @@ describe('music', () => {
     expect(bagMood(undefined)).toBe('menu');
   });
 
-  it('every scene has a mood, except the results screen, which picks its own', () => {
+  it('the fight songs take turns by round', () => {
+    expect([1, 2, 3, 4].map(fightMood)).toEqual(['fight1', 'fight2', 'fight3', 'fight1']);
+    expect([0, 1, 2, 3].map(fatigueMood)).toEqual(['fatigue1', 'fatigue1', 'fatigue2', 'fatigue1']);
+  });
+
+  it('every scene has a mood, except fights and the results screen, which pick their own', () => {
     const classes = /scene: \[([^\]]+)\]/.exec(sources['../src/main.ts'])![1].split(',').map((s) => s.trim());
     const keys = classes.map((c) => /super\('(\w+)'\)/.exec(sources[`../src/scenes/${c}.ts`])![1]);
     expect(keys.length).toBeGreaterThan(5);
-    expect(keys.filter((k) => !(k in SCENE_MOOD))).toEqual(['end']);
+    expect(keys.filter((k) => !(k in SCENE_MOOD))).toEqual(['battle', 'end']);
   });
 });
