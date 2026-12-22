@@ -40,7 +40,7 @@ import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
 import { seasonView } from '../game/seasonPass';
-import { MAX_LEVEL, champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, rewardFor, type MasteryState } from '../game/mastery';
+import { champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
@@ -470,14 +470,10 @@ export class MenuScene extends Phaser.Scene {
       : `${cs.fightWins} wins · ${cs.fightLosses} losses · ${top}`;
   }
 
-  /** Mastery for the details sheet: level, XP and what the next rewards are. */
+  /** Mastery for the details sheet: just the level and XP (Roger, Dec 22). */
   private masteryText(id: string): string {
     const m = champMastery(this.mastery, id);
-    const head = m.level >= MAX_LEVEL
-      ? `Level ${levelLabel(m)} · Master · ${xpLine(m)} to the next star (+${rewardFor(id, 11).stardust} Stardust)`
-      : `Level ${m.level} · ${xpLine(m)} to level ${m.level + 1}`;
-    const ladder = [3, 7, 10].map((l) => `${m.level >= l ? '✓' : `Lv ${l}`} ${rewardFor(id, l).label}`).join(' · ');
-    return `${head}\n${ladder}. Every level also pays Stardust. Earn XP from finished runs: 20 per win, 5 per loss, +100 for a 10-win run.`;
+    return `Level ${levelLabel(m)} · ${xpLine(m)}`;
   }
 
   /**
