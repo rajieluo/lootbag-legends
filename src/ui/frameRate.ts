@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
+import { batterySaver } from '../arena3d/settings';
 
 /**
  * Keeps the game from cooking phones.
  *
  * Phaser normally redraws the whole canvas on every display refresh (60 or 120 times a second), even on
  * screens where nothing moves. This module:
- *  - caps fights at 60 fps and every other screen at 30 fps;
+ *  - caps fights at 60 fps (30 with the battery saver on) and every other screen at 30 fps;
  *  - puts the game loop to sleep (no updates, no redraws) on the shop and menu screens, and on a paused fight
  *    or its results panel, once nothing is animating: no tweens, no timers, no camera effect, and no touch/mouse/key input for IDLE_MS;
  *  - wakes it straight away on any input, resize, tab return or newly loaded texture.
@@ -73,7 +74,7 @@ function afterFrame() {
   const fight = FIGHT_SCENES.has(key);
   const live = fight && (scene as { playing?: boolean }).playing !== false;
 
-  loop._limitRate = limitRate(fight ? FIGHT_FPS : SCREEN_FPS);
+  loop._limitRate = limitRate(fight && !batterySaver() ? FIGHT_FPS : SCREEN_FPS);
 
   if (key !== lastScene) {
     lastScene = key;

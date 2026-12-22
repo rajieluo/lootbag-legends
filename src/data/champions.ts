@@ -5,6 +5,7 @@ export const BRAKKA: ChampionDef = {
   name: 'Brakka',
   title: 'the Ironhide',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 105,
   hpPerRound: 10,
   baseAd: 5,
@@ -52,6 +53,7 @@ export const LYRA: ChampionDef = {
   name: 'Lyra Vex',
   title: 'the Starcaller',
   role: 'Mage',
+  damage: 'magic',
   baseHp: 92,
   hpPerRound: 10,
   baseAd: 4,
@@ -143,6 +145,7 @@ export const WREN: ChampionDef = {
   name: 'Wren Woodcrest',
   title: 'the Far-Sight',
   role: 'Marksman',
+  damage: 'physical',
   baseHp: 70,
   hpPerRound: 10,
   baseAd: 18,
@@ -190,6 +193,7 @@ export const KESH: ChampionDef = {
   name: 'Kesh',
   title: 'the Veilblade',
   role: 'Assassin',
+  damage: 'magic',
   baseHp: 90,
   hpPerRound: 10,
   baseAd: 7,
@@ -239,6 +243,7 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
+  damage: 'magic',
   baseHp: 110,
   hpPerRound: 10,
   baseAd: 9,
@@ -296,6 +301,7 @@ const VARRO: ChampionDef = {
   name: 'Varrie',
   title: 'the Hundred Blades',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 90, // was 95 (Roger, Dec 6: still strong after the swing lifesteal cut)
   hpPerRound: 10,
   baseAd: 5,
@@ -338,26 +344,27 @@ const VARRO: ChampionDef = {
 
 /**
  * Balance (Dec 4, scripts/hektor.ts vs bots, N=40), Roger: weak early, stronger once the upgrades land.
- * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
+ * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Snare Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
  * Sim: r1 46, r3 48, r5 56, r7 58, r9 53, r11 51, r13 42 (avg 51).
  */
 /**
  * Hektor Van Doom, the Doomcaller (Roger, Dec 3): ranged AP zone mage. Doom Laser lines up beams on the enemy's path,
- * Slow Field holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
- * one of Laser+, Field+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
+ * Runic Snare holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
+ * one of Laser+, Snare+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
  */
 export const HEKTOR: ChampionDef = {
   id: 'hektor',
   name: 'Hektor Van Doom',
   title: 'the Doomcaller',
   role: 'Mage',
+  damage: 'magic',
   baseHp: 90,
   hpPerRound: 10,
   baseAd: 4,
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire or Slow Fields take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
+  passive: 'Doom Mark: enemies in his fire or Runic Snares take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
   ultimate: 'Orbital Laser: a target locks onto the enemy and follows it, then a sky beam strikes after 1.5s for 30 + 30% AP magic damage.',
   armorMult: 1,
   apMult: 1,
@@ -378,9 +385,9 @@ export const HEKTOR: ChampionDef = {
       beam: { length: 260, width: 30, delay: 0.3, spread: Math.PI / 12, back: 40, wall: { duration: Infinity, base: 2, ap: 0.03 } },
     },
     {
-      name: 'Slow Field',
-      desc: 'Slow Field (20 mana, 6s cooldown): a field ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.',
-      upgradeDesc: 'Field+: the enemy is yanked to the centre the first time it steps in.',
+      name: 'Runic Snare',
+      desc: 'Runic Snare (20 mana, 6s cooldown): a rune circle ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.',
+      upgradeDesc: 'Snare+: the enemy is yanked to the centre the first time it steps in.',
       cost: 20,
       cooldown: 6,
       range: 280,
@@ -406,12 +413,16 @@ export const HEKTOR: ChampionDef = {
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
+ * Roger (Dec 16): a Flame Wave still rolling when Dragonborn fires travels 360 farther (the drive used to carry the enemy out of
+ * it). Waves cast just before the ult now land 59% (was 20%); bot sim 57% -> 61%.
+ * Roger (Dec 21): the burn stops as soon as the enemy leaves the fire (it lingered 1.5s). Bot sim N=30: 62% -> 54%.
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
   name: 'Searra',
   title: 'the Hearthwyrm',
   role: 'Fighter',
+  damage: 'magic',
   baseHp: 110, // was 105 (Roger, Dec 9: a little tankier)
   hpPerRound: 8,
   baseAd: 6,
@@ -419,7 +430,7 @@ export const SEARRA: ChampionDef = {
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: '🐉',
   auto: { look: 'claw' },
-  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
+  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies burn only while standing in it. She heals while standing in it, but moves at half speed there.',
   ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
@@ -446,7 +457,7 @@ export const SEARRA: ChampionDef = {
       range: 260,
       fx: 'flamewave',
       damage: { base: 8, ap: 0.25, magic: true },
-      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220, ultReach: 360 },
     },
   ],
   dragonSkills: [
@@ -471,7 +482,8 @@ export const SEARRA: ChampionDef = {
     },
   ],
   // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
-  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  // Only while the target stands in the fire (Roger, Dec 21; it used to linger 1.5s after leaving).
+  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, breathDuration: 1.5, heal: 0.01, slow: 0.5 },
   ult: {
     kind: 'dragon', name: 'Dragonborn', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
     damage: { base: 8, ap: 0.3 }, duration: 10, size: 1.3, walkTrail: 28, healOnBurn: 0.5,
@@ -495,6 +507,7 @@ export const REX: ChampionDef = {
   name: 'Rex Revenue',
   title: 'the Returner',
   role: 'Marksman',
+  damage: 'physical',
   baseHp: 72,
   hpPerRound: 8,
   baseAd: 16,
@@ -553,6 +566,7 @@ export const BURDOCK: ChampionDef = {
   name: 'Burdock',
   title: 'the Seedkeeper',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 104,
   hpPerRound: 7,
   baseAd: 9,

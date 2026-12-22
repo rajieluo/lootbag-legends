@@ -6,9 +6,10 @@
  * (e.g. "mastery:brakka:5", "daily:2026-12-12", "run:<runId>") and repeat calls with the same key do nothing,
  * so a reward can never be paid twice.
  */
-import { COSMETICS, cosmeticById, runStardust, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { COSMETICS, cosmeticById, cosmeticPrice, runStardust, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 
-const KEY = 'backpack-battler:cosmetics:v1';
+export const COSMETICS_KEY = 'backpack-battler:cosmetics:v1';
+const KEY = COSMETICS_KEY;
 /**
  * Run and daily grant keys kept to stop repeats. They are the bulk, and an old one can't come back
  * (a run or a day pays only when it ends), so old ones can go. Every other key (mastery, ...) is kept for good,
@@ -16,7 +17,7 @@ const KEY = 'backpack-battler:cosmetics:v1';
  */
 const MAX_KEYS = 400;
 const EPHEMERAL_KEY = /^(run|daily):/;
-const DEVICE_KEY = 'backpack-battler:device:v1';
+export const DEVICE_KEY = 'backpack-battler:device:v1';
 
 /**
  * A random id for this browser. Stardust earned and spent is counted per device, so two devices' wallets
@@ -44,7 +45,8 @@ export interface CosmeticState {
   /** When the equipped set last changed (ms), so the newer choice wins when two devices merge. */
   equippedAt: number;
   owned: string[];
-  equipped: Partial<Record<CosmeticType, string>>;
+  /** One id per kind (frame, trail, floor), and one per champion gear slot ("head:brakka", data/gear.ts). "frame:brakka": game/mastery.ts wearFrame(). */
+  equipped: Record<string, string | undefined>;
   /**
    * Owned floors added to the random floor rotation (Roger, Dec 15). Used when no floor is equipped; changes
    * with the equipped set (equippedAt) when two devices merge.
@@ -126,7 +128,7 @@ export function mergeCosmetics(local: CosmeticState, remote: CosmeticState): Cos
     equipped: { ...newer.equipped },
     floorPool: [...newer.floorPool],
     keys: trimKeys([...new Set([...local.keys, ...remote.keys])]),
-    unseen: local.unseen.filter((id) => owned.includes(id)),
+    unseen: local.unseen.filter((id) => owned.includes(id) || cosmeticById(id)?.style === 'mastery'), // mastery frames are earned, not owned
   });
 }
 
@@ -148,6 +150,14 @@ export function loadCosmetics(): CosmeticState {
   return emptyCosmetics();
 }
 
+/** Changes this device's wallet in one step (champion gear, lootbags and the season pass: game/wardrobe.ts). */
+export function updateCosmetics(change: (s: CosmeticState) => void): CosmeticState {
+  const s = loadCosmetics();
+  change(s);
+  save(settle(s));
+  return s;
+}
+
 /** Replaces this device's wallet (the player account's sync, cloudSave.ts). */
 export function storeCosmetics(s: CosmeticState) {
   save(settle(s));
@@ -167,6 +177,11 @@ function claim(s: CosmeticState, key: string | undefined): boolean {
   return true;
 }
 
+/** A grant made on this device, for the server wallet's queue (game/serverWallet.ts). */
+export type GrantEvent = { t: 'earn'; key?: string; n: number; reason: string } | { t: 'grant'; id: string; key?: string };
+let grantHook: ((e: GrantEvent) => void) | null = null;
+export const setGrantHook = (fn: typeof grantHook) => { grantHook = fn; };
+
 export const stardust = () => loadCosmetics().stardust;
 export const owns = (id: string) => loadCosmetics().owned.includes(id);
 
@@ -180,6 +195,7 @@ export function addStardust(n: number, reason: string, key?: string): number {
   const dev = deviceId();
   s.earnedBy[dev] = (s.earnedBy[dev] ?? 0) + amount;
   save(settle(s));
+  grantHook?.({ t: 'earn', key, n: amount, reason });
   if (typeof console !== 'undefined' && (import.meta as { env?: { DEV?: boolean } }).env?.DEV) console.debug(`[stardust] +${amount} ${reason}`);
   return s.stardust;
 }
@@ -192,6 +208,7 @@ export function grantCosmetic(id: string, key?: string): boolean {
   s.owned.push(id);
   s.unseen.push(id);
   save(s);
+  grantHook?.({ t: 'grant', id, key });
   return true;
 }
 
@@ -203,10 +220,11 @@ export function buy(id: string): BuyResult {
   if (!def) return 'unknown';
   const s = loadCosmetics();
   if (s.owned.includes(id)) return 'owned';
-  if (def.price === undefined) return 'not-for-sale';
-  if (s.stardust < def.price) return 'too-poor';
+  const price = cosmeticPrice(def);
+  if (price === undefined) return 'not-for-sale';
+  if (s.stardust < price) return 'too-poor';
   const dev = deviceId();
-  s.spentBy[dev] = (s.spentBy[dev] ?? 0) + def.price;
+  s.spentBy[dev] = (s.spentBy[dev] ?? 0) + price;
   s.owned.push(id);
   s.equipped[def.type] = id;
   // A bought floor also joins the random rotation, so taking it off later still shows it now and then.
@@ -262,11 +280,12 @@ export function pooledFloors(s = loadCosmetics()): CosmeticDef[] {
   return COSMETICS.filter((d) => d.type === 'floor' && s.floorPool.includes(d.id) && s.owned.includes(d.id));
 }
 
-/** Clears the "new" dots once the shop has been opened. */
-export function markSeen() {
+/** Clears the "new" dots of the cosmetics the player has been shown (`which`, by id). */
+export function markSeen(which: (id: string) => boolean = () => true) {
   const s = loadCosmetics();
-  if (!s.unseen.length) return;
-  s.unseen = [];
+  const left = s.unseen.filter((id) => !which(id));
+  if (left.length === s.unseen.length) return;
+  s.unseen = left;
   save(s);
 }
 

@@ -52,6 +52,8 @@ export function priceOf(id: string): number {
 }
 
 export function sellValue(id: string): number {
+  const d = getDef(id);
+  if (d.kind === 'item' && d.sell !== undefined) return d.sell;
   return Math.max(1, Math.floor(priceOf(id) / 2));
 }
 

@@ -1,5 +1,5 @@
 /**
- * Champion upgrades (Hektor, Roger Dec 3 / Dec 5): three upgrades, Laser+ (A1), Field+ (A2) and Orbital+ (ult). After
+ * Champion upgrades (Hektor, Roger Dec 3 / Dec 5): three upgrades, Laser+ (A1), Snare+ (A2) and Orbital+ (ult). After
  * rounds 4, 7 and 10 the player picks one of the upgrades they don't have yet, so by round 11 they have all three, in
  * the order they chose. Picks live on the board (Board.upgrades), so fights, ghost snapshots and history boards all carry them.
  */
@@ -27,7 +27,7 @@ export function upgradesFor(championId: string, round: number, order: readonly U
 }
 
 /**
- * The order a bot takes its upgrades: Laser+ (A1, more damage) first on a board with real AP, Field+ (A2, holds the
+ * The order a bot takes its upgrades: Laser+ (A1, more damage) first on a board with real AP, Snare+ (A2, holds the
  * enemy for basic attacks and the Orbital Laser) first on one built around AD, attack speed or defence. Orbital+ last.
  */
 export function botPickOrder(board: Board): Upgrade[] {

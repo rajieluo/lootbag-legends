@@ -7,14 +7,18 @@ import { BattleScene } from './scenes/BattleScene';
 import { EndScene } from './scenes/EndScene';
 import { DailyScene } from './scenes/DailyScene';
 import { CosmeticsScene } from './scenes/CosmeticsScene';
+import { OutfitsScene } from './scenes/OutfitsScene';
+import { SeasonScene } from './scenes/SeasonScene';
 import { C, H, W } from './ui/theme';
 import { initGhostStore } from './game/ghostStore';
 import { installCloudSave } from './game/cloudSave';
 import { loadItemArt } from './ui/artTextures';
 import { loadChampionArt } from './ui/championView';
 import { loadArenaArt } from './ui/arenaView';
+import { installMusic } from './audio/music';
 import { installFrameRate } from './ui/frameRate';
 import { installRightClickRotate, installSingleTouch } from './ui/singleTouch';
+import { arena3dEnabled } from './arena3d/settings';
 import cinzelUrl from '@fontsource/cinzel/files/cinzel-latin-700-normal.woff2?url';
 
 installSingleTouch();
@@ -41,9 +45,12 @@ void loadFonts().then(() => {
     type: Phaser.AUTO,
     parent: 'game',
     backgroundColor: C.bg,
+    // With 3D fights the arena is drawn on its own canvas under this one, so this canvas must be see-through
+    // (the page behind it is the same colour as backgroundColor, so every other screen looks the same).
+    transparent: arena3dEnabled(),
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
     resolution: Math.min(window.devicePixelRatio || 1, 2),
-    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene],
+    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene, OutfitsScene, SeasonScene],
     // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
     // keeps the second finger away from everything else (one interaction at a time).
     input: { activePointers: 2 },
@@ -54,6 +61,7 @@ void loadFonts().then(() => {
   } as Phaser.Types.Core.GameConfig);
   installFrameRate(game);
   installRightClickRotate(game);
+  game.events.once('ready', () => installMusic(game));
 
   // Placeholder item art (SVG -> textures); items show their emoji until it is ready.
   loadItemArt(game);

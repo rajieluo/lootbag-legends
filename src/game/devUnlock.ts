@@ -6,6 +6,10 @@
  */
 import { CHAMPION_LIST, UNLOCK_CODES, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
 import { DOOM_ID, doomLocked } from './doomEvent';
+import { SEARRA_ID, searraLocked } from './searraLock';
+
+/** Released, but this player still has to meet the champion in game (Doom's arrival, Searra's arrival). */
+const eventLocked = (championId: string) => (championId === DOOM_ID && doomLocked()) || (championId === SEARRA_ID && searraLocked());
 
 const KEY = 'backpack-battler:dev-unlocks';
 
@@ -30,11 +34,12 @@ export const isUnlocked = (championId: string) => isReleased(championId) || load
 export const devUnlocked = (): ChampionDef[] => CHAMPION_LIST.filter((c) => !isReleased(c.id) && load().includes(c.id));
 
 /**
- * May this player pick the champion? Released ones, except Hektor until this player has met Doom (game/doomEvent.ts),
+ * May this player pick the champion? Released ones, except Hektor until this player has met Doom (game/doomEvent.ts)
+ * and Searra until she has arrived (game/searraEvent.ts),
  * plus this device's dev unlocks.
  */
 export const isPlayable = (championId: string) =>
-  (isReleased(championId) && !(championId === DOOM_ID && doomLocked())) || load().includes(championId);
+  (isReleased(championId) && !eventLocked(championId)) || load().includes(championId);
 
 /**
  * May this player meet the champion as an opponent (ghost or bot)? Same as picking it (Roger, Dec 9): no Hektor

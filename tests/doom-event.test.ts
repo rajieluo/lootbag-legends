@@ -57,7 +57,7 @@ describe('Doom event', () => {
       expect(isPlayable('hektor')).toBe(false);
       expect(playableChampions().map((c) => c.id)).not.toContain('hektor');
       expect(isUnlocked('hektor')).toBe(true);
-      expect(lockedChampions().map((c) => c.id)).toEqual(['hektor']);
+      expect(lockedChampions().map((c) => c.id)).toContain('hektor');
       // Doom arrives after any finished run, never the tutorial.
       expect(doomDue(newRun(1, 'brakka'))).toBe(true);
       expect(doomDue(newTutorialRun())).toBe(false);
@@ -66,7 +66,7 @@ describe('Doom event', () => {
       markDoomEarned();
       expect(isPlayable('hektor')).toBe(true);
       expect(playableChampions().map((c) => c.id)).toContain('hektor');
-      expect(lockedChampions()).toEqual([]);
+      expect(lockedChampions().map((c) => c.id)).not.toContain('hektor');
       expect(doomDue(newRun(1, 'brakka'))).toBe(false);
     } finally {
       g.localStorage = had;
@@ -85,7 +85,7 @@ describe('Doom event', () => {
       expect(isPlayable('hektor')).toBe(false);
       expect(tryDevCode('testcode')).toMatchObject({ championId: 'hektor', unlocked: true });
       expect(isPlayable('hektor')).toBe(true);
-      expect(lockedChampions()).toEqual([]);
+      expect(lockedChampions().map((c) => c.id)).not.toContain('hektor');
     } finally {
       UNLOCK_CODES.hektor = code;
       g.localStorage = had;

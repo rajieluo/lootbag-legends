@@ -16,7 +16,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+3 AD per adjacent Weapon.', adjWeaponAd: 3, synergy: { needs: 'weapon', max: 4 } },
   { kind: 'item', id: 'stamina_tonic', name: 'Stamina Tonic', rarity: 'Common', w: 1, h: 1, tags: ['Potion'], icon: '🥤',
     desc: '+25 start mana. +50% attack speed for the first 10s. Used up after the fight. Unique.', stats: { mana: 25 }, haste: { as: 0.5, duration: 10 } },
-  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙',
+  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙', price: 5, sell: 3,
     desc: '+1 gold per round. +5% crit.', goldPerRound: 1, stats: { crit: 0.05 } },
   // Health
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
@@ -112,7 +112,7 @@ export const ITEMS: ItemDef[] = [
     desc: '+60 AP. +30% crit. Skills and Ult can crit. Unique.', stats: { ap: 60, crit: 0.3 }, skillCrit: true },
   // Mage crit damage (Roger, Dec 1): the spell-side Specter Waltz. Zephyr Blade + Rimeguard Buckler (Rimeguard's second path).
   { kind: 'item', id: 'frostwaltz_fan', name: 'Frostwaltz Fan', rarity: 'Epic', w: 2, h: 3, tags: ['Magic'], icon: '🪭',
-    desc: '+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 2x. Unique.', stats: { ap: 20, crit: 0.3, haste: 16, armor: 30 }, skillCrit: true, skillCritMult: 2, critToSkills: true },
+    desc: '+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 1.5x, or 2x with a Boundless item. Unique.', stats: { ap: 20, crit: 0.3, haste: 16, armor: 30 }, skillCrit: true, skillCritMult: 2, skillCritMultAlone: 1.5, critToSkills: true },
   // Magic resist
   { kind: 'item', id: 'glimmer_mote', name: 'Glimmering Mote', rarity: 'Common', w: 1, h: 2, tags: ['Trinket'], icon: '💠',
     desc: '+12 haste.', stats: { haste: 12 } },

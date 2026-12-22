@@ -162,7 +162,7 @@ export function showSkillInfo(
       const v = ult.damage.ap * st.ap;
       scales.push({ key: 'ap', label: `${Math.round(ult.damage.ap * 100)}% of AP (${st.ap}) on the charge`, value: v });
       total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage if the charge reaches the enemy, which is pinned for ${ult.pin}s. Then ${ult.duration}s as a dragon, healing ${Math.round(ult.healOnBurn * 100)}% of her burn damage. No charge while in dragon form`;
-      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR, +${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Slow Field`;
+      total = `${ult.damage.base} base + scaling = ${Math.round(ult.damage.base + v)} magic damage, before crits and the target's MR, +${Math.round((champ.doomMark ?? 0) * 100)}% from Doom Mark when the enemy is in a Runic Snare`;
     } else if (ult.kind === 'demo') {
       const v = ult.damage.ad * st.ad;
       scales.push({ key: 'ad', label: `${Math.round(ult.damage.ad * 100)}% of AD (${Math.round(st.ad)})`, value: v });

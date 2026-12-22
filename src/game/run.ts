@@ -10,7 +10,7 @@ import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { ORCHARD_APPLES, dailyCanFace, headStartItem, slamParts, type DailyTag } from './daily';
+import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
@@ -53,6 +53,8 @@ export interface RunState {
   bench: Owned[];
   shop: Offer[];
   rerolls: number;
+  /** Slamming daily twist: combines made this run (a free part every other one). */
+  slamCombines?: number;
   uidCounter: number;
   history: RoundRecord[];
   /** Id of this run in the ghost pool (async PvP). Older saves get one on load. */
@@ -67,6 +69,8 @@ export interface RunState {
   daily?: DailyTag;
   /** "Beat my profile" challenge (game/challenge.ts): every opponent is one of that player's saved runs. Own save slot, never recorded as a ghost. */
   challenge?: ChallengeState;
+  /** Fragile daily twist: items sold this run, never offered again. */
+  gone?: string[];
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -105,8 +109,15 @@ export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity =
 
 /** Gold a run starts with (Rich Start daily twist: 12). */
 export const startGold = (daily?: DailyTag) => (daily?.twist === 'rich' ? 12 : START_GOLD);
-/** Gold for winning a fight, paid with the next round's income (Bounty daily twist: 3). */
-export const winGold = (run: Pick<RunState, 'daily'>) => (run.daily?.twist === 'bounty' ? 3 : 1);
+/**
+ * Gold for winning a fight, paid with the next round's income. Bounty daily twist: 1 more per win in the
+ * current streak, this win included (1st win in a row +1, 2nd +2, ...); a flat 3 per win before
+ * TWISTS_V3_FROM. Call after the fight is in the history.
+ */
+export const winGold = (run: RunState) => {
+  if (run.daily?.twist !== 'bounty') return 1;
+  return streakBounty(run.daily.day) ? 1 + winStreak(run) : 3;
+};
 /** What the next reroll costs (Free Reroll daily twist: the first one each round is free). */
 export const rerollCost = (run: Pick<RunState, 'daily' | 'rerolls'>) => (run.daily?.twist === 'reroll' && run.rerolls === 0 ? 0 : REROLL_COST);
 /** The round shops roll for (Fast Forward daily twist: 2 rounds ahead). */
@@ -122,10 +133,15 @@ export const sellPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
   if (run.daily?.twist !== 'refund') return sellValue(defId);
   return getDef(defId).kind === 'item' ? craftCost(defId) ?? priceOf(defId) : priceOf(defId);
 };
-/** What a shop offer costs (Sale Day daily twist: 1 gold less, never under 1). */
+/**
+ * What a shop offer costs. Sale Day daily twist: 1 gold less on offers costing SALE_MIN_PRICE or more
+ * (Roger, Dec 16); before TWIST_NERF_FROM it was 1 less on everything, never under 1.
+ */
 export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
   const p = priceOf(defId);
-  return run.daily?.twist === 'sale' ? Math.max(1, p - 1) : p;
+  if (run.daily?.twist !== 'sale') return p;
+  if (run.daily.day < TWIST_NERF_FROM) return Math.max(1, p - 1);
+  return p >= SALE_MIN_PRICE ? p - 1 : p;
 };
 /** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
 const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
@@ -206,13 +222,35 @@ const itemWeight = (i: ItemDef, championId: string) => (i.champion === championI
  */
 export const CORE_COMPONENTS = new Set(['ga_sword', 'big_staff']);
 export const CORE_COMPONENT_BOOST = 3;
+/**
+ * Damage-type odds (Roger, Dec 18): magic champions see physical Rare/Epic damage items (H.A. Sword, Crimson Drinker...)
+ * less often, and physical champions see magic ones less often, at this weight vs an ordinary item. An off-type core
+ * component loses its boost too. Mixed champions (no `damage` on the champion) see everything evenly.
+ */
+export const OFF_TYPE_WEIGHT = 0.5;
+/** Which damage type a Rare/Epic item is for: AP items are magic; AD, attack speed or big crit without AP is physical. */
+export function itemDamageType(i: ItemDef): 'physical' | 'magic' | null {
+  if (i.rarity !== 'Rare' && i.rarity !== 'Epic') return null;
+  const s = i.stats ?? {};
+  const ap = s.ap ?? 0, ad = s.ad ?? 0;
+  if (ap > 0 && ad <= 0) return 'magic';
+  if (ap <= 0 && (ad > 0 || (s.as ?? 0) > 0 || (s.crit ?? 0) >= 0.15)) return 'physical';
+  return null;
+}
+export const isOffType = (i: ItemDef, championId: string): boolean => {
+  const own = CHAMPIONS[championId]?.damage;
+  const t = own && itemDamageType(i);
+  return !!t && t !== own;
+};
 export function tierWeights(list: ItemDef[], championId: string): number[] {
-  const base = list.map((i) => itemWeight(i, championId));
+  const off = list.map((i) => isOffType(i, championId));
+  const base = list.map((i, k) => itemWeight(i, championId) * (off[k] ? OFF_TYPE_WEIGHT : 1));
+  const boosted = list.map((i, k) => CORE_COMPONENTS.has(i.id) && !off[k]);
   const boost = CORE_COMPONENT_BOOST;
-  const B = list.reduce((s, i, k) => s + (CORE_COMPONENTS.has(i.id) ? base[k] : 0), 0);
+  const B = list.reduce((s, _i, k) => s + (boosted[k] ? base[k] : 0), 0);
   const O = base.reduce((s, w) => s + w, 0) - B;
   const m = B > 0 && O > (boost - 1) * B ? (boost * O) / (O - (boost - 1) * B) : boost;
-  return list.map((i, k) => (CORE_COMPONENTS.has(i.id) ? base[k] * m : base[k]));
+  return list.map((_i, k) => (boosted[k] ? base[k] * m : base[k]));
 }
 
 /** The pool minus any Legendary already in `owned` (each Legendary is one per run, for players and bots). */
@@ -234,9 +272,12 @@ export function rollShop(run: RunState): void {
   }
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
   const sr = shopRound(run);
-  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
+  // Fragile daily twist: items sold this run are gone from the pool.
+  const gone = new Set(run.gone ?? []);
+  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr && !gone.has(i.id));
   const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);
-  const bagBoost = run.daily?.twist === 'bags' ? 2 : 1;
+  // Bag Day doubled bag odds until TWIST_NERF_FROM (Roger, Dec 16: now just the free Satchel).
+  const bagBoost = run.daily?.twist === 'bags' && run.daily.day < TWIST_NERF_FROM ? 2 : 1;
   // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
   // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
   const taken = new Set([...run.board.items.map((i) => i.defId), ...run.bench.map((b) => b.defId)]);
@@ -351,6 +392,8 @@ export function sell(run: RunState, uid: number): boolean {
   if (!canSell(run, uid)) return false;
   const f = find(run, uid)!;
   run.gold += sellPrice(run, f.p.defId);
+  // Fragile daily twist: a sold item never shows up in the shop again (bags still do).
+  if (run.daily?.twist === 'fragile' && getDef(f.p.defId).kind === 'item' && !(run.gone ??= []).includes(f.p.defId)) run.gone.push(f.p.defId);
   remove(run, uid);
   return true;
 }
@@ -544,8 +587,11 @@ export interface BattleSetup {
   interest?: number;
   /** Demo and Close: the item thrown away in this fight and the gold it paid (filled in by applyResult). */
   sold?: { item: string; gold: number };
-  /** Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run. */
-  doom?: { tier: 4 | 5 | 6; round: number };
+  /**
+   * Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run.
+   * Searra's arrival (game/searraEvent.ts) is the same kind of fight, with `boss` set to her.
+   */
+  doom?: { tier: 4 | 5 | 6; round: number; boss?: 'searra' };
 }
 
 /**
@@ -622,7 +668,7 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
   return {
     ...(last ? { hp: [Math.max(0, Math.round(last.hp[0])), Math.max(0, Math.round(last.hp[1]))], maxHp: [Math.round(last.maxHp[0]), Math.round(last.maxHp[1])] } : {}),
     taken: both((t) => t.taken.enemy + t.taken.fatigue),
-    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.items + t.healed.revive),
+    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.abilities + t.healed.items + t.healed.revive),
     shields: both((t) => t.shieldGained),
   };
 }
@@ -747,11 +793,14 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
 }
 
 /**
- * Slamming daily twist: every combine drops a random part into storage (or the backpack if storage is
+ * Slamming daily twist: every second combine (Roger, Dec 17) drops a random part into storage (or the backpack if storage is
  * full; none if neither has room). Seeded by run, round and uid counter, so the same moves get the same parts.
  */
 function slamBonus(run: RunState): string | undefined {
   if (run.daily?.twist !== 'slam') return undefined;
+  // Every other combine (Roger, Dec 17): the 2nd, 4th, 6th...
+  run.slamCombines = (run.slamCombines ?? 0) + 1;
+  if (run.slamCombines % 2) return undefined;
   const parts = slamParts(run.championId);
   if (!parts.length) return undefined;
   const defId = new Rng(hashSeed(run.seed, 'slam', run.round, run.uidCounter)).pick(parts);

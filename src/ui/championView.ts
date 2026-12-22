@@ -45,6 +45,8 @@ export function champIcon(scene: Phaser.Scene, x: number, y: number, id: string,
     emoji = null;
     img = scene.add.image(0, 0, key).setDisplaySize(size, size);
     root.add(img);
+    // A 3D picture already stands in for this portrait (ui/champion3d.ts): the art that just arrived stays hidden.
+    if (root.getData('hide2d')) img.setVisible(false);
   };
   if (scene.textures.exists(key)) show();
   else {

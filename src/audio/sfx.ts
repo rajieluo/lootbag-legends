@@ -7,6 +7,8 @@
  */
 
 import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
+import { ULT_VOICE, randomVoiceLine, type VoiceMoment } from '../data/voiceLines';
+import { SOUND_VARIANTS, sfxMode } from '../data/soundFiles';
 
 const KEY = 'backpack-battler:audio';
 
@@ -58,6 +60,9 @@ const GAP: Partial<Record<Sfx, number>> = {
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
 
+/** Level of recorded samples relative to the synth voices (samples are normalized near full scale). */
+const SAMPLE_GAIN = 0.7;
+
 /** Suspend the audio context after this long with nothing playing (see napLater). */
 const NAP_MS = 5000;
 
@@ -71,6 +76,10 @@ class SfxEngine {
   private napping = false;
   private napTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSound = 0;
+  /** Music is playing: don't suspend the context when the effects go quiet. */
+  private awake = false;
+  /** Called when the volume changes and when the audio context opens (audio/music.ts follows both). */
+  onLevel?: () => void;
   volume = 0.7;
   muted = false;
 
@@ -97,6 +106,17 @@ class SfxEngine {
     return this.muted ? 0 : this.volume;
   }
 
+  /** The shared audio context, once a tap has opened it. */
+  get context() {
+    return this.ctx;
+  }
+
+  keepAwake(on: boolean) {
+    this.awake = on;
+    if (on) this.wake();
+    this.napLater();
+  }
+
   setVolume(v: number) {
     this.volume = Math.min(1, Math.max(0, v));
     if (this.volume > 0) this.muted = false;
@@ -112,9 +132,11 @@ class SfxEngine {
   private apply() {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.level * 0.5, this.ctx.currentTime, 0.02);
     try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, muted: this.muted })); } catch { /* ignore */ }
+    this.onLevel?.();
   }
 
   unlock() {
+    const opened = !this.ctx;
     if (!this.ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -134,8 +156,10 @@ class SfxEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.preloadSamples();
     this.napping = false;
     this.napLater();
+    if (opened) this.onLevel?.();
   }
 
   /**
@@ -149,8 +173,8 @@ class SfxEngine {
     const check = () => {
       const ctx = this.ctx;
       const quiet = performance.now() - this.lastSound;
-      if (ctx?.state === 'running' && (this.live > 0 || quiet < NAP_MS)) {
-        this.napTimer = setTimeout(check, Math.max(250, NAP_MS - quiet));
+      if (ctx?.state === 'running' && (this.live > 0 || this.awake || quiet < NAP_MS)) {
+        this.napTimer = setTimeout(check, Math.max(this.awake ? NAP_MS : 250, NAP_MS - quiet));
         return;
       }
       this.napTimer = undefined;
@@ -281,15 +305,21 @@ class SfxEngine {
     if (have instanceof AudioBuffer) return have;
     if (have || !this.ctx) return null;
     this.clips.set(uri, 'loading');
+    const ctx = this.ctx;
+    const decode = (bytes: ArrayBuffer) => ctx.decodeAudioData(bytes).then(
+      (buf) => { this.clips.set(uri, buf); },
+      () => { this.clips.set(uri, 'bad'); },
+    );
     try {
-      const b64 = uri.slice(uri.indexOf(',') + 1);
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      this.ctx.decodeAudioData(bytes.buffer).then(
-        (buf) => this.clips.set(uri, buf),
-        () => this.clips.set(uri, 'bad'),
-      );
+      if (uri.startsWith('data:')) {
+        const bin = atob(uri.slice(uri.indexOf(',') + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        void decode(bytes.buffer);
+      } else {
+        // dev server: files are served by URL instead of embedded
+        fetch(uri).then((r) => r.arrayBuffer()).then(decode, () => this.clips.set(uri, 'bad'));
+      }
     } catch { this.clips.set(uri, 'bad'); }
     return null;
   }
@@ -338,19 +368,56 @@ class SfxEngine {
   play(name: Sfx, pitch = 1, weight = 1) {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
+    if (this.sample(name, pitch, weight)) return;
     SOUNDS[name](this, pitch, weight);
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
+    if (this.sample(`cast:${champ}:${slot}`, 1, 1)) return;
     (SKILLS[champ]?.[slot] ?? genericCast)(this, 1);
   }
 
   /** A champion's ultimate. */
   ult(champ: string) {
     if (!this.ready() || this.throttled(`ult:${champ}`, 0.3)) return;
+    if (this.sample(`ult:${champ}`, 1, 1)) return;
     (ULTS[champ] ?? genericUlt)(this, 1);
+  }
+
+  /** Decode every recorded sound up front, so first plays use the sample rather than the synth. */
+  private preloaded = false;
+  private preloadSamples() {
+    if (this.preloaded || !this.ctx || sfxMode() !== 'samples') return;
+    this.preloaded = true;
+    for (const uris of Object.values(SOUND_VARIANTS)) for (const u of uris) this.loadClip(u);
+  }
+
+  /**
+   * Play a random recorded variant of a sound (see soundFiles.ts). Returns false when there is none (or it isn't
+   * decoded yet, or SFX_MODE is 'synth'), so the caller plays the synthesized sound instead.
+   * `weight` keeps the synth's hit scaling: heavier hits play louder and a little lower.
+   */
+  private sample(key: string, pitch: number, weight: number): boolean {
+    if (sfxMode() !== 'samples') return false;
+    const uris = SOUND_VARIANTS[key.toLowerCase()];
+    if (!uris?.length || !this.ctx || !this.master) return false;
+    this.preloadSamples();
+    const ready = uris.map((u) => this.clips.get(u)).filter((b): b is AudioBuffer => b instanceof AudioBuffer);
+    if (!ready.length) return false;
+    const buf = ready[Math.floor(Math.random() * ready.length)];
+    const k = clampW(weight);
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.min(2, Math.max(0.5, jit(pitch, 0.06) / (0.9 + 0.1 * k)));
+    const g = ctx.createGain();
+    g.gain.value = SAMPLE_GAIN * (0.55 + 0.45 * k);
+    src.connect(g).connect(this.master);
+    this.track(src);
+    src.start();
+    return true;
   }
 }
 
@@ -745,7 +812,7 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.tone({ type: 'sine', freq: 300 * p, to: 900 * p, dur: 0.3, gain: 0.1, attack: 0.05 });
       a.tone({ type: 'square', freq: 150 * p, to: 450 * p, dur: 0.3, gain: 0.03, lp: 1200 });
     },
-    // Slow Field: a deep warping wobble
+    // Runic Snare: a deep warping wobble
     (a, p) => {
       a.tone({ type: 'sine', freq: 200 * p, to: 90 * p, dur: 0.5, gain: 0.2, vib: [6, 25] });
       a.noise({ filter: 'bandpass', freq: 500, to: 200, q: 3, dur: 0.4, gain: 0.08 });
@@ -900,16 +967,17 @@ class Voice {
   }
 
   /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
-    if (sfx.level <= 0) return;
+  /** Returns how long the line takes in seconds (an estimate for the robot voice), or null if nothing was said. */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}): number | null {
+    if (sfx.level <= 0) return null;
     const now = performance.now();
-    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    if (now < this.busyUntil && !opts.interrupt) return null; // don't talk over a line that is still playing
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
-      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }
+      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return dur; }
     }
-    if (!this.supported) return;
+    if (!this.supported) return null;
     try {
       const u = new SpeechSynthesisUtterance(line);
       u.pitch = opts.pitch ?? 1;
@@ -919,8 +987,23 @@ class Voice {
       if (pick) u.voice = pick;
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
-      this.busyUntil = now + 300 + line.length * 70 / (opts.rate ?? 1);
-    } catch { /* ignore */ }
+      const est = (300 + line.length * 70 / (opts.rate ?? 1)) / 1000;
+      this.busyUntil = now + est * 1000;
+      return est;
+    } catch { return null; }
+  }
+
+  /** A champion's pick, win or knockout line (a random one), in their voice. Same return as say(). */
+  moment(champId: string, set: VoiceMoment, opts: { interrupt?: boolean } = {}): number | null {
+    const v = ULT_VOICE[champId];
+    const lines = v?.[set];
+    if (!v || !lines?.length) return null;
+    return this.say(lines[randomVoiceLine(lines.length)], { pitch: v.pitch, rate: v.rate, voice: v.voice, ...opts });
+  }
+
+  /** Start decoding a champion's lines for these moments. */
+  preloadMoments(champIds: string[], sets: VoiceMoment[]) {
+    this.preload(champIds.flatMap((id) => sets.flatMap((set) => ULT_VOICE[id]?.[set] ?? [])));
   }
 
   stop() {
