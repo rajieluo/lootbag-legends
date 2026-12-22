@@ -13,6 +13,7 @@ import { CHAMPIONS, CHAMPION_LIST, ITEMS, ITEM_BY_ID, RECIPES, craftCost, isCons
 import { RECOMMENDED } from '../data/recommended';
 import { UNLOCK_CODES, isReleased } from '../data/release';
 import { hashSeed } from '../sim/rng';
+import type { StartRule } from '../sim/combat';
 
 export type TwistId = 'rich' | 'bags' | 'ahead' | 'bounty' | 'reroll' | 'headstart' | 'savings' | 'refund' | 'lucky' | 'orchard' | 'slam' | 'sale' | 'fragile';
 
@@ -69,6 +70,13 @@ const OLD_BOUNTY_TEXT = 'Each win pays 3 gold instead of 1.';
 /** Bounty's streak gold (on from TWISTS_V3_FROM) rather than the flat 3 gold per win. */
 export const streakBounty = (day: string) => day >= TWISTS_V3_FROM;
 export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t])) as Record<TwistId, Twist>;
+
+/**
+ * First day dailies use starting angle rule 2 (Roger, Dec 22). Earlier days keep rule 1, so their leaderboards still
+ * verify. If this ships later than the date, move it to the day after the deploy.
+ */
+export const DAILY_ANGLES_FROM = '2026-12-23';
+export const dailyStartRule = (day: string): StartRule => (day >= DAILY_ANGLES_FROM ? 2 : 1);
 
 /** What a daily run carries in its RunState and its uploaded ghost row. */
 export interface DailyTag {

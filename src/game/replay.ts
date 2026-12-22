@@ -69,10 +69,12 @@ export function replaySetup(rec: RoundRecord, runId: string | undefined): { setu
   const [me, them] = rec.champions!;
   const playerBoard = fightBoard(rec.board!);
   const enemyBoard = fightBoard(rec.enemyBoard!);
+  const startRule = rec.startRule ?? 1;
   const result = simulate(
     { name: 'You', championId: me, round: rec.round, board: structuredClone(playerBoard) },
     { name: rec.enemy, championId: them, round: rec.round, board: structuredClone(enemyBoard) },
     seed,
+    startRule,
   );
   return {
     setup: {
@@ -84,6 +86,7 @@ export function replaySetup(rec: RoundRecord, runId: string | undefined): { setu
       result,
       merged: [],
       seed,
+      startRule,
     },
     // Items rebalanced since the fight: the same boards and seed no longer give the same fight.
     outdated: (result.winner === 0) !== rec.won || (rec.duration !== undefined && Math.abs(result.duration - rec.duration) > 0.15),

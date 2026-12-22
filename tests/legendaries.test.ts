@@ -256,7 +256,9 @@ describe('Spare Parts Kit (Tilly)', () => {
           const after = r.snapshots.find((s) => s.t > e.t + 1e-9);
           if (after) expect((after.parts ?? []).filter((p) => p[2] === 0).length).toBeLessThanOrEqual(kit.parts);
           const at = r.snapshots.find((s) => s.t >= e.t + 0.05 - 1e-9 && (s.parts ?? []).some((p) => p[2] === 0));
-          if (at) expect(at.parts!.filter((p) => p[2] === 0).length).toBeGreaterThan(3);
+          // Parts that land next to her are picked up at once, so count those too.
+          const taken = at ? r.events.filter((q) => q.kind === 'bolt' && q.side === 0 && q.what === 'part' && q.t >= e.t - 1e-9 && q.t <= at.t + 1e-9).length : 0;
+          if (at) expect(at.parts!.filter((p) => p[2] === 0).length + taken).toBeGreaterThan(3);
         }
         if (e.what === 'part') {
           picks++;

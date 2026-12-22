@@ -1,6 +1,6 @@
 import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
-import { simulate, type BattleResult } from '../sim/combat';
+import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
@@ -10,7 +10,7 @@ import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
+import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
 import { dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
@@ -99,6 +99,8 @@ export interface RoundRecord {
   enemyBoard?: Board;
   /** The fight's rng seed, so it can be replayed (game/replay.ts). */
   seed?: number;
+  /** Starting angle rule the fight used; missing means rule 1 (fights before Dec 22). */
+  startRule?: StartRule;
 }
 
 export type Where = { where: 'board'; x: number; y: number; rot: Rot } | { where: 'bench'; rot?: Rot };
@@ -583,6 +585,8 @@ export interface BattleSetup {
   merged: string[];
   /** The fight's rng seed: the same boards and seed always play out the same fight (replays). */
   seed?: number;
+  /** The starting angle rule it was fought with. */
+  startRule?: StartRule;
   /** Buy Now, Pay Later: interest taken from the debt when this fight started. */
   interest?: number;
   /** Demo and Close: the item thrown away in this fight and the gold it paid (filled in by applyResult). */
@@ -619,10 +623,12 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
   const playerBoard: Board = structuredClone(run.board);
   const seed = battleSeed(run.seed, run.round);
+  const startRule = run.daily ? dailyStartRule(run.daily.day) : START_RULE;
   const result = simulate(
     { name: 'You', championId: run.championId, round: run.round, board: playerBoard },
     { name: enemy.name, championId: enemyChampion, round: run.round, board: enemy.board },
     seed,
+    startRule,
   );
   return {
     enemyName: enemy.name,
@@ -633,6 +639,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
     playerBoard,
     result,
     seed,
+    startRule,
     ...(interest ? { interest } : {}),
     merged: [...merged.map((m) => m.defId), ...toStorage].map((id) => ITEM_BY_ID[id].name),
   };
@@ -653,6 +660,7 @@ export function replayDailyFight(daily: DailyTag, seed: number, championId: stri
     { name: 'You', championId, round, board: own },
     { name: o.name, championId: o.championId, round, board: o.board },
     battleSeed(seed, round),
+    dailyStartRule(daily.day),
   );
   return { won: result.winner === 0, enemy: o.name, enemyChampion: o.championId };
 }
@@ -688,7 +696,7 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
     duration: Math.round(setup.result.duration * 10) / 10, dealt: [dealt(0), dealt(1)],
     ...recap(setup),
     board: structuredClone(setup.playerBoard), enemyBoard: structuredClone(setup.enemyBoard),
-    ...(setup.seed !== undefined ? { seed: setup.seed } : {}),
+    ...(setup.seed !== undefined ? { seed: setup.seed } : {}), ...(setup.startRule ? { startRule: setup.startRule } : {}),
   });
   // Record the board this player fought with, so later players at this round can fight it.
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.

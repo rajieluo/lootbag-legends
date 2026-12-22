@@ -5,7 +5,7 @@
  * - Short link `?f=<runId>.<round>`: the run's row in Supabase (`ghost_runs`) already has the player's
  *   board for every round and the fight log; sending stores the opponent's board under `replays`.
  *   The seed comes from the run id. No SQL change.
- * - Long link `?f=<round>.<me>.<them>.<result>.<seed>.<name>.<enemy name>.<my board>.<enemy board>.<my ups>.<enemy ups>`,
+ * - Long link `?f=<round>.<me>.<them>.<result>.<seed>.<name>.<enemy name>.<my board>.<enemy board>.<my ups>.<enemy ups>.<start rule>`,
  *   used when the run isn't stored online (the prototype, offline). Boards use the share-link encoding.
  */
 import { CHAMPIONS } from '../data';
@@ -40,13 +40,13 @@ export function encodeReplay(rec: RoundRecord, seed: number, playerName = ''): s
   const [me, them] = rec.champions ?? ['', ''];
   return [
     rec.round, LETTER[me] ?? '', LETTER[them] ?? '', (rec.won ? '1' : '0') + (rec.ghost ? 'g' : 'b'), (seed >>> 0).toString(36),
-    encName(playerName), encName(rec.enemy), encodeBoard(rec.board), encodeBoard(rec.enemyBoard), encUps(rec.board), encUps(rec.enemyBoard),
+    encName(playerName), encName(rec.enemy), encodeBoard(rec.board), encodeBoard(rec.enemyBoard), encUps(rec.board), encUps(rec.enemyBoard), rec.startRule ?? 1,
   ].join('.');
 }
 
 export function decodeReplay(code: string | null | undefined): SharedReplay | null {
   if (!code) return null;
-  const [round, me, them, res, seed, name, enemy, mine, theirs, myUps, theirUps] = code.split('.');
+  const [round, me, them, res, seed, name, enemy, mine, theirs, myUps, theirUps, rule] = code.split('.');
   const champions: [string, string] = [BY_LETTER[me], BY_LETTER[them]];
   const n = Number(round), s = parseInt(seed ?? '', 36);
   if (!Number.isInteger(n) || n < 1 || !champions[0] || !champions[1] || !/^[01][gb]$/.test(res ?? '') || !Number.isFinite(s)) return null;
@@ -62,7 +62,7 @@ export function decodeReplay(code: string | null | undefined): SharedReplay | nu
     playerName: decName(name),
     rec: {
       round: n, won: res[0] === '1', enemy: decName(enemy) || (ghost ? 'Player ghost' : 'Bot'), ...(ghost ? { ghost: '?' } : {}),
-      champions, board, enemyBoard, seed: s >>> 0,
+      champions, board, enemyBoard, seed: s >>> 0, startRule: rule === '2' ? 2 : 1,
     },
   };
 }
@@ -83,7 +83,7 @@ export function replayFromGhost(g: GhostRun, round: number): SharedReplay | null
     playerName: safeName(sent?.names?.[0]) || safeName(g.playerName),
     rec: {
       round, won: !!r.won, enemy: safeName(sent?.names?.[1]) || (ghost ? safeName(opp.name) || 'Player ghost' : 'Bot'), ...(ghost ? { ghost: opp.runId ?? '?' } : {}),
-      champions: [g.championId, opp.champion], board: r.board, enemyBoard,
+      champions: [g.championId, opp.champion], board: r.board, enemyBoard, startRule: sent.startRule === 2 ? 2 : 1,
       ...(r.fight?.duration !== undefined ? { duration: r.fight.duration } : {}),
     },
   };

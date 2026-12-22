@@ -107,7 +107,7 @@ describe('daily opponents from the regular pool', () => {
     const foe = dailyFoe(AHEAD, 1)!;
     expect(foe.round).toBe(1 + FOE_ROUND_AHEAD);
     const champ = setup.champions[1];
-    const sim = simulate({ name: 'You', championId: a.championId, round: 1, board: setup.playerBoard }, { name: 'x', championId: champ, round: 1, board: setup.enemyBoard }, battleSeed(a.seed, 1));
+    const sim = simulate({ name: 'You', championId: a.championId, round: 1, board: setup.playerBoard }, { name: 'x', championId: champ, round: 1, board: setup.enemyBoard }, battleSeed(a.seed, 1), setup.startRule);
     expect(setup.result.winner).toBe(sim.winner);
     expect(setup.result.snapshots[0].maxHp).toEqual(sim.snapshots[0].maxHp);
     setDailyLineup(AHEAD, null);

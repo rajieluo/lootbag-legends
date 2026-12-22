@@ -742,15 +742,33 @@ const round1 = (n: number) => Math.round(n * 100) / 100;
 export const START_BAN = (15 * Math.PI) / 180;
 
 /**
- * Starting heading in radians (screen axes, y down) from one roll `u` in [0, 1), uniform over the allowed angles.
- * Melee may not start within START_BAN of horizontal (left or right); ranged (projectile autos) may not start within
- * START_BAN of vertical (up or down).
+ * Which starting angle rule a fight uses. Fights are re-run for replays and daily leaderboard checks, so each keeps the
+ * rule it was fought with (RoundRecord.startRule, dailyStartRule).
+ * 1: melee never within START_BAN of horizontal; ranged (projectile autos) never within START_BAN of vertical.
+ * 2 (Roger, Dec 22): also melee never within START_BAN of vertical, and ranged never within START_BAN of a diagonal.
  */
-export function startAngle(ranged: boolean, u: number): number {
-  const arc = Math.PI - 2 * START_BAN;
-  const a = u * 2 * arc;
-  const ang = a < arc ? START_BAN + a : Math.PI + START_BAN + (a - arc);
-  return ranged ? ang + Math.PI / 2 : ang;
+export type StartRule = 1 | 2;
+export const START_RULE: StartRule = 2;
+
+/** Rule 2's allowed headings in degrees, [from, to]. */
+const MELEE_ARCS = [[15, 75], [105, 165], [195, 255], [285, 345]];
+const RANGED_ARCS = [[-30, 30], [60, 75], [105, 120], [150, 210], [240, 255], [285, 300]];
+
+/** Starting heading in radians (screen axes, y down) from one roll `u` in [0, 1), uniform over the angles `rule` allows. */
+export function startAngle(ranged: boolean, u: number, rule: StartRule = START_RULE): number {
+  if (rule === 1) {
+    const arc = Math.PI - 2 * START_BAN;
+    const a = u * 2 * arc;
+    const ang = a < arc ? START_BAN + a : Math.PI + START_BAN + (a - arc);
+    return ranged ? ang + Math.PI / 2 : ang;
+  }
+  const arcs = ranged ? RANGED_ARCS : MELEE_ARCS;
+  let left = u * arcs.reduce((sum, [from, to]) => sum + to - from, 0);
+  for (const [from, to] of arcs) {
+    if (left < to - from) return ((from + left) * Math.PI) / 180;
+    left -= to - from;
+  }
+  return (arcs[arcs.length - 1][1] * Math.PI) / 180;
 }
 
 /** Lucky Coin: Rex never throws it, and each one in his bag raises Demo and Close's execute. */
@@ -781,22 +799,22 @@ export function openHeading(f: { x: number; y: number; radius: number }, ux: num
 }
 
 /**
- * Deterministic battle: the same two boards and seed always give the same result.
+ * Deterministic battle: the same two boards, seed and starting angle rule always give the same result.
  * Each champion basic-attacks on its attack speed, generates mana every second, and casts its two skills in turn
  * (a skill needs enough mana and must be off cooldown). The ultimate fires on its own condition.
  */
-export function simulate(a: FighterInput, b: FighterInput, seed: number): BattleResult {
+export function simulate(a: FighterInput, b: FighterInput, seed: number, startRule: StartRule = START_RULE): BattleResult {
   const rng = new Rng(seed);
   const F: [FighterRt, FighterRt] = [buildFighter(a), buildFighter(b)];
   const events: BattleEvent[] = [];
-  // Start in opposite corners (side 0 bottom-left, side 1 top-right), heading off at a random angle, except that melee
-  // never starts within 15° of horizontal and ranged never within 15° of vertical (Roger).
+  // Start in opposite corners (side 0 bottom-left, side 1 top-right), heading off at a random angle outside
+  // the banned zones for melee and ranged (startAngle).
   for (const side of [0, 1] as const) {
     const f = F[side];
     const r = f.radius;
     f.x = side === 0 ? r + 60 : ARENA.w - r - 60;
     f.y = side === 0 ? ARENA.h - r - 60 : r + 60;
-    const ang = startAngle(!!f.champ.auto?.projectile, rng.next());
+    const ang = startAngle(!!f.champ.auto?.projectile, rng.next(), startRule);
     f.vx = Math.cos(ang) * f.speed;
     f.vy = Math.sin(ang) * f.speed;
     // Grown plants take their places (spread out a little, so their first shots don't all land at once).
