@@ -17,6 +17,7 @@ screen opens; these files are not embedded in the page.
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |
 
 `bag-late.m4a` is the whole song: its opening strum lands where the recording's final chord would, in time.
+Twenty flute notes between 0:32 and 0:47 are retuned by up to half a semitone; the rest is the original recording.
 
 `menu.m4a` loops every 20 bars at 100 BPM (48 s). The song itself stops a bar short of a full phrase, so its last two bars
 were written by ElevenLabs (inpainting) and wind the band down. The melody then closes on the home note, D, which a
