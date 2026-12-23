@@ -202,6 +202,7 @@
   {"id":"skin_tilly_moonshot","type":"skin","champion":"tilly","kit":true,"fx":"sparkles","name":"Moonshot","blurb":"She went up to tighten one bolt on the moon. Bolt went up to chase it.","price":700},
   {"id":"skin_tilly_greenthumb","type":"skin","champion":"tilly","kit":true,"fx":"petals","name":"Green Thumb","blurb":"Everything she plants comes up with teeth. Bolt now runs on sunlight.","price":700},
   {"id":"skin_tilly_cogwitch","type":"skin","champion":"tilly","kit":true,"fx":"spores","name":"Cog Witch","blurb":"Two drops of oil, a pinch of rust, one good dog. It came out a cat, more or less.","price":700},
+  {"id":"skin_tilly_skycaptain","type":"skin","champion":"tilly","kit":true,"name":"Sky Captain","blurb":"Her ship ran out of steam at nine thousand feet. She kept the wheel and the hat.","price":700},
   {"id":"skin_tilly_nightwatch","type":"skin","champion":"tilly","recolor":true,"name":"Night Watchmaker","blurb":"Navy serge and silver tools. Bolt got polished until the moon could check its hair in him.","price":400},
   {"id":"skin_tilly_gumball","type":"skin","champion":"tilly","recolor":true,"name":"Penny Gumball","blurb":"Pink hair, mint stripes, and a cherry-red dog that rattles when he runs.","price":400},
   {"id":"skin_tilly_atticfind","type":"skin","champion":"tilly","recolor":true,"name":"Attic Find","blurb":"Forty years under a dust sheet. The green is not paint, and Bolt would rather not discuss it.","price":400},
