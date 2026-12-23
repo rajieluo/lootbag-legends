@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, TWISTS_V3_FROM, DAILY_LOCKED_FROM, dailyCanFace, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
+import { SALE_MIN_PRICE, TWISTS, TWISTS_V2_FROM, TWISTS_V3_FROM, DAILY_LOCKED_FROM, FOE_LOCKED_FROM, dailyCanFace, dailyChampions, dailyFor, dailyNumber, dayKey, headStartItem, msToNextDay, slamParts, twistText, type TwistId } from '../src/game/daily';
 import { dailyStreak, finishDaily, loadDailyRun, resultFor, startDaily } from '../src/game/dailyStore';
 import { compareEntries, dailyRunProblem, rankEntries } from '../src/game/dailyBoard';
 import { GhostPool, ghosts, type DailyEntry } from '../src/game/ghosts';
 import { applyResult, buy, combineOnto, fight, isOver, loadRun, newRun, opponentPool, rarityOdds, rerollCost, reroll, rollShop, saveRun, sell, sellPrice, shopPrice, winGold, type RunState } from '../src/game/run';
-import { CHAMPIONS, RECIPES, craftCost } from '../src/data';
+import { CHAMPIONS, CHAMPION_LIST, RECIPES, craftCost } from '../src/data';
 import { BAG_BY_ID, ITEM_BY_ID, priceOf } from '../src/data';
 import { isReleased } from '../src/data/release';
 import { isPlayable } from '../src/game/devUnlock';
@@ -69,9 +69,9 @@ describe('daily challenge', () => {
     expect(cycle).toContain('searra');
     expect(new Set(cycle).size).toBe(9);
     for (const id of cycle) expect(isReleased(id)).toBe(true);
-    // Opponents are unchanged: nobody meets a champion they may not have unlocked.
-    expect(dailyCanFace('brakka')).toBe(true);
-    for (const id of ['hektor', 'searra']) expect(dailyCanFace(id)).toBe(false);
+    // Opponents too (Roger, Dec 23): every champion but the unreleased ones, from FOE_LOCKED_FROM.
+    for (const c of CHAMPION_LIST) expect(dailyCanFace(c.id, FOE_LOCKED_FROM)).toBe(isReleased(c.id));
+    for (const id of ['hektor', 'searra']) expect(dailyCanFace(id, '2026-12-23')).toBe(false);
   });
 
   it('lends a locked champion for the day only', () => {

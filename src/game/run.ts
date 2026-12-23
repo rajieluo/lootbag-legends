@@ -480,7 +480,10 @@ export interface PoolSlot {
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
 const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), faceFilter(run));
 /** Which champions bots may play: daily runs use one fixed list for everyone (never this device's unlocks). */
-const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
+const faceFilter = (run: RunState) => {
+  const day = run.daily?.day;
+  return day ? (id: string) => dailyCanFace(id, day) : canFace;
+};
 
 /**
  * The round's matchup. Daily runs don't use the normal matchup: each round has one opponent fixed for

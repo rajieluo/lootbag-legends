@@ -97,9 +97,9 @@ export interface DailyFoe {
 export type DailyLineup = Record<string, DailyFoe>;
 
 /** Runs that qualify: regular, finished, current item set, a champion every device can face. */
-const eligible = (r: GhostRun, before: number) =>
+const eligible = (r: GhostRun, day: string, before: number) =>
   isGhostRun(r) && !r.daily && r.source === 'player' && !!r.done && r.updatedAt < before
-  && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId);
+  && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId, day);
 
 /**
  * Picks the day's lineup from the candidate runs. Pure and order-independent: the same runs and day
@@ -111,7 +111,7 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   const seen = new Set<string>();
   const pool: GhostRun[] = [];
   for (const raw of runs) {
-    if (!eligible(raw, before) || seen.has(raw.runId)) continue;
+    if (!eligible(raw, day, before) || seen.has(raw.runId)) continue;
     seen.add(raw.runId);
     const r = structuredClone(raw);
     dropImpossibleRounds(r);
@@ -217,7 +217,7 @@ export function loadDailyFoes(day: string): Promise<DailyLineup | null> {
       const runs = await ghosts.dailyFoeRuns(
         Date.parse(`${day}T00:00:00Z`), FOE_LIMIT,
         // Only champions a daily opponent can play, so the others' runs don't use up the limit.
-        day >= FOE_CAP_FROM ? dailyFoeChampions() : undefined,
+        day >= FOE_CAP_FROM ? dailyFoeChampions(day) : undefined,
       );
       if (!runs) return null;
       const lineup = pickLineup(day, runs);

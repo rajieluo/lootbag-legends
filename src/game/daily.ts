@@ -9,9 +9,8 @@
  * Daily runs stay out of the normal ghost pool and the home-screen stats. They are still uploaded
  * (tagged with `daily`) so the day's leaderboard can be read from the same table.
  */
-import { CHAMPIONS, CHAMPION_LIST, ITEMS, ITEM_BY_ID, RECIPES, craftCost, isConsumable } from '../data';
+import { CHAMPIONS, ITEMS, ITEM_BY_ID, RECIPES, craftCost, isConsumable } from '../data';
 import { RECOMMENDED } from '../data/recommended';
-import { UNLOCK_CODES, isReleased } from '../data/release';
 import { hashSeed } from '../sim/rng';
 import type { StartRule } from '../sim/combat';
 
@@ -113,8 +112,14 @@ const ROTATION_V1 = ['brakka', 'lyra', 'pebble', 'wren', 'kesh', 'fizzwick', 'va
 const ROTATION_V2 = [...ROTATION_V1, 'hektor', 'searra'];
 /** Champions the daily rotates through on `day`. The same list on every device, so everyone gets the same champion. */
 export const dailyChampions = (day = dayKey()): string[] => (day >= DAILY_LOCKED_FROM ? ROTATION_V2 : ROTATION_V1);
-/** Champions a daily's opponents may play: released ones that nobody has to unlock first (no Hektor before Doom). */
-export const dailyFoeChampions = () => CHAMPION_LIST.filter((c) => isReleased(c.id) && !(c.id in UNLOCK_CODES)).map((c) => c.id);
+/**
+ * First day a daily's opponents can be champions players still have to unlock (Roger, Dec 23): every champion but the
+ * unreleased ones. Earlier days keep the opponents they were played against, so their leaderboards still verify. If
+ * this ships later than the date, move it to the day after the deploy.
+ */
+export const FOE_LOCKED_FROM = '2026-12-24';
+/** Champions a daily's opponents may play on `day` (recorded players and bots), the same on every device. */
+export const dailyFoeChampions = (day = dayKey()): string[] => (day >= FOE_LOCKED_FROM ? ROTATION_V2 : ROTATION_V1);
 
 export interface Daily extends DailyTag {
   number: number;
@@ -190,7 +195,7 @@ export function slamParts(championId: string): string[] {
 }
 
 /** Champions daily bots may play: the same fixed list on every device (never this device's unlocks). */
-export const dailyCanFace = (championId: string) => dailyFoeChampions().includes(championId);
+export const dailyCanFace = (championId: string, day = dayKey()) => dailyFoeChampions(day).includes(championId);
 
 /** "4h 12m" until the next challenge. */
 export function untilNext(now = Date.now()): string {
