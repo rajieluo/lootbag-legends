@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sfx } from '../src/audio/sfx';
-import { LEAD, SCENE_MOOD, TRACKS, bagMood, fatigueMood, fightMood, music, nextFromBag, nextFromResult } from '../src/audio/music';
+import { LEAD, SCENE_MOOD, TRACKS, bagMood, fatigueMood, fightMood, loopPosition, music, nextFromBag, nextFromResult } from '../src/audio/music';
 
 const files = import.meta.glob('../public/music/*.m4a', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
 const sources = import.meta.glob(['../src/main.ts', '../src/scenes/*.ts'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -22,7 +22,16 @@ describe('music', () => {
     expect(uri).toMatch(/^data:/);
     const b = bytes(uri);
     expect(b.length).toBeLessThan(1_000_000);
-    expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + t.loop + 0.2);
+    expect(seconds(b)).toBeGreaterThanOrEqual(t.once ? t.loop - 0.05 : LEAD + (t.intro ?? 0) + t.loop + 0.2);
+  });
+
+  it('a track with an intro plays it once, then goes round its loop', () => {
+    const at = (t: number) => loopPosition({ file: '', loop: 48, intro: 7.2 }, t);
+    expect(at(3)).toBe(3);
+    expect(at(50)).toBe(50); // the opening bars again, at the loop's end
+    expect(at(55.2)).toBeCloseTo(7.2);
+    expect(at(55.2 + 48 + 1)).toBeCloseTo(8.2);
+    expect(loopPosition({ file: '', loop: 30 }, 65)).toBe(5);
   });
 
   it('the bag screen changes tune after round 7', () => {

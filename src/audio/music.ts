@@ -6,7 +6,7 @@
  * fetched (offline, or the one-file artifact build), the game simply has no music there.
  *
  * Loops: each file carries LEAD seconds of its own end in front and a little of its start behind. Playback loops
- * between LEAD and LEAD + `loop`, inside that padding, so the silence audio encoders add never lands on the join.
+ * between LEAD + `intro` and `loop` seconds later, inside that padding, so the silence audio encoders add never lands on the join.
  */
 import { loadDailyRun } from '../game/dailyStore';
 import { WINS_TO_WIN, isOver, loadRun, type RunState } from '../game/run';
@@ -19,6 +19,8 @@ export interface Track {
   file: string;
   /** Exact loop length in seconds (the whole length for a `once` track, which has no padding). */
   loop: number;
+  /** Seconds played once before the loop (0 when left out). The loop's own end then holds these bars again, so they can differ. */
+  intro?: number;
   /** Plays through once and stops. */
   once?: boolean;
   /** Sound effect played instead when the file can't be loaded. */
@@ -31,7 +33,7 @@ export interface Track {
 const FIGHT = { fadeIn: 0.05 };
 
 export const TRACKS: Record<Mood, Track> = {
-  menu: { file: 'menu.m4a', loop: 45.6 }, // "Road of Legends"
+  menu: { file: 'menu.m4a', loop: 48, intro: 7.2 }, // "Road of Legends"; the closing trumpet note plays over the opening bars from the second time on (Roger)
   bagEarly: { file: 'bag-early.m4a', loop: 41.53848073 }, // "Room for One More"
   bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
   fight1: { file: 'fight-1.m4a', loop: 29.09090703, ...FIGHT }, // "Last Stool Standing"
@@ -84,6 +86,9 @@ const SCENE_NEXT: Record<string, () => UpNext> = {
 };
 
 export const LEAD = 0.2;
+
+/** Where a looping track is, in seconds after LEAD, once it has played for `t` seconds from its start. */
+export const loopPosition = ({ loop, intro = 0 }: Track, t: number) => (t < intro + loop ? t : intro + ((t - intro) % loop));
 /** Under the sound effects and voices: the files are levelled to -16 LUFS. */
 const GAIN = 0.2;
 const FADE = 0.8;
@@ -212,7 +217,7 @@ class Music {
     if (this.loading === mood) this.loading = null;
     // The screen may have changed while it loaded.
     if (this.now || this.want !== mood || sfx.level <= 0) return;
-    const { loop, once, fallback, fadeIn = FADE } = TRACKS[mood];
+    const { loop, intro = 0, once, fallback, fadeIn = FADE } = TRACKS[mood];
     if (!buf) {
       if (fallback) sfx.play(fallback);
       if (once) this.done.add(mood);
@@ -223,8 +228,8 @@ class Music {
     src.buffer = buf;
     if (!once) {
       src.loop = true;
-      src.loopStart = LEAD;
-      src.loopEnd = LEAD + loop;
+      src.loopStart = LEAD + intro;
+      src.loopEnd = LEAD + intro + loop;
     }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
@@ -249,7 +254,7 @@ class Music {
     if (!p) return;
     this.now = null;
     const t = ctx.currentTime;
-    this.position[p.mood] = (t - p.startedAt) % TRACKS[p.mood].loop;
+    this.position[p.mood] = loopPosition(TRACKS[p.mood], t - p.startedAt);
     p.gain.gain.cancelScheduledValues(t);
     p.gain.gain.setTargetAtTime(0, t, FADE / 4);
     p.src.stop(t + FADE * 1.5);
