@@ -58,8 +58,8 @@ export interface ItemDef {
   rampAs?: { perAttack: number; max: number };
   /** Your basic attacks stun for this long. */
   attackStun?: number;
-  /** Once per battle: when you would die, come back with this share of max HP. */
-  revive?: { hpPct: number };
+  /** Once per battle: when you would die, come back with this share of max HP, up to `maxHp`. */
+  revive?: { hpPct: number; maxHp: number };
   /** Once per battle at this HP share: invulnerable for `duration` s (keeps attacking and casting). */
   stasis?: { threshold: number; duration: number };
   /** Your skills and ultimate can crit (using your crit chance and crit damage). Without one of these items they never crit. */

@@ -2041,9 +2041,9 @@ var ITEMS = [
     tags: ["Weapon"],
     icon: "\u{1F47C}",
     price: 12,
-    desc: "+20 AD. +15 armor. Revive once at 30% HP. Unique.",
+    desc: "+20 AD. +15 armor. Revive once at 30% HP, up to 75. Unique.",
     stats: { ad: 20, armor: 15 },
-    revive: { hpPct: 0.3 }
+    revive: { hpPct: 0.3, maxHp: 75 }
   },
   {
     kind: "item",
