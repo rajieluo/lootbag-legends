@@ -1141,6 +1141,8 @@ var COSMETICS = [
   ...SEASON_COSMETICS.map((d) => ({ ...d, style: d.style, unlock: seasonNote(d.id) }))
 ];
 var cosmeticPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
+var ARENAS_3D = ["forge", "frost", "hall", "foundry"];
+var shownInShop = (d, three) => !three || d.type !== "floor" || ARENAS_3D.includes(d.arena ?? "");
 var BY_ID2 = new Map([...COSMETICS, ...MASTERY_FRAMES].map((c) => [c.id, c]));
 var cosmeticById = (id) => id ? BY_ID2.get(id) : void 0;
 var STARDUST = { perWin: 3, perRun: 5, perfectBonus: 20 };
@@ -1294,20 +1296,25 @@ function buy(id) {
 
 // src/data/lootbags.ts
 var DUPLICATE = 0.5;
+var isGear = (def) => "champion" in def;
+var bagItemById = (id) => gearById(id) ?? cosmeticById(id);
 var BAGS = [
-  { id: "bag_skins", name: "Skin Lootbag", price: 250, color: 15253872, color2: 9068346, blurb: "One random skin for one of your champions. Mostly recolours, sometimes a costume.", weights: [["skin", 80], ["costume", 20]] },
+  { id: "bag_skins", name: "Skin Lootbag", price: 250, color: 15253872, color2: 9068346, blurb: "One random cosmetic. Mostly skins, but also outfit pieces, frames, trails and floors.", weights: [["skin", 40], ["costume", 20], ["gear", 25], ["effect", 15]] },
   { id: "bag_dreams", name: "Dream Lootbag", price: 500, color: 11693055, color2: 4860538, blurb: "Always a costume skin: the ones that bring a whole new model.", weights: [["costume", 100]] }
 ];
 var bagById = (id) => BAGS.find((b) => b.id === id);
 function bagTierOf(def) {
-  if (!def || gearById(def.id) !== def) return void 0;
-  if (def.type !== "skin" || def.season !== void 0 || def.src !== void 0) return void 0;
+  if (!def || bagItemById(def.id) !== def) return void 0;
+  if (def.season !== void 0 || def.src !== void 0) return void 0;
   if (typeof def.price !== "number" || def.price <= 0) return void 0;
+  if (!isGear(def)) return shownInShop(def, true) ? "effect" : void 0;
+  if (def.type !== "skin") return "gear";
   return def.kit ? "costume" : "skin";
 }
 var bagRefund = (def) => Math.floor((def.price ?? 0) * DUPLICATE);
+var POOL = [...GEAR, ...COSMETICS];
 function bagOdds(bag, canUse) {
-  const groups = bag.weights.map(([tier, weight]) => ({ tier, weight, items: GEAR.filter((d) => bagTierOf(d) === tier && (!canUse || canUse(d.champion))) })).filter((g) => g.items.length > 0 && g.weight > 0);
+  const groups = bag.weights.map(([tier, weight]) => ({ tier, weight, items: POOL.filter((d) => bagTierOf(d) === tier && (!canUse || !isGear(d) || canUse(d.champion))) })).filter((g) => g.items.length > 0 && g.weight > 0);
   const total2 = groups.reduce((a, g) => a + g.weight, 0);
   const out = { tiers: [], items: [] };
   for (const g of groups) {
