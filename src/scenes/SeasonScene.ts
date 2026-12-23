@@ -3,7 +3,7 @@ import { CHAMPIONS } from '../data';
 import { ARENAS_3D, cosmeticById } from '../data/cosmetics';
 import { isArenaId } from '../art/arenaArt';
 import { gearById, gearLabel } from '../data/gear';
-import { DAY, PER_TIER, TIERS, type Reward, type Season } from '../data/seasons';
+import { DAY, PER_TIER, PREMIUM_TRACK, TIERS, type Reward, type Season } from '../data/seasons';
 import { seasonView, seeSeason, takeSeasonEnded, type Got, type SeasonView } from '../game/seasonPass';
 import { nightBackground, panel } from '../ui/paint';
 import { FONT_DISPLAY, H, INK, W, button, fitText, text, type Button } from '../ui/theme';
@@ -17,7 +17,8 @@ import { arena3dEnabled } from '../arena3d/settings';
 /**
  * The season (from the Roblox version): the pass with its free and premium tracks, and the weekly missions that
  * earn most of its points. Rewards are looks only. Every reward on the pass has a picture; tap one to open it up
- * (Roger, Dec 21), and claim it from there once its tier is reached. The premium track is shown but cannot be bought on the web yet.
+ * (Roger, Dec 21), and claim it from there once its tier is reached. While PREMIUM_TRACK is off (data/seasons.ts) only the
+ * free track is shown, one wide row for each tier that has a reward.
  */
 
 const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
@@ -134,18 +135,31 @@ export class SeasonScene extends Phaser.Scene {
     (['pass', 'missions'] as const).forEach((t, i) => {
       const x = EDGE + tw / 2 + i * (tw + GAP);
       const open = v.missions.filter((m) => !m.done).length;
-      const b: Button = button(this, x, TAB_Y + TAB_H / 2, tw, TAB_H, t === 'pass' ? 'Pass' : `Missions (${open})`, () => { this.tab = t; this.drawHead(); this.drawList(true); }, { display: true, size: 21 });
+      const b: Button = button(this, x, TAB_Y + TAB_H / 2, tw, TAB_H, t === 'pass' ? (this.premiumShown ? 'Pass' : 'Rewards') : `Missions (${open})`, () => { this.tab = t; this.drawHead(); this.drawList(true); }, { display: true, size: 21 });
       b.label.setColor(t === this.tab ? INK.gold : INK.dim);
       root.add(b);
       if (t === this.tab) root.add(this.add.graphics().lineStyle(2.5, 0xe8c170, 1).strokeRoundedRect(x - tw / 2, TAB_Y, tw, TAB_H, 12));
     });
-    if (this.tab === 'pass') {
+    if (this.tab === 'pass' && !this.premiumShown) {
+      root.add(text(this, W / 2, LIST_Y - 22, 'A free reward every second tier', 16, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
+    } else if (this.tab === 'pass') {
       // the two tracks' names stay put above the list
       const fx = EDGE + NUM_W + GAP, px = fx + CELL_W + GAP;
       root.add(text(this, fx + CELL_W / 2, LIST_Y - 22, 'FREE', 16, INK.good, { fontStyle: 'bold', letterSpacing: 2 }).setOrigin(0.5));
       root.add(text(this, px + CELL_W / 2, LIST_Y - 22, v.premium ? 'PREMIUM' : '🔒 PREMIUM · not on the web yet', 16, hex(s.color2), { fontStyle: 'bold', letterSpacing: v.premium ? 2 : 0 }).setOrigin(0.5));
     }
     wakeRendering();
+  }
+
+  /** Whether the premium track is on the screen: it is offered, or this player already owns it. */
+  private get premiumShown() {
+    return PREMIUM_TRACK || this.view.premium;
+  }
+
+  /** The tiers that get a row: every one with both tracks, only those with a free reward otherwise. */
+  private tierRows(): number[] {
+    const all = Array.from({ length: TIERS }, (_, i) => i + 1);
+    return this.premiumShown ? all : all.filter((t) => this.view.season!.free[t]);
   }
 
   private scrollTo(y: number) {
@@ -160,49 +174,49 @@ export class SeasonScene extends Phaser.Scene {
     const rows = this.tab === 'pass' ? this.drawPass(list) : this.drawMissions(list);
     this.minY = Math.min(0, VIEW_BOTTOM - LIST_Y - rows);
     // the pass opens on the tier being worked on
-    this.scrollTo(keepY ?? (this.tab === 'pass' ? -(Math.max(0, this.view.tier - 3) * ROW_H) : 0));
+    this.scrollTo(keepY ?? (this.tab === 'pass' ? -(Math.max(0, this.tierRows().filter((t) => t <= this.view.tier).length - 3) * ROW_H) : 0));
     wakeRendering();
   }
 
-  /** One row a tier: its number, the free reward (every second tier) and the premium reward. Returns the height. */
+  /** One row a tier: its number, the free reward (every second tier) and, if shown, the premium reward. Returns the height. */
   private drawPass(list: Phaser.GameObjects.Container): number {
     const v = this.view, s = v.season!;
-    const top = 0;
     const fx = EDGE + NUM_W + GAP, px = fx + CELL_W + GAP;
-    for (let tier = 1; tier <= TIERS; tier++) {
-      const y = LIST_Y + top + (tier - 1) * ROW_H;
+    const tiers = this.tierRows(), both = this.premiumShown;
+    tiers.forEach((tier, i) => {
+      const y = LIST_Y + i * ROW_H;
       const reached = tier <= v.tier;
       const g = this.add.graphics();
       g.fillStyle(reached ? s.color : 0x241e4a, 1).fillRoundedRect(EDGE, y + 14, NUM_W, ROW_H - 36, 14);
       list.add(g);
       list.add(text(this, EDGE + NUM_W / 2, y + ROW_H / 2 - 4, String(tier), 26, reached ? '#2a1405' : INK.dim, { fontStyle: 'bold' }).setOrigin(0.5));
-      this.cell(list, s, tier, 'free', fx, y, reached);
-      this.cell(list, s, tier, 'prem', px, y, reached);
-    }
-    return top + TIERS * ROW_H + 10;
+      this.cell(list, s, tier, 'free', fx, y, reached, both ? CELL_W : W - EDGE - fx);
+      if (both) this.cell(list, s, tier, 'prem', px, y, reached, CELL_W);
+    });
+    return tiers.length * ROW_H + 10;
   }
 
-  private cell(list: Phaser.GameObjects.Container, s: Season, tier: number, track: 'free' | 'prem', x: number, y: number, reached: boolean) {
+  private cell(list: Phaser.GameObjects.Container, s: Season, tier: number, track: 'free' | 'prem', x: number, y: number, reached: boolean, cw: number) {
     const v = this.view;
     const r = track === 'free' ? s.free[tier] : s.premium[tier];
     const h = ROW_H - 10;
     if (!r) {
-      list.add(this.add.graphics().lineStyle(1, 0x2f2857, 1).strokeRoundedRect(x, y + 4, CELL_W, h, 12));
+      list.add(this.add.graphics().lineStyle(1, 0x2f2857, 1).strokeRoundedRect(x, y + 4, cw, h, 12));
       return;
     }
     const claimed = (track === 'free' ? v.free : v.prem).includes(tier);
     const locked = track === 'prem' && !v.premium;
     const ready = reached && !claimed && !locked;
     const g = this.add.graphics();
-    g.fillStyle(ready ? 0x3b2f12 : claimed ? 0x1f3b2d : 0x1d1840, 1).fillRoundedRect(x, y + 4, CELL_W, h, 12);
-    g.lineStyle(ready ? 2.5 : 1.2, ready ? 0xe8c170 : claimed ? 0x2f6b4a : 0x453c7a, 1).strokeRoundedRect(x, y + 4, CELL_W, h, 12);
+    g.fillStyle(ready ? 0x3b2f12 : claimed ? 0x1f3b2d : 0x1d1840, 1).fillRoundedRect(x, y + 4, cw, h, 12);
+    g.lineStyle(ready ? 2.5 : 1.2, ready ? 0xe8c170 : claimed ? 0x2f6b4a : 0x453c7a, 1).strokeRoundedRect(x, y + 4, cw, h, 12);
     list.add(g);
     const d = describe(r);
     const cy = y + 4 + h / 2;
     const pic = rewardPic(this, x + 8 + PIC / 2, cy, PIC, r, this.three);
     if (locked) pic.setAlpha(0.8);
     list.add(pic);
-    const tx = x + 8 + PIC + 12, maxW = x + CELL_W - 12 - tx;
+    const tx = x + 8 + PIC + 12, maxW = x + cw - 12 - tx;
     list.add(fitText(text(this, tx, d.kind ? cy - 30 : cy - 12, d.name, 19, locked ? INK.dim : INK.main, { fontStyle: 'bold' }), maxW));
     if (d.kind) list.add(fitText(text(this, tx, cy - 4, d.kind, 14, INK.dim), maxW));
     // its state, on the picture's corner
@@ -212,7 +226,7 @@ export class SeasonScene extends Phaser.Scene {
       list.add(text(this, bx, by, claimed ? '✓' : '🎁', claimed ? 20 : 16, claimed ? INK.good : INK.gold, { fontStyle: 'bold' }).setOrigin(0.5));
     }
     if (ready) list.add(text(this, tx, cy + 18, 'Tap to claim', 14, INK.gold, { fontStyle: 'bold' }));
-    this.cells.push({ x, y: y + 4, w: CELL_W, h, tier, track });
+    this.cells.push({ x, y: y + 4, w: cw, h, tier, track });
   }
 
   /** A reward opened up: its picture large (and moving), what it is, and the button to claim it once it is reached. */

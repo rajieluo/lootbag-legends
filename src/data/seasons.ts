@@ -14,6 +14,13 @@
  */
 import { GEAR, SEASON_COSMETICS, type GearDef, type SeasonCosmetic, type SeasonSrc } from './gear';
 
+/**
+ * Whether the premium track is offered. Off for now (Roger, Dec 23): the season is its free track and missions. While
+ * off, the Season screen leaves the track out for anyone who doesn't own it, and its pieces read as coming to the shop
+ * when the season is over (seasonCost). Set to true to bring it back; the rewards and saved progress are untouched.
+ */
+export const PREMIUM_TRACK: boolean = false;
+
 export const DAY = 86400, WEEK = 604800;
 /** The pass: 30 tiers of 100 season points. Past the last tier, every further 100 points pays a little Stardust. */
 export const TIERS = 30, PER_TIER = 100, BONUS_DUST = 20;
@@ -180,7 +187,7 @@ export function seasonCost(def: Pick<Piece, 'id' | 'cost'> | undefined, now: num
 export function seasonNote(id: string): string | undefined {
   const w = WHERE.get(id);
   if (!w) return undefined;
-  if (w.src === 'premium') return `Season ${w.n} pass, tier ${w.tier}`;
+  if (w.src === 'premium') return PREMIUM_TRACK ? `Season ${w.n} pass, tier ${w.tier}` : `In the shop after Season ${w.n} ends`;
   if (w.src === 'free') return `Season ${w.n} free track, tier ${w.tier}`;
   if (w.src === 'drop') return `Season ${w.n} shop drop, week ${w.week}`;
   if (w.src === 'shop') return `In the shop when Season ${w.n} starts`;

@@ -941,6 +941,7 @@ var MASTERY_FRAMES = CHAMPION_LIST.flatMap((c) => {
 });
 
 // src/data/seasons.ts
+var PREMIUM_TRACK = false;
 var WEEK = 604800;
 var TIERS = 30;
 var PER_TIER = 100;
@@ -1096,7 +1097,7 @@ function seasonCost(def, now) {
 function seasonNote(id) {
   const w = WHERE.get(id);
   if (!w) return void 0;
-  if (w.src === "premium") return `Season ${w.n} pass, tier ${w.tier}`;
+  if (w.src === "premium") return PREMIUM_TRACK ? `Season ${w.n} pass, tier ${w.tier}` : `In the shop after Season ${w.n} ends`;
   if (w.src === "free") return `Season ${w.n} free track, tier ${w.tier}`;
   if (w.src === "drop") return `Season ${w.n} shop drop, week ${w.week}`;
   if (w.src === "shop") return `In the shop when Season ${w.n} starts`;
