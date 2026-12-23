@@ -13,7 +13,7 @@ import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
 import type { StartRule } from '../sim/combat';
-import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed } from './grid';
+import { canPlaceBag, canPlaceItem, connectBags, findSpot, normRot, type Board, type Placed } from './grid';
 import type { RoundRecord, RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
@@ -133,19 +133,24 @@ export function cleanBoard(raw: unknown): Board | null {
   return { bags, items, ...(ups.length ? { upgrades: ups } : {}) } as Board;
 }
 
-/** Rebuilds a stored board against the current item data. */
-export function restoreBoard(raw: Board): { board: Board; dropped: string[] } {
+/**
+ * Rebuilds a stored board against the current item data. `storedOrder` places the bags strictly in the order they
+ * were stored, which loses some of them (see connectBags): only for dailies that were already played that way.
+ */
+export function restoreBoard(raw: Board, storedOrder = false): { board: Board; dropped: string[] } {
   const board: Board = { bags: [], items: [] };
   const stored = cleanBoard(raw);
   if (!stored) return { board, dropped: [] };
   const dropped: string[] = [];
   let uid = 1;
-  for (const b of stored.bags) {
-    if (!BAG_BY_ID[b.defId]) { dropped.push(b.defId); continue; }
-    const p = { defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) };
+  const known = stored.bags.filter((b) => BAG_BY_ID[b.defId]).map((b) => ({ uid: 0, defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) }));
+  dropped.push(...stored.bags.filter((b) => !BAG_BY_ID[b.defId]).map((b) => b.defId));
+  const order = storedOrder ? known : connectBags(known);
+  for (const p of order) {
     if (canPlaceBag(board, p)) board.bags.push({ ...p, uid: uid++ });
-    else dropped.push(b.defId);
+    else dropped.push(p.defId);
   }
+  dropped.push(...known.filter((p) => !order.includes(p)).map((p) => p.defId));
   const moved: string[] = [];
   for (const raw of stored.items) {
     const it = { ...raw, defId: migrateId(raw.defId) };

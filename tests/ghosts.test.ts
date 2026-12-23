@@ -3,7 +3,7 @@ import { GhostPool, GAME_BUILD, isLuckyStart, restoreBoard, type GhostRun } from
 import { NAME_MAX, cleanName, nameProblem, safeName } from '../src/game/playerName';
 import { isOffensiveName } from '../src/game/nameFilter';
 import { applyResult, fight, newRun } from '../src/game/run';
-import { canPlaceItem } from '../src/game/grid';
+import { canPlaceItem, type Board } from '../src/game/grid';
 import { CHAMPIONS } from '../src/data';
 
 const ghostOf = (r: ReturnType<typeof newRun>, round: number, extra: Partial<GhostRun> = {}): GhostRun => ({
@@ -11,6 +11,16 @@ const ghostOf = (r: ReturnType<typeof newRun>, round: number, extra: Partial<Gho
   createdAt: 1, updatedAt: 1, ownerId: null,
   rounds: { [round]: { round, wins: 0, lives: 5, board: structuredClone(r.board) } }, ...extra,
 });
+
+/** Bought pouch first, satchel second; then the pouch was moved to the far side of the satchel. */
+const MOVED_BAG: Board = {
+  bags: [
+    { uid: 0, defId: 'backpack', x: 0, y: 0, rot: 0 },
+    { uid: 0, defId: 'pouch', x: 6, y: 0, rot: 0 },
+    { uid: 0, defId: 'satchel', x: 4, y: 0, rot: 0 },
+  ],
+  items: [{ uid: 0, defId: 'apple', x: 6, y: 0, rot: 0 }],
+};
 
 describe('ghosts (async PvP)', () => {
   it('ignores runs recorded before the pool was reset (old item sizes)', async () => {
@@ -110,6 +120,18 @@ describe('ghosts (async PvP)', () => {
     expect(dropped).toContain('item_that_was_removed');
     expect(board.items.some((i) => i.defId === 'item_that_was_removed')).toBe(false);
     for (const it of board.items) expect(canPlaceItem(board, it, it.uid)).toBe(true);
+  });
+
+  it('keeps a bag that was moved next to one bought later, and the items on it', () => {
+    const { board, dropped } = restoreBoard(MOVED_BAG);
+    expect(dropped).toEqual([]);
+    expect(board.bags).toHaveLength(3);
+    expect(board.items.map((i) => i.defId)).toEqual(['apple']);
+    expect(board.items[0]).toMatchObject({ x: 6, y: 0 });
+    // A bag that touches nothing is still left out.
+    const far = structuredClone(MOVED_BAG);
+    far.bags.splice(2, 1);
+    expect(restoreBoard(far).dropped).toEqual(['Pouch']);
   });
 });
 

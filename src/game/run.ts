@@ -11,7 +11,7 @@ import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutor
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
 import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
-import { dailyFoe } from './dailyFoes';
+import { FOE_WHOLE_FROM, dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -566,7 +566,7 @@ function dailyGhost(run: RunState): GhostOpponent | null {
   const f = dailyFoe(run.daily!.day, run.round);
   if (!f) return null;
   let restored: ReturnType<typeof restoreBoard>;
-  try { restored = restoreBoard(f.board); } catch { return null; }
+  try { restored = restoreBoard(f.board, run.daily!.day < FOE_WHOLE_FROM); } catch { return null; }
   if (!restored.board.bags.length) return null;
   return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
