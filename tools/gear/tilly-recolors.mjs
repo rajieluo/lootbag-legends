@@ -7,16 +7,15 @@
 // Bolt: d4a64a body, b8862e bands, tail spring and muzzle, 7c5a1e ears, legs, jaw and key shaft,
 // fcd34d eyes (they glow already), rivets, tail ball and key, 2a1a08 nose, e0655a tongue.
 const P = 400;
-const skin = (name, title, blurb) => ({ id: `skin_tilly_${name}`, type: 'skin', champion: 'tilly', recolor: true, name: title, blurb, price: P });
+const skin = (name, title, blurb, extra = {}) => ({ id: `skin_tilly_${name}`, type: 'skin', champion: 'tilly', recolor: true, name: title, blurb, price: P, ...extra });
 
 export const catalog = [
   skin('nightwatch', 'Night Watchmaker', 'Navy serge and silver tools. Bolt got polished until the moon could check its hair in him.'),
   skin('gumball', 'Penny Gumball', 'Pink hair, mint stripes, and a cherry-red dog that rattles when he runs.'),
   skin('atticfind', 'Attic Find', 'Forty years under a dust sheet. The green is not paint, and Bolt would rather not discuss it.'),
   skin('blacklight', 'Blacklight Shift', 'The workshop after closing time. Everything that glows was supposed to.'),
-  skin('rosegold', 'Rose Gold', 'A customer finally paid an invoice. Bolt now has to be polished, and he loves it.'),
-  skin('puddleday', 'Puddle Day', 'Yellow oilskin, green wellies, a dog painted like a frog. He is rustproof. Mostly.'),
-  skin('dunes', 'Dune Salvager', 'Everything she wears came out of the sand. So did he.'),
+  skin('rosegold', 'Rose Gold', 'A customer finally paid an invoice. Bolt now has to be polished, and he loves it.', { hold: 'pass' }),
+  skin('dunes', 'Dune Salvager', 'Everything she wears came out of the sand. So did he.', { hold: 'pass' }),
   skin('roadworks', 'Roadworks', 'Hi-vis apron, digger-yellow dog. Expect delays, mostly for the other team.'),
 ];
 
@@ -87,18 +86,7 @@ export const skins = {
     'd4a64a': 'dd8c8c_m', 'b8862e': 'b9656e_m', '7c5a1e': '7a3f86', 'fcd34d': 'fff0e0', '2a1a08': '2a1730', 'e0655a': 'e879a6',
   },
 
-  // 7. Rain gear: a yellow oilskin over a navy jersey, green wellies, dark hair; Bolt is painted up as a frog.
-  skin_tilly_puddleday: {
-    '3d4a63': '35507a', '5e3416': '2f8f4a', 'd4a64a': 'f4f1e6', '2f7d5b': 'ffcf1f', '1f5a41': 'e0a80c',
-    '9a5b2c': 'ffdc4a', 'fcd34d': '2f8f4a', '9aa7b4': '5aa9dc', 'c3cdd8': '9fd4f2', 'ef4444': 'ffcf1f',
-    'facc15': '2f8f4a', 'b8862e': '2f8f4a', '7c5a1e': '1f6a36', 'e0763a': '5a3524', 'b94d1c': '3d2217',
-    '5ec8d8': 'bfe8ff', '1f8a70': '35507a', '8a3a12': '33190f',
-  },
-  skin_tilly_puddleday_bolt: {
-    'd4a64a': '6cc644', 'b8862e': 'f2eeb4', '7c5a1e': '3f8f34', 'fcd34d': 'ffd21f', '2a1a08': '1c3a1a', 'e0655a': 'ff7a9a',
-  },
-
-  // 8. Desert scavenger: sand linen, a turquoise scarf and lens, sun-bleached hair; Bolt is rust with turquoise joints.
+  // 7. Desert scavenger: sand linen, a turquoise scarf and lens, sun-bleached hair; Bolt is rust with turquoise joints.
   skin_tilly_dunes: {
     '3d4a63': '8a6a48', '5e3416': '4a3020', 'd4a64a': 'b0552e', '2f7d5b': 'e8d3a4', '1f5a41': '1fa3a0',
     '9a5b2c': 'b88a56', 'fcd34d': '2fc0b8', '9aa7b4': '8a5a40', 'c3cdd8': 'b07a54', 'ef4444': '1fa3a0',

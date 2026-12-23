@@ -10,6 +10,7 @@
 //
 // A file exports any of:
 //   catalog   [{ id, type, champion, name, blurb, price, ... }]   (src/data/gear.ts says what the fields mean)
+//             with hold: '<why>' a piece is kept here but not put in the game
 //   skins     { <skin id>: { <part colour>: <new colour>[_n glows | _m metal | _x removed] } }
 //   motion    { <piece id>: [{ group, into, steps }] }             (src/arena3d/looks.ts: spin, swing, bob)
 //   models(build)   builds one model per add-on or costume skin, named by its id. A model's groups are named after
@@ -39,6 +40,12 @@ for (const file of fs.readdirSync(path.join(here, 'gear')).filter((f) => f.endsW
   Object.assign(motion, part.motion ?? {});
   part.models?.(build);
 }
+// Held pieces stay out of the game: `hold` says why ('pass' is kept for a battle pass). Take it off to release one.
+const held = catalog.filter((d) => d.hold).map((d) => d.id);
+const isHeld = (name) => held.some((id) => name === id || name.startsWith(`${id}_`));
+catalog.splice(0, catalog.length, ...catalog.filter((d) => !d.hold));
+for (const m of [skins, motion]) for (const id of Object.keys(m)) if (isHeld(id)) delete m[id];
+for (const name of [...models.keys()]) if (isHeld(name)) models.delete(name);
 const owner = (id) => id.split('_')[1];
 // Tilly's bun has colours of its own (so headgear can hide it): in a skin it goes wherever her hair goes.
 const BUN = { e0763a: 'e0763b', b94d1c: 'b94d1d' };
@@ -65,4 +72,4 @@ merge('src/arena3d/data/gearMotion.json', motion);
 const listPath = path.join(root, 'src/data/gearList.json');
 const list = JSON.parse(fs.readFileSync(listPath, 'utf8')).filter((d) => !ours(d.id)).concat(catalog);
 fs.writeFileSync(listPath, `[\n${list.map((d) => `  ${JSON.stringify(d)}`).join(',\n')}\n]\n`);
-console.log(`${catalog.length} pieces, ${Object.keys(skins).length} colour maps, ${Object.keys(motion).length} with moving parts`);
+console.log(`${catalog.length} pieces, ${Object.keys(skins).length} colour maps, ${Object.keys(motion).length} with moving parts${held.length ? `; held back: ${held.join(', ')}` : ''}`);

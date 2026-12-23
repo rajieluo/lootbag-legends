@@ -7,7 +7,7 @@ const WITCH = 'skin_tilly_cogwitch', CAPTAIN = 'skin_tilly_skycaptain', X = '000
 
 export const catalog = [
   { id: WITCH, type: 'skin', champion: 'tilly', kit: true, fx: 'spores', name: 'Cog Witch', blurb: 'Two drops of oil, a pinch of rust, one good dog. It came out a cat, more or less.', price: 700 },
-  { id: CAPTAIN, type: 'skin', champion: 'tilly', kit: true, name: 'Sky Captain', blurb: 'Her ship ran out of steam at nine thousand feet. She kept the wheel and the hat.', price: 700 },
+  { id: CAPTAIN, type: 'skin', champion: 'tilly', kit: true, name: 'Sky Captain', blurb: 'Her ship ran out of steam at nine thousand feet. She kept the wheel and the hat.', price: 700, hold: 'undecided' },
 ];
 
 const BARE = { '9aa7b4': X, 'c3cdd8': X, 'ef4444': X, 'facc15': X, '5ec8d8': X, 'b8862e': X, '7c5a1e': X, 'e0763b': X, 'b94d1d': X };

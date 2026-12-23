@@ -1,15 +1,14 @@
 // Add-ons for Searra: marshmallows on her horns, two back pieces, a very small knight and a hoard that follows her.
-import { PI, box, ball, bar, cone, band, hoop, both, sheet, aim, mix, minus, rod } from '../model-kit.mjs';
+import { PI, box, ball, bar, cone, band, both, sheet, aim, mix, minus, rod } from '../model-kit.mjs';
 
 const HEAD = [0, 3.4, 0], TORSO = [0, 1.7, 0];
 const GOLD = 'fbc53a', GOLD_DARK = 'c98a1e', STEEL = 'b8c4d2', STEEL_DARK = '7f8da0', LEATHER = '6b3f22', RED = 'e0342e', BLUE = '2f62d0', CREAM = 'fff6e4', INK = '1d1712';
 
 export const catalog = [
-  { id: 'head_searra_smores', type: 'head', champion: 'searra', name: 'Horn Marshmallows', blurb: 'Golden brown on every side. The one that caught fire was on purpose.', price: 250 },
+  { id: 'head_searra_smores', type: 'head', champion: 'searra', name: 'Horn Marshmallows', blurb: 'Golden brown on every side. Turning them is a two-horn job.', price: 250 },
   { id: 'back_searra_souvenirs', type: 'back', champion: 'searra', name: "Knights' Leftovers", blurb: 'Every knight leaves something behind. Mostly in a hurry.', price: 300 },
   { id: 'back_searra_whelp', type: 'back', champion: 'searra', name: 'Whelp Carrier', blurb: 'He is learning to fly from the best seat in the house. He flaps, she does the rest.', price: 300 },
   { id: 'side_searra_knight', type: 'side', champion: 'searra', name: 'Very Brave Knight', blurb: 'He has challenged her every day for a year. She packs his lunch.', price: 400 },
-  { id: 'side_searra_coins', type: 'side', champion: 'searra', name: 'Runaway Hoard', blurb: 'She stopped counting it, so now it follows her around for attention.', price: 500 },
 ];
 
 const W = [0, 5.35, -2.45]; // the whelp's middle
@@ -26,10 +25,6 @@ export const motion = {
   side_searra_knight: [
     { group: 'Knight', into: 'Torso', steps: [HOP] },
     { group: 'SwordArm', into: 'Torso', steps: [HOP, { k: 'swing', at: [K[0] - 0.62, K[1] + 1.75, K[2]], axis: [1, 0, 0], amp: 26, rate: 1.5 }] },
-  ],
-  side_searra_coins: [
-    { group: 'Low', into: 'Torso', steps: [{ k: 'bob', off: [0, 0.2, 0], rate: 0.4 }, { k: 'spin', at: [0, 0, 0], axis: [0, 1, 0], rate: 0.16 }] },
-    { group: 'High', into: 'Torso', steps: [{ k: 'bob', off: [0, 0.2, 0], rate: 0.4, phase: 0.5 }, { k: 'spin', at: [0, 0, 0], axis: [0, 1, 0], rate: -0.11 }] },
   ],
 };
 
@@ -52,10 +47,8 @@ export function models(build) {
       } else {
         head(WHITE, bar(0.56, 0.56, 0.5, 9), at(0.44), t);
         head(TOAST, bar(0.59, 0.59, 0.24, 9), at(0.44), t);
-        // the last one is alight
-        head(BURNT, bar(0.54, 0.56, 0.5, 9), at(0.77), t);
-        const f = at(0.77);
-        for (const [x, z, h, hex] of [[0, 0, 1.3, 'ff7a1a'], [0.3, 0.2, 0.8, 'ff7a1a'], [-0.3, -0.2, 0.9, 'ff7a1a'], [0.05, 0.1, 0.95, 'ffd84d']]) head(hex, cone(hex === 'ffd84d' ? 0.3 : 0.36, h, 5), [f[0] + x, f[1] + 0.35 + h / 2, f[2] + z], [0, 0, 0], 1, true);
+        head(TOAST, bar(0.57, 0.57, 0.5, 9), at(0.77), t);
+        head(BURNT, bar(0.6, 0.6, 0.14, 9), at(0.8), t);
       }
       rod(head, '3a2a20', at(0.8), at(1.02), 0.1, 0.03);
     });
@@ -166,36 +159,5 @@ export function models(build) {
     a(STEEL_DARK, bar(0.17, 0.17, 0.75, 6), at(-0.78, 1.85, 0.35), [1.1, 0, 0.2]);
     a('c08a4a', box(0.24, 1.9, 0.14), at(-0.85, 3.0, 0.75), [0.15, 0, 0.1]);
     a('8a5a2a', box(0.75, 0.16, 0.22), at(-0.8, 2.1, 0.62), [0.15, 0, 0.1]);
-  }
-
-  // ---------------------------------------------------------------- Runaway Hoard
-  {
-    const g = build('side_searra_coins', 'gear', 0);
-    const R = 4.1;
-    const on = (k, n, y, r = R) => { const a = (k / n) * 2 * PI; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
-    const coin = (add, p, k) => {
-      const t = [0.55 * Math.sin(k * 2.1), 0, 0.55 * Math.cos(k * 1.7)];
-      add(GOLD, bar(0.5, 0.5, 0.15, 10), p, t);
-      add(GOLD_DARK, bar(0.33, 0.33, 0.2, 10), p, t);
-      add('ffe48a', box(0.13, 0.24, 0.32), p, t);
-    };
-    const low = g('Low', [0, 0, 0]);
-    for (let k = 0; k < 8; k++) if (k % 4) coin(low, on(k, 8, 2.1 + 0.35 * Math.sin(k * 2)), k);
-    // a ruby and a crown among them
-    const gem = (add, p, hex, r) => add(hex, ball(r, 0), p, [0, 0.4, 0], [0.85, 1.25, 0.85], true);
-    gem(low, on(0, 8, 2.2), 'ff3a5a', 0.52);
-    const c = on(4, 8, 2.1);
-    low(GOLD, band(0.5, 0.36, 0.14, 8), c);
-    for (let q = 0; q < 5; q++) low(GOLD, cone(0.2, 0.5, 4), [c[0] + Math.sin(q * 1.257) * 0.56, c[1] + 0.38, c[2] + Math.cos(q * 1.257) * 0.56]);
-    low(RED, ball(0.42, 0), [c[0], c[1] + 0.1, c[2]]);
-    const high = g('High', [0, 0, 0]);
-    for (const k of [0, 2, 3, 5]) coin(high, on(k, 6, 4.6, 3.8), k + 3);
-    gem(high, on(1, 6, 4.6, 3.8), '3ad0ff', 0.42);
-    // a goblet
-    const q = on(4, 6, 4.4, 3.8);
-    high(GOLD, bar(0.42, 0.22, 0.55, 8), [q[0], q[1] + 0.45, q[2]]);
-    high('7a1430', bar(0.34, 0.34, 0.06, 8), [q[0], q[1] + 0.72, q[2]]);
-    high(GOLD, bar(0.09, 0.09, 0.4, 6), [q[0], q[1], q[2]]);
-    high(GOLD, bar(0.14, 0.34, 0.14, 8), [q[0], q[1] - 0.22, q[2]]);
   }
 }

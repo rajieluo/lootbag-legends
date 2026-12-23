@@ -1,11 +1,10 @@
-// Tilly's second set: the Big Top costume (Bolt goes as the lion), flapping canvas wings, and a toaster for a dog.
-import { PI, box, ball, bar, cone, band, hoop, cog, both, sheet, rod, BRASS, BRASS_DARK, BRONZE, GOLD, STEEL, INK } from '../model-kit.mjs';
+// Tilly's second set: the Big Top costume (Bolt goes as the lion) and a toaster for a dog.
+import { PI, box, ball, bar, cone, band, hoop, cog, both, sheet, rod, BRONZE, GOLD, STEEL, INK } from '../model-kit.mjs';
 
-const TOP = 'skin_tilly_bigtop', WINGS = 'back_tilly_ornithopter', TOAST = 'pet_tilly_toastmaster', X = '000000_x';
+const TOP = 'skin_tilly_bigtop', TOAST = 'pet_tilly_toastmaster', X = '000000_x';
 
 export const catalog = [
   { id: TOP, type: 'skin', champion: 'tilly', kit: true, fx: 'sparkles', name: 'Big Top', blurb: 'One night only: the bravest inventor alive and the fiercest lion ever to need winding.', price: 700 },
-  { id: WINGS, type: 'back', champion: 'tilly', name: 'Ornithopter', blurb: 'Canvas, ash wood and a great deal of flapping. It has not flown yet, but it is very keen.', price: 300 },
   { id: TOAST, type: 'pet', champion: 'tilly', name: 'Toastmaster', blurb: 'Bolt got the week off, so she put legs on the toaster. Fetches, bites, does crumpets.', price: 400 },
 ];
 
@@ -16,11 +15,6 @@ export const skins = {
     '9aa7b4': X, 'facc15': X, 'b8862e': X, '7c5a1e': X, '5ec8d8': X, 'c3cdd8': X, 'ef4444': X, 'e0763b': X, 'b94d1d': X,
   },
   [`${TOP}_bolt`]: { 'd4a64a': 'f0b04a', 'b8862e': 'd98a2e', '7c5a1e': 'b5652a', 'fcd34d': 'fff0b0', '2a1a08': '3a1a10', 'e0655a': 'e0655a' },
-};
-
-const HINGE = (s) => [0.5 * s, 3.35, -1.45];
-export const motion = {
-  [WINGS]: [1, -1].map((s) => ({ group: s > 0 ? 'FlapL' : 'FlapR', into: 'Torso', steps: [{ k: 'swing', at: HINGE(s), axis: [0, 0, s], amp: 17, rate: 1.1, bias: 0.3 }] })),
 };
 
 export function models(build) {
@@ -72,33 +66,6 @@ export function models(build) {
     bt('d01f32', box(1.36, 0.14, 0.95), [0, 2.05, -0.2]);
     bt(GOLDEN, box(1.42, 0.1, 0.2), [0, 2.06, -0.68]);
     b('Tail', [0, 1.75, -1.0])('9a3f18', ball(0.42, 0), [0, 2.5, -1.62], [0, 0, 0], [0.9, 1.3, 0.9]);
-  }
-
-  // ================================================================ Ornithopter
-  {
-    const WOOD = 'c08a4a', CANVAS = 'fff1d2', STRIPE = 'e2553a', DARK = '7a4a22';
-    const g = build(WINGS, 'gear', 0);
-    const torso = g('Torso', [0, 1.5, 0]);
-    // the engine: a drum with a crank, a spring and two exhausts
-    torso(DARK, box(1.5, 1.3, 0.5), [0, 2.9, -1.3]);
-    torso(BRASS, bar(0.62, 0.62, 0.5, 10), [0, 2.95, -1.65], [PI / 2, 0, 0]);
-    torso(BRONZE, cog(0.8, 0.16, 9), [0, 2.95, -1.85], [PI / 2, 0, 0]);
-    both((s) => torso(BRASS_DARK, bar(0.16, 0.13, 0.8, 6), [0.5 * s, 2.1, -1.6], [0.3, 0, 0]));
-    both((s) => {
-      const f = g(s > 0 ? 'FlapL' : 'FlapR', HINGE(s)), T = [-0.55, 0, 0];
-      const [hx, hy, hz] = HINGE(s);
-      // a wing drawn flat and laid back, so it shows from above as well as from behind
-      const at = (x, y, z = 0) => [hx + x * s, hy + y * Math.cos(T[0]) - z * Math.sin(T[0]), hz + y * Math.sin(T[0]) + z * Math.cos(T[0])];
-      const P = [[0, 0.1], [1.5, 1.9], [4.0, 2.5], [3.35, 1.35], [2.75, 1.25], [2.3, 0.35], [1.6, 0.4], [1.1, -0.35], [0.4, -0.2]];
-      f(CANVAS, sheet(P.map(([x, y]) => [x * s, y]), 0.07), at(0, 0), T);
-      f(STRIPE, sheet([[1.5, 1.9], [2.35, 2.1], [1.95, 0.37], [1.6, 0.4], [1.42, 0.12]].map(([x, y]) => [x * s, y]), 0.12), at(0, 0), T);
-      f(STRIPE, sheet([[3.15, 2.3], [4.0, 2.5], [3.35, 1.35], [2.98, 1.29]].map(([x, y]) => [x * s, y]), 0.12), at(0, 0), T);
-      rod(f, WOOD, at(0, 0), at(1.5, 1.95), 0.13, 0.11);
-      rod(f, WOOD, at(1.5, 1.95), at(4.05, 2.55), 0.11, 0.06);
-      for (const [x, y] of [[2.75, 1.25], [1.6, 0.4], [1.1, -0.35]]) rod(f, WOOD, at(1.5, 1.92), at(x, y), 0.08, 0.05);
-      f(GOLD, ball(0.2, 0), at(1.5, 1.95));
-      f(BRASS_DARK, ball(0.24, 0), at(0, 0));
-    });
   }
 
   // ================================================================ Toastmaster, with Bolt's group names

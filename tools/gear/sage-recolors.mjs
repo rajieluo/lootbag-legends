@@ -16,9 +16,7 @@ export const catalog = [
   skin('peachthief', 'Peach Thief', 'Hired to guard the orchard of immortality. The peaches never stood a chance.', { fx: 'petals' }),
   skin('stoneegg', 'Stone Egg', 'Hatched from a mountain-top boulder. The moss came with him.'),
   skin('operastage', 'Opera Stage', 'Yellow silk, a white face and a red heart on it. Mind the somersaults.'),
-  skin('snubnose', 'Golden Snub-Nose', 'The blue face is natural. He tells everyone he won it.'),
-  skin('inkwash', 'Ink Wash', 'Painted in eleven strokes. The red seal is where the painter gave up and signed.'),
-  skin('thunderfur', 'Thunder Fur', 'He caught one lightning bolt to see how it tasted. It has not left.'),
+  skin('thunderfur', 'Thunder Fur', 'He caught one lightning bolt to see how it tasted. It has not left.', { hold: 'pass' }),
   skin('seapalace', 'Sea Palace', 'He went down to borrow a staff. He came back up with the wardrobe.'),
 ];
 
@@ -77,28 +75,6 @@ export const skins = {
     fbbf24: 'f1efe2', d49a12: 'a9c4cc',
     ee9a3a: '2fb7a2', '2e1a14': '0f2a48',
     ef4444: 'ff7458_n', c81e1e: '0e8f93',
-  },
-  // the golden snub-nosed monkey of the snow mountains: flame-gold fur, a sky-blue face, pine-green armour
-  skin_sage_snubnose: {
-    c98a3c: 'f58f1e', a56a28: 'c9561a',
-    f6d3ae: '86c2f0', f9e0c4: 'e4f3fc', f3c9a0: '5f8fc0',
-    '5e320f': '7a3210', '5b3416': '3a6ea5', '5b2410': '274a70', fff7db: 'ffffff',
-    f59e0b: 'ffd23a_n', '3a1a06': '10231f',
-    dc2626: '1c7a5c', '991b1b': '0f4c3c',
-    fbbf24: 'f7ecd0', d49a12: 'cbb27a',
-    ee9a3a: 'e8eef2', '2e1a14': '14302a',
-    ef4444: '86e0ff_n', c81e1e: '14614a',
-  },
-  // brush and ink on rice paper, with one red seal
-  skin_sage_inkwash: {
-    c98a3c: 'f3efe6', a56a28: '2b2b30',
-    f6d3ae: 'fbf8f1', f9e0c4: 'ffffff', f3c9a0: '8c8a8a',
-    '5e320f': '17171a', '5b3416': '17171a', '5b2410': '2b2b30', fff7db: 'ffffff',
-    f59e0b: 'd92323_n', '3a1a06': '101013',
-    dc2626: '56565e', '991b1b': '1d1d21',
-    fbbf24: 'c9c5bb', d49a12: '84827f',
-    ee9a3a: 'ece7db', '2e1a14': '101013',
-    ef4444: 'e02424_n', c81e1e: '1d1d21',
   },
   // slate fur and black-blue armour, with every bit of trim lit up
   skin_sage_thunderfur: {

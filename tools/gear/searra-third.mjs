@@ -1,5 +1,5 @@
-// Searra's third set: the Moonwing and Old Growth costumes (with their dragons), blossoms, a volcano and two fire drakes.
-import { PI, box, ball, bar, cone, cog, band, both, sheet, aim, mix, minus, plus, rod, plane } from '../model-kit.mjs';
+// Searra's third set: the Moonwing and Old Growth costumes (with their dragons), blossoms and two fire drakes.
+import { PI, box, ball, bar, cone, cog, both, sheet, aim, mix, minus, plus, rod, plane } from '../model-kit.mjs';
 
 const MOTH = 'skin_searra_moonwing', TREE = 'skin_searra_oldgrowth', X = '000000_x';
 
@@ -7,8 +7,7 @@ export const catalog = [
   { id: MOTH, type: 'skin', champion: 'searra', kit: true, fx: 'spores', name: 'Moonwing', blurb: 'Moths go to the flame. This one brought her own.', price: 700 },
   { id: TREE, type: 'skin', champion: 'searra', kit: true, fx: 'spores', name: 'Old Growth', blurb: 'The forest slept a thousand years. Then somebody brought an axe.', price: 700 },
   { id: 'head_searra_blossoms', type: 'head', champion: 'searra', name: 'Blossom Horns', blurb: 'Spring arrives wherever she sits still long enough.', price: 250 },
-  { id: 'back_searra_volcano', type: 'back', champion: 'searra', name: 'Pocket Volcano', blurb: 'Dormant, according to the label. The label is on fire.', price: 300 },
-  { id: 'side_searra_drakes', type: 'side', champion: 'searra', name: 'Twin Flames', blurb: 'One gold, one blue, both hers. They have been racing since they hatched.', price: 500 },
+  { id: 'side_searra_drakes', type: 'side', champion: 'searra', name: 'Twin Flames', blurb: 'One burns gold, one burns blue, and neither will admit the other is faster.', price: 500 },
 ];
 
 export const skins = {
@@ -34,11 +33,7 @@ export const skins = {
   },
 };
 
-const V = [0, 5.9, -2.35];
 export const motion = {
-  back_searra_volcano: [
-    { group: 'Bombs', into: 'Torso', steps: [{ k: 'bob', off: [0, 0.55, 0], rate: 0.8 }, { k: 'spin', at: V, axis: [0, 1, 0], rate: 0.25 }] },
-  ],
   side_searra_drakes: [
     { group: 'Gold', into: 'Torso', steps: [{ k: 'bob', off: [0, 0.35, 0], rate: 0.6 }, { k: 'spin', at: [0, 0, 0], axis: [0, 1, 0], rate: 0.3 }] },
     { group: 'Blue', into: 'Torso', steps: [{ k: 'bob', off: [0, 0.35, 0], rate: 0.6, phase: 0.5 }, { k: 'spin', at: [0, 0, 0], axis: [0, 1, 0], rate: 0.3 }] },
@@ -183,28 +178,6 @@ export function models(build) {
     });
     flower([-0.45, 6.25, 0.75], [-0.2, 0.7, 0.7], 0.6, PALE);
     flower([0.4, 6.2, 0.85], [0.2, 0.6, 0.8], 0.5, PINK);
-  }
-
-  // ---------------------------------------------------------------- Pocket Volcano
-  {
-    const g = build('back_searra_volcano', 'gear', 0), torso = g('Torso', [0, 1.7, 0]);
-    const ROCK = '3a333a', ROCK_HI = '574a50', LAVA = 'ff6a1a', HOT = 'ffd24a', Z = -2.35;
-    torso(ROCK, bar(0.85, 1.6, 2.2, 8), [0, 4.75, Z], [0, 0.2, 0]);
-    torso(ROCK_HI, bar(0.98, 1.05, 0.35, 8), [0, 5.75, Z], [0, 0.4, 0]);
-    torso(ROCK, bar(1.6, 0.7, 0.8, 8), [0, 3.3, Z]);
-    torso('5f9a3a', band(1.42, 0.22, 0.28, 8), [0, 3.75, Z]);
-    torso(LAVA, bar(0.78, 0.78, 0.2, 8), [0, 5.88, Z], [0, 0, 0], 1, true);
-    torso(HOT, bar(0.45, 0.45, 0.24, 7), [0, 5.92, Z], [0, 0, 0], 1, true);
-    // lava down the slopes
-    for (const [a, l] of [[0.5, 1.7], [2.3, 1.3], [3.7, 1.9], [5.2, 1.4]]) {
-      const top = [Math.sin(a) * 1.0, 5.85, Z + Math.cos(a) * 1.0], q = 1.0 + 0.34 * l, end = [Math.sin(a) * q, 5.85 - l, Z + Math.cos(a) * q];
-      rod(torso, LAVA, top, end, 0.2, 0.26, 5, true);
-      torso(HOT, ball(0.27, 0), end, [0, 0, 0], 1, true);
-    }
-    both((s) => torso('6b3f22', box(0.24, 0.24, 1.6), [0.7 * s, 3.5, -1.2]));
-    // what it throws
-    const b = g('Bombs', V);
-    for (const [x, y, z, r, hex] of [[0, 1.0, 0, 0.36, HOT], [0.55, 1.6, 0.2, 0.28, LAVA], [-0.5, 1.8, -0.2, 0.3, LAVA], [0.1, 2.4, 0.3, 0.2, HOT], [-0.15, 0.55, 0.3, 0.3, LAVA]]) b(hex, ball(r, 0), plus(V, [x, y, z]), [0, 0, 0], 1, true);
   }
 
   // ---------------------------------------------------------------- Twin Flames

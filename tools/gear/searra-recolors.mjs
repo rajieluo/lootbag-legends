@@ -7,14 +7,14 @@
 //   3a0a08 lashes  ffcf30 irises  e2714a cheek scales
 // The dragon's: b81c1c / 6a0e0e / e0442c scales  2e1f18 spikes and horns  a8261c / 7a1410 wing skin, 4a0808 bones
 //   fff3dc claws and teeth  ff8a1a glowing seams  ffd23a eyes  ff5a14 mouth
-const skin = (name, title, blurb) => ({ id: `skin_searra_${name}`, type: 'skin', champion: 'searra', recolor: true, name: title, blurb, price: 400 });
+const skin = (name, title, blurb, extra = {}) => ({ id: `skin_searra_${name}`, type: 'skin', champion: 'searra', recolor: true, name: title, blurb, price: 400, ...extra });
 
 export const catalog = [
-  skin('dragonfruit', 'Dragonfruit', 'Sweet, full of seeds, and not to be picked by hand.'),
-  skin('kintsugi', 'Fine Porcelain', 'Every crack is mended in gold. Nobody asks what happened to whoever dropped her.'),
-  skin('bumble', 'Bumblewyrm', 'By every law of flight she should never leave the ground. She ate the lawmakers.'),
-  skin('winterrose', 'Winter Rose', 'White as the first snow, red as whoever walked across it.'),
-  skin('lastlight', 'Last Light', 'The whole sunset, every evening, whether or not the sun has finished with it.'),
+  skin('dragonfruit', 'Dragonfruit', 'Sweet, full of seeds, and not to be picked by hand.', { hold: 'pass' }),
+  skin('kintsugi', 'Fine Porcelain', 'Every crack is mended in gold. Nobody asks what happened to whoever dropped her.', { hold: 'pass' }),
+  skin('bumble', 'Bumblewyrm', 'By every law of flight she should never leave the ground. She ate the lawmakers.', { hold: 'pass' }),
+  skin('winterrose', 'Winter Rose', 'White as the first snow, red as whoever walked across it.', { hold: 'pass' }),
+  skin('lastlight', 'Last Light', 'The whole sunset, every evening, whether or not the sun has finished with it.', { hold: 'pass' }),
 ];
 
 /** One set of colours for her and the dragon. */
