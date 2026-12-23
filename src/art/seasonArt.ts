@@ -138,6 +138,14 @@ export const SEASON_ART: Record<string, string> = {
     line('M100 70 h28 M100 134 h28 M208 70 h28 M208 134 h28', rune, 5) +
     path('M24 30 V172', 'none', `stroke="${HI}" stroke-width="7"`) + spark(236, 48, 9, '#e9d5ff'),
 
+  threefold_warblade: // Epic ['#.#','###','.#.','.#.','.#.'], AD + attack speed + HP + empowered attack after a skill (Spellstring Bow + Twinblades + War Hammer): three blades on one grip
+    rod('M150 214 V478', leatherD, 22) + rect(132, 300, 36, 10, gold, 0, NS) + rect(132, 380, 36, 10, gold, 0, NS) + circ(150, 480, 16, gold) +
+    path('M118 196 Q60 150 50 12 Q14 110 44 176 Q70 210 118 214Z', steel) + path('M106 190 Q64 150 54 60', 'none', `stroke="${HI}" stroke-width="7"`) +
+    path('M182 196 Q240 150 250 12 Q286 110 256 176 Q230 210 182 214Z', steel) + path('M194 190 Q236 150 246 60', 'none', `stroke="${steelD}" stroke-width="7"`) +
+    poly([150, 104, 176, 150, 170, 200, 130, 200, 124, 150], steel) + poly([150, 104, 150, 200, 130, 200, 124, 150], HI, NS) +
+    path('M36 196 H264 L250 226 H50Z', goldD) + rect(60, 200, 180, 10, gold, 4, NS) +
+    poly([150, 196, 164, 212, 150, 228, 136, 212], rune, 'stroke-width="3"') + spark(250, 30, 10, '#e0f2fe') + spark(50, 30, 10, '#e0f2fe'),
+
   spellbreaker_shortblade: // Rare 1x4, AD + MR (Wooden Sword + Hexward Scarf): a slim blade etched with warding runes, a scarf knotted at the guard
     sword(50, 10, 292, 392, 16, '#b9c6e4', '#5a3fa6') +
     [70, 120, 170, 220].map((y) => path(`M50 ${y} l10 14 l-10 14 l-10 -14Z`, 'none', `stroke="${rune}" stroke-width="4"`)).join('') +

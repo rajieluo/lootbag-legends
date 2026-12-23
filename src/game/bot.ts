@@ -1,4 +1,4 @@
-import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
+import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES as EVERY_RECIPE, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
 import { RECOMMENDED } from '../data/recommended';
 import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
@@ -155,6 +155,8 @@ export function buildValue(championId: string, ids: string[]): number {
 /** What adding one item is worth on top of `ids`. */
 export const marginalValue = (championId: string, id: string, ids: string[]) => buildValue(championId, [...ids, id]) - buildValue(championId, ids);
 
+/** Bots only know two-part recipes for now; the three-part item is left to players. */
+const RECIPES = EVERY_RECIPE.filter((r) => !r.c);
 const RECIPE_OF = new Map(RECIPES.map((r) => [r.result, r]));
 
 /** Every item in a goal's recipe tree, the goal included. */

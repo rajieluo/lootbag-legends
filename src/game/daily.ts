@@ -165,7 +165,7 @@ export function headStartItem(championId: string): string | null {
   const rare = (id: string | undefined): id is string => !!id && ITEM_BY_ID[id]?.rarity === 'Rare';
   if (rare(rec)) return rec;
   const r = RECIPES.find((x) => x.result === rec);
-  const parts = [r?.a, r?.b].filter(rare);
+  const parts = [r?.a, r?.b, r?.c].filter(rare);
   return parts.find((id) => craftCost(id) !== null) ?? parts[0] ?? null;
 }
 
@@ -185,7 +185,7 @@ export const ORCHARD_APPLES = 3;
  * champion can be offered (no consumables, seeds or other champions' items).
  */
 export function slamParts(championId: string): string[] {
-  const parts = new Set(RECIPES.flatMap((r) => [r.a, r.b]));
+  const parts = new Set(RECIPES.flatMap((r) => [r.a, r.b, ...(r.c ? [r.c] : [])]));
   return ITEMS.filter((i) => i.rarity === 'Common' && parts.has(i.id) && !i.retired && !i.family && !isConsumable(i.id) && (!i.champion || i.champion === championId)).map((i) => i.id);
 }
 

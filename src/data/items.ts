@@ -205,7 +205,10 @@ const BASE_RECIPES: Recipe[] = [
   { a: 'warding_cloak', b: 'wraith_cowl', result: 'natures_bulwark' },
 ];
 
-export type Recipe = { a: string; b: string; result: string };
+/** A recipe takes two parts, or three when `c` is set (Roger, Dec 23: the first three-part item). */
+export type Recipe = { a: string; b: string; c?: string; result: string };
+/** The parts of a recipe, in order. */
+export const partsOf = (r: Recipe): string[] => (r.c ? [r.a, r.b, r.c] : [r.a, r.b]);
 
 /**
  * Every item the game knows. Season items whose season isn't active yet, and items the active season rotated out,
@@ -220,6 +223,6 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 /** Every recipe, including ones the active season doesn't offer. Prices use these, so an item out of the pool keeps its worth. */
 export const ALL_RECIPES: Recipe[] = [...BASE_RECIPES, ...SEASON_RECIPES];
 /** Recipes that work right now: nothing retired on either side. */
-const WORKING: Recipe[] = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+const WORKING: Recipe[] = ALL_RECIPES.filter((r) => [...partsOf(r), r.result].every((id) => !ITEM_BY_ID[id]?.retired));
 /** A season can give an item a new build path (Echoing Lantern in Season 1): the later recipe for a result replaces the earlier one. */
 export const RECIPES: Recipe[] = WORKING.filter((r, i) => !WORKING.some((x, j) => j > i && x.result === r.result));

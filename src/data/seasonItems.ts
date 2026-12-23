@@ -40,6 +40,9 @@ export const SEASON_ITEMS: ItemDef[] = [
     desc: '+16 AD. +40% attack speed. Ignore 25% armor. Unique.', stats: { ad: 16, as: 0.4 }, armorPen: 0.25 },
   { kind: 'item', id: 'voidscript_grimoire', name: 'Voidscript Grimoire', rarity: 'Epic', w: 3, h: 3, tags: ['Magic'], icon: '📕', season: 1,
     desc: '+45 AP. +15 start mana. +2 mana regen. Ignore 22% MR.', stats: { ap: 45, mana: 15, manaRegen: 2 }, magicPen: 0.22 },
+  // The first three-part item (Roger, Dec 23): Spellstring Bow + Twinblades + War Hammer.
+  { kind: 'item', id: 'threefold_warblade', name: 'Threefold Warblade', rarity: 'Epic', w: 3, h: 5, tags: ['Weapon'], icon: '🔱', season: 1,
+    desc: '+25 AD. +40% attack speed. +45 HP. +10 start mana. +2 mana regen. After a skill, your next autoattack deals 15 + 100% AD more. Unique.', stats: { ad: 25, as: 0.4, hp: 45, mana: 10, manaRegen: 2 }, spellstrike: { base: 15, ad: 1, cooldown: 1.5 } },
   // ---- Season 2 blues ----
   { kind: 'item', id: 'spellbreaker_shortblade', name: 'Spellbreaker Shortblade', rarity: 'Rare', w: 1, h: 4, tags: ['Weapon'], icon: '🗡️', season: 2,
     desc: '+8 AD. +28 MR.', stats: { ad: 8, mr: 28 } },
@@ -63,6 +66,7 @@ export const SEASON_SHAPES: Record<string, string[]> = {
   warlords_gauntlet: ['##.', '###', '###'], // armored fist, thumb side short
   platesplitter_saber: ['..#', '.##', '.#.', '##.', '#..'], // curved saber, tip up
   voidward_shroud: ['###', '###', '#.#'], // cloak, split at the hem
+  threefold_warblade: ['#.#', '###', '.#.', '.#.', '.#.'], // three blades on one long grip, the middle one shorter
   keenstring_shortbow: ['##', '##', '#.', '##'], // bow: grip on the left, limbs curling right, string showing up top
   voidscript_grimoire: ['###', '###', '#..'], // closed book with a ribbon hanging from its spine
   dullward_aegis: ['.##.', '####', '.##.'], // round shield
@@ -70,10 +74,10 @@ export const SEASON_SHAPES: Record<string, string[]> = {
 };
 /** Real cell counts where they differ from w x h. */
 export const SEASON_SHAPE_CELLS: Record<string, number> = {
-  gravetoll_cleaver: 7, witherbloom_censer: 7, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, keenstring_shortbow: 7, voidscript_grimoire: 7, dullward_aegis: 8, warchanters_glaive: 8,
+  gravetoll_cleaver: 7, witherbloom_censer: 7, briarwound_plate: 7, paragon_bulwark: 8, warlords_gauntlet: 8, platesplitter_saber: 7, voidward_shroud: 8, threefold_warblade: 8, keenstring_shortbow: 7, voidscript_grimoire: 7, dullward_aegis: 8, warchanters_glaive: 8,
 };
 
-export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
+export const SEASON_RECIPES: { a: string; b: string; c?: string; result: string }[] = [
   // Season 1
   { a: 'leech_fang', b: 'garnet_shard', result: 'withering_charm' },
   { a: 'warded_bracer', b: 'null_mantle', result: 'twinward_guard' },
@@ -92,6 +96,7 @@ export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
   // Spellstring Bow (Roger, Dec 23). In Season 1 Echoing Lantern builds from it instead of Runic Codex.
   { a: 'primer_tome', b: 'recurve_bow', result: 'spellstring_bow' },
   { a: 'spellstring_bow', b: 'wraith_cowl', result: 'echoing_lantern' },
+  { a: 'spellstring_bow', b: 'twinquiver', c: 'war_hammer', result: 'threefold_warblade' },
   // Season 2
   { a: 'wooden_sword', b: 'null_mantle', result: 'spellbreaker_shortblade' },
   { a: 'primer_tome', b: 'quill_dagger', result: 'battle_hymnal' },

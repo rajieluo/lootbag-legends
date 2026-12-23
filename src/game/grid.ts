@@ -1,4 +1,4 @@
-import { getDef, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { getDef, ITEM_BY_ID, RECIPES, SHAPES, partsOf } from '../data';
 
 export const BOARD_W = 9;
 export const BOARD_H = 6;
@@ -178,9 +178,28 @@ export function bestSpot(board: Board, defId: string, preferCells: Set<string>):
   return best;
 }
 
-/** The recipe result for two item ids, in either order. */
-export function recipeFor(a: string, b: string): string | null {
-  return RECIPES.find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a))?.result ?? null;
+/**
+ * The recipe result for two item ids, in either order. A three-part recipe matches any two of its parts, but only
+ * when the third is among `others` (the ids of everything else the player owns).
+ */
+export function recipeFor(a: string, b: string, others: string[] = []): string | null {
+  return RECIPES.find((r) => !r.c && ((r.a === a && r.b === b) || (r.a === b && r.b === a)))?.result ?? tripleFor(a, b, others)?.result ?? null;
+}
+
+/** The three-part recipe that `a` and `b` are two parts of, with the third part, if `others` holds it (or always, without `others`). */
+export function tripleFor(a: string, b: string, others?: string[]): { result: string; third: string } | null {
+  for (const r of RECIPES) {
+    if (!r.c) continue;
+    const rest = [...partsOf(r)];
+    const ia = rest.indexOf(a);
+    if (ia < 0) continue;
+    rest.splice(ia, 1);
+    const ib = rest.indexOf(b);
+    if (ib < 0) continue;
+    rest.splice(ib, 1);
+    if (!others || others.includes(rest[0])) return { result: r.result, third: rest[0] };
+  }
+  return null;
 }
 
 export interface PendingMerge {
@@ -193,7 +212,7 @@ export interface PendingMerge {
 export function pendingMerges(board: Board): PendingMerge[] {
   const used = new Set<number>();
   const out: PendingMerge[] = [];
-  for (const r of RECIPES)
+  for (const r of RECIPES.filter((x) => !x.c))
     for (const a of board.items) {
       if (used.has(a.uid) || a.defId !== r.a) continue;
       const b = board.items.find((o) => !used.has(o.uid) && o.defId === r.b && areAdjacent(a, o));

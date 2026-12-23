@@ -159,7 +159,7 @@ export class IndexScene extends Phaser.Scene {
       const into = recipesUsing(id);
       let line: Phaser.GameObjects.Container | null = null;
       if (from) {
-        line = inlineItems(this, tx, bottom - 4, ['From ', { id: from.a }, ` ${getDef(from.a).name}  +  `, { id: from.b }, ` ${getDef(from.b).name}`], 14, '#fde68a');
+        line = inlineItems(this, tx, bottom - 4, ['From ', { id: from.a }, ` ${getDef(from.a).name}  +  `, { id: from.b }, ` ${getDef(from.b).name}`, ...(from.c ? ['  +  ', { id: from.c }, ` ${getDef(from.c).name}`] : [])], 14, '#fde68a');
       } else if (into.length) {
         const segs: (string | { id: string })[] = ['Builds into '];
         for (const u of into) segs.push({ id: u.result });

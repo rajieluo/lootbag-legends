@@ -11,7 +11,7 @@ import type { RunState } from './run';
 export interface TargetNode {
   id: string;
   have: boolean;
-  parts?: [TargetNode, TargetNode];
+  parts?: TargetNode[];
 }
 
 export interface TargetPlan {
@@ -29,7 +29,7 @@ export interface TargetPlan {
 
 const recipeOf = (id: string) => RECIPES.find((r) => r.result === id);
 
-/** Only crafted items (made from two parts) can be targets. */
+/** Only crafted items (made from two or three parts) can be targets. */
 export const canTarget = (id: string) => !!recipeOf(id);
 
 /** Works out which owned items count toward `target` and which parts are still needed. */
@@ -51,7 +51,7 @@ export function planFor(target: string, owned: { uid: number; defId: string }[])
       missing.push(id);
       return { id, have: false };
     }
-    return { id, have: false, parts: [walk(r.a), walk(r.b)] };
+    return { id, have: false, parts: [walk(r.a), walk(r.b), ...(r.c ? [walk(r.c)] : [])] };
   };
   const tree = walk(target);
   return { target, done: tree.have, tree, uids, want, missing };

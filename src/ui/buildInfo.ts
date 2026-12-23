@@ -163,7 +163,7 @@ function basicsPage(scene: Phaser.Scene, champ: ChampionDef, body: Phaser.GameOb
   const tx = PX + 28 + box + 18, tw = PX + PW - 28 - tx;
   body.add(text(scene, tx, y, `${def.icon} ${def.name}`, 21, hex(RARITY_COLOR[def.rarity]), { fontStyle: 'bold' }));
   const made = RECIPES.find((r) => r.result === def.id);
-  const parts = made ? `${ITEM_BY_ID[made.a].name} + ${ITEM_BY_ID[made.b].name}` : 'shop only';
+  const parts = made ? [made.a, made.b, ...(made.c ? [made.c] : [])].map((p) => ITEM_BY_ID[p].name).join(' + ') : 'shop only';
   const meta = text(scene, tx, y + 30, `${def.rarity} · 🪙 ${priceOf(def.id)} · ${parts}`, 14, '#fde68a', { wordWrap: { width: tw } });
   body.add(meta);
   const desc = text(scene, tx, y + 36 + meta.height, def.desc, 15, '#e7e2f7', { wordWrap: { width: tw } });

@@ -1647,6 +1647,21 @@ var SEASON_ITEMS = [
     stats: { ap: 45, mana: 15, manaRegen: 2 },
     magicPen: 0.22
   },
+  // The first three-part item (Roger, Dec 23): Spellstring Bow + Twinblades + War Hammer.
+  {
+    kind: "item",
+    id: "threefold_warblade",
+    name: "Threefold Warblade",
+    rarity: "Epic",
+    w: 3,
+    h: 5,
+    tags: ["Weapon"],
+    icon: "\u{1F531}",
+    season: 1,
+    desc: "+25 AD. +40% attack speed. +45 HP. +10 start mana. +2 mana regen. After a skill, your next autoattack deals 15 + 100% AD more. Unique.",
+    stats: { ad: 25, as: 0.4, hp: 45, mana: 10, manaRegen: 2 },
+    spellstrike: { base: 15, ad: 1, cooldown: 1.5 }
+  },
   // ---- Season 2 blues ----
   {
     kind: "item",
@@ -1733,6 +1748,8 @@ var SEASON_SHAPES = {
   // curved saber, tip up
   voidward_shroud: ["###", "###", "#.#"],
   // cloak, split at the hem
+  threefold_warblade: ["#.#", "###", ".#.", ".#.", ".#."],
+  // three blades on one long grip, the middle one shorter
   keenstring_shortbow: ["##", "##", "#.", "##"],
   // bow: grip on the left, limbs curling right, string showing up top
   voidscript_grimoire: ["###", "###", "#.."],
@@ -1750,6 +1767,7 @@ var SEASON_SHAPE_CELLS = {
   warlords_gauntlet: 8,
   platesplitter_saber: 7,
   voidward_shroud: 8,
+  threefold_warblade: 8,
   keenstring_shortbow: 7,
   voidscript_grimoire: 7,
   dullward_aegis: 8,
@@ -1774,6 +1792,7 @@ var SEASON_RECIPES = [
   // Spellstring Bow (Roger, Dec 23). In Season 1 Echoing Lantern builds from it instead of Runic Codex.
   { a: "primer_tome", b: "recurve_bow", result: "spellstring_bow" },
   { a: "spellstring_bow", b: "wraith_cowl", result: "echoing_lantern" },
+  { a: "spellstring_bow", b: "twinquiver", c: "war_hammer", result: "threefold_warblade" },
   // Season 2
   { a: "wooden_sword", b: "null_mantle", result: "spellbreaker_shortblade" },
   { a: "primer_tome", b: "quill_dagger", result: "battle_hymnal" },
@@ -1806,7 +1825,8 @@ var ITEM_SEASONS = [
       "keenstring_shortbow",
       "voidscript_grimoire",
       // tome + bow blue (Roger, Dec 23)
-      "spellstring_bow"
+      "spellstring_bow",
+      "threefold_warblade"
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
     // a purple still builds at least two while this season is on, leaning on Big Staff routes (5 -> 3); H.A. Sword
@@ -1836,7 +1856,7 @@ var ITEM_SEASONS = [
 ];
 var LIVE_ITEM_SEASON = 0;
 var previewSeason = () => {
-  const env = define_import_meta_env_default?.VITE_SEASON;
+  const env = define_import_meta_env_default?.VITE_SEASON ?? globalThis.process?.env?.VITE_SEASON;
   let raw = env;
   try {
     if (typeof location !== "undefined") raw = new URLSearchParams(location.search).get("season") ?? raw;
@@ -2846,10 +2866,11 @@ var BASE_RECIPES = [
   { a: "warding_cloak", b: "troll_hide", result: "spirit_mantle" },
   { a: "warding_cloak", b: "wraith_cowl", result: "natures_bulwark" }
 ];
+var partsOf = (r) => r.c ? [r.a, r.b, r.c] : [r.a, r.b];
 var ITEMS = [...BASE_ITEMS, ...SEASON_ITEMS].map((i) => !i.retired && (!seasonReached(i.season) || isVaulted(i.id)) ? { ...i, retired: true } : i);
 var ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 var ALL_RECIPES = [...BASE_RECIPES, ...SEASON_RECIPES];
-var WORKING = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+var WORKING = ALL_RECIPES.filter((r) => [...partsOf(r), r.result].every((id) => !ITEM_BY_ID[id]?.retired));
 var RECIPES = WORKING.filter((r, i) => !WORKING.some((x, j) => j > i && x.result === r.result));
 
 // src/data/bags.ts

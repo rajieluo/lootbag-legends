@@ -37,7 +37,7 @@ export const ITEM_SEASONS: ItemSeasonDef[] = [
       // penetration purples kept apart from the Wound line (Roger, Dec 14)
       'keenstring_shortbow', 'voidscript_grimoire',
       // tome + bow blue (Roger, Dec 23)
-      'spellstring_bow',
+      'spellstring_bow', 'threefold_warblade',
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
     // a purple still builds at least two while this season is on, leaning on Big Staff routes (5 -> 3); H.A. Sword
@@ -63,7 +63,8 @@ export const ITEM_SEASONS: ItemSeasonDef[] = [
 export const LIVE_ITEM_SEASON = 0;
 
 const previewSeason = (): number | null => {
-  const env = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SEASON;
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SEASON
+    ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITE_SEASON;
   let raw: string | null | undefined = env;
   try {
     if (typeof location !== 'undefined') raw = new URLSearchParams(location.search).get('season') ?? raw;

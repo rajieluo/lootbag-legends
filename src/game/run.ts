@@ -1,7 +1,7 @@
 import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
-import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
+import { bestSpot, cellsOf, recipeFor, tripleFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
@@ -791,11 +791,14 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
   const src = find(run, uid);
   const target = find(run, targetUid);
   if (!src || src.at === 'bag' || !target || target.at === 'bag') return { ok: false };
-  const result = recipeFor(src.p.defId, target.p.defId);
+  const rest = ownedExcept(run, [uid, targetUid]);
+  const result = recipeFor(src.p.defId, target.p.defId, rest.map((i) => i.defId));
   if (!result) return { ok: false };
   const prefer = src.at === 'item' && target.at === 'item' ? cellsOf(src.p as Placed) : [];
-  run.board.items = run.board.items.filter((i) => i.uid !== uid);
-  run.bench = run.bench.filter((i) => i.uid !== uid);
+  const third = thirdPart(src.p.defId, target.p.defId, rest);
+  const gone = new Set([uid, ...(third === undefined ? [] : [third])]);
+  run.board.items = run.board.items.filter((i) => !gone.has(i.uid));
+  run.bench = run.bench.filter((i) => !gone.has(i.uid));
   combineInto(run, targetUid, result, prefer);
   return { ok: true, result, bonus: slamBonus(run) };
 }
@@ -819,6 +822,15 @@ function slamBonus(run: RunState): string | undefined {
     run.board.items.push({ ...spot, uid: nextUid(run) });
   }
   return defId;
+}
+
+/** Everything the player owns (storage first, then the backpack) except the given uids. */
+const ownedExcept = (run: RunState, uids: number[]) => [...run.bench, ...run.board.items].filter((i) => !uids.includes(i.uid));
+/** For a three-part recipe on `a` + `b`: the uid of the third part to use up (storage first). Undefined for a two-part recipe. */
+function thirdPart(a: string, b: string, rest: { uid: number; defId: string }[]): number | undefined {
+  if (recipeFor(a, b)) return undefined;
+  const t = tripleFor(a, b, rest.map((i) => i.defId));
+  return t ? rest.find((i) => i.defId === t.third)?.uid : undefined;
 }
 
 /** Replaces `targetUid` with the recipe `result`: in its storage slot, or at its backpack spot (storage if nothing fits). */
@@ -848,8 +860,14 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   let result: string | undefined;
   if ('combine' in to) {
     const target = run.board.items.find((i) => i.uid === to.combine) ?? run.bench.find((i) => i.uid === to.combine);
-    result = (target && def.kind === 'item' && recipeFor(def.id, target.defId)) || undefined;
+    const rest = target ? ownedExcept(run, [target.uid]) : [];
+    result = (target && def.kind === 'item' && recipeFor(def.id, target.defId, rest.map((i) => i.defId))) || undefined;
     if (!target || !result) return { ok: false, reason: "Those don't combine" };
+    const third = thirdPart(def.id, target.defId, rest);
+    if (third !== undefined) {
+      run.board.items = run.board.items.filter((i) => i.uid !== third);
+      run.bench = run.bench.filter((i) => i.uid !== third);
+    }
     combineInto(run, target.uid, result);
   } else if (to.where === 'bench') {
     if (run.bench.length >= BENCH_SIZE) return { ok: false, reason: 'Storage is full' };
