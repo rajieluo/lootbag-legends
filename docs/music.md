@@ -17,8 +17,7 @@ screen opens; these files are not embedded in the page.
 | `round-won.m4a`, `round-lost.m4a` | Round won, Round lost | once, on a fight's result |
 
 `bag-late.m4a` is the whole song: its opening strum lands where the recording's final chord would, in time.
-Bars 17 to 24 (0:32 to 0:49) were redone with ElevenLabs inpainting: the flute now doubles the fiddle's tune an octave up. It used to
-play a second tune that clashed with it.
+Twenty flute notes between 0:32 and 0:47 are retuned by up to half a semitone; the rest is the original recording.
 
 Each looping file is 0.2 s of the loop's end, the loop itself, then 0.3 s of its start. When you replace one, keep that
 padding and set the exact loop length in `TRACKS`. Level: -16 LUFS, 96 kbps AAC.
