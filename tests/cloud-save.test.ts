@@ -3,6 +3,8 @@ import type { PastRun } from '../src/game/runHistory';
 import { COSMETICS } from '../src/data/cosmetics';
 import { addStardust, buy, equipped, loadCosmetics, owns, payRun, stardust } from '../src/game/cosmetics';
 import { champMastery, loadMastery, recordMasteryRun } from '../src/game/mastery';
+import { SEASONS } from '../src/data/seasons';
+import { claimSeason, seasonFinished, seasonView, setSeasonClock, takeSeasonEnded } from '../src/game/seasonPass';
 import { setCloudBackendForTests, syncNow, type CloudBackend, type CloudDoc } from '../src/game/cloudSave';
 
 // Each "device" is its own localStorage.
@@ -143,5 +145,122 @@ describe('account sync (Stardust, cosmetics, mastery)', () => {
     expect(s.stardust).toBe(30);
     expect(s.earned).toBe(100);
     expect(Object.values(s.spentBy)).toEqual([70]);
+  });
+});
+
+describe('account sync (season pass)', () => {
+  const S1 = SEASONS[0];
+  const srun = (id: string, wins: number, championId = 'brakka') => ({ runId: id, championId, wins });
+  beforeEach(() => {
+    for (const k of Object.keys(devices)) delete devices[k];
+    for (const k of Object.keys(signedIn)) delete signedIn[k];
+    cloud.clear();
+    setSeasonClock(S1.starts + 3600);
+  });
+
+  it('carries points, missions and claimed tiers to a new device', async () => {
+    signedIn.A = signedIn.B = 'roger';
+    on('A');
+    for (let i = 0; i < 6; i++) seasonFinished(srun(`a${i}`, 10));
+    const a = seasonView();
+    expect(a.tier).toBeGreaterThan(0);
+    expect(claimSeason()).not.toBe('nothing');
+    const dust = stardust();
+    await sync('A');
+
+    await sync('B');
+    const b = seasonView();
+    expect(b.pts).toBe(a.pts);
+    expect(b.missions).toEqual(seasonView().missions);
+    expect(b.free).toEqual(seasonView().free);
+    expect(b.waiting).toBe(0);
+    expect(stardust()).toBe(dust);
+    expect(claimSeason()).toBe('nothing');
+  });
+
+  it('adds up play on two devices, counts a mission done on both once, and pays a tier once', async () => {
+    signedIn.A = signedIn.B = 'roger';
+    await sync('A');
+    await sync('B');
+    const mission = S1.missions.find((m) => m.week === 1 && m.kind === 'runs')!;
+    for (const d of ['A', 'B']) {
+      on(d);
+      for (let i = 0; i < mission.goal; i++) seasonFinished(srun(`${d}${i}`, 4));
+    }
+    on('A');
+    const one = seasonView().pts;
+    const missions = seasonView().missions.filter((m) => m.done).reduce((n, m) => n + m.pts, 0);
+    expect(missions).toBeGreaterThan(0);
+    await sync('A');
+    await sync('B');
+    await sync('A');
+    // Both devices' play points, the mission's points once.
+    expect(seasonView().pts).toBe(2 * one - missions);
+    on('B');
+    expect(seasonView().pts).toBe(2 * one - missions);
+
+    const before = stardust();
+    expect(claimSeason()).not.toBe('nothing');
+    const paid = stardust() - before;
+    await sync('B');
+    await sync('A');
+    expect(seasonView().waiting).toBe(0);
+    expect(claimSeason()).toBe('nothing');
+    expect(stardust()).toBe(before + paid);
+  });
+
+  it('does not count the same run twice after a sync', async () => {
+    signedIn.A = signedIn.B = 'roger';
+    on('A');
+    seasonFinished(srun('same', 3));
+    const pts = seasonView().pts;
+    await sync('A');
+    await sync('B');
+    expect(seasonFinished(srun('same', 3))).toBeNull();
+    expect(seasonView().pts).toBe(pts);
+  });
+
+  it("shows another account's pass, not this device's", async () => {
+    on('A');
+    signedIn.A = 'roger';
+    seasonFinished(srun('r1', 10));
+    await sync('A');
+    signedIn.A = 'ann';
+    await sync('A');
+    expect(seasonView().pts).toBe(0);
+    signedIn.A = 'roger';
+    await sync('A');
+    expect(seasonView().pts).toBeGreaterThan(0);
+  });
+
+  it('a season closed out on one device stays closed on the other', async () => {
+    signedIn.A = signedIn.B = 'roger';
+    on('A');
+    seasonFinished(srun('r1', 10));
+    await sync('A');
+    await sync('B');
+    setSeasonClock(S1.ends + 10);
+    on('A');
+    expect(takeSeasonEnded()?.n).toBe(S1.n);
+    const dust = stardust();
+    await sync('A');
+    await sync('B'); // B still held the open season
+    takeSeasonEnded();
+    await sync('B');
+    await sync('A');
+    expect(takeSeasonEnded()).toBeNull();
+    expect(stardust()).toBe(dust);
+  });
+
+  it('reads an account save from before the pass', async () => {
+    signedIn.A = 'roger';
+    on('A');
+    seasonFinished(srun('r1', 2));
+    const pts = seasonView().pts;
+    await sync('A');
+    delete cloud.get('roger')!.season;
+    await sync('A');
+    expect(seasonView().pts).toBe(pts);
+    expect(cloud.get('roger')!.season?.season?.pts).toBe(pts);
   });
 });

@@ -64,6 +64,8 @@ export interface ItemDef {
   stats?: Stats;
   /** Overrides the rarity price (big bases and finished items). */
   price?: number;
+  /** Overrides the sell value (normally half the price, rounded down). */
+  sell?: number;
   /** Your basic attacks crit for this multiplier instead of 1.75x. */
   critMult?: number;
   /** Healing from lifesteal above max HP becomes shield, up to this cap. */
@@ -80,6 +82,8 @@ export interface ItemDef {
   skillCrit?: boolean;
   /** Your skill and ultimate crits deal this multiplier (instead of 1.75x). Basic attacks are unaffected. Highest applies. */
   skillCritMult?: number;
+  /** Used instead of skillCritMult unless a different skillCrit item is in the bag. */
+  skillCritMultAlone?: number;
   /** Converted crit: your basic attacks no longer roll crit chance; all of it goes to skills and the ultimate instead. */
   critToSkills?: boolean;
   /** All your magic damage is multiplied by (1 + magicAmp). */
@@ -133,12 +137,16 @@ export interface ItemDef {
   bouncingMines?: { speed: number; knock: { speed: number; duration: number } };
   /** Legendary (Searra): when Dragonborn's charge pins the enemy, she casts her dragon A2 at once, free (cooldowns and turn order untouched). */
   pinCleave?: boolean;
-  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Slow Field. */
+  /** Legendary (Tilly, Roger Dec 22): Overwind scatters `parts` parts instead of the ult's count, and each one she picks up gives `mana` mana; with `shield`, Overwind also gives her Fetch!'s shield (Roger, Dec 22), which stays after Bolt breaks. */
+  spareParts?: { parts: number; mana: number; shield?: boolean };
+  /** Legendary (Hektor, Roger Dec 5 variant): Orbital Laser strikes at once, with no countdown and no wait for a Runic Snare. */
   instantOrbital?: boolean;
   /** Legendary (Varrie): blades on the field can number `max` instead of the champion's limit, and My Best Weapon drops `swing` more. */
   bladeSheath?: { max: number; swing: number; slash?: number };
   /** Legendary (Kesh): the ultimate resets both skill cooldowns and makes this slot the next skill, free of mana. */
   ultResetSkill?: 0 | 1;
+  /** Legendary (the Great Sage, Roger Dec 22): Thousand Hairs clones never fade (they still pop on touch), and he can have up to `maxClones` clones of both kinds. */
+  circlet?: { maxClones: number };
   /** Each basic attack also fires a second arrow for this share of its damage (no further on-hit effects). */
   splitShot?: number;
   /** Every `every`-th basic attack that lands deals base + ad × AD bonus physical damage. */
@@ -223,7 +231,7 @@ export interface SkillDef {
   /** Casts only when the enemy is within this gap (edge to edge, arena units). */
   range: number;
   /** How the battle screen draws it. */
-  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp';
+  fx: 'bash' | 'ring' | 'bolt' | 'push' | 'arrow' | 'buff' | 'blink' | 'rock' | 'fist' | 'mine' | 'tar' | 'swing' | 'dash' | 'beam' | 'field' | 'fireball' | 'flamewave' | 'bite' | 'cleave' | 'phone' | 'skate' | 'vine' | 'chomp' | 'fetch' | 'rattle' | 'thrust' | 'clone';
   /** maxHp is a share of the caster's current max HP (grows with Pebble's Growth). */
   damage?: { base: number; ad?: number; ap?: number; armor?: number; mr?: number; maxHp?: number; magic?: boolean };
   stun?: number;
@@ -274,7 +282,7 @@ export interface SkillDef {
    */
   beam?: { length: number; width: number; delay: number; spread: number; back: number; wall: { duration: number; base: number; ap: number } };
   /**
-   * Slow Field (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
+   * Runic Snare (Hektor): a field of radius `radius` lands on the enemy and stays `duration` s (Infinity = until the caster's next field replaces it). While inside, the enemy moves
    * `slow` slower; the first time a field catches it, the caster's next basic attack that lands adds `shot.base + shot.ap × AP` magic skill damage.
    * Upgraded: the first time the enemy steps in, it is pulled toward the field's centre at `pull` units/s for FIELD_PULL_TIME s (then it can walk out).
    */
@@ -282,10 +290,25 @@ export interface SkillDef {
   /** Searra: sets the arena on fire in a circle of this radius where the skill lands (on the enemy). */
   ignite?: number;
   /**
+   * Ruyi Thrust (the Great Sage): every clone of the caster within `range` of the enemy (edge to edge) also thrusts its staff
+   * at it, for `mult` × the skill's damage (physical skill damage, no on-land effects).
+   */
+  cloneThrust?: { range: number; mult: number; falloff: number };
+  /**
+   * Hair Clone (the Great Sage): drops a stationary clone where the caster stands. The enemy never aims at it, but its
+   * projectiles and orbiting weapons that cross it hit it instead, and the enemy bounces off it like a boulder. The clone has
+   * `hp` × the caster's max HP and no armor or magic resist (it takes hits at full strength). It spins its own staff at `spin` ×
+   * the caster's turn rate, for `autoAd` × AD physical per hit (no lifesteal, on-hit effects or ultimate charge).
+   * At most `max` per caster: a new one replaces the oldest.
+   */
+  clone?: { max: number; autoAd: number; spin: number };
+  /**
    * Flame Wave (Searra): a wall of fire `width` wide (`depth` thick) rolls out from her toward the enemy at `speed`, for `distance`
    * units, setting every cell it crosses on fire. The skill's damage lands once, the first time the wave touches the enemy.
+   * `ultReach`: a wave still rolling when her ult fires travels this much farther (Roger: the ult's drive used to carry the
+   * enemy out of its path).
    */
-  flameWave?: { width: number; depth: number; speed: number; distance: number };
+  flameWave?: { width: number; depth: number; speed: number; distance: number; ultReach?: number };
   /**
    * Bite (Searra, dragon form): the next basic attack is a bite. It adds base + ap × AP magic skill damage, heals heal.base + heal.ap × AP
    * and sets a circle of `ignite` on fire under the enemy. Against a burning enemy: damage × burningDamage, healing × burningHeal.
@@ -302,6 +325,26 @@ export interface SkillDef {
    * movement by `slow`. The skill's damage is spread over `ticks` hits during that time, and the caster heals `heal` of what they deal.
    */
   leech?: { duration: number; pull: number; slow: number; ticks: number; heal: number };
+  /**
+   * Fetch! (Tilly): Bolt runs out at `speed` to a spot `past` units beyond the enemy (or a wall), knocking the enemy aside
+   * (`knock`, sideways to his path) and dealing the skill's damage if he runs through it. He STAYS there until the next cast,
+   * which calls him home: reaching Tilly gives her a shield of shield.base + shield.ap × AP. While he is rebuilding after the
+   * ultimate, the cast only cuts the rebuild by `rebuildCut` s.
+   */
+  fetch?: {
+    speed: number;
+    past: number;
+    knock: { speed: number; duration: number };
+    shield: { base: number; ap: number };
+    rebuildCut: number;
+    /** Parked this long (s), he runs home on his own, shield and all (Roger, Dec 22: 4s, Rattle doesn't cut it short). */
+    recallAfter: number;
+  };
+  /**
+   * Rattle (Tilly): a burst of `radius` around Bolt (wherever he is). Casts whenever Bolt is not mid-run, even with nobody near (Roger, Dec 22).
+   * If the enemy is within it, it deals the skill's damage, pulls the enemy toward Bolt (`pull.speed` for `pull.duration` s) and slows its movement (moveSlow).
+   */
+  rattle?: { radius: number; pull: { speed: number; duration: number } };
   /** Hektor: what the upgraded version adds, shown once the upgrade is taken. */
   upgradeDesc?: string;
   /** Tar Pot: the enemy's next hit from a mine (Blast Mine or the ultimate) deals this much more damage (0.2 = +20%); stacks per puddle until used. */
@@ -436,7 +479,7 @@ export interface UltRecallDef {
 /**
  * Orbital-style (Hektor's Orbital Laser): a target circle of `radius` appears on the enemy and drifts after it at `follow`
  * units/s; after `lock` s a beam strikes the circle for base + ap × AP magic damage if the enemy's body is in it. If the
- * enemy is inside one of the caster's Slow Fields, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
+ * enemy is inside one of the caster's Runic Snares, the circle sticks to it (it still counts down: Roger). A full charge waits while a circle is up.
  * Upgraded: the circle locks after `upgrade.lock` s and the strike leaves a fire pool (radius `radius`) for `upgrade.pool.duration` s
  * burning for pool.base + pool.ap × AP magic damage per second while the enemy touches it.
  */
@@ -452,8 +495,8 @@ export interface UltOrbitalDef {
   radius: number;
   damage: { base: number; ap: number };
   /**
-   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Slow Field and the next
-   * Slow Field is due within this many seconds, so the strike lands on a slowed enemy.
+   * Roger: a full charge holds (at most this many seconds) while the enemy is outside every Runic Snare and the next
+   * Runic Snare is due within this many seconds, so the strike lands on a slowed enemy.
    */
   waitForField?: number;
   /** Orbital+ (Roger Dec 5): every strike burns the ground underneath, a circle of `radius` for `duration` s, base + ap × AP magic damage per second. */
@@ -517,7 +560,50 @@ export interface UltBloomDef {
   heal: { base: number; ad: number };
 }
 
-export type UltDef = UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
+/**
+ * Overwind (Tilly): held, fully charged, until the enemy is within `radius` of Bolt. Bolt bursts where he is for base + ap × AP
+ * magic damage (no pull) and breaks into `parts` pieces scattered `scatter` (min, max) units away. The enemy can't touch them.
+ * He rebuilds next to Tilly after `rebuild` s; every part she picks up (touches) cuts `perPart` s. Until then she fights alone:
+ * no Wind-Up, no gear bending, no Rattle, and Fetch! only speeds the rebuild. No ultimate charge while he is in pieces.
+ */
+export interface UltOverwindDef {
+  kind: 'overwind';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  radius: number;
+  damage: { base: number; ap: number };
+  parts: number;
+  scatter: [number, number];
+  rebuild: number;
+  perPart: number;
+  /** If Rattle is ready too, it goes first and the burst follows this many seconds later (Roger, Dec 22). */
+  afterRattle: number;
+}
+
+/**
+ * Thousand Hairs (the Great Sage, Roger's pick to try, Dec 22): `count` short-lived clones pop up in a ring around
+ * the enemy (within `range`). Each thrusts at once for damage.base + damage.ad × AD physical, then stands for `life` s,
+ * soaking hits like Hair Clone's clones (same HP share). The enemy breaks out by touching one: it bounces off, and the clone vanishes (Roger, Dec 22).
+ */
+export interface UltHairsDef {
+  kind: 'hairs';
+  name: string;
+  icon: string;
+  /** Charge needed to fill the ultimate: 1 per mana spent on skills, plus chargePerAuto per basic attack that lands. */
+  charge: number;
+  chargePerAuto: number;
+  range: number;
+  count: number;
+  /** Gap between the enemy's body and each clone's body when the ring appears. */
+  spread: number;
+  life: number;
+  damage: { base: number; ad: number };
+}
+
+export type UltDef = UltHairsDef | UltOverwindDef | UltBloomDef | UltDragonDef | UltDemoDef | UltOrbitalDef | UltTauntDef | UltBarrageDef | UltGrowDef | UltVolleyDef | UltFlurryDef | UltBoomDef | UltRecallDef;
 
 /**
  * Growth (Pebble): each skill cast and each ultimate adds stacks for the rest of the fight.
@@ -546,7 +632,17 @@ export interface OrbitDef {
   /** How far the weapon reaches past the body's edge. */
   length: number;
   /** How it is drawn: a long sword (default, Brakka) or a boulder on a chain (Pebble; grows with Growth). */
-  look?: 'sword' | 'boulder';
+  look?: 'sword' | 'boulder' | 'staff';
+  /**
+   * 2 = a staff held through the body (the Great Sage): both ends stick out `length` past the body's edge and both hit.
+   * The champion's attackSpeed still counts hits per second, so the staff turns at half that rate.
+   */
+  ends?: 1 | 2;
+  /**
+   * The Great Sage (Roger, Dec 22): the staff is a rod lying against the body's edge (a tangent at the weapon angle), sticking
+   * out `length` to the front and back of that point. Both ends hit; as the angle turns, the rod circles the body.
+   */
+  tangent?: boolean;
 }
 
 export interface ChampionDef {
@@ -554,6 +650,8 @@ export interface ChampionDef {
   name: string;
   title: string;
   role: string;
+  /** Main damage type, for shop odds: off-type Rare/Epic damage items show up less (OFF_TYPE_WEIGHT in run.ts). Leave out for mixed damage (Pebble). */
+  damage?: 'physical' | 'magic';
   baseHp: number;
   hpPerRound: number;
   baseAd: number;
@@ -576,7 +674,7 @@ export interface ChampionDef {
   /** Basic attacks: melee swing by default, or a homing projectile. Damage is AD (+ apRatio × AP), physical unless magic.
    *  `look: 'dagger'` draws a melee hit as a quick dagger jab (Kesh); `'slash'` as a sweeping sword slash (Varrie); visual only. */
   auto?: {
-    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope' | 'whip';
+    projectile?: { speed: number }; apRatio?: number; magic?: boolean; adRatio?: number; orbit?: OrbitDef; look?: 'dagger' | 'slash' | 'claw' | 'envelope' | 'whip' | 'gear';
     /** Rex: basic attacks also reach an enemy beyond attackRange, at this share of the attack speed (soft range). */
     far?: number;
   };
@@ -611,20 +709,40 @@ export interface ChampionDef {
    * one is upgraded too, and from round `ult` the ultimate. Picks are kept on the board (Board.upgrades), so ghosts fight with them.
    */
   upgrades?: { first: number; second: number; ult: number };
-  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Slow Fields takes this much more damage from the caster's skills and ultimate. */
+  /** Doom Mark (Hektor): an enemy standing in one of the caster's fire walls, fire pools or Runic Snares takes this much more damage from the caster's skills and ultimate. */
   doomMark?: number;
+  /** Seventy-Two Changes (the Great Sage): when one of his clones is destroyed he heals `heal` × max HP and gets +`as` attack speed for `duration` s. */
+  changes?: { heal: number; as: number };
   /**
-   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy standing in her fire is
-   * checked every `tick` s and burns for `duration` s (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack).
+   * Scorch (Searra): her abilities set cells of the arena on fire for the rest of the fight. An enemy burns only
+   * while standing in her fire (pctMaxHp of its max HP + ap × her AP magic damage per second, per stack). Fury Wing's second
+   * stack lasts `breathDuration` s, and it too burns only in the fire.
    * She heals `heal` of her max HP per second while standing in it, and moves `slow` slower there (not in dragon form).
    */
-  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; duration: number; tick: number; heal: number; slow: number };
+  scorch?: { pctMaxHp: number; /** Extra % of the target's max HP per 100 AP. */ pctPer100Ap?: number; ap: number; breathDuration: number; heal: number; slow: number };
   /** Searra's dragon-form skills, used in place of `skills` while her dragon ultimate lasts. */
   dragonSkills?: [SkillDef, SkillDef];
   /** Buy Now, Pay Later (Rex): may buy with any gold above 0 and go into debt; interest is charged when the fight starts (game/run.ts). */
   debt?: boolean;
   /** Seeds (Burdock): each shop slot has this chance to offer a seed instead of an item. */
   seeds?: { chance: number };
+  /**
+   * Bolt (Tilly): a clockwork dog, a second body in the arena that is never targeted and never blocks. He circles her at
+   * `orbit` units from her edge, `spin` turns per second. Wind-Up: each of her basic attacks that lands winds him one notch;
+   * at `wind` notches he lunges at the enemy at `lunge.speed` for lunge.base + lunge.ap × AP magic damage, bounces off and runs
+   * back (to his parked spot if Fetch! left him out, where he runs circles of radius `park`). Gear Toss: a gear whose path passes within `bend` of him (and is
+   * headed roughly toward the enemy) bends off him toward the enemy for `bendAmp` more damage.
+   */
+  pet?: {
+    orbit: number; spin: number; speed: number;
+    /** Wind-Up: mana each of her basic attacks gives her when it lands (Roger, Dec 22; replaced the 4-notch lunge). */
+    manaOnHit: number;
+    /** Parked after Fetch!: he runs circles of this radius around his spot. */
+    park: number;
+    /** Circling (her or his spot) or running home, he nips an enemy he runs into: magic damage, at most once per `every` s (Roger, Dec 22). */
+    nip: { base: number; ap: number; every: number };
+    bend: number; bendAmp: number;
+  };
   /** Starting bag id (default 'backpack', 4x3). */
   startBag?: string;
   /** Items you start a run with. */

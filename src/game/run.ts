@@ -1,16 +1,17 @@
-import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
-import { simulate, type BattleResult } from '../sim/combat';
+import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
-import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostRun } from './ghosts';
+import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { challengeOpponent, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
-import { dailyCanFace, type DailyTag } from './daily';
+import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
+import { FOE_WHOLE_FROM, dailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -52,6 +53,8 @@ export interface RunState {
   bench: Owned[];
   shop: Offer[];
   rerolls: number;
+  /** Slamming daily twist: combines made this run (a free part every other one). */
+  slamCombines?: number;
   uidCounter: number;
   history: RoundRecord[];
   /** Id of this run in the ghost pool (async PvP). Older saves get one on load. */
@@ -66,6 +69,8 @@ export interface RunState {
   daily?: DailyTag;
   /** "Beat my profile" challenge (game/challenge.ts): every opponent is one of that player's saved runs. Own save slot, never recorded as a ghost. */
   challenge?: ChallengeState;
+  /** Fragile daily twist: items sold this run, never offered again. */
+  gone?: string[];
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -94,6 +99,8 @@ export interface RoundRecord {
   enemyBoard?: Board;
   /** The fight's rng seed, so it can be replayed (game/replay.ts). */
   seed?: number;
+  /** Starting angle rule the fight used; missing means rule 1 (fights before Dec 22). */
+  startRule?: StartRule;
 }
 
 export type Where = { where: 'board'; x: number; y: number; rot: Rot } | { where: 'bench'; rot?: Rot };
@@ -104,12 +111,42 @@ export const legendaryFor = (championId: string) => ITEMS.find((i) => i.rarity =
 
 /** Gold a run starts with (Rich Start daily twist: 12). */
 export const startGold = (daily?: DailyTag) => (daily?.twist === 'rich' ? 12 : START_GOLD);
-/** Gold for winning a fight, paid with the next round's income (Bounty daily twist: 3). */
-export const winGold = (run: Pick<RunState, 'daily'>) => (run.daily?.twist === 'bounty' ? 3 : 1);
+/**
+ * Gold for winning a fight, paid with the next round's income. Bounty daily twist: 1 more per win in the
+ * current streak, this win included (1st win in a row +1, 2nd +2, ...); a flat 3 per win before
+ * TWISTS_V3_FROM. Call after the fight is in the history.
+ */
+export const winGold = (run: RunState) => {
+  if (run.daily?.twist !== 'bounty') return 1;
+  return streakBounty(run.daily.day) ? 1 + winStreak(run) : 3;
+};
 /** What the next reroll costs (Free Reroll daily twist: the first one each round is free). */
 export const rerollCost = (run: Pick<RunState, 'daily' | 'rerolls'>) => (run.daily?.twist === 'reroll' && run.rerolls === 0 ? 0 : REROLL_COST);
 /** The round shops roll for (Fast Forward daily twist: 2 rounds ahead). */
 export const shopRound = (run: Pick<RunState, 'daily' | 'round'>) => run.round + (run.daily?.twist === 'ahead' ? 2 : 0);
+/** Savings daily twist: 1 gold per 5 unspent gold at the end of the round, at most this much. */
+export const SAVINGS_MAX = 3;
+export const savingsGold = (run: Pick<RunState, 'daily' | 'gold'>) => (run.daily?.twist === 'savings' ? Math.min(SAVINGS_MAX, Math.floor(Math.max(0, run.gold) / 5)) : 0);
+/**
+ * Gold for selling an item. Full Refund daily twist: what it cost, which for a crafted item is its parts'
+ * price (never the shop's built premium, so buying parts, combining and selling makes no gold).
+ */
+export const sellPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
+  if (run.daily?.twist !== 'refund') return sellValue(defId);
+  return getDef(defId).kind === 'item' ? craftCost(defId) ?? priceOf(defId) : priceOf(defId);
+};
+/**
+ * What a shop offer costs. Sale Day daily twist: 1 gold less on offers costing SALE_MIN_PRICE or more
+ * (Roger, Dec 16); before TWIST_NERF_FROM it was 1 less on everything, never under 1.
+ */
+export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
+  const p = priceOf(defId);
+  if (run.daily?.twist !== 'sale') return p;
+  if (run.daily.day < TWIST_NERF_FROM) return Math.max(1, p - 1);
+  return p >= SALE_MIN_PRICE ? p - 1 : p;
+};
+/** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
+const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
 
 export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag } = {}): RunState {
   const run: RunState = {
@@ -117,7 +154,10 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     board: { bags: [], items: [] }, bench: [], shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
     rerolls: 0, uidCounter: 1, history: [], runId: newRunId(seed),
   };
-  run.board = starterBoard(() => nextUid(run), championId);
+  // Head Start daily twist: one finished item instead of the starter parts (storage if it doesn't fit the bag).
+  const headStart = opts.daily?.twist === 'headstart' ? headStartItem(championId) : null;
+  run.board = starterBoard(() => nextUid(run), championId, headStart ? [headStart] : undefined);
+  if (headStart && !run.board.items.length) run.bench.push({ uid: nextUid(run), defId: headStart, rot: 0 });
   // Test run (Roger): the champion's Legendary waits in storage from round 1.
   const leg = opts.legendary ? legendaryFor(championId) : undefined;
   if (leg) {
@@ -130,6 +170,8 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     run.daily = { day: opts.daily.day, twist: opts.daily.twist };
     // Bag Day: a free Satchel waits in storage.
     if (opts.daily.twist === 'bags') run.bench.push({ uid: nextUid(run), defId: 'satchel', rot: 0 });
+    // Orchard: Apples in storage.
+    if (opts.daily.twist === 'orchard') for (let i = 0; i < ORCHARD_APPLES; i++) run.bench.push({ uid: nextUid(run), defId: 'apple', rot: 0 });
   }
   rollShop(run);
   return run;
@@ -176,19 +218,41 @@ export function rarityOdds(round: number): Record<Rarity, number> {
 /** Within a rarity every item is equally likely (Roger), except your own champion's items at 1.3x. */
 const itemWeight = (i: ItemDef, championId: string) => (i.champion === championId ? 1.3 : 1);
 /**
- * Core components many items build from (Roger, Dec 1): each is 2x as likely as it would otherwise be (raised from 1.5x after the two-blue tree added more Rares)
+ * Core components many items build from (Roger, Dec 1): each is 3x as likely as it would otherwise be (1.5x, then 2x after the two-blue tree added more Rares, then 3x on Dec 15)
  * within its rarity. Boosting weights alone would come out under 2x once the tier renormalizes, so the
- * multiplier is solved per tier: m = 2·O / (O − B), B = base weight of boosted items, O = the rest.
+ * multiplier is solved per tier: m = k·O / (O − (k−1)·B) for boost k, B = base weight of boosted items, O = the rest.
  */
 export const CORE_COMPONENTS = new Set(['ga_sword', 'big_staff']);
-export const CORE_COMPONENT_BOOST = 2;
+export const CORE_COMPONENT_BOOST = 3;
+/**
+ * Damage-type odds (Roger, Dec 18): magic champions see physical Rare/Epic damage items (H.A. Sword, Crimson Drinker...)
+ * less often, and physical champions see magic ones less often, at this weight vs an ordinary item. An off-type core
+ * component loses its boost too. Mixed champions (no `damage` on the champion) see everything evenly.
+ */
+export const OFF_TYPE_WEIGHT = 0.5;
+/** Which damage type a Rare/Epic item is for: AP items are magic; AD, attack speed or big crit without AP is physical. */
+export function itemDamageType(i: ItemDef): 'physical' | 'magic' | null {
+  if (i.rarity !== 'Rare' && i.rarity !== 'Epic') return null;
+  const s = i.stats ?? {};
+  const ap = s.ap ?? 0, ad = s.ad ?? 0;
+  if (ap > 0 && ad <= 0) return 'magic';
+  if (ap <= 0 && (ad > 0 || (s.as ?? 0) > 0 || (s.crit ?? 0) >= 0.15)) return 'physical';
+  return null;
+}
+export const isOffType = (i: ItemDef, championId: string): boolean => {
+  const own = CHAMPIONS[championId]?.damage;
+  const t = own && itemDamageType(i);
+  return !!t && t !== own;
+};
 export function tierWeights(list: ItemDef[], championId: string): number[] {
-  const base = list.map((i) => itemWeight(i, championId));
+  const off = list.map((i) => isOffType(i, championId));
+  const base = list.map((i, k) => itemWeight(i, championId) * (off[k] ? OFF_TYPE_WEIGHT : 1));
+  const boosted = list.map((i, k) => CORE_COMPONENTS.has(i.id) && !off[k]);
   const boost = CORE_COMPONENT_BOOST;
-  const B = list.reduce((s, i, k) => s + (CORE_COMPONENTS.has(i.id) ? base[k] : 0), 0);
+  const B = list.reduce((s, _i, k) => s + (boosted[k] ? base[k] : 0), 0);
   const O = base.reduce((s, w) => s + w, 0) - B;
   const m = B > 0 && O > (boost - 1) * B ? (boost * O) / (O - (boost - 1) * B) : boost;
-  return list.map((i, k) => (CORE_COMPONENTS.has(i.id) ? base[k] * m : base[k]));
+  return list.map((_i, k) => (boosted[k] ? base[k] * m : base[k]));
 }
 
 /** The pool minus any Legendary already in `owned` (each Legendary is one per run, for players and bots). */
@@ -210,9 +274,12 @@ export function rollShop(run: RunState): void {
   }
   const rng = new Rng(hashSeed(run.seed, 'shop', run.round, run.rerolls));
   const sr = shopRound(run);
-  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr);
-  const odds = rarityOdds(sr);
-  const bagBoost = run.daily?.twist === 'bags' ? 2 : 1;
+  // Fragile daily twist: items sold this run are gone from the pool.
+  const gone = new Set(run.gone ?? []);
+  const fullPool = itemPoolFor(run.championId).filter((i) => RARITY_MIN_ROUND[i.rarity] <= sr && !gone.has(i.id));
+  const odds = run.daily?.twist === 'lucky' ? luckyOdds(rarityOdds(sr)) : rarityOdds(sr);
+  // Bag Day doubled bag odds until TWIST_NERF_FROM (Roger, Dec 16: now just the free Satchel).
+  const bagBoost = run.daily?.twist === 'bags' && run.daily.day < TWIST_NERF_FROM ? 2 : 1;
   // A Legendary the player already has (backpack, storage, or a kept shop offer) is never offered again,
   // and one shop never shows the same Legendary twice. With none left, the Legendary odds go to the other rarities.
   const taken = new Set([...run.board.items.map((i) => i.defId), ...run.bench.map((b) => b.defId)]);
@@ -287,7 +354,7 @@ export function toggleLock(run: RunState, idx: number): void {
 export function buy(run: RunState, idx: number): { ok: boolean; reason?: string } {
   const o = run.shop[idx];
   if (!o.defId) return { ok: false, reason: 'Sold out' };
-  const price = priceOf(o.defId);
+  const price = shopPrice(run, o.defId);
   if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   const spot = def.kind === 'bag' ? findBagSpot(run.board, def.id) : findSpot(run.board, def.id);
@@ -326,7 +393,9 @@ export function canSell(run: RunState, uid: number): boolean {
 export function sell(run: RunState, uid: number): boolean {
   if (!canSell(run, uid)) return false;
   const f = find(run, uid)!;
-  run.gold += sellValue(f.p.defId);
+  run.gold += sellPrice(run, f.p.defId);
+  // Fragile daily twist: a sold item never shows up in the shop again (bags still do).
+  if (run.daily?.twist === 'fragile' && getDef(f.p.defId).kind === 'item' && !(run.gone ??= []).includes(f.p.defId)) run.gone.push(f.p.defId);
   remove(run, uid);
   return true;
 }
@@ -414,8 +483,9 @@ const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(ru
 const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
 
 /**
- * The round's matchup. Daily runs never meet ghosts: all six slots are bots fixed by the day's seed,
- * so every player meets the same opponents (Roger, Dec 12).
+ * The round's matchup. Daily runs don't use the normal matchup: each round has one opponent fixed for
+ * the day, the same for every player (Roger, Dec 12). It's a regular player's recorded board from the
+ * day's lineup (dailyFoes.ts, Roger Dec 14), else the bot this seeded slot fields.
  */
 export function matchupFor(run: RunState): { ghosts: GhostRun[]; slot: number } {
   if (!run.daily) return ghosts.matchup(run);
@@ -432,12 +502,15 @@ export function opponentPool(run: RunState): PoolSlot[] {
   const m = matchupFor(run);
   const key = String(run.round);
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
-  const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId)].join('|');
+  const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId), run.daily ? dailyFoe(run.daily.day, run.round)?.runId ?? 'bot' : ''].join('|');
   if (poolCache?.key === cacheKey) return poolCache.slots;
   // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
   if (run.daily) {
     const o = slotOpponent(run, m, m.slot);
-    const slots: PoolSlot[] = [{ kind: 'bot', championId: o.championId, damage: damageProfile(o.championId, o.board, run.round), board: o.board, botName: o.name }];
+    const damage = damageProfile(o.championId, o.board, run.round);
+    const slots: PoolSlot[] = [o.g
+      ? { kind: 'ghost', championId: o.championId, name: o.name, wins: o.g.wins, lives: o.g.lives, damage, board: o.board }
+      : { kind: 'bot', championId: o.championId, damage, board: o.board, botName: o.name }];
     poolCache = { key: cacheKey, slots };
     return slots;
   }
@@ -479,11 +552,23 @@ function challengePool(run: RunState): PoolSlot[] {
 
 /** The opponent a pool slot stands for: the ghost's recorded board, else the bot that slot would field. Shared by the shop preview and fight(). */
 function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: number) {
+  const foe = run.daily ? dailyGhost(run) : null;
+  if (foe) return { g: foe, championId: foe.championId, board: foe.board, name: foe.name };
   const enemySeed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
   const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot) : botChampion(enemySeed, faceFilter(run));
   const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
+}
+
+/** Daily challenge: this round's opponent from the day's lineup (a regular player's board), or null for the day's bot. */
+function dailyGhost(run: RunState): GhostOpponent | null {
+  const f = dailyFoe(run.daily!.day, run.round);
+  if (!f) return null;
+  let restored: ReturnType<typeof restoreBoard>;
+  try { restored = restoreBoard(f.board, run.daily!.day < FOE_WHOLE_FROM); } catch { return null; }
+  if (!restored.board.bags.length) return null;
+  return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
 
 export interface BattleSetup {
@@ -500,12 +585,17 @@ export interface BattleSetup {
   merged: string[];
   /** The fight's rng seed: the same boards and seed always play out the same fight (replays). */
   seed?: number;
+  /** The starting angle rule it was fought with. */
+  startRule?: StartRule;
   /** Buy Now, Pay Later: interest taken from the debt when this fight started. */
   interest?: number;
   /** Demo and Close: the item thrown away in this fight and the gold it paid (filled in by applyResult). */
   sold?: { item: string; gold: number };
-  /** Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run. */
-  doom?: { tier: 4 | 5 | 6; round: number };
+  /**
+   * Doom's arrival (game/doomEvent.ts): the unlock fight after a run. It never counts toward the run.
+   * Searra's arrival (game/searraEvent.ts) is the same kind of fight, with `boss` set to her.
+   */
+  doom?: { tier: 4 | 5 | 6; round: number; boss?: 'searra' };
 }
 
 /**
@@ -525,7 +615,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const lastGhost = run.history[run.history.length - 1]?.ghost;
   const ch = run.challenge ? challengeOpponent(run.challenge, run.seed, run.round, lastGhost) : null;
   const scripted = run.tutorial ? tutorialEnemy(run.round) : ch ? { name: ch.name, board: ch.board, championId: ch.championId } : null;
-  // Daily: the day's fixed bots, never ghosts.
+  // Daily: the day's fixed opponent (a regular player's board from the day's lineup, else the day's bot).
   const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run) : null;
   const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
   const g = ch ?? picked?.g ?? null;
@@ -533,10 +623,12 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
   const playerBoard: Board = structuredClone(run.board);
   const seed = battleSeed(run.seed, run.round);
+  const startRule = run.daily ? dailyStartRule(run.daily.day) : START_RULE;
   const result = simulate(
     { name: 'You', championId: run.championId, round: run.round, board: playerBoard },
     { name: enemy.name, championId: enemyChampion, round: run.round, board: enemy.board },
     seed,
+    startRule,
   );
   return {
     enemyName: enemy.name,
@@ -547,14 +639,16 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
     playerBoard,
     result,
     seed,
+    startRule,
     ...(interest ? { interest } : {}),
     merged: [...merged.map((m) => m.defId), ...toStorage].map((id) => ITEM_BY_ID[id].name),
   };
 }
 
 /**
- * Plays one daily fight again from the stored board alone (leaderboard checks, dailyVerify.ts): the
- * opponent and the fight seed come from the day's seed, so the result must match what was recorded.
+ * Plays one daily fight again from the stored board alone (leaderboard checks, dailyBoard.ts): the
+ * opponent comes from the day's lineup (load it first, dailyFoes.ts) and the fight seed from the day's
+ * seed, so the result must match what was recorded.
  */
 export function replayDailyFight(daily: DailyTag, seed: number, championId: string, round: number, board: Board): { won: boolean; enemy: string; enemyChampion: string } {
   const run = { seed, round, championId, daily, history: new Array(round - 1) } as unknown as RunState;
@@ -566,6 +660,7 @@ export function replayDailyFight(daily: DailyTag, seed: number, championId: stri
     { name: 'You', championId, round, board: own },
     { name: o.name, championId: o.championId, round, board: o.board },
     battleSeed(seed, round),
+    dailyStartRule(daily.day),
   );
   return { won: result.winner === 0, enemy: o.name, enemyChampion: o.championId };
 }
@@ -581,7 +676,7 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
   return {
     ...(last ? { hp: [Math.max(0, Math.round(last.hp[0])), Math.max(0, Math.round(last.hp[1]))], maxHp: [Math.round(last.maxHp[0]), Math.round(last.maxHp[1])] } : {}),
     taken: both((t) => t.taken.enemy + t.taken.fatigue),
-    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.items + t.healed.revive),
+    healed: both((t) => t.healed.regen + t.healed.lifesteal + t.healed.abilities + t.healed.items + t.healed.revive),
     shields: both((t) => t.shieldGained),
   };
 }
@@ -601,7 +696,7 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
     duration: Math.round(setup.result.duration * 10) / 10, dealt: [dealt(0), dealt(1)],
     ...recap(setup),
     board: structuredClone(setup.playerBoard), enemyBoard: structuredClone(setup.enemyBoard),
-    ...(setup.seed !== undefined ? { seed: setup.seed } : {}),
+    ...(setup.seed !== undefined ? { seed: setup.seed } : {}), ...(setup.startRule ? { startRule: setup.startRule } : {}),
   });
   // Record the board this player fought with, so later players at this round can fight it.
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.
@@ -629,7 +724,8 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Hektor: a pick missed in an earlier round is filled in (the new one waits for the shop).
   grantUpgrades(run.championId, run.round, run.board);
   const coins = run.board.items.reduce((s, i) => s + (ITEM_BY_ID[i.defId].goldPerRound ?? 0), 0);
-  run.gold += incomeFor(run.round) + coins + (won ? winGold(run) : 0);
+  // Savings is counted on the gold left over from the round just fought, before income.
+  run.gold += savingsGold(run) + incomeFor(run.round) + coins + (won ? winGold(run) : 0);
   // Tutorial: exactly the gold each scripted round needs.
   if (run.tutorial) run.gold = TUTORIAL_GOLD[run.round] ?? run.gold;
   rollShop(run);
@@ -690,7 +786,7 @@ export function loadRun(key = SAVE_KEY): RunState | null {
  * Onto a backpack item: the finished item takes the target's spot (or the nearest place it fits), else goes to storage.
  * Onto a storage item: the finished item stays in storage, in the target's slot (Roger).
  */
-export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; result?: string } {
+export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; result?: string; bonus?: string } {
   if (uid === targetUid) return { ok: false };
   const src = find(run, uid);
   const target = find(run, targetUid);
@@ -701,7 +797,28 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
   run.board.items = run.board.items.filter((i) => i.uid !== uid);
   run.bench = run.bench.filter((i) => i.uid !== uid);
   combineInto(run, targetUid, result, prefer);
-  return { ok: true, result };
+  return { ok: true, result, bonus: slamBonus(run) };
+}
+
+/**
+ * Slamming daily twist: every second combine (Roger, Dec 17) drops a random part into storage (or the backpack if storage is
+ * full; none if neither has room). Seeded by run, round and uid counter, so the same moves get the same parts.
+ */
+function slamBonus(run: RunState): string | undefined {
+  if (run.daily?.twist !== 'slam') return undefined;
+  // Every other combine (Roger, Dec 17): the 2nd, 4th, 6th...
+  run.slamCombines = (run.slamCombines ?? 0) + 1;
+  if (run.slamCombines % 2) return undefined;
+  const parts = slamParts(run.championId);
+  if (!parts.length) return undefined;
+  const defId = new Rng(hashSeed(run.seed, 'slam', run.round, run.uidCounter)).pick(parts);
+  if (run.bench.length < BENCH_SIZE) run.bench.push({ uid: nextUid(run), defId, rot: 0 });
+  else {
+    const spot = findSpot(run.board, defId);
+    if (!spot) return undefined;
+    run.board.items.push({ ...spot, uid: nextUid(run) });
+  }
+  return defId;
 }
 
 /** Replaces `targetUid` with the recipe `result`: in its storage slot, or at its backpack spot (storage if nothing fits). */
@@ -722,10 +839,10 @@ function combineInto(run: RunState, targetUid: number, result: string, extraPref
 export type BuyTarget = Where | { combine: number };
 
 /** Drag-to-buy: buy shop offer `idx` straight into a backpack spot, storage (bags too, to place later), or onto a recipe partner. */
-export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string } {
+export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string; bonus?: string } {
   const o = run.shop[idx];
   if (!o?.defId) return { ok: false, reason: 'Sold out' };
-  const price = priceOf(o.defId);
+  const price = shopPrice(run, o.defId);
   if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
   let result: string | undefined;
@@ -746,5 +863,5 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   run.gold -= price;
   o.defId = null;
   o.locked = false;
-  return { ok: true, result };
+  return { ok: true, result, ...(result ? { bonus: slamBonus(run) } : {}) };
 }

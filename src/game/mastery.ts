@@ -7,9 +7,9 @@
 import { WINS_TO_WIN, START_LIVES } from './run';
 import type { PastRun } from './runHistory';
 import { loadStats } from './playerStats';
-import { MASTERY_FRAMES, championBorder } from '../data/masteryCosmetics';
+import { MASTERY_TIERS, masteryFramesOf, type MasteryFrame } from '../data/masteryCosmetics';
 import type { CosmeticDef } from '../data/cosmetics';
-import { addStardust, deviceId, equipped, grantCosmetic, stardust } from './cosmetics';
+import { addStardust, deviceId, equipped, loadCosmetics, stardust, updateCosmetics } from './cosmetics';
 
 const KEY = 'backpack-battler:mastery:v1';
 const MAX_COUNTED = 50;
@@ -177,8 +177,8 @@ export function recordMasteryRun(run: PastRun): MasteryGain | null {
 /** What one mastery step pays. Steps 2-10 are levels; 11+ are ★ stars. */
 export interface MasteryReward {
   stardust: number;
-  /** Cosmetic ids granted (src/data/cosmetics.ts), never buyable. */
-  cosmetics: string[];
+  /** The champion's own frame this level unlocks (data/masteryCosmetics.ts). */
+  frame?: MasteryFrame;
   /** Short line for the level-up banner and the ladder, e.g. "Bronze frame". */
   label?: string;
 }
@@ -186,13 +186,13 @@ export interface MasteryReward {
 /** Mastery Stardust (Roger, Dec 13: halved, was 10 x level and 25 per star). */
 export const STARDUST_PER_STAR = 10;
 export const STARDUST_PER_LEVEL = 5;
-export function rewardFor(_championId: string, step: number): MasteryReward {
-  if (step > MAX_LEVEL) return { stardust: STARDUST_PER_STAR, cosmetics: [] };
-  const cosmetics: string[] = [];
-  let label: string | undefined;
-  const frame = MASTERY_FRAMES[step];
-  if (frame) { cosmetics.push(frame.id); label = frame.label; }
-  return { stardust: STARDUST_PER_LEVEL * step, cosmetics, label };
+export function rewardFor(championId: string, step: number): MasteryReward {
+  if (step > MAX_LEVEL) return { stardust: STARDUST_PER_STAR };
+  return {
+    stardust: STARDUST_PER_LEVEL * step,
+    frame: masteryFramesOf(championId).find((f) => f.level === step),
+    label: MASTERY_TIERS.find((t) => t.level === step)?.label,
+  };
 }
 
 /** Rewards for every step crossed by a gain, in order. */
@@ -206,9 +206,10 @@ export function rewardsBetween(championId: string, before: MasteryLevel, after: 
 export const masteryTitle = (m: MasteryLevel) => (m.level >= MAX_LEVEL ? 'Master' : null);
 
 /**
- * Pays every reward a champion's mastery has reached and not yet paid: Stardust and cosmetics, each under a
+ * Pays every reward a champion's mastery has reached and not yet paid: Stardust under a
  * one-time key ("mastery:<champion>:<step>"), so calling it again pays nothing twice. Also pays levels a
  * player had on their first visit after mastery arrived (seeded from lifetime stats).
+ * Frames need no paying (they follow from the level); a new one gets its "new" dot here.
  * Returns the Stardust paid now.
  */
 export function payMasteryRewards(s = loadMastery()): number {
@@ -218,17 +219,67 @@ export function payMasteryRewards(s = loadMastery()): number {
     for (let step = 2; step <= top; step++) {
       const r = rewardFor(championId, step);
       const key = `mastery:${championId}:${step}`;
+      if (loadCosmetics().keys.includes(key)) continue;
       addStardust(r.stardust, `${championId} mastery ${step}`, key);
-      for (const id of r.cosmetics) grantCosmetic(id, `${key}:${id}`);
+      const frame = r.frame;
+      if (frame) updateCosmetics((w) => { w.unseen.push(frame.id); });
     }
   }
   return stardust() - before;
 }
 
+/** Whether a champion's mastery has reached one of its frames. */
+export const frameEarned = (f: MasteryFrame, s = loadMastery()) => champMastery(s, f.champion).level >= f.level;
+
+const NO_FRAME = 'none';
+const frameSlot = (championId: string) => `frame:${championId}`;
+
 /**
- * The frame round a champion's portrait: your equipped frame, else that champion's mastery border once it is
- * level 10 (Roger, Dec 12), else none.
+ * A champion's own mastery frame, as it wears it: the one picked for it, else the best it has earned.
+ * None if it has earned none, or was told to wear no frame.
  */
-export function portraitFrame(championId: string, s = loadMastery()): CosmeticDef | undefined {
-  return equipped('frame') ?? (champMastery(s, championId).level >= MAX_LEVEL ? championBorder(championId) : undefined);
+export function ownFrame(championId: string, s = loadMastery(), w = loadCosmetics()): MasteryFrame | undefined {
+  const pick = w.equipped[frameSlot(championId)];
+  if (pick === NO_FRAME) return undefined;
+  const earned = masteryFramesOf(championId).filter((f) => frameEarned(f, s));
+  return earned.find((f) => f.id === pick) ?? earned[earned.length - 1];
+}
+
+/**
+ * The frame a champion wears (Roger, Dec 21: mastery frames are per champion): what was picked for this champion,
+ * else the equipped shop frame, else the best mastery frame it has earned.
+ */
+export function portraitFrame(championId: string, s = loadMastery(), w = loadCosmetics()): CosmeticDef | undefined {
+  const pick = w.equipped[frameSlot(championId)];
+  if (pick === NO_FRAME) return undefined;
+  const own = ownFrame(championId, s, w);
+  return own && own.id === pick ? own : equipped('frame', w) ?? own;
+}
+
+/**
+ * Puts a frame on, chosen while looking at `championId`. Its own mastery frame goes on that champion only; a shop
+ * frame goes on every champion that has no pick of its own; null takes off what this champion wears. False if the
+ * frame isn't earned or owned.
+ */
+export function wearFrame(championId: string, def: CosmeticDef | null): boolean {
+  const s = loadMastery();
+  const own = masteryFramesOf(championId);
+  const mine = def && own.find((f) => f.id === def.id);
+  if (def && !(mine ? frameEarned(mine, s) : def.type === 'frame' && loadCosmetics().owned.includes(def.id))) return false;
+  updateCosmetics((w) => {
+    const slot = frameSlot(championId);
+    if (mine) w.equipped[slot] = mine.id;
+    else if (def) {
+      w.equipped.frame = def.id;
+      delete w.equipped[slot];
+    } else {
+      // A shop frame comes off everywhere. A mastery frame comes off this champion, and the shop frame others wear stays.
+      const worn = portraitFrame(championId, s, w);
+      if (worn && worn.id === w.equipped.frame) delete w.equipped.frame;
+      if (own.some((f) => frameEarned(f, s)) || w.equipped.frame) w.equipped[slot] = NO_FRAME;
+      else delete w.equipped[slot];
+    }
+    w.equippedAt = Date.now();
+  });
+  return true;
 }

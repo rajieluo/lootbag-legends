@@ -10,17 +10,22 @@ import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun, stardust } from '../game/cosmetics';
+import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
+import { music } from '../audio/music';
+import { searraBattle, searraDue, searraTier } from '../game/searraEvent';
+import { searraArrival } from '../ui/searraArrival';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
 import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
 import { askRunName, openAccountPanel } from '../ui/accountPanel';
 import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
-import { getPlayerName } from '../game/playerName';
+import { getPlayerName, safeName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
-import { fetchRun, supabaseConfig } from '../game/supabaseStore';
+import type { GhostRun } from '../game/ghosts';
+import { fetchNames, fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
 import { masteryStrip } from '../ui/masteryView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
@@ -63,10 +68,13 @@ export class EndScene extends Phaser.Scene {
   private loadingId: string | null = null;
   /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
   private doomPending = false;
+  /** Searra arrives on this screen (game/searraEvent.ts): this was the run that unlocks her. */
+  private searraPending = false;
   /** Opened from a daily leaderboard: its day, for the Back button. */
   private backTo: string | null = null;
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
   private gain: MasteryGain | null = null;
+  private season: RunSeason | null = null;
 
   constructor() {
     super('end');
@@ -83,8 +91,10 @@ export class EndScene extends Phaser.Scene {
     this.shared = null;
     this.loadingId = null;
     this.doomPending = false;
+    this.searraPending = false;
     this.backTo = data?.backTo ?? null;
     this.gain = null;
+    this.season = null;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
       this.past = false;
@@ -113,6 +123,8 @@ export class EndScene extends Phaser.Scene {
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
       stardustPaid = payRun(this.viewing.runId, run.wins);
+      // Season pass: the run's season points and missions, once per run.
+      this.season = seasonFinished({ runId: this.viewing.runId, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily });
       postChallengeResult(run);
       // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
       if (run.daily) {
@@ -120,8 +132,13 @@ export class EndScene extends Phaser.Scene {
         finishDaily(run);
         stardustPaid += Math.max(0, stardust() - before);
       }
-      sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       this.doomPending = doomDue(run);
+      // One arrival per screen: Doom first, Searra the run after (searraDue checks).
+      this.searraPending = !this.doomPending && searraDue(run);
+      // The run's tune plays on the results (create), after Doom's or Searra's fight when one of them turns up.
+      music.rewind('victory');
+      music.rewind('lost');
+      if (this.doomPending || this.searraPending) sfx.play(run.wins >= WINS_TO_WIN ? 'runWon' : 'runLost');
       return;
     }
     if (data?.past) {
@@ -138,6 +155,9 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
+    const tune = this.doomPending || this.searraPending ? null : this.viewing?.wins >= WINS_TO_WIN ? 'victory' : 'lost';
+    music.play(this.loadingId || this.past ? 'menu' : tune);
+    if (!this.past) music.next({ ready: ['menu'] });
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {
@@ -179,6 +199,7 @@ export class EndScene extends Phaser.Scene {
     if (!this.past && stardustPaid > 0) {
       // Top right corner: the right side under the title is taken by Save to profile.
       const t = text(this, W - 24, 22, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      if (this.season) text(this, W - 24, 50, `+${this.season.pts} season points`, 17, '#ffb070', { fontStyle: 'bold' }).setOrigin(1, 0);
       icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
     }
     if (r.challenge) {
@@ -232,6 +253,18 @@ export class EndScene extends Phaser.Scene {
       tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
     if (this.doomPending) this.doomArrives();
+    else if (this.searraPending) {
+      // Searra's arrival (ui/searraArrival.ts); her fight comes back to these results like Doom's.
+      const run = session.run!, board = finalBoard(run);
+      searraArrival(this, {
+        depth: 70,
+        detail: `She brings ${searraTier(board)} Epic/Legendary items. Your final board had ${bigItemCount(board)}.`,
+        onFight: () => {
+          session.battle = searraBattle(run);
+          this.scene.start('battle', {}); // always with data: Phaser would reuse a replay's
+        },
+      });
+    }
   }
 
   /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
@@ -413,7 +446,12 @@ export class EndScene extends Phaser.Scene {
     // The game the link came from may be on another page (the prototype): only the hosted game has the pool.
     const local = ghosts.get(id);
     if (!cfg && !local) return fail('Shared runs open on the hosted game.');
-    (cfg ? fetchRun(cfg, id).then((g) => g ?? local ?? null) : Promise.resolve(local ?? null))
+    // The player's current name, if they changed it since this run (the stored one if that can't be read).
+    const named = async (g: GhostRun | null) => {
+      const now = cfg && g?.ownerId ? safeName((await fetchNames(cfg, [g.ownerId]).catch((): Record<string, string> => ({})))[g.ownerId]) : '';
+      return g && now ? { ...g, playerName: now } : g;
+    };
+    (cfg ? fetchRun(cfg, id).then((g) => named(g ?? local ?? null)) : Promise.resolve(local ?? null))
       .then((g) => {
         const shared = g && sharedFromGhost(g);
         if (!shared) return fail('This run wasn\'t found. It may not have finished uploading.');
@@ -549,7 +587,7 @@ export class EndScene extends Phaser.Scene {
     if (!ready) {
       body.setText(shareText(run, '🔗 Making link…'));
       const last = run.history[run.history.length - 1];
-      void ghosts.storeForShare(run.runId, last?.enemyBoard).then((ok) => {
+      void ghosts.storeForShare(run.runId, last?.enemyBoard, run.history).then((ok) => {
         if (ok) msg = shareText(run, shortShareUrl(run.runId));
         ready = true;
         if (body.active) body.setText(msg);

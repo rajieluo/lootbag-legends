@@ -1,10 +1,10 @@
 import { bakedTexture, freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { getDef, priceOf, craftCost, sellValue, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, rerollCost, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
   canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
@@ -232,7 +232,7 @@ export class ShopScene extends Phaser.Scene {
         return;
       }
       const def = getDef(offer.defId);
-      const price = priceOf(def.id);
+      const price = shopPrice(run, def.id);
       const afford = canAfford(run, price);
       g.fillStyle(def.kind === 'bag' ? 0x3a2a1c : RARITY_FILL[def.rarity], 1).fillRoundedRect(0, 0, CARD_W, CARD_H, 14);
       const edge = this.selectedOffer === i ? 0xffffff : offer.locked ? C.gold : def.kind === 'bag' ? C.leatherLine : RARITY_COLOR[def.rarity];
@@ -415,7 +415,7 @@ export class ShopScene extends Phaser.Scene {
     box.add(champIcon(this, 36, h / 2, foe.championId, 50).root);
     box.add(damageBadge(this, 36 + 20, h / 2 - 20, foe.damage, 10));
     box.add(text(this, 70, 12, 'Next opponent · tap to scout', 13, INK.gold));
-    const name = `🤖 ${foe.botName ?? 'Bot'} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
+    const name = `${foeLabel(foe)} · ${CHAMPIONS[foe.championId]?.name.split(/[ ,]/)[0] ?? ''}`;
     box.add(text(this, 70, 32, name.length > 24 ? name.slice(0, 23) + '…' : name, 18, '#f3efe0', { fontStyle: 'bold' }));
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
     box.on('pointerup', () => { if (!this.dragging) { sfx.play('click'); showFoeBoard(this, foe, this.run.round); } });
@@ -482,15 +482,20 @@ export class ShopScene extends Phaser.Scene {
         });
         L(z);
       });
-      // Recommended build chip (tooltip with stats + signature item).
+      // Build guide chip (winning boards, stats to stack, signature item).
       const bx = W - 36 - 150, by = INFO_Y + 12;
       const bg = this.add.graphics();
       bg.fillStyle(0x3b2f14, 1).fillRoundedRect(bx, by, 150, 34, 10);
       bg.lineStyle(2, C.gold, 1).strokeRoundedRect(bx, by, 150, 34, 10);
       L(bg);
-      L(text(this, bx + 75, by + 17, '⭐ Best build', 15, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
+      L(text(this, bx + 75, by + 17, '⭐ Build guide', 15, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
       const bz = this.add.zone(bx, by, 150, 34).setOrigin(0).setInteractive({ useHandCursor: true });
-      bz.on('pointerup', () => { sfx.play('click'); showBuildInfo(this, champ, 60); });
+      bz.on('pointerup', () => {
+        sfx.play('click');
+        showBuildInfo(this, champ, 60, {
+          target: this.targetHook(), owned: new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId)),
+        });
+      });
       L(bz);
       if (mergeNames.length)
         L(text(this, 36, INFO_Y + ih - 22, `✨ Ready to combine: ${mergeNames.join(', ')}. Drag one part onto the other.`, 14, '#fde68a'));
@@ -528,7 +533,7 @@ export class ShopScene extends Phaser.Scene {
     if (owned && uid !== null) {
       const sellable = canSell(run, uid);
       // Combining is drag-only (Roger): drop a part onto its partner. No Combine button.
-      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellValue(defId)}`, () => {
+      L(button(this, btnR, BTN_Y, BTN_W, BTN_H, `Sell  🪙 ${sellPrice(this.run, defId)}`, () => {
         if (sell(run, uid!)) sfx.play('sell');
         this.selected = null;
         this.commit();
@@ -537,7 +542,7 @@ export class ShopScene extends Phaser.Scene {
       if (recipesUsing(defId).length) footerTop = footerStrip();
       else if (recipeLine) footerTop = footerLine(recipeLine);
     } else if (this.selectedOffer !== null) {
-      const price = priceOf(defId);
+      const price = shopPrice(run, defId);
       const idx = this.selectedOffer;
       L(button(this, btnL, BTN_Y, BTN_W, BTN_H, `Buy  🪙 ${price}`, () => {
         const r = buy(run, idx);
@@ -664,7 +669,7 @@ export class ShopScene extends Phaser.Scene {
       else if (target && 'combine' in target) {
         const r = combineOnto(this.run, uid, target.combine);
         sfx.play(r.ok ? 'combine' : 'deny');
-        if (r.ok) this.time.delayedCall(0, () => floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result!).name}!`, '#fde68a', 32));
+        if (r.ok) this.time.delayedCall(0, () => this.combinedText(r.result!, r.bonus));
       } else sfx.play(target && move(this.run, uid, target) ? 'place' : 'deny');
       this.time.delayedCall(0, () => {
         this.dragging = false;
@@ -711,14 +716,15 @@ export class ShopScene extends Phaser.Scene {
     return i;
   }
 
-  /** Gold glow on the combine target: its backpack cells, or its storage slot. */
-  private glowTarget(tgt: { item: { uid: number; defId: string }; slot?: number }, hint: string, result: string) {
-    if (tgt.slot === undefined) return this.drawCombineGlow(tgt.item as Placed, hint, result);
+  /** Glow on the combine target (its backpack cells, or its storage slot): gold, or red when `blocked`. */
+  private glowTarget(tgt: { item: { uid: number; defId: string }; slot?: number }, hint: string, result: string, blocked = false) {
+    if (tgt.slot === undefined) return this.drawCombineGlow(tgt.item as Placed, hint, result, blocked);
     this.showResult(result);
     const x = BENCH_X + tgt.slot * (SLOT + SLOT_GAP);
-    this.preview.fillStyle(C.gold, 0.45).fillRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
-    this.preview.lineStyle(4, C.gold, 1).strokeRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
-    this.combineHint.setText(hint).setVisible(true);
+    const color = blocked ? C.bad : C.gold;
+    this.preview.fillStyle(color, 0.45).fillRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
+    this.preview.lineStyle(4, color, 1).strokeRoundedRect(x + 3, BENCH_Y + 3, SLOT - 6, SLOT - 6, 10);
+    this.setCombineHint(hint, blocked);
   }
 
   /** Drag a shop card into the backpack, storage, or onto a recipe partner to buy it there. */
@@ -754,8 +760,11 @@ export class ShopScene extends Phaser.Scene {
       this.preview.clear();
       this.hideCombine();
       const tgt = this.combineTargetFor(defId, p);
-      if (tgt && canAfford(run(), priceOf(defId))) {
-        this.glowTarget(tgt, `✨ Drop to buy and combine into ${getDef(tgt.result).name}`, tgt.result);
+      if (tgt) {
+        // Too expensive: still show what it would make, in red, and say why it can't be bought (Roger).
+        const afford = canAfford(run(), shopPrice(run(), defId));
+        const name = getDef(tgt.result).name;
+        this.glowTarget(tgt, afford ? `✨ Drop to buy and combine into ${name}` : `${run().gold < 0 ? "In debt: can't" : 'Not enough gold to'} buy and make ${name}`, tgt.result, !afford);
         return;
       }
       if (p.y >= BENCH_Y - 30 || p.y <= SHOP_BOTTOM + 20) return;
@@ -799,8 +808,14 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.commit();
       if (!r.ok) floatText(this, p.x, p.y - 30, r.reason ?? '', '#fca5a5', 22);
-      else if (r.result) floatText(this, W / 2, BY - 20, `✨ ${getDef(r.result).name}!`, '#fde68a', 32);
+      else if (r.result) this.combinedText(r.result, r.bonus);
     });
+  }
+
+  /** "✨ Item!" over the backpack after a combine, and the free part under it on a Slamming daily. */
+  private combinedText(result: string, bonus?: string) {
+    floatText(this, W / 2, BY - 20, `✨ ${getDef(result).name}!`, '#fde68a', 32);
+    if (bonus) floatText(this, W / 2, BY + 18, `🔨 Free ${getDef(bonus).name}`, '#a7f3d0', 26);
   }
 
   /** Row of 'partner → result shape' chips for a component; tap it for the full recipe list. */
@@ -908,20 +923,25 @@ export class ShopScene extends Phaser.Scene {
     this.resultPanel = resultCard(this, resultId, 24, SHOP_Y + 6, W - 48, SHOP_BOTTOM - SHOP_Y - 20).setDepth(26).setData('id', resultId);
   }
 
+  private setCombineHint(hint: string, blocked: boolean) {
+    this.combineHint.setText(hint).setColor(blocked ? '#fca5a5' : '#fde68a').setBackgroundColor(blocked ? '#3a1212' : '#3a2d0a').setVisible(true);
+  }
+
   private hideCombine() {
     this.combineHint.setVisible(false);
     this.resultPanel?.setVisible(false);
   }
 
-  private drawCombineGlow(item: { defId: string; x: number; y: number; rot: Rot }, hint: string, result?: string) {
+  private drawCombineGlow(item: { defId: string; x: number; y: number; rot: Rot }, hint: string, result?: string, blocked = false) {
     if (result) this.showResult(result);
-    this.preview.fillStyle(C.gold, 0.45);
-    this.preview.lineStyle(4, C.gold, 1);
+    const color = blocked ? C.bad : C.gold;
+    this.preview.fillStyle(color, 0.45);
+    this.preview.lineStyle(4, color, 1);
     for (const [cx, cy] of cellsOf(item)) {
       this.preview.fillRoundedRect(BX + cx * CELL + 3, BY + cy * CELL + 3, CELL - 6, CELL - 6, 8);
       this.preview.strokeRoundedRect(BX + cx * CELL + 3, BY + cy * CELL + 3, CELL - 6, CELL - 6, 8);
     }
-    this.combineHint.setText(hint).setVisible(true);
+    this.setCombineHint(hint, blocked);
   }
 
   private dropTarget(uid: number, v: Phaser.GameObjects.Container, p: Phaser.Input.Pointer, rot: Rot): Where | 'sell' | { combine: number } | null {
@@ -945,7 +965,7 @@ export class ShopScene extends Phaser.Scene {
     this.sellZone.setVisible(overShop);
     if (overShop) {
       const t = this.sellZone.list[1] as Phaser.GameObjects.Text;
-      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellValue(f.p.defId)}` : "Can't sell a bag with items in it");
+      t.setText(canSell(this.run, uid) ? `Drop to sell for 🪙 ${sellPrice(this.run, f.p.defId)}` : "Can't sell a bag with items in it");
       return;
     }
     const tgt = this.combineTarget(uid, p);
@@ -987,6 +1007,9 @@ function recipeInfo(id: string): string | null {
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
 }
 
+/** Daily challenge: 👻 and the player's name for a recorded player (with their record), 🤖 and the name for the day's bot. */
+const foeLabel = (foe: PoolSlot) => (foe.kind === 'ghost' ? `👻 ${foe.name ?? 'A player'}` : `🤖 ${foe.botName ?? 'Bot'}`);
+
 /** Daily challenge: this round's opponent, its stats and its whole board (hover or tap items for details). */
 function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
   const root = scene.add.container(0, 0).setDepth(70);
@@ -1000,8 +1023,8 @@ function showFoeBoard(scene: Phaser.Scene, foe: PoolSlot, round: number) {
   root.add(g);
   const c = CHAMPIONS[foe.championId];
   root.add(champIcon(scene, PX + 64, PY + 66, foe.championId, 80).root);
-  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent`, 16, INK.gold, { fontStyle: 'bold' }));
-  root.add(text(scene, PX + 120, PY + 52, `🤖 ${foe.botName ?? 'Bot'} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 30, `Round ${round} opponent` + (foe.kind === 'ghost' ? ` · their record ${foe.wins ?? 0} wins, ${foe.lives ?? 0} lives` : ''), 16, INK.gold, { fontStyle: 'bold' }));
+  root.add(text(scene, PX + 120, PY + 52, `${foeLabel(foe)} · ${c?.name.split(',')[0] ?? foe.championId}`, 24, '#f3efe0', { fontStyle: 'bold' }));
   const dl = text(scene, PX + 120, PY + 92, damageShort(foe.damage), 16, DAMAGE_TEXT[foe.damage.kind]);
   root.add(dl);
   const board = foe.board!;

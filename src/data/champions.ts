@@ -5,6 +5,7 @@ export const BRAKKA: ChampionDef = {
   name: 'Brakka',
   title: 'the Ironhide',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 105,
   hpPerRound: 10,
   baseAd: 5,
@@ -52,6 +53,7 @@ export const LYRA: ChampionDef = {
   name: 'Lyra Vex',
   title: 'the Starcaller',
   role: 'Mage',
+  damage: 'magic',
   baseHp: 92,
   hpPerRound: 10,
   baseAd: 4,
@@ -99,18 +101,18 @@ export const PEBBLE: ChampionDef = {
   title: 'the Rising Mountain',
   role: 'Juggernaut',
   baseHp: 82,
-  hpPerRound: 7,
+  hpPerRound: 6,
   baseAd: 5,
   attackSpeed: 1.1,
   body: { radius: 22, speed: 290, attackRange: 120, chase: 0 },
   icon: '🪨',
-  passive: 'Growth: each skill adds 1 stack and each ultimate 5 (cap 5 in round 1, rising to 15). Per stack: 7% bigger, +1% max HP, +3.5% AD, 1.5% slower. Basic attack: a chained boulder swings around Pebble for AD magic damage.',
+  passive: 'Growth: each skill adds 1 stack and each ultimate 5 (cap 5 in round 1, rising to 15). Per stack: 7% bigger, +1% max HP, +2.5% AD, 1.5% slower. Basic attack: a chained boulder swings around Pebble for AD magic damage.',
   ultimate: 'Landslide: charges as you spend mana on skills and land basic attacks. Each time it fills, gain 5 Growth stacks and 20% extra size (max +80%), heal 10% max HP and slam nearby enemies for 4 + 5% max HP physical damage.',
   armorMult: 1,
   baseArmor: 10,
   baseMr: 8,
   mana: { start: 25, regen: 8, max: 100 },
-  growth: { maxStacks: 15, maxUltSize: 0.8, capStart: 5, capPerRound: 1, perSkill: 1, size: 0.07, hp: 0.01, ad: 0.035, speed: 0.015 },
+  growth: { maxStacks: 15, maxUltSize: 0.8, capStart: 5, capPerRound: 1, perSkill: 1, size: 0.07, hp: 0.01, ad: 0.025, speed: 0.015 },
   skills: [
     {
       name: 'Rockfist',
@@ -143,6 +145,7 @@ export const WREN: ChampionDef = {
   name: 'Wren Woodcrest',
   title: 'the Far-Sight',
   role: 'Marksman',
+  damage: 'physical',
   baseHp: 70,
   hpPerRound: 10,
   baseAd: 18,
@@ -190,6 +193,7 @@ export const KESH: ChampionDef = {
   name: 'Kesh',
   title: 'the Veilblade',
   role: 'Assassin',
+  damage: 'magic',
   baseHp: 90,
   hpPerRound: 10,
   baseAd: 7,
@@ -239,6 +243,7 @@ export const FIZZWICK: ChampionDef = {
   name: 'Fizzwick',
   title: 'the Sapper Gnome',
   role: 'Trapper',
+  damage: 'magic',
   baseHp: 110,
   hpPerRound: 10,
   baseAd: 9,
@@ -296,6 +301,7 @@ const VARRO: ChampionDef = {
   name: 'Varrie',
   title: 'the Hundred Blades',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 90, // was 95 (Roger, Dec 6: still strong after the swing lifesteal cut)
   hpPerRound: 10,
   baseAd: 5,
@@ -338,26 +344,27 @@ const VARRO: ChampionDef = {
 
 /**
  * Balance (Dec 4, scripts/hektor.ts vs bots, N=40), Roger: weak early, stronger once the upgrades land.
- * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Field Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
+ * AD 4, Laser 5s cooldown, 8 + 15% AP, skill range 280; Snare Shot 4 + 10% AP; Orbital 30 + 30% AP, +8 charge per basic attack; Orbital+ (ult upgrade, one of the three picks; variant build): burning ground.
  * Sim: r1 46, r3 48, r5 56, r7 58, r9 53, r11 51, r13 42 (avg 51).
  */
 /**
  * Hektor Van Doom, the Doomcaller (Roger, Dec 3): ranged AP zone mage. Doom Laser lines up beams on the enemy's path,
- * Slow Field holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
- * one of Laser+, Field+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
+ * Runic Snare holds it in place, and Orbital Laser's circle catches an enemy slowed by a field. Upgrades (Roger): pick
+ * one of Laser+, Snare+ and Orbital+ after rounds 4, 7 and 10 (Roger, Dec 5 variant).
  */
 export const HEKTOR: ChampionDef = {
   id: 'hektor',
   name: 'Hektor Van Doom',
   title: 'the Doomcaller',
   role: 'Mage',
+  damage: 'magic',
   baseHp: 90,
   hpPerRound: 10,
   baseAd: 4,
   attackSpeed: 0.65,
   body: { radius: 28, speed: 250, attackRange: 260, chase: 0 },
   icon: '🛰️',
-  passive: 'Doom Mark: enemies in his fire or Slow Fields take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
+  passive: 'Doom Mark: enemies in his fire or Runic Snares take 10% more skill damage. Picks an upgrade after rounds 4, 7 and 10.',
   ultimate: 'Orbital Laser: a target locks onto the enemy and follows it, then a sky beam strikes after 1.5s for 30 + 30% AP magic damage.',
   armorMult: 1,
   apMult: 1,
@@ -378,9 +385,9 @@ export const HEKTOR: ChampionDef = {
       beam: { length: 260, width: 30, delay: 0.3, spread: Math.PI / 12, back: 40, wall: { duration: Infinity, base: 2, ap: 0.03 } },
     },
     {
-      name: 'Slow Field',
-      desc: 'Slow Field (20 mana, 6s cooldown): a field ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.',
-      upgradeDesc: 'Field+: the enemy is yanked to the centre the first time it steps in.',
+      name: 'Runic Snare',
+      desc: 'Runic Snare (20 mana, 6s cooldown): a rune circle ahead of the enemy slows it 50%. Your next autoattack on it adds 4 + 10% AP magic damage.',
+      upgradeDesc: 'Snare+: the enemy is yanked to the centre the first time it steps in.',
       cost: 20,
       cooldown: 6,
       range: 280,
@@ -406,12 +413,16 @@ export const HEKTOR: ChampionDef = {
  * Roger (Dec 7): Fireblast fire radius 55 -> 70, Flame Wave 240 -> 200 wide and 260 -> 220 long. About a quarter of the arena
  * burns by 10s and about 40% by the end of a fight. Kesh is her worst matchup (she wins ~80%).
  * Roger (Dec 9): a little tankier, base HP 105 -> 110. Sim N=30: 52% -> 54% (gain mostly in early rounds).
+ * Roger (Dec 16): a Flame Wave still rolling when Dragonborn fires travels 360 farther (the drive used to carry the enemy out of
+ * it). Waves cast just before the ult now land 59% (was 20%); bot sim 57% -> 61%.
+ * Roger (Dec 21): the burn stops as soon as the enemy leaves the fire (it lingered 1.5s). Bot sim N=30: 62% -> 54%.
  */
 export const SEARRA: ChampionDef = {
   id: 'searra',
   name: 'Searra',
   title: 'the Hearthwyrm',
   role: 'Fighter',
+  damage: 'magic',
   baseHp: 110, // was 105 (Roger, Dec 9: a little tankier)
   hpPerRound: 8,
   baseAd: 6,
@@ -419,7 +430,7 @@ export const SEARRA: ChampionDef = {
   body: { radius: 30, speed: 270, attackRange: 110, chase: 0 },
   icon: '🐉',
   auto: { look: 'claw' },
-  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies in her fire burn. She heals while standing in it, but moves at half speed there.',
+  passive: 'Scorched Earth: her abilities set the ground on fire for the rest of the fight. Enemies burn only while standing in it. She heals while standing in it, but moves at half speed there.',
   ultimate: 'Dragonborn: charges as you spend mana on skills and land basic attacks. When it fills with the enemy close, she charges down the enemy, drives it along and pins it, and becomes a dragon for 10s. Dragon skills bite and breathe fire, and a fire trail follows her.',
   armorMult: 1,
   apMult: 1,
@@ -446,7 +457,7 @@ export const SEARRA: ChampionDef = {
       range: 260,
       fx: 'flamewave',
       damage: { base: 8, ap: 0.25, magic: true },
-      flameWave: { width: 200, depth: 30, speed: 180, distance: 220 },
+      flameWave: { width: 200, depth: 30, speed: 180, distance: 220, ultReach: 360 },
     },
   ],
   dragonSkills: [
@@ -471,7 +482,8 @@ export const SEARRA: ChampionDef = {
     },
   ],
   // Burn (Roger, Dec 7): 0.75% of the target's max HP per second per 100 AP, per stack; at least 1 per 0.5s tick.
-  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, duration: 1.5, tick: 0.5, heal: 0.01, slow: 0.5 },
+  // Only while the target stands in the fire (Roger, Dec 21; it used to linger 1.5s after leaving).
+  scorch: { pctMaxHp: 0, pctPer100Ap: 0.0075, ap: 0, breathDuration: 1.5, heal: 0.01, slow: 0.5 },
   ult: {
     kind: 'dragon', name: 'Dragonborn', icon: '🐲', charge: 100, chargePerAuto: 6, range: 260, speed: 750, distance: 360, trail: 40, pin: 1,
     damage: { base: 8, ap: 0.3 }, duration: 10, size: 1.3, walkTrail: 28, healOnBurn: 0.5,
@@ -495,6 +507,7 @@ export const REX: ChampionDef = {
   name: 'Rex Revenue',
   title: 'the Returner',
   role: 'Marksman',
+  damage: 'physical',
   baseHp: 72,
   hpPerRound: 8,
   baseAd: 16,
@@ -553,6 +566,7 @@ export const BURDOCK: ChampionDef = {
   name: 'Burdock',
   title: 'the Seedkeeper',
   role: 'Fighter',
+  damage: 'physical',
   baseHp: 104,
   hpPerRound: 7,
   baseAd: 9,
@@ -592,5 +606,114 @@ export const BURDOCK: ChampionDef = {
   starter: ['warded_bracer', 'thornbush'],
 };
 
-export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK };
-export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK];
+/**
+ * Tilly Cogsworth, the Tinker (Roger, Dec 15): a ranged mage with Bolt, a brass clockwork dog. Bolt is a second body in the
+ * arena that is never targeted: he circles her, bends her gears toward the enemy,
+ * runs out and stays on Fetch!, bursts on Rattle, and blows apart on Overwind, after which she gathers his parts.
+ * All numbers are placeholders (Roger, Dec 15: tune later).
+ */
+export const TILLY: ChampionDef = {
+  id: 'tilly',
+  name: 'Tilly Cogsworth',
+  title: 'the Tinker',
+  role: 'Mage',
+  baseHp: 88,
+  hpPerRound: 9,
+  baseAd: 5,
+  attackSpeed: 0.6,
+  body: { radius: 28, speed: 240, attackRange: 230, chase: 0 },
+  icon: '⚙️',
+  auto: { projectile: { speed: 600 }, apRatio: 0.1, magic: true, look: 'gear' },
+  passive: 'Wind-Up: Bolt, her clockwork dog, circles her and nips enemies he runs into, circling or running home, and each of her basic attacks that lands winds her up for 5 mana. Gear Toss: gears that pass near Bolt bend off him toward the enemy and hit harder.',
+  ultimate: 'Overwind: charges as you spend mana on skills and land basic attacks. When it fills with the enemy near Bolt, he bursts for big damage and breaks into 3 parts. Tilly fights alone until he rebuilds; each part she picks up speeds it.',
+  armorMult: 1,
+  baseArmor: 16,
+  baseMr: 20,
+  mana: { start: 25, regen: 6, max: 100 },
+  pet: { orbit: 34, spin: 0.5, speed: 420, manaOnHit: 5, park: 55, nip: { base: 4, ap: 0.1, every: 0.5 }, bend: 40, bendAmp: 0.25 },
+  skills: [
+    {
+      name: 'Fetch!',
+      desc: 'Fetch! (25 mana, 6s cooldown): Bolt runs out past the enemy, knocking it aside for 7 + 25% AP magic damage, and runs circles there. He comes home after 4s, when cast again, or at once if Tilly walks into his circle, and shields Tilly for 10 + 20% AP.',
+      cost: 25,
+      cooldown: 6,
+      range: 300,
+      fx: 'fetch',
+      damage: { base: 7, ap: 0.25, magic: true },
+      fetch: { speed: 620, past: 60, knock: { speed: 380, duration: 0.3 }, shield: { base: 10, ap: 0.2 }, rebuildCut: 1.5, recallAfter: 4 },
+    },
+    {
+      name: 'Rattle',
+      desc: 'Rattle (25 mana, 4s cooldown): Bolt shakes out a burst around himself for 18 + 22% AP magic damage. It pulls the enemy toward him and slows it by 50% for 1.5s.',
+      cost: 25,
+      cooldown: 4,
+      range: 130,
+      fx: 'rattle',
+      damage: { base: 18, ap: 0.22, magic: true },
+      rattle: { radius: 130, pull: { speed: 420, duration: 0.3 } },
+      moveSlow: { pct: 0.5, duration: 1.5 },
+    },
+  ],
+  ult: {
+    kind: 'overwind', name: 'Overwind', icon: '💥', charge: 90, chargePerAuto: 7, radius: 150,
+    damage: { base: 22, ap: 0.35 }, parts: 3, scatter: [120, 240], rebuild: 8, perPart: 2, afterRattle: 0.4,
+  },
+  starter: ['primer_tome', 'null_mantle'],
+};
+
+/**
+ * The Great Sage (Roger, Dec 15; name, passive, ult and Legendary still to pick): a monkey king from Journey to the West.
+ * His staff runs through his body and both ends hit as it spins. Ruyi Thrust shoots the staff out at the enemy and every
+ * clone nearby thrusts too; Hair Clone drops a stationary clone that pops on one enemy bump, shot or ability and spins its own staff.
+ * Roger picked Seventy-Two Changes and Thousand Hairs to try (Dec 22). Sim vs bots (scripts/sage.ts, N=10): r1 63, r5 60, r9 50,
+ * r13 45 (54% overall), down from 61% with HP 95, AD 7 and attack speed 0.85. Dec 22 playtest (Roger): the staff became a tangent rod
+ * and Thousand Hairs clones vanish when touched (36%), so Hair Clone went 30 mana / 8s -> 20 mana / 5s (Roger: cooldown too long)
+ * and the rod 130 each way: r1 68, r5 ~55, r13 ~45 (55% overall, N=8), about 2 clones a fight (was 1.4).
+ */
+export const SAGE: ChampionDef = {
+  id: 'sage',
+  name: 'Jinhou',
+  title: 'the Great Sage',
+  role: 'Fighter',
+  damage: 'physical',
+  baseHp: 90,
+  hpPerRound: 9,
+  baseAd: 6,
+  attackSpeed: 0.9,
+  body: { radius: 32, speed: 270, attackRange: 100, chase: 0 },
+  icon: '🐒',
+  auto: { orbit: { length: 130, look: 'staff', ends: 2, tangent: true }, adRatio: 0.8 },
+  passive: 'Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP. Each clone the enemy pops, ult clones too, makes him attack 10% faster for the rest of the fight. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.',
+  changes: { heal: 0.04, as: 0.1 },
+  ultimate: 'Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 6s. A clone the enemy touches bounces it back and vanishes.',
+  armorMult: 1,
+  baseArmor: 10,
+  baseMr: 8,
+  mana: { start: 20, regen: 8, max: 100 },
+  skills: [
+    {
+      name: 'Ruyi Thrust',
+      desc: 'Ruyi Thrust (25 mana, 5s cooldown): the staff shoots out at the enemy for 6 + 70% AD physical damage. Every clone near the enemy thrusts too: the nearest for 40% of that, each extra one for half the one before.',
+      cost: 25,
+      cooldown: 5,
+      range: 200,
+      fx: 'thrust',
+      damage: { base: 6, ad: 0.7 },
+      cloneThrust: { range: 200, mult: 0.4, falloff: 0.5 },
+    },
+    {
+      name: 'Hair Clone',
+      desc: 'Hair Clone (20 mana, 5s cooldown): drop a clone where Jinhou stands, up to 2. It spins its own staff for 35% AD. Enemies never aim at it, but it pops when the enemy bumps into it or an enemy shot or ability hits it. Spinning weapons pass through.',
+      cost: 20,
+      cooldown: 5,
+      range: 320,
+      fx: 'clone',
+      clone: { max: 2, autoAd: 0.35, spin: 0.5 },
+    },
+  ],
+  ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 6, damage: { base: 4, ad: 0.4 } },
+  starter: ['wooden_sword', 'null_mantle'],
+};
+
+export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
+export const CHAMPION_LIST: ChampionDef[] = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];

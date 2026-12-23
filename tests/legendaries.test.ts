@@ -23,11 +23,17 @@ const LEGENDARY: Record<string, string> = {
   searra: 'emberheart_crest',
   rex: 'followup_cadence',
   burdock: 'worldtree',
+  sage: 'golden_circlet',
+  tilly: 'spare_parts_kit',
 };
+/** Champions whose Legendary isn't designed yet. */
+const PENDING = new Set<string>([]);
+const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
-    for (const id of Object.keys(CHAMPIONS)) {
+    for (const id of Object.keys(CHAMPIONS)) if (PENDING.has(id)) expect(ITEMS.some((i) => i.rarity === 'Legendary' && i.champion === id), id).toBe(false);
+    for (const id of WITH_LEGENDARY) {
       // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
       const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);
       expect(own.map((i) => i.id), id).toEqual([LEGENDARY[id]]);
@@ -228,11 +234,54 @@ describe('Legendary items: one per champion', () => {
 describe('Legendary test runs (?legendary)', () => {
   it('start with the champion\'s Legendary in storage, marked as a test run', async () => {
     const { newRun } = await import('../src/game/run');
-    for (const id of Object.keys(CHAMPIONS)) {
+    for (const id of WITH_LEGENDARY) {
       const run = newRun(7, id, { legendary: true });
       expect(run.test).toBe(true);
       expect(run.bench.map((b) => b.defId)).toEqual([LEGENDARY[id], 'satchel']);
       expect(newRun(7, id).bench).toHaveLength(0);
     }
+  });
+});
+
+describe('Spare Parts Kit (Tilly)', () => {
+  it('Overwind breaks Bolt into 5 parts, and each pickup gives her 15 mana', () => {
+    const kit = ITEM_BY_ID.spare_parts_kit.spareParts!;
+    let bursts = 0, picks = 0, jumps = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = simulate(fighter('tilly', ['spare_parts_kit', 'big_staff']), fighter('brakka'), seed);
+      for (const e of r.events) {
+        if (e.kind !== 'bolt' || e.side !== 0) continue;
+        if (e.what === 'burst') {
+          bursts++;
+          const after = r.snapshots.find((s) => s.t > e.t + 1e-9);
+          if (after) expect((after.parts ?? []).filter((p) => p[2] === 0).length).toBeLessThanOrEqual(kit.parts);
+          const at = r.snapshots.find((s) => s.t >= e.t + 0.05 - 1e-9 && (s.parts ?? []).some((p) => p[2] === 0));
+          // Parts that land next to her are picked up at once, so count those too.
+          const taken = at ? r.events.filter((q) => q.kind === 'bolt' && q.side === 0 && q.what === 'part' && q.t >= e.t - 1e-9 && q.t <= at.t + 1e-9).length : 0;
+          if (at) expect(at.parts!.filter((p) => p[2] === 0).length + taken).toBeGreaterThan(3);
+        }
+        if (e.what === 'part') {
+          picks++;
+          const i = r.snapshots.findIndex((s) => s.t >= e.t - 1e-9);
+          if (i > 0 && r.snapshots[i].mana[0] - r.snapshots[i - 1].mana[0] >= kit.mana - 1) jumps++;
+        }
+      }
+    }
+    expect(bursts).toBeGreaterThan(0);
+    expect(picks).toBeGreaterThan(0);
+    expect(jumps).toBeGreaterThan(0);
+  });
+
+  it("Overwind also gives Tilly Fetch!'s shield", () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = simulate(fighter('tilly', ['spare_parts_kit', 'big_staff']), fighter('brakka'), seed);
+      for (const e of r.events) {
+        if (e.kind !== 'bolt' || e.side !== 0 || e.what !== 'burst') continue;
+        expect(r.events.some((x) => x.kind === 'shield' && x.side === 0 && x.t === e.t && x.amount > 0)).toBe(true);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 });

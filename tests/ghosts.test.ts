@@ -1,15 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { GhostPool, GAME_BUILD, restoreBoard, type GhostRun } from '../src/game/ghosts';
+import { GhostPool, GAME_BUILD, isLuckyStart, restoreBoard, type GhostRun } from '../src/game/ghosts';
 import { NAME_MAX, cleanName, nameProblem, safeName } from '../src/game/playerName';
 import { isOffensiveName } from '../src/game/nameFilter';
 import { applyResult, fight, newRun } from '../src/game/run';
-import { canPlaceItem } from '../src/game/grid';
+import { canPlaceItem, type Board } from '../src/game/grid';
+import { CHAMPIONS } from '../src/data';
 
 const ghostOf = (r: ReturnType<typeof newRun>, round: number, extra: Partial<GhostRun> = {}): GhostRun => ({
   v: 1, runId: `g-${round}-${Math.random()}`, championId: r.championId, source: 'player', build: 'test',
   createdAt: 1, updatedAt: 1, ownerId: null,
   rounds: { [round]: { round, wins: 0, lives: 5, board: structuredClone(r.board) } }, ...extra,
 });
+
+/** Bought pouch first, satchel second; then the pouch was moved to the far side of the satchel. */
+const MOVED_BAG: Board = {
+  bags: [
+    { uid: 0, defId: 'backpack', x: 0, y: 0, rot: 0 },
+    { uid: 0, defId: 'pouch', x: 6, y: 0, rot: 0 },
+    { uid: 0, defId: 'satchel', x: 4, y: 0, rot: 0 },
+  ],
+  items: [{ uid: 0, defId: 'apple', x: 6, y: 0, rot: 0 }],
+};
 
 describe('ghosts (async PvP)', () => {
   it('ignores runs recorded before the pool was reset (old item sizes)', async () => {
@@ -110,6 +121,52 @@ describe('ghosts (async PvP)', () => {
     expect(board.items.some((i) => i.defId === 'item_that_was_removed')).toBe(false);
     for (const it of board.items) expect(canPlaceItem(board, it, it.uid)).toBe(true);
   });
+
+  it('keeps a bag that was moved next to one bought later, and the items on it', () => {
+    const { board, dropped } = restoreBoard(MOVED_BAG);
+    expect(dropped).toEqual([]);
+    expect(board.bags).toHaveLength(3);
+    expect(board.items.map((i) => i.defId)).toEqual(['apple']);
+    expect(board.items[0]).toMatchObject({ x: 6, y: 0 });
+    // A bag that touches nothing is still left out.
+    const far = structuredClone(MOVED_BAG);
+    far.bags.splice(2, 1);
+    expect(restoreBoard(far).dropped).toEqual(['Pouch']);
+  });
+});
+
+describe('lucky starts (a purple item on round 1 or 2)', () => {
+  const withItem = (r: ReturnType<typeof newRun>, round: number, id: string) => {
+    const g = ghostOf(r, round);
+    g.rounds[String(round)].board.items.push({ uid: 99, defId: id, x: 0, y: 0, rot: 0 });
+    return g;
+  };
+
+  it('are never opponents; blues and later purples still are', () => {
+    const run = newRun(3);
+    for (const [round, id, faced] of [
+      [1, 'boundless_edge', false], [2, 'boundless_edge', false], [3, 'boundless_edge', true], [2, 'ga_sword', true],
+      [2, 'giants_belt', false], // an old id that now means the purple Titan's Girdle
+    ] as const) {
+      const pool = new GhostPool();
+      pool.add(withItem(run, round, id));
+      expect(pool.matchup({ ...newRun(8), round }).ghosts.length, `${id} r${round}`).toBe(faced ? 1 : 0);
+    }
+  });
+
+  it("keep the same run's later rounds in the pool", () => {
+    const run = newRun(3);
+    const g = withItem(run, 1, 'boundless_edge');
+    g.rounds['3'] = { ...structuredClone(g.rounds['1']), round: 3 };
+    const pool = new GhostPool();
+    pool.add(g);
+    expect(pool.matchup({ ...newRun(8), round: 1 }).ghosts).toEqual([]);
+    expect(pool.matchup({ ...newRun(8), round: 3 }).ghosts.map((r) => r.runId)).toEqual([g.runId]);
+  });
+
+  it('no champion starts with one', () => {
+    for (const id of Object.keys(CHAMPIONS)) expect(isLuckyStart(ghostOf(newRun(3, id), 1), 1), id).toBe(false);
+  });
 });
 
 describe('opponent pool shown in the shop', () => {
@@ -147,6 +204,20 @@ describe('player names on ghosts', () => {
     const g = pool.all().find((x) => x.runId === run.runId)!;
     expect(g.playerName).toBe('Roger');
     expect(pool.nameOf(g)).toBe('Roger');
+  });
+
+  it('follows a renamed player by id: old runs and daily entries show the current name', async () => {
+    const run = newRun(8);
+    const g = ghostOf(run, 1, { build: GAME_BUILD, ownerId: 'u1', playerName: 'Old Name' });
+    const guest = ghostOf(run, 1, { build: GAME_BUILD, ownerId: 'u2', playerName: 'Guest' });
+    const entry = (r: GhostRun) => ({ runId: `d-${r.ownerId}`, ownerId: r.ownerId!, name: r.playerName!, championId: 'brakka', wins: 1, lives: 5, done: true, createdAt: 1 });
+    let name = 'New Name';
+    const pool = new GhostPool();
+    await pool.use({ kind: 'supabase', load: async () => [g, guest], save: async () => {}, names: async () => ({ u1: name }), dailyEntries: async () => [entry(g), entry(guest)] });
+    expect(pool.nameOf(g)).toBe('New Name');
+    expect(pool.nameOf(guest)).toBe('Guest'); // no account: the name stored with the run
+    name = 'Newer Name';
+    expect((await pool.dailyEntries('2026-12-22')).map((e) => e.name)).toEqual(['Newer Name', 'Guest']);
   });
 
   it('falls back to "A player" without a name, and cleans names from other players', () => {

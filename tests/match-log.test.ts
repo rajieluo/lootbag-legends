@@ -23,7 +23,7 @@ describe('match log (per-fight analytics)', () => {
       expect(mine.hp).toBeGreaterThan(0);
       // Parts are rounded separately, so the total can be off by a point or two.
       expect(Math.abs(f.me.dealt - (f.me.auto + f.me.skill + f.me.ult + f.me.thorns))).toBeLessThanOrEqual(2);
-      expect(Math.abs(f.me.healed - (f.me.regen + f.me.lifesteal + f.me.potions + f.me.revive))).toBeLessThanOrEqual(2);
+      expect(Math.abs(f.me.healed - (f.me.regen + f.me.lifesteal + (f.me.abilityHeal ?? 0) + f.me.potions + f.me.revive))).toBeLessThanOrEqual(3);
       // Small enough to keep 20+ rounds well under the 256 KB row limit.
       expect(JSON.stringify(f).length).toBeLessThan(2000);
     }

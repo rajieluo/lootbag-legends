@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { TWIST_BY_ID, dailyFor, dayKey, untilNext, type Daily } from '../game/daily';
+import { TWIST_BY_ID, dailyFor, twistText, dayKey, untilNext, type Daily } from '../game/daily';
 import { DAILY_BONUS_WINS, DAILY_STARDUST, DAILY_STARDUST_BONUS, dailyRewardsOn, dailyStardust, dailyStreak, loadDailyRun, resultFor, startDaily, type DailyResult } from '../game/dailyStore';
 import { dailyRunProblem, rankEntries } from '../game/dailyBoard';
+import { isPlayable } from '../game/devUnlock';
 import { ghosts, type DailyEntry } from '../game/ghosts';
+import { dailyLineup, loadDailyFoes } from '../game/dailyFoes';
 import { loadPastRuns } from '../game/runHistory';
 import { getPlayerName } from '../game/playerName';
 import { session } from '../game/session';
@@ -81,14 +83,14 @@ export class DailyScene extends Phaser.Scene {
     const ix = px + pd / 2 + 32;
     text(this, ix, cy + 58, "TODAY'S CHAMPION", 19, INK.gold, { fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0, 0.5);
     fitText(text(this, ix, cy + 108, short(d.championId).toUpperCase(), 52, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0, 0.5), W - EDGE - 24 - ix);
-    text(this, ix, cy + 156, 'the same for everyone', 22, INK.dim).setOrigin(0, 0.5);
+    text(this, ix, cy + 156, isPlayable(d.championId) ? 'the same for everyone' : 'not unlocked yet · free to play today', 22, INK.dim).setOrigin(0, 0.5);
 
     // Twist card.
     const ty = cy + ch + 26, th = 176;
     panel(this, EDGE, ty, FULL, th);
     text(this, EDGE + 30, ty + 36, 'TWIST OF THE DAY', 19, INK.gold, { fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0, 0.5);
     text(this, EDGE + 30, ty + 80, `${tw.icon} ${tw.name}`, 32, INK.main, { fontStyle: 'bold' }).setOrigin(0, 0.5);
-    text(this, EDGE + 30, ty + 108, tw.text, 22, INK.dim, { wordWrap: { width: FULL - 60 }, lineSpacing: 4 });
+    text(this, EDGE + 30, ty + 108, twistText(d), 22, INK.dim, { wordWrap: { width: FULL - 60 }, lineSpacing: 4 });
 
     // Rules.
     const rules = [
@@ -103,7 +105,17 @@ export class DailyScene extends Phaser.Scene {
     const going = loadDailyRun();
     const mine = going?.daily?.day === d.day ? going : null;
     const by = 1000;
-    const start = button(this, W / 2, by, FULL, 104, mine ? 'Continue' : 'Start', () => {
+    let starting = false;
+    const start = button(this, W / 2, by, FULL, 104, mine ? 'Continue' : 'Start', async () => {
+      if (starting) return;
+      starting = true;
+      // The day's opponents come from the regular pool (Roger, Dec 14): fetch the lineup first (kept on the device after).
+      if (!dailyLineup(d.day)) {
+        this.status?.setText('Finding today\'s opponents…');
+        await ghosts.readyWithin(8000);
+        await Promise.race([loadDailyFoes(d.day), new Promise((res) => setTimeout(res, 8000))]);
+        if (!this.sys.isActive()) return;
+      }
       const run = startDaily(d);
       if (!run) return this.scene.restart({ day: d.day });
       session.run = run;
@@ -147,7 +159,7 @@ export class DailyScene extends Phaser.Scene {
     void ghosts.readyWithin(8000).then(async () => {
       if (ghosts.kind === 'supabase') {
         const last = past?.history[past.history.length - 1];
-        if (await ghosts.storeForShare(r.runId, last?.enemyBoard)) this.shareLink = shortShareUrl(r.runId);
+        if (await ghosts.storeForShare(r.runId, last?.enemyBoard, past?.history)) this.shareLink = shortShareUrl(r.runId);
       }
       this.linkPending = false;
     });
@@ -176,6 +188,8 @@ export class DailyScene extends Phaser.Scene {
    */
   private async verify() {
     const mine = this.result?.runId;
+    // Fights replay against the day's lineup: without it (offline) rows are shown unchecked.
+    if (!(await loadDailyFoes(this.d.day)) || !this.sys.isActive()) return;
     for (let pass = 0; pass < 3; pass++) {
       const list = this.ranked();
       const me = list.findIndex((e) => e.runId === mine);

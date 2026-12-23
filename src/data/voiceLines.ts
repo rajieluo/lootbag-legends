@@ -19,6 +19,12 @@ export interface VoiceDef {
   lines: string[];
   /** Rex only: spoken when Demo and Close's mark executes the enemy, a random one each time. */
   close?: string[];
+  /** Spoken when the champion is picked on the home screen, a random one each time. Clips: voice/<id>-pick-<n>. */
+  pick?: string[];
+  /** Spoken by the fight's winner about 1.6 s after the fight ends. Clips: voice/<id>-win-<n>. */
+  win?: string[];
+  /** Spoken by the loser as they are knocked out. Clips: voice/<id>-ko-<n>. */
+  ko?: string[];
   /** Speech pitch, 0 to 2 (1 = normal). */
   pitch: number;
   /** Speech rate, 0.5 to 2 (1 = normal). */
@@ -40,11 +46,34 @@ export const ULT_VOICE: Record<string, VoiceDef> = {
   searra: { lines: ['Join the inferno!', 'Only ashes will remain.', 'Face the flames!', 'Welcome to my world!'], pitch: 0.85, rate: 0.95, color: '#fb923c', voice: 'female' },
   rex: { lines: ['Would that help, by chance?', 'All strings attached!', 'Try before you die!', 'Limited time only!'],
     close: ["I'm just circling back.", 'But wait, there was more!', "You're overdraft!", 'Pleasure doing business.'], pitch: 1.15, rate: 1.15, color: '#4ade80', voice: 'male' },
+  sage: { lines: ['One of me was plenty!', 'Guess which! Wrong!', 'Hairs to spare!', 'Surrounded by greatness!'], pitch: 1.25, rate: 1.15, color: '#fbbf24', voice: 'male' },
   burdock: { lines: ['The garden wakes!', 'Rise and shine, little ones!', 'Let it grow, let it grow!', 'We bloom together!'], pitch: 0.7, rate: 0.9, color: '#86efac', voice: 'male' },
+  tilly: { lines: ['Bolt, play dead!', 'I can fix him!', "He's meant to do that!", 'Now, Bolt!'], pitch: 1.4, rate: 1.1, color: '#fcd34d', voice: 'female' },
   fizzwick: { lines: ['Light it up!', "I'm gonna blow!", 'Again. Again!', 'Tick tick boom!'], pitch: 1.8, rate: 1.25, color: '#fb923c', voice: 'male' },
 };
 
 /** Hektor's line in the Doom release event (spoken with pitch 0.4, rate 0.6, male). Recorded clip: voice/doom-1. */
+/** Pick, win and knockout lines (Roger, Dec 17), voiced like the ult lines. */
+const MOMENT_LINES: Record<string, Pick<VoiceDef, 'pick' | 'win' | 'ko'>> = {
+  brakka: { pick: ['Brakka fight now!', 'Brakka ready. Give axe.'], win: ['Brakka win. Easy.', 'Bag full of victory!'], ko: ['Brakka... get up... later.', 'Not done. Never done.'] },
+  lyra: { pick: ['The stars are watching.', "Let's light up the sky."], win: ['Written in the stars.', 'Another star for my collection.'], ko: ['The night grows dark...', 'Even stars fall.'] },
+  pebble: { pick: ['Pebble... rolls in.', 'Small rock. Big plans.'], win: ['Solid.', 'Rock beats everything.'], ko: ['Just... a little crack.', 'Back to gravel.'] },
+  wren: { pick: ["Eyes up. I've got this.", "Quiver's full!"], win: ['Right on target!', 'Never missed a thing.'], ko: ['Out of arrows...', "I didn't see that coming."] },
+  kesh: { pick: ["You won't see me coming.", 'The veil opens.'], win: ['Clean.', 'Gone without a trace.'], ko: ['Back to the shadows...', 'Seen... at last.'] },
+  varro: { pick: ['A hundred blades, at your service.', "Let's see your steel."], win: ['Not a scratch on them. Well, on me.', 'Sharpest in the arena.'], ko: ['My blades... scattered.', 'Dulled, for now.'] },
+  hektor: { pick: ['Doom has chosen you.', 'Kneel, and fight.'], win: ['As foretold.', 'Doom is inevitable.'], ko: ['Doom... delayed.', 'This is not the end of Doom.'] },
+  searra: { pick: ['The fire rises.', 'The hearth is warm. For now.'], win: ['Burned to a crisp.', 'Nothing left but embers.'], ko: ['My fire... flickers.', 'The flame will return.'] },
+  rex: { pick: ['Rex Revenue, at your service!', 'Have I got a deal for you!'], win: ['Sold!', 'A very profitable quarter.'], ko: ['No refunds...', "I'll circle back."] },
+  sage: { pick: ['The Great Sage has arrived!', 'Hold my peach.'], win: ["I'd bow, but you should.", 'Not even one hair out of place.'], ko: ['Just a clone...', 'Five hundred years... again?'] },
+  burdock: { pick: ["Let's plant something.", 'Every seed counts.'], win: ['A fine harvest.', 'Blooming lovely.'], ko: ['Back to the soil...', 'Pruned.'] },
+  tilly: { pick: ['Walkies, Bolt!', 'He only bites on purpose.'], win: ["Who's a good boy? Bolt is!", 'And no parts left over!'], ko: ['Bolt... stay...', 'Bolt, fetch... help...'] },
+  fizzwick: { pick: ["Fizzwick's on the job!", 'Who wants explosions?'], win: ['Kaboom! Ha!', 'Science wins again!'], ko: ['Ow. Too much boom.', 'Back to the workshop...'] },
+};
+for (const [id, m] of Object.entries(MOMENT_LINES)) Object.assign(ULT_VOICE[id], m);
+
+/** Which line set a moment uses. */
+export type VoiceMoment = 'pick' | 'win' | 'ko';
+
 export const DOOM_LINE = 'I. Am. Doom.';
 
 /** Index of a random line (each ult picks any of the lines, for the player and the ghost alike). Presentation only, not the fight rng. */

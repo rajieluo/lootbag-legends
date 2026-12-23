@@ -7,9 +7,10 @@ import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD
 
 const NAMES = ['Grimwald', 'Sera', 'Old Tomas', 'Ivy', 'Barrow', 'Kestrel', 'Mira', 'Dunmore', 'Pip', 'Halvard'];
 
-export function starterBoard(nextUid: () => number, championId = 'brakka'): Board {
+/** `starter` replaces the champion's starter items (Head Start daily twist); ones that don't fit are left out. */
+export function starterBoard(nextUid: () => number, championId = 'brakka', starter: readonly string[] = CHAMPIONS[championId].starter): Board {
   const board: Board = { bags: [{ uid: nextUid(), defId: CHAMPIONS[championId].startBag ?? 'backpack', x: 2, y: 1, rot: 0 }], items: [] };
-  for (const defId of CHAMPIONS[championId].starter) {
+  for (const defId of starter) {
     const spot = findSpot(board, defId);
     if (spot) board.items.push({ ...spot, uid: nextUid() });
   }
@@ -77,6 +78,8 @@ export const EXTRA_WEIGHT: Record<string, Partial<Record<keyof Stats, number>>> 
   searra: { manaRegen: 0.4, armor: 0.3, mr: 0.3 },
   rex: { ad: 0.3, as: 0.2, crit: 0.2 },
   burdock: { as: 0.4, armor: 0.3, mr: 0.3 },
+  sage: { armor: 0.3, lifesteal: 0.3 },
+  tilly: { manaRegen: 0.4, as: 0.3, haste: 0.2 },
 };
 
 /** Final say over a champion's weights where the recommended order alone builds badly. */

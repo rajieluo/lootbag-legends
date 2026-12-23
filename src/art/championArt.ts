@@ -471,7 +471,102 @@ const burdock: Portrait = {
       '</g>',
   };
 
-export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock };
+/** A cog outline for backgrounds and props: `n` teeth round (x, y), radius r. */
+const cog = (x: number, y: number, r: number, n: number, fill: string, hole = 'rgba(0,0,0,0)', turn = 0) => {
+  const p: string[] = [];
+  for (let k = 0; k < n * 4; k++) {
+    const a = turn + (k * Math.PI * 2) / (n * 4), rr = k % 4 === 1 || k % 4 === 2 ? r * 1.25 : r;
+    p.push(`${(x + Math.cos(a) * rr).toFixed(1)},${(y + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  return `<polygon points="${p.join(' ')}" fill="${fill}"/>` + circ(x, y, r * 0.4, hole);
+};
+
+const tilly: Portrait = {
+  bg: ['#5eead4', '#0b3440'],
+  art:
+    // big faint cogs turning behind her
+    cog(36, 52, 34, 10, 'rgba(255,255,255,0.10)', 'rgba(11,52,64,0.35)') + cog(168, 78, 26, 8, 'rgba(255,255,255,0.09)', 'rgba(11,52,64,0.35)', 0.3) +
+    // hair bun behind the head, copper
+    circ(134, 46, 20, '#c2531f') + circ(128, 42, 12, '#e0763a') +
+    // shoulders: green work shirt, leather apron with straps
+    path('M-4 206 Q4 150 64 140 L136 140 Q196 150 204 206Z', '#2f7d5b') + path('M100 140 L136 140 Q196 150 204 206 L100 206Z', '#1f5a41') +
+    path('M64 158 L136 158 L142 206 L58 206Z', '#9a5b2c') + path('M100 158 L136 158 L142 206 L100 206Z', '#7a4520') +
+    line('M64 158 L76 140 M136 158 L124 140', '#5e3416', 6) +
+    // apron pocket with a wrench and a screwdriver sticking out
+    path('M80 178 L120 178 L118 200 L82 200Z', '#7a4520') +
+    path('M88 178 L90 160 L95 160 L94 178Z', '#9aa7b4') + circ(92.5, 158, 5, '#9aa7b4') + circ(92.5, 155, 2.5, '#7a4520') +
+    path('M106 178 L107 166 L111 166 L111 178Z', '#facc15') + line('M109 166 L109 156', '#cbd5e1', 2.5) +
+    // neck and face
+    path('M90 120 L110 120 L110 146 L90 146Z', '#e7b48a') + path('M90 132 Q100 144 110 132 L110 124 L90 124Z', '#c98e64') +
+    path('M66 92 Q66 132 100 142 Q134 132 134 92 Q132 60 100 58 Q68 60 66 92Z', '#f8d2b0') +
+    path('M100 58 Q132 60 134 92 Q134 132 100 142 Q122 126 121 96 Q120 72 100 58Z', '#e2b28a') +
+    // freckles and cheeks
+    both(ell(78, 114, 7, 4, 'rgba(240,120,100,0.32)') + circ(76, 108, 1.3, '#b8714a') + circ(81, 110, 1.3, '#b8714a') + circ(78, 104, 1.1, '#b8714a')) +
+    // eyes: bright and curious
+    both(ell(84, 98, 6, 7, '#ffffff') + circ(85, 99, 4, '#1f8a70') + circ(86.5, 97.5, 1.6, '#ffffff')) +
+    line('M74 88 Q84 83 93 88 M126 88 Q116 83 107 88', '#8a3a12', 3) +
+    // nose and a grin with a gap tooth
+    path('M100 102 L96 112 L104 112Z', 'rgba(190,120,90,0.55)') +
+    path('M86 120 Q100 134 114 120 Q100 125 86 120Z', '#8a2a1a') + path('M88 121 Q100 127 112 121 Q100 125 88 121Z', '#ffffff') +
+    // fringe: messy copper bangs
+    path('M64 92 Q60 56 100 52 Q140 56 136 92 Q128 74 118 72 Q112 84 100 78 Q90 86 82 74 Q72 80 64 92Z', '#e0763a') +
+    path('M100 52 Q140 56 136 92 Q128 74 118 72 Q114 60 100 52Z', '#b94d1c') +
+    path('M70 78 Q76 60 96 56 Q82 66 78 80Z', '#f6a46b') +
+    // brass goggles pushed up on her forehead
+    line('M62 70 Q100 58 138 70', '#5e3416', 6) +
+    both(circ(84, 66, 13, '#b8862e') + circ(84, 66, 9, '#5ec8d8') + circ(80, 62, 3.5, 'rgba(255,255,255,0.85)')) +
+    path('M96 66 L104 66 L104 70 L96 70Z', '#7c5a1e') +
+    // Bolt peeking in at bottom right: brass barrel body, round head, snout, floppy ear, glowing eye, wind-up key
+    circ(178, 184, 26, '#b8862e') + circ(172, 178, 19, '#d4a64a') + circ(166, 192, 2.5, '#7c5a1e') + circ(184, 196, 2.5, '#7c5a1e') +
+    line('M190 160 L198 146', '#5b4214', 4.5) + circ(193, 142, 5.5, '#fcd34d') + circ(202, 150, 5.5, '#fcd34d') +
+    line('M140 170 Q150 182 160 186', '#2f7d5b', 5) +
+    circ(150, 158, 18, '#b8862e') + circ(146, 154, 14, '#d4a64a') +
+    ell(130, 166, 11, 8, '#d4a64a') + ell(132, 169, 9, 5, '#b8862e') + circ(121, 164, 4, '#2a1a08') +
+    path('M154 142 Q170 136 172 158 Q164 156 158 154Z', '#7c5a1e') +
+    circ(142, 152, 7, 'rgba(252,211,77,0.45)') + circ(142, 152, 3.8, '#fcd34d') + circ(143, 151, 1.4, '#fffbeb') +
+    // sparks
+    spark(30, 140, 7, '#fef3c7') + spark(176, 30, 8, '#fef3c7') + spark(20, 98, 4, '#fde68a'),
+};
+
+/** The Great Sage: golden fur, a peach-pale face, a gold circlet, and a red staff with gold caps over his shoulder. */
+const sage: Portrait = {
+  bg: ['#fcd34d', '#7c1d12'],
+  art: `<g stroke="none">` +
+    rays(100, 96, 'rgba(255,240,190,0.10)', 14) +
+    // drifting clouds
+    [[34, 150, 1], [168, 58, 0.8], [26, 54, 0.7]].map(([x, y, k]) => ell(x, y, 22 * k, 9 * k, 'rgba(255,255,255,0.35)') + ell(x + 12 * k, y - 6 * k, 13 * k, 9 * k, 'rgba(255,255,255,0.35)')).join('') +
+    // the staff behind him, red with gold caps
+    line('M20 184 L184 20', '#b91c1c', 13) + line('M22 180 L180 22', 'rgba(255,140,120,0.35)', 4) +
+    line('M14 190 L32 172 M172 32 L190 14', '#fbbf24', 15) +
+    // red-and-gold armour, fur collar
+    path('M-4 206 Q4 150 62 142 L138 142 Q196 150 204 206Z', '#dc2626') + path('M100 142 L138 142 Q196 150 204 206 L100 206Z', '#991b1b') +
+    path('M60 150 Q100 170 140 150 L138 160 Q100 180 62 160Z', '#fbbf24') + path('M100 170 Q122 166 138 160 L140 150 Q120 162 100 164Z', '#d49a12') +
+    path('M62 142 Q80 132 100 140 Q120 132 138 142 Q120 152 100 148 Q80 152 62 142Z', '#c2873a') +
+    // ears
+    both(circ(58, 98, 13, '#b7742e') + circ(58, 98, 7, '#f3c9a0')) +
+    // golden fur head
+    path('M62 96 Q60 50 100 48 Q140 50 138 96 Q138 136 100 146 Q62 136 62 96Z', '#c98a3c') +
+    path('M100 48 Q140 50 138 96 Q138 136 100 146 Q126 128 126 94 Q124 62 100 48Z', '#a56a28') +
+    // tufts on the crown
+    path('M80 56 L84 34 L92 52 L100 30 L108 52 L116 34 L120 56Z', '#c98a3c') + path('M100 30 L108 52 L116 34 L120 56 L100 52Z', '#a56a28') +
+    // peach-pale face mask (heart shaped) and muzzle
+    path('M70 92 Q72 74 88 76 Q100 80 112 76 Q128 74 130 92 Q132 126 100 138 Q68 126 70 92Z', '#f6d3ae') +
+    path('M100 80 Q112 76 128 76 Q132 92 130 104 Q128 128 100 138Z', '#e3b78c') +
+    ell(100, 120, 18, 12, '#f9e0c4') +
+    // nose and a sly grin
+    ell(100, 110, 6, 3.6, '#5b3416') +
+    path('M84 122 Q100 134 118 120 Q102 128 84 122Z', '#5b2410') +
+    // eyes: gold irises with a hot glow, sharp brows
+    both(circ(84, 96, 10, 'rgba(255,190,40,0.35)') + ell(84, 96, 7, 5.5, '#fff7db') + circ(85, 96, 3.6, '#f59e0b') + circ(85, 96, 1.6, '#3a1a06')) +
+    path('M70 86 L94 84 L92 89 L72 92Z', '#7a4416') + path('M130 86 L106 84 L108 89 L128 92Z', '#5e320f') +
+    // the gold circlet
+    path('M64 76 Q100 60 136 76 L136 84 Q100 68 64 84Z', '#fbbf24') + path('M100 68 Q118 70 136 76 L136 84 Q118 76 100 74Z', '#d49a12') +
+    circ(100, 70, 4.5, '#ef4444') + both(path('M64 76 Q56 78 54 88 Q60 84 64 84Z', '#fbbf24')) +
+    spark(170, 150, 8) + spark(34, 26, 6) + spark(152, 104, 4, '#fde68a') +
+    '</g>',
+};
+
+export const CHAMPION_ART: Record<string, Portrait> = { brakka, lyra, pebble, wren, kesh, varro, fizzwick, hektor, searra, searra_dragon, rex, burdock, tilly, sage };
 
 /** A full SVG document for one champion portrait, `px` pixels square and clipped to a circle. Null if there is no art. */
 export function championSvg(id: string, px = 256): string | null {

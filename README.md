@@ -46,7 +46,7 @@ Phase 1 of the roadmap in the design doc: a playable loop with one champion, 15 
 | Garnet Shard | Wooden Sword | War Hammer (5-cell T: AD, HP, stun at most once per second) |
 | Ogre's Sash | War Hammer | Colossus Maul (bruiser: AD, HP, Crushing Blow for 2% of your max HP + stun every 2s) |
 - **A full run**: shop (5 offers, reroll, lock), a 9x6 board, storage, auto-battle, and 10 wins or 5 lives.
-- **Async PvP ghosts** (Backpack Battles style, `src/game/ghosts.ts`): every fight records your whole board (champion, bags, item positions and rotations, round, wins, lives, result) into a ghost run. Later players at the same round fight a recorded board from another run, drawn from a pool of 6 slots per round: the 6 ghosts with the closest record, with bots filling any empty slots. With one ghost you meet it about 1 round in 6, so repeats happen but not every round, and never two rounds in a row (`POOL_SIZE` in ghosts.ts). In the published artifact the runs are pooled in the artifact's shared database (`ghostRuns/<runId>`, one doc per run), so everyone who plays it feeds the pool; elsewhere they stay in localStorage. Snapshots store item ids only: on load, items that no longer exist are dropped and items whose shape changed are re-placed or dropped, and the fight result says what was left out. The fight screen shows 👻 Player ghost or 🤖 Bot, and the menu shows the pool size.
+- **Async PvP ghosts** (Backpack Battles style, `src/game/ghosts.ts`): every fight records your whole board (champion, bags, item positions and rotations, round, wins, lives, result) into a ghost run. Later players at the same round fight a recorded board from another run, drawn from a pool of 6 slots per round: the 6 ghosts with the closest record, with bots filling any empty slots. With one ghost you meet it about 1 round in 6, so repeats happen but not every round, and never two rounds in a row (`POOL_SIZE` in ghosts.ts). Boards with a purple (Epic) or better item on round 1 or 2 are recorded but never fought (`isLuckyStart`). In the published artifact the runs are pooled in the artifact's shared database (`ghostRuns/<runId>`, one doc per run), so everyone who plays it feeds the pool; elsewhere they stay in localStorage. Snapshots store item ids only: on load, items that no longer exist are dropped and items whose shape changed are re-placed or dropped, and the fight result says what was left out. The fight screen shows 👻 Player ghost or 🤖 Bot, and the menu shows the pool size.
 - **Bot opponents** fill in when no ghost exists for a round. They spend about what a player would have earned by that round.
 - **Deterministic combat**: the same boards and seed always give the same fight, so a server can verify results later.
 
@@ -68,6 +68,7 @@ npm test           # vitest: grid rules, combat sim, run flow
 npm run build      # dist/index.html (one self-contained file) + dist/artifact.html
 npx vite-node scripts/balance.ts   # balance report (N=400 fights per row by default; set N=100 for a quick run)
 npx vite-node scripts/recommend.ts # recommended builds: win-rate gain per stat bundle and finished item, per champion (feeds src/data/recommended.ts)
+npx vite-node scripts/winning-boards.ts # build guide: picks real winning boards per champion from the recorded runs (writes src/data/winningBoards.json)
 ```
 
 ## Host it online (GitHub Pages + Supabase)
@@ -131,6 +132,11 @@ at that round, and beats the profile with more wins than the runs' average.
 
 - **SQL**: run `supabase/migrations/0003_accounts.sql` once in the SQL Editor (tables `profiles`,
   `saved_ghosts`, `challenges`, `challenge_results`, all with row-level security). `ghost_runs` is unchanged.
+- **Changing names** (Roger, Dec 22): run `supabase/migrations/0007_change_name.sql` once. A player is their account id,
+  which never changes; the name is a label they can change on their profile, and players may share one. Each account
+  also has a short permanent number (`profiles.tag`, given by the database), shown as `Roger#4821`, for challenging the
+  right player by name. Names on ghosts, the daily
+  board and challenge results are looked up by id, and the name stored with a run is only the fallback.
 - **Auth settings** (Authentication in Supabase): Sign In / Providers > Email: turn **Confirm email**
   off. URL Configuration: Site URL = the game's address. Emails > SMTP Settings: a custom SMTP
   sender, so "Forgot password" emails reach players (the built-in sender only mails the project team).

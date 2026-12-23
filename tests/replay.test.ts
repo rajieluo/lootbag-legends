@@ -65,6 +65,15 @@ describe('fight replays', () => {
   });
 });
 
+it('a replay keeps a bag that was moved next to one bought later', () => {
+  const run = newRun(5);
+  applyResult(run, fight(run, false));
+  const rec = structuredClone(run.history[0]);
+  const bag = (uid: number, defId: string, x: number) => ({ uid, defId, x, y: 0, rot: 0 as const });
+  rec.board = { bags: [bag(1, 'backpack', 0), bag(2, 'pouch', 6), bag(3, 'satchel', 4)], items: [bag(4, 'apple', 6)] };
+  expect(replaySetup(rec, run.runId)!.setup.playerBoard.items.map((i) => i.defId)).toEqual(['apple']);
+});
+
 import { decodeReplay, encodeReplay, isShortReplay, replayFromGhost, shortReplayCode } from '../src/game/replayLink';
 import { GhostPool, type GhostBackend, type GhostRun } from '../src/game/ghosts';
 
@@ -109,11 +118,12 @@ describe('replay links', () => {
     for (const h of run.history) g.rounds[String(h.round)].fight = { opp: { kind: 'bot', champion: h.champions![1] }, duration: h.duration } as never;
     const rec = run.history[1];
     expect(replayFromGhost(g, rec.round)).toBeNull();
-    expect(await pool.storeReplay(run.runId!, rec.round, rec.enemyBoard!, ['Rog', 'Old Tomas'])).toBe(true);
+    expect(await pool.storeReplay(run.runId!, rec.round, rec.enemyBoard!, ['Rog', 'Old Tomas'], rec.startRule)).toBe(true);
     const stored = saved[saved.length - 1];
     const got = replayFromGhost(stored, rec.round)!;
     expect(got.playerName).toBe('Rog');
     expect(got.rec.enemy).toBe('Old Tomas');
+    expect(got.rec.startRule).toBe(rec.startRule);
     const a = replaySetup(rec, run.runId)!, b = replaySetup(got.rec, got.runId)!;
     expect(b.setup.result.duration).toBe(a.setup.result.duration);
     expect(b.outdated).toBe(false);

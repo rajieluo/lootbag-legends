@@ -668,6 +668,40 @@ export const ITEM_ART: Record<string, string> = {
     path('M122 122 Q120 108 100 108 Q78 108 78 126 Q78 144 100 150 Q124 156 124 174 Q124 194 100 194 Q78 194 76 178', 'none', `stroke="#15803d" stroke-width="11" stroke-linecap="round"`) +
     line('M100 96 L100 206', '#15803d', 7) +
     spark(158, 40, 12, '#fff6c9') + spark(40, 250, 8, '#fde68a'),
+  golden_circlet: // Legendary, the Great Sage. 2x3: a gold headband ring seen from the front, curled tips, red gem, a strand of golden hair
+    circ(100, 150, 112, 'rgba(250,204,21,0.14)', NS) +
+    // the band: an open gold ring with curled ends at the top
+    path('M100 60 Q170 60 172 150 Q172 236 100 240 Q28 236 28 150 Q30 60 100 60Z', 'none', 'stroke="#b45309" stroke-width="30"') +
+    path('M100 60 Q170 60 172 150 Q172 236 100 240 Q28 236 28 150 Q30 60 100 60Z', 'none', 'stroke="#facc15" stroke-width="20"') +
+    path('M100 66 Q162 68 164 140', 'none', 'stroke="rgba(255,255,255,0.45)" stroke-width="6" stroke-linecap="round"') +
+    // curled tips meeting at the top
+    path('M84 46 Q70 24 88 18 Q104 16 100 34', 'none', 'stroke="#facc15" stroke-width="10" stroke-linecap="round"') +
+    path('M116 46 Q130 24 112 18 Q96 16 100 34', 'none', 'stroke="#facc15" stroke-width="10" stroke-linecap="round"') +
+    // red gem on the front of the band
+    path('M100 210 L124 236 L100 266 L76 236Z', '#b91c1c') +
+    path('M100 218 L114 236 L100 254 L86 236Z', '#f87171', NS) +
+    // a golden hair drifting through the ring
+    path('M70 120 Q100 100 112 140 Q122 176 146 170', 'none', 'stroke="#fde68a" stroke-width="3" stroke-linecap="round"') +
+    spark(160, 44, 12, '#fff6c9') + spark(38, 262, 8, '#fde68a'),
+  spare_parts_kit: // Legendary, Tilly. 2x3: a brass tool box, lid open, spilling gears, a spring and a little dog-head part
+    circ(100, 150, 110, 'rgba(252,211,77,0.14)', NS) +
+    // open lid, tilted back
+    path('M40 112 L58 52 L156 52 L160 112Z', '#8a5a1e') +
+    path('M54 104 L66 62 L148 62 L150 104Z', '#b07a2a', NS) +
+    // the box with a handle and two straps
+    rect(30, 112, 140, 150, '#c98a2e', 10) +
+    rect(30, 112, 140, 18, '#e0a84a', 6) +
+    line('M70 130 L70 262 M130 130 L130 262', '#8a5a1e', 6) +
+    line('M84 96 Q100 80 116 96', '#5b4214', 6) +
+    // gears spilling out of the top
+    circ(78, 104, 26, gold) + circ(78, 104, 9, '#5b4214') +
+    [0, 1, 2, 3, 4, 5, 6, 7].map((k) => rect(75 + Math.cos((k * Math.PI) / 4) * 28 - 4, 101 + Math.sin((k * Math.PI) / 4) * 28 - 4, 8, 8, gold, 2)).join('') +
+    circ(132, 92, 18, goldD) + circ(132, 92, 6, '#5b4214') +
+    // a spring
+    path('M150 150 q14 -6 0 -12 q-14 -6 0 -12 q14 -6 0 -12 q-14 -6 0 -12', 'none', 'stroke="#d1d5db" stroke-width="5" stroke-linecap="round"') +
+    // Bolt's little head part, peeking out of the front
+    circ(100, 206, 26, '#d4a64a') + path('M80 186 L74 166 L92 180Z', '#7c5a1e') + circ(110, 202, 4, '#1f1408') + circ(118, 212, 6, '#b8862e') +
+    spark(160, 40, 12, '#fff6c9') + spark(38, 64, 8, '#fde68a'),
 };
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ghostFromPastRun, supabaseAccounts, usernameEmail, usernameProblem, lastLives } from '../src/game/accounts';
+import { ghostFromPastRun, handleOf, supabaseAccounts, usernameEmail, usernameProblem, lastLives } from '../src/game/accounts';
 import { AnonAuth } from '../src/game/supabaseStore';
 import { beatsProfile, challengeOpponent, newChallenge } from '../src/game/challenge';
 import { fight, applyResult, newRun, saveRun, loadRun, loadChallengeRun } from '../src/game/run';
@@ -142,6 +142,104 @@ describe('supabase accounts', () => {
     await expect(svc.register('Roger', 'secret1', '')).rejects.toThrow('Enter your email');
     await expect(svc.register('Roger', 'secret1', 'r@x.io')).rejects.toThrow('That email is already used by another account.');
     expect(calls.some((c) => c.init.method === 'DELETE' && c.url.includes('profiles?id=eq.u2'))).toBe(true);
+  });
+});
+
+describe('changing the name', () => {
+  const cfg = { url: 'https://x.supabase.co', key: 'pk' };
+  const id = '11111111-1111-4111-8111-111111111111';
+  /** A signed-in player called `name`; `patch` answers the rename. */
+  function signedIn(name: string, patch: (body: any) => Response) {
+    const store = memStorage();
+    store['backpack-battler:supabase-session:v1'] = JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_at: Date.now() / 1000 + 3600, user_id: id });
+    store['backpack-battler:account:v1'] = JSON.stringify({ id, username: name });
+    store['backpack-battler:player-name'] = name;
+    const calls: { url: string; init: any }[] = [];
+    const server = { name, down: false };
+    vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
+      calls.push({ url, init });
+      if (server.down) throw new TypeError('offline');
+      if (init.method === 'PATCH') return patch(JSON.parse(init.body));
+      return new Response(JSON.stringify([{ id, username: server.name }]));
+    });
+    return { store, calls, server, svc: supabaseAccounts(cfg, new AnonAuth(cfg)) };
+  }
+
+  it('changes only the name, keeps the id, and uses the new name on this device', async () => {
+    const { store, calls, svc } = signedIn('Roger', (b) => new Response(JSON.stringify([{ id, username: b.username }])));
+    expect(await svc.rename('  New   Name! ')).toEqual({ id, username: 'New Name' });
+    const patch = calls.find((c) => c.init.method === 'PATCH')!;
+    expect(patch.url).toContain(`profiles?id=eq.${id}`);
+    expect(JSON.parse(patch.init.body)).toEqual({ username: 'New Name' });
+    expect(await svc.me()).toEqual({ id, username: 'New Name' });
+    expect(store['backpack-battler:player-name']).toBe('New Name');
+  });
+
+  it('refuses taken (before 0007) and offensive names, and keeps the old one', async () => {
+    const { store, calls, svc } = signedIn('Roger', () => new Response('duplicate key value violates unique constraint "profiles_username_key"', { status: 409 }));
+    await expect(svc.rename('Taken')).rejects.toThrow('That name is taken.');
+    await expect(svc.rename('ab')).rejects.toThrow('At least 3');
+    await expect(svc.rename('sh1t lord')).rejects.toThrow('different name');
+    expect(await svc.rename('Roger')).toEqual({ id, username: 'Roger' });
+    expect(calls.filter((c) => c.init.method === 'PATCH')).toHaveLength(1);
+    expect(await svc.me()).toEqual({ id, username: 'Roger' });
+    expect(store['backpack-battler:player-name']).toBe('Roger');
+  });
+
+  it('says so when the database does not allow it yet (0007 not run)', async () => {
+    const { svc } = signedIn('Roger', () => new Response('{"code":"42501"}', { status: 403 }));
+    await expect(svc.rename('Other')).rejects.toThrow("can't be changed right now");
+  });
+
+  it('picks up a name changed on another device, and falls back to the known one offline', async () => {
+    const { store, server, svc } = signedIn('Roger', () => new Response('[]'));
+    server.down = true;
+    expect(await svc.me()).toEqual({ id, username: 'Roger' });
+    server.down = false;
+    server.name = 'Phone Name';
+    expect(await svc.me()).toEqual({ id, username: 'Phone Name' });
+    expect(store['backpack-battler:player-name']).toBe('Phone Name');
+  });
+});
+
+describe('players with the same name', () => {
+  const cfg = { url: 'https://x.supabase.co', key: 'pk' };
+  const me = '11111111-1111-4111-8111-111111111111';
+  const people = [
+    { id: me, username: 'Roger', tag: 1111 }, { id: 'a', username: 'roger', tag: 2222 },
+    { id: 'b', username: 'Bob', tag: 3333 }, { id: 'c', username: 'Bob', tag: 4444 },
+  ];
+  function world() {
+    const store = memStorage();
+    store['backpack-battler:supabase-session:v1'] = JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_at: Date.now() / 1000 + 3600, user_id: me });
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (raw: string, init: any = {}) => {
+      const q = new URL(raw);
+      if (init.method === 'POST') { sent.push(JSON.parse(init.body).to_id); return new Response(null, { status: 201 }); }
+      if (q.pathname.endsWith('/saved_ghosts')) return new Response(JSON.stringify([{ id: 'g', owner_id: me, created_at: '2026-12-22', data: {} }]));
+      const by = (k: string) => q.searchParams.get(k)?.replace(/^(eq|ilike)\./, '').toLowerCase();
+      return new Response(JSON.stringify(people.filter((p) => (!by('id') || p.id === by('id')) && (!by('tag') || String(p.tag) === by('tag')) && (!by('username') || p.username.toLowerCase() === by('username')))));
+    });
+    return { sent, svc: supabaseAccounts(cfg, new AnonAuth(cfg)) };
+  }
+
+  it('finds a player by name when only one other has it, and by number otherwise', async () => {
+    const { sent, svc } = world();
+    expect(handleOf((await svc.me())!)).toBe('Roger#1111');
+    expect(await svc.send('Roger')).toMatchObject({ id: 'a', tag: 2222 }); // not me
+    await expect(svc.send('Bob')).rejects.toThrow('More than one player is called Bob');
+    expect((await svc.send('bob#4444')).id).toBe('c');
+    expect((await svc.send(' #3333 ')).id).toBe('b');
+    expect(sent).toEqual(['a', 'c', 'b']);
+  });
+
+  it('never sends to the wrong player', async () => {
+    const { sent, svc } = world();
+    await expect(svc.send('Bob#2222')).rejects.toThrow('#2222 is called roger');
+    await expect(svc.send('Bob#9999')).rejects.toThrow('No player has the number #9999');
+    await expect(svc.send('Roger#1111')).rejects.toThrow("That's you!");
+    await expect(svc.send('Nobody')).rejects.toThrow('No player called');
+    expect(sent).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { ItemDef } from './types';
 import { PLANT_ITEMS } from './plants';
 import { SEASON_ITEMS, SEASON_RECIPES } from './seasonItems';
-import { isVaulted, seasonReached } from './seasons';
+import { isVaulted, seasonReached } from './itemSeasons';
 
 // Items give the champion stats. Weapon/Magic/Armor tags drive neighbour effects.
 const BASE_ITEMS: ItemDef[] = [
@@ -18,7 +18,7 @@ const BASE_ITEMS: ItemDef[] = [
     desc: '+3 AD per adjacent Weapon.', adjWeaponAd: 3, synergy: { needs: 'weapon', max: 4 } },
   { kind: 'item', id: 'stamina_tonic', name: 'Stamina Tonic', rarity: 'Common', w: 1, h: 1, tags: ['Potion'], icon: '🥤',
     desc: '+25 start mana. +50% attack speed for the first 10s. Used up after the fight. Unique.', stats: { mana: 25 }, haste: { as: 0.5, duration: 10 } },
-  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙',
+  { kind: 'item', id: 'lucky_coin', name: 'Lucky Coin', rarity: 'Rare', w: 1, h: 1, tags: ['Trinket'], icon: '🪙', price: 5, sell: 3,
     desc: '+1 gold per round. +5% crit.', goldPerRound: 1, stats: { crit: 0.05 } },
   // Health
   { kind: 'item', id: 'garnet_shard', name: 'Garnet Shard', rarity: 'Common', w: 1, h: 2, tags: ['Gem'], icon: '❤️',
@@ -57,6 +57,10 @@ const BASE_ITEMS: ItemDef[] = [
     desc: '+30 AP. +10 haste. When Dragonborn pins the enemy, Searra casts a free Fury Wing. Unique.', stats: { ap: 30, haste: 10 }, pinCleave: true },
   { kind: 'item', id: 'followup_cadence', name: 'Followup Cadence', rarity: 'Legendary', w: 2, h: 3, tags: ['Weapon'], icon: '🛹', champion: 'rex',
     desc: '+18 AD. +20% attack speed. After each ability, your next basic attack deals double damage. Unique.', stats: { ad: 18, as: 0.2 }, pitchAmp: 2 },
+  { kind: 'item', id: 'golden_circlet', name: 'Golden Circlet', rarity: 'Legendary', w: 2, h: 3, tags: ['Gem', 'Armor'], icon: '👑', champion: 'sage',
+    desc: '+25 HP. +10 armor. Thousand Hairs clones stay until popped. Up to 5 clones. Each new clone gives its Seventy-Two Changes attack speed at once. Unique.', stats: { hp: 25, armor: 10 }, circlet: { maxClones: 5 } },
+  { kind: 'item', id: 'spare_parts_kit', name: 'Spare Parts Kit', rarity: 'Legendary', w: 2, h: 3, tags: ['Magic'], icon: '🧰', champion: 'tilly',
+    desc: '+40 AP. +10 haste. Overwind breaks Bolt into 5 parts. Each part Tilly picks up gives 20 mana. Overwind also gives Tilly Fetch!\'s shield. Unique.', stats: { ap: 40, haste: 10 }, spareParts: { parts: 5, mana: 20, shield: true } },
   // Big bases (2x4)
   { kind: 'item', id: 'ga_sword', name: 'H.A. Sword', rarity: 'Rare', w: 2, h: 4, tags: ['Weapon'], icon: '⚔️', price: 7,
     desc: '+20 AD.', stats: { ad: 20 } },
@@ -114,7 +118,7 @@ const BASE_ITEMS: ItemDef[] = [
     desc: '+60 AP. +30% crit. Skills and Ult can crit. Unique.', stats: { ap: 60, crit: 0.3 }, skillCrit: true },
   // Mage crit damage (Roger, Dec 1): the spell-side Specter Waltz. Zephyr Blade + Rimeguard Buckler (Rimeguard's second path).
   { kind: 'item', id: 'frostwaltz_fan', name: 'Frostwaltz Fan', rarity: 'Epic', w: 2, h: 3, tags: ['Magic'], icon: '🪭',
-    desc: '+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 2x. Unique.', stats: { ap: 20, crit: 0.3, haste: 16, armor: 30 }, skillCrit: true, skillCritMult: 2, critToSkills: true },
+    desc: '+20 AP. +30% crit. +16 haste. +30 armor. Only skills and Ult crit, for 1.5x, or 2x with a Boundless item. Unique.', stats: { ap: 20, crit: 0.3, haste: 16, armor: 30 }, skillCrit: true, skillCritMult: 2, skillCritMultAlone: 1.5, critToSkills: true },
   // Magic resist
   { kind: 'item', id: 'glimmer_mote', name: 'Glimmering Mote', rarity: 'Common', w: 1, h: 2, tags: ['Trinket'], icon: '💠',
     desc: '+12 haste.', stats: { haste: 12 } },

@@ -52,6 +52,8 @@ export function priceOf(id: string): number {
 }
 
 export function sellValue(id: string): number {
+  const d = getDef(id);
+  if (d.kind === 'item' && d.sell !== undefined) return d.sell;
   return Math.max(1, Math.floor(priceOf(id) / 2));
 }
 
@@ -79,5 +81,5 @@ export const isConsumable = (id: string): boolean => {
   return !!d && d.tags.some((t) => t === 'Potion' || t === 'Food');
 };
 export * from './release';
-export * from './seasons';
+export * from './itemSeasons';
 export * from './seasonItems';

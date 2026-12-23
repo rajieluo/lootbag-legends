@@ -7,6 +7,8 @@
  */
 
 import { VOICE_CLIPS, voiceMode } from '../data/voiceClips';
+import { ULT_VOICE, randomVoiceLine, type VoiceMoment } from '../data/voiceLines';
+import { SOUND_VARIANTS, sfxMode } from '../data/soundFiles';
 
 const KEY = 'backpack-battler:audio';
 
@@ -27,6 +29,8 @@ interface ToneOpts {
   /** Vibrato: [rate Hz, depth Hz]. */
   vib?: [number, number];
   detune?: number;
+  /** Soft-clip this voice (1 = clean, 2-6 = punchier, crunchier). */
+  drive?: number;
 }
 
 interface NoiseOpts {
@@ -45,16 +49,19 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
-  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
+  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'bark' | 'rebuilt' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
   shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
 };
+
+/** Level of recorded samples relative to the synth voices (samples are normalized near full scale). */
+const SAMPLE_GAIN = 0.7;
 
 /** Suspend the audio context after this long with nothing playing (see napLater). */
 const NAP_MS = 5000;
@@ -69,6 +76,10 @@ class SfxEngine {
   private napping = false;
   private napTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSound = 0;
+  /** Music is playing: don't suspend the context when the effects go quiet. */
+  private awake = false;
+  /** Called when the volume changes and when the audio context opens (audio/music.ts follows both). */
+  onLevel?: () => void;
   volume = 0.7;
   muted = false;
 
@@ -95,6 +106,17 @@ class SfxEngine {
     return this.muted ? 0 : this.volume;
   }
 
+  /** The shared audio context, once a tap has opened it. */
+  get context() {
+    return this.ctx;
+  }
+
+  keepAwake(on: boolean) {
+    this.awake = on;
+    if (on) this.wake();
+    this.napLater();
+  }
+
   setVolume(v: number) {
     this.volume = Math.min(1, Math.max(0, v));
     if (this.volume > 0) this.muted = false;
@@ -110,9 +132,11 @@ class SfxEngine {
   private apply() {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.level * 0.5, this.ctx.currentTime, 0.02);
     try { localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, muted: this.muted })); } catch { /* ignore */ }
+    this.onLevel?.();
   }
 
   unlock() {
+    const opened = !this.ctx;
     if (!this.ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -132,8 +156,10 @@ class SfxEngine {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    this.preloadSamples();
     this.napping = false;
     this.napLater();
+    if (opened) this.onLevel?.();
   }
 
   /**
@@ -147,8 +173,8 @@ class SfxEngine {
     const check = () => {
       const ctx = this.ctx;
       const quiet = performance.now() - this.lastSound;
-      if (ctx?.state === 'running' && (this.live > 0 || quiet < NAP_MS)) {
-        this.napTimer = setTimeout(check, Math.max(250, NAP_MS - quiet));
+      if (ctx?.state === 'running' && (this.live > 0 || this.awake || quiet < NAP_MS)) {
+        this.napTimer = setTimeout(check, Math.max(this.awake ? NAP_MS : 250, NAP_MS - quiet));
         return;
       }
       this.napTimer = undefined;
@@ -222,6 +248,7 @@ class SfxEngine {
     }
     const g = this.env(ctx, t0, o.dur, o.gain ?? 0.3, o.attack);
     let out: AudioNode = osc;
+    if (o.drive && o.drive > 1) out = out.connect(this.shaper(ctx, o.drive));
     if (o.lp) {
       const f = ctx.createBiquadFilter();
       f.type = 'lowpass';
@@ -232,6 +259,23 @@ class SfxEngine {
     this.track(osc);
     osc.start(t0);
     osc.stop(t0 + o.dur + 0.05);
+  }
+
+  private curves = new Map<number, Float32Array>();
+
+  /** tanh soft clipper: squares off the peak of a thump so it reads as a punch rather than a boop. */
+  private shaper(ctx: AudioContext, drive: number) {
+    let curve = this.curves.get(drive);
+    if (!curve) {
+      curve = new Float32Array(1024);
+      const norm = Math.tanh(drive);
+      for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / (curve.length - 1)) * 2 - 1) * drive) / norm;
+      this.curves.set(drive, curve);
+    }
+    const ws = ctx.createWaveShaper();
+    ws.curve = curve as Float32Array<ArrayBuffer>;
+    ws.oversample = '2x';
+    return ws;
   }
 
   noise(o: NoiseOpts) {
@@ -261,15 +305,21 @@ class SfxEngine {
     if (have instanceof AudioBuffer) return have;
     if (have || !this.ctx) return null;
     this.clips.set(uri, 'loading');
+    const ctx = this.ctx;
+    const decode = (bytes: ArrayBuffer) => ctx.decodeAudioData(bytes).then(
+      (buf) => { this.clips.set(uri, buf); },
+      () => { this.clips.set(uri, 'bad'); },
+    );
     try {
-      const b64 = uri.slice(uri.indexOf(',') + 1);
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      this.ctx.decodeAudioData(bytes.buffer).then(
-        (buf) => this.clips.set(uri, buf),
-        () => this.clips.set(uri, 'bad'),
-      );
+      if (uri.startsWith('data:')) {
+        const bin = atob(uri.slice(uri.indexOf(',') + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        void decode(bytes.buffer);
+      } else {
+        // dev server: files are served by URL instead of embedded
+        fetch(uri).then((r) => r.arrayBuffer()).then(decode, () => this.clips.set(uri, 'bad'));
+      }
     } catch { this.clips.set(uri, 'bad'); }
     return null;
   }
@@ -311,28 +361,69 @@ class SfxEngine {
     return 1.5;
   }
 
-  /** Play a named sound. `pitch` scales every frequency (1 = normal). */
-  play(name: Sfx, pitch = 1) {
+  /**
+   * Play a named sound. `pitch` scales every frequency (1 = normal).
+   * `weight` (hits only, about 0.3..1.5, 1 = a normal hit) makes big hits deeper, louder and longer.
+   */
+  play(name: Sfx, pitch = 1, weight = 1) {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
-    SOUNDS[name](this, pitch);
+    if (this.sample(name, pitch, weight)) return;
+    SOUNDS[name](this, pitch, weight);
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
   cast(champ: string, slot: 0 | 1) {
     if (!this.ready() || this.throttled(`cast:${champ}:${slot}`, 0.1)) return;
+    if (this.sample(`cast:${champ}:${slot}`, 1, 1)) return;
     (SKILLS[champ]?.[slot] ?? genericCast)(this, 1);
   }
 
   /** A champion's ultimate. */
   ult(champ: string) {
     if (!this.ready() || this.throttled(`ult:${champ}`, 0.3)) return;
+    if (this.sample(`ult:${champ}`, 1, 1)) return;
     (ULTS[champ] ?? genericUlt)(this, 1);
+  }
+
+  /** Decode every recorded sound up front, so first plays use the sample rather than the synth. */
+  private preloaded = false;
+  private preloadSamples() {
+    if (this.preloaded || !this.ctx || sfxMode() !== 'samples') return;
+    this.preloaded = true;
+    for (const uris of Object.values(SOUND_VARIANTS)) for (const u of uris) this.loadClip(u);
+  }
+
+  /**
+   * Play a random recorded variant of a sound (see soundFiles.ts). Returns false when there is none (or it isn't
+   * decoded yet, or SFX_MODE is 'synth'), so the caller plays the synthesized sound instead.
+   * `weight` keeps the synth's hit scaling: heavier hits play louder and a little lower.
+   */
+  private sample(key: string, pitch: number, weight: number): boolean {
+    if (sfxMode() !== 'samples') return false;
+    const uris = SOUND_VARIANTS[key.toLowerCase()];
+    if (!uris?.length || !this.ctx || !this.master) return false;
+    this.preloadSamples();
+    const ready = uris.map((u) => this.clips.get(u)).filter((b): b is AudioBuffer => b instanceof AudioBuffer);
+    if (!ready.length) return false;
+    const buf = ready[Math.floor(Math.random() * ready.length)];
+    const k = clampW(weight);
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.min(2, Math.max(0.5, jit(pitch, 0.06) / (0.9 + 0.1 * k)));
+    const g = ctx.createGain();
+    g.gain.value = SAMPLE_GAIN * (0.55 + 0.45 * k);
+    src.connect(g).connect(this.master);
+    this.track(src);
+    src.start();
+    return true;
   }
 }
 
-type Synth = (a: SfxEngine, p: number) => void;
+type Synth = (a: SfxEngine, p: number, w?: number) => void;
 const jit = (p: number, amt = 0.08) => p * (1 + (Math.random() - 0.5) * amt);
+const clampW = (w: number) => Math.min(1.5, Math.max(0.3, w));
 const notes = (a: SfxEngine, freqs: number[], step: number, o: Omit<ToneOpts, 'freq' | 'at'>, at = 0) =>
   freqs.forEach((f, i) => a.tone({ ...o, freq: f, at: at + i * step }));
 
@@ -342,6 +433,18 @@ const N = { C4: 261.6, D4: 293.7, E4: 329.6, F4: 349.2, G4: 392, A4: 440, Bb4: 4
 const SOUNDS: Record<Sfx, Synth> = {
   // ---------- UI / shop ----------
   click: (a, p) => a.tone({ type: 'triangle', freq: 1100 * p, to: 900 * p, dur: 0.035, gain: 0.12 }),
+  // Bolt runs out on Fetch!: a tinny metal bark (two short yips through a resonant filter)
+  bark: (a, p) => {
+    [0, 0.11].forEach((at) => {
+      a.tone({ type: 'square', freq: 520 * p, to: 380 * p, dur: 0.07, gain: 0.08, at, lp: 2200 });
+      a.noise({ filter: 'bandpass', freq: 1800, q: 5, dur: 0.05, gain: 0.12, at });
+    });
+  },
+  // Bolt rebuilt: a ratchet clicking together, then a bright ding
+  rebuilt: (a, p) => {
+    for (let i = 0; i < 5; i++) a.noise({ filter: 'bandpass', freq: 3000 + i * 200, q: 6, dur: 0.03, gain: 0.15, at: i * 0.05 });
+    a.tone({ type: 'sine', freq: 1568 * p, dur: 0.4, gain: 0.15, at: 0.28 });
+  },
   cash: (a, p) => {
     // cash register: keys clack, the drawer slams out, and the bell rings a loud "ka-CHING" (Roger: make it louder)
     [0, 0.05, 0.1].forEach((at) => a.noise({ filter: 'bandpass', freq: 2500, q: 4, dur: 0.035, gain: 0.3, at }));
@@ -412,33 +515,51 @@ const SOUNDS: Record<Sfx, Synth> = {
   },
 
   // ---------- battle ----------
-  hit: (a, p) => {
-    // melee thud
-    a.tone({ type: 'sine', freq: jit(150 * p), to: 55 * p, dur: 0.12, gain: 0.4 });
-    a.noise({ filter: 'lowpass', freq: 1800, to: 400, dur: 0.06, gain: 0.2 });
+  // Hits are layered like a punch in a fight sim: a hard click on contact, a meaty slap in the mids and a soft-clipped
+  // thump underneath that drops in pitch. `w` (hit weight) makes bigger hits deeper, louder and longer.
+  hit: (a, p, w = 1) => {
+    // melee smack
+    const k = clampW(w), q = jit(p, 0.14) / (0.85 + 0.15 * k);
+    a.noise({ filter: 'highpass', freq: 3500, dur: 0.012, gain: 0.3 + 0.1 * k, attack: 0.001 });
+    a.noise({ filter: 'bandpass', freq: 1200 * q, to: 500 * q, q: 1.3, dur: 0.045 + 0.02 * k, gain: 0.32 + 0.12 * k, attack: 0.001 });
+    a.tone({ type: 'sine', freq: 210 * q, to: 48 * q, dur: 0.08 + 0.06 * k, gain: 0.36 + 0.16 * k, attack: 0.001, drive: 4 });
+    if (k > 0.9) a.tone({ type: 'sine', freq: 80 * q, to: 38, dur: 0.12 + 0.08 * k, gain: 0.25 * k, attack: 0.002 });
   },
-  hitRanged: (a, p) => {
-    // arrow / bolt thunk
-    a.noise({ filter: 'bandpass', freq: 2400, q: 3, dur: 0.04, gain: 0.12 });
-    a.tone({ type: 'triangle', freq: jit(320 * p), to: 120 * p, dur: 0.08, gain: 0.25 });
+  hitRanged: (a, p, w = 1) => {
+    // arrow / bolt punching in: sharp crack, a woody tock and a small thump
+    const k = clampW(w), q = jit(p, 0.14);
+    a.noise({ filter: 'highpass', freq: 4500, dur: 0.01, gain: 0.32, attack: 0.001 });
+    a.tone({ type: 'triangle', freq: 900 * q, to: 300 * q, dur: 0.045, gain: 0.3, attack: 0.001, drive: 3 });
+    a.noise({ filter: 'bandpass', freq: 2200 * q, q: 2.5, dur: 0.035, gain: 0.22 });
+    a.tone({ type: 'sine', freq: 170 * q, to: 60 * q, dur: 0.06 + 0.04 * k, gain: 0.3 + 0.12 * k, attack: 0.001, drive: 3 });
   },
-  hitMagic: (a, p) => {
-    // arcane zap
-    a.tone({ type: 'triangle', freq: jit(1100 * p), to: 280 * p, dur: 0.14, gain: 0.2 });
-    a.tone({ type: 'sine', freq: jit(1650 * p), to: 500 * p, dur: 0.1, gain: 0.08 });
-    a.noise({ filter: 'bandpass', freq: 3500, q: 4, dur: 0.08, gain: 0.08 });
+  hitMagic: (a, p, w = 1) => {
+    // arcane impact: crackling snap, a zap that falls away, a soft thump and a short shimmer
+    const k = clampW(w), q = jit(p, 0.12);
+    a.noise({ filter: 'bandpass', freq: 5000, q: 1.5, dur: 0.02, gain: 0.3, attack: 0.001 });
+    a.tone({ type: 'sawtooth', freq: 1300 * q, to: 220 * q, dur: 0.09 + 0.03 * k, gain: 0.16, attack: 0.001, lp: 4500, drive: 2 });
+    a.tone({ type: 'sine', freq: 190 * q, to: 55 * q, dur: 0.08 + 0.05 * k, gain: 0.32 + 0.15 * k, attack: 0.001, drive: 3 });
+    a.tone({ type: 'sine', freq: 1975 * q, dur: 0.14, gain: 0.06, at: 0.015 });
   },
-  crit: (a, p) => {
-    SOUNDS.hit(a, p * 0.9);
-    // steel "shing" on top
-    a.tone({ type: 'square', freq: 2600 * p, dur: 0.18, gain: 0.05, lp: 7000 });
-    a.tone({ type: 'sine', freq: 3900 * p, dur: 0.25, gain: 0.07 });
-    a.noise({ filter: 'highpass', freq: 5000, dur: 0.12, gain: 0.08 });
+  crit: (a, p, w = 1.2) => {
+    // a heavier smack, a crunch and a bright steel ring that hangs a moment
+    SOUNDS.hit(a, p * 0.88, Math.max(1.1, w));
+    a.noise({ filter: 'bandpass', freq: 2600, to: 900, q: 0.9, dur: 0.09, gain: 0.3, attack: 0.001 });
+    a.tone({ type: 'square', freq: 120 * p, to: 45 * p, dur: 0.12, gain: 0.12, lp: 900, drive: 3 });
+    a.tone({ type: 'sine', freq: 2490 * p, dur: 0.32, gain: 0.08, at: 0.01 });
+    a.tone({ type: 'sine', freq: 3720 * p, dur: 0.22, gain: 0.05, at: 0.01 });
+    a.noise({ filter: 'highpass', freq: 6000, dur: 0.14, gain: 0.07, at: 0.01 });
   },
-  critMagic: (a, p) => {
-    SOUNDS.hitMagic(a, p * 0.85);
-    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.3, gain: 0.1 });
-    a.tone({ type: 'sine', freq: 3136 * p, dur: 0.25, gain: 0.06, at: 0.03 });
+  critMagic: (a, p, w = 1.2) => {
+    SOUNDS.hitMagic(a, p * 0.85, Math.max(1.1, w));
+    a.tone({ type: 'sine', freq: 70 * p, to: 38, dur: 0.22, gain: 0.3, attack: 0.002, drive: 2 });
+    a.tone({ type: 'sine', freq: 2093 * p, dur: 0.32, gain: 0.1, at: 0.01 });
+    a.tone({ type: 'sine', freq: 3136 * p, dur: 0.26, gain: 0.06, at: 0.04 });
+  },
+  burnTick: (a, p) => {
+    // burn damage ticking: a quiet sizzle, not a punch
+    a.noise({ filter: 'highpass', freq: jit(4200 * p, 0.2), dur: 0.07, gain: 0.07, attack: 0.004 });
+    a.noise({ filter: 'bandpass', freq: 900, q: 1, dur: 0.05, gain: 0.04 });
   },
   shield: (a, p) => {
     // glassy shimmer up
@@ -691,7 +812,7 @@ const SKILLS: Record<string, [Synth, Synth]> = {
       a.tone({ type: 'sine', freq: 300 * p, to: 900 * p, dur: 0.3, gain: 0.1, attack: 0.05 });
       a.tone({ type: 'square', freq: 150 * p, to: 450 * p, dur: 0.3, gain: 0.03, lp: 1200 });
     },
-    // Slow Field: a deep warping wobble
+    // Runic Snare: a deep warping wobble
     (a, p) => {
       a.tone({ type: 'sine', freq: 200 * p, to: 90 * p, dur: 0.5, gain: 0.2, vib: [6, 25] });
       a.noise({ filter: 'bandpass', freq: 500, to: 200, q: 3, dur: 0.4, gain: 0.08 });
@@ -707,6 +828,19 @@ const SKILLS: Record<string, [Synth, Synth]> = {
     (a, p) => {
       a.noise({ filter: 'lowpass', freq: 1400, to: 500, dur: 0.8, gain: 0.25, attack: 0.15 });
       a.tone({ type: 'sine', freq: 90 * p, to: 70 * p, dur: 0.7, gain: 0.12, attack: 0.1 });
+    },
+  ],
+  tilly: [
+    // Fetch!: a whistle (two notes, up) and paws scrabbling off
+    (a, p) => {
+      a.tone({ type: 'sine', freq: 1400 * p, to: 2100 * p, dur: 0.14, gain: 0.1 });
+      a.tone({ type: 'sine', freq: 1600 * p, to: 2600 * p, dur: 0.16, gain: 0.1, at: 0.16 });
+      [0.1, 0.16, 0.22, 0.28].forEach((at) => a.noise({ filter: 'bandpass', freq: 2400, q: 5, dur: 0.03, gain: 0.08, at }));
+    },
+    // Rattle: a can of bolts shaken hard
+    (a, p) => {
+      for (let i = 0; i < 8; i++) a.noise({ filter: 'bandpass', freq: jit(3500, 0.3), q: 3, dur: 0.04, gain: 0.16, at: i * 0.035 });
+      a.tone({ type: 'triangle', freq: 180 * p, to: 120 * p, dur: 0.2, gain: 0.12 });
     },
   ],
   fizzwick: [
@@ -776,6 +910,13 @@ const ULTS: Record<string, Synth> = {
     a.tone({ type: 'square', freq: 95 * p, to: 55 * p, dur: 0.9, gain: 0.05, attack: 0.1, lp: 600 });
     a.noise({ filter: 'bandpass', freq: 900, to: 400, q: 1.2, dur: 1.0, gain: 0.3, attack: 0.1 });
   },
+  // Overwind: a spring cranked tighter and tighter, then a burst of springs and cogs
+  tilly: (a, p) => {
+    for (let i = 0; i < 8; i++) a.noise({ filter: 'bandpass', freq: 2000 + i * 300, q: 6, dur: 0.03, gain: 0.12, at: i * (0.06 - i * 0.004) });
+    a.tone({ type: 'sawtooth', freq: 200 * p, to: 700 * p, dur: 0.4, gain: 0.05, lp: 1600 });
+    a.noise({ filter: 'lowpass', freq: 2500, to: 200, dur: 0.5, gain: 0.35, at: 0.4 });
+    for (let i = 0; i < 6; i++) a.tone({ type: 'triangle', freq: jit(1800 * p, 0.3), dur: 0.12, gain: 0.07, at: 0.42 + i * 0.05 });
+  },
   // Big Boom: a rising fuse hiss, then a rolling chain of blasts
   fizzwick: (a, p) => {
     a.noise({ filter: 'highpass', freq: 3000, to: 7000, dur: 0.3, gain: 0.08, attack: 0.25 });
@@ -826,16 +967,17 @@ class Voice {
   }
 
   /** `interrupt`: say it even if another line is still playing (cuts off the robot voice; a recorded clip overlaps). */
-  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}) {
-    if (sfx.level <= 0) return;
+  /** Returns how long the line takes in seconds (an estimate for the robot voice), or null if nothing was said. */
+  say(line: string, opts: { pitch?: number; rate?: number; voice?: 'female' | 'male'; interrupt?: boolean } = {}): number | null {
+    if (sfx.level <= 0) return null;
     const now = performance.now();
-    if (now < this.busyUntil && !opts.interrupt) return; // don't talk over a line that is still playing
+    if (now < this.busyUntil && !opts.interrupt) return null; // don't talk over a line that is still playing
     const clip = voiceMode() === 'recorded' ? VOICE_CLIPS[line] : undefined;
     if (clip && !sfx.clipBroken(clip)) {
       const dur = sfx.playClip(clip, 1.4);
-      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return; }
+      if (dur !== null) { this.busyUntil = now + dur * 1000 + 200; return dur; }
     }
-    if (!this.supported) return;
+    if (!this.supported) return null;
     try {
       const u = new SpeechSynthesisUtterance(line);
       u.pitch = opts.pitch ?? 1;
@@ -845,8 +987,23 @@ class Voice {
       if (pick) u.voice = pick;
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
-      this.busyUntil = now + 300 + line.length * 70 / (opts.rate ?? 1);
-    } catch { /* ignore */ }
+      const est = (300 + line.length * 70 / (opts.rate ?? 1)) / 1000;
+      this.busyUntil = now + est * 1000;
+      return est;
+    } catch { return null; }
+  }
+
+  /** A champion's pick, win or knockout line (a random one), in their voice. Same return as say(). */
+  moment(champId: string, set: VoiceMoment, opts: { interrupt?: boolean } = {}): number | null {
+    const v = ULT_VOICE[champId];
+    const lines = v?.[set];
+    if (!v || !lines?.length) return null;
+    return this.say(lines[randomVoiceLine(lines.length)], { pitch: v.pitch, rate: v.rate, voice: v.voice, ...opts });
+  }
+
+  /** Start decoding a champion's lines for these moments. */
+  preloadMoments(champIds: string[], sets: VoiceMoment[]) {
+    this.preload(champIds.flatMap((id) => sets.flatMap((set) => ULT_VOICE[id]?.[set] ?? [])));
   }
 
   stop() {

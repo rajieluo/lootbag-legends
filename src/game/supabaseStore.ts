@@ -210,6 +210,29 @@ export async function fetchRun(cfg: SupabaseConfig, runId: string, f: typeof fet
   return rows[0]?.data ?? null;
 }
 
+/** Owner ids per name lookup, so the URL stays short. */
+const NAMES_PER_CALL = 80;
+
+/**
+ * Current account names by player id. The id never changes but the name can (Roger, Dec 22), so names stored
+ * with runs are only a fallback. Ids without an account are left out. Public reads, like share links.
+ */
+export async function fetchNames(cfg: SupabaseConfig, ids: string[], f: typeof fetch = fetch): Promise<Record<string, string>> {
+  const want = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  const calls: Promise<{ id: string; username: string }[]>[] = [];
+  for (let i = 0; i < want.length; i += NAMES_PER_CALL) {
+    calls.push(f(`${cfg.url}/rest/v1/profiles?select=id,username&id=in.(${want.slice(i, i + NAMES_PER_CALL).join(',')})`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+    }).then((res) => {
+      if (!res.ok) throw new Error(`names: ${res.status}`);
+      return res.json();
+    }));
+  }
+  const out: Record<string, string> = {};
+  for (const p of (await Promise.all(calls)).flat()) out[p.id] = p.username;
+  return out;
+}
+
 /** Most daily entries read for one day's leaderboard. */
 export const DAILY_LIMIT = 2000;
 
@@ -231,6 +254,21 @@ export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typ
   }));
 }
 
+/**
+ * Candidates for a day's daily opponents (dailyFoes.ts): regular player runs from the current item set
+ * that were finished before `before`, newest first. Finished runs never change, so every device reads
+ * the same list all day. `champions` limits it to their runs. Public reads, like share links.
+ */
+export async function fetchFoeRuns(cfg: SupabaseConfig, before: number, limit: number, champions?: string[], f: typeof fetch = fetch): Promise<GhostRun[]> {
+  const at = encodeURIComponent(new Date(before).toISOString());
+  const who = champions?.length ? `&champion=in.(${champions.map(encodeURIComponent).join(',')})` : '';
+  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true${who}&updated_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?${q}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
+  if (!res.ok) throw new Error(`daily opponents: ${res.status}`);
+  const rows: { data: GhostRun }[] = await res.json();
+  return rows.map((r) => r.data);
+}
+
 export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend> {
   const auth = supabaseAuth(cfg);
   await auth.token(); // fail fast (and fall back to local) if sign-in doesn't work
@@ -246,8 +284,10 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },
+    names: (ids) => fetchNames(cfg, ids),
     fetchOne: (runId) => fetchRun(cfg, runId),
     dailyEntries: (day) => fetchDailyEntries(cfg, day),
+    foeRuns: (before, limit, champions) => fetchFoeRuns(cfg, before, limit, champions),
     async save(run) {
       // Upsert: insert the first round, update the same row each round after.
       await rest(`${TABLE}?on_conflict=run_id`, {

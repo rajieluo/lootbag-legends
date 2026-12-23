@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_KEY?: string;
   /** '1' builds a Legendary test copy: every new run is a ?legendary test run (separate test artifact). */
   readonly VITE_LEGENDARY_TEST?: string;
+  /** '0' makes the classic ball view the default for this build (3D is the default otherwise). */
+  readonly VITE_ARENA3D?: string;
 }

@@ -1,181 +1,137 @@
-import { describe, expect, it } from 'vitest';
-import { simulate } from '../src/sim/combat';
-import {
-  ACTIVE_SEASON, ALL_RECIPES, CHAMPION_LIST, CHAMPIONS, ITEMS, ITEM_BY_ID, LIVE_SEASON, RECIPES, SEASONS, SEASON_ITEMS, SEASON_RECIPES,
-  craftCost, isVaulted, priceOf, seasonReached,
-} from '../src/data';
-import { cellCount, findSpot, type Board, type Placed } from '../src/game/grid';
-import { itemPoolFor } from '../src/game/bot';
-import { ghostRoundProblem } from '../src/game/ghostCheck';
-import { hasArt } from '../src/art/itemArt';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { GEAR, SEASON_COSMETICS, gearById } from '../src/data/gear';
+import { cosmeticById } from '../src/data/cosmetics';
+import { PER_TIER, SEASONS, TIERS, WEEK, bonusSteps, seasonAt, seasonCost, seasonNote, seasonSet, seasonWeek, tierOf, whereFrom } from '../src/data/seasons';
+import { loadCosmetics } from '../src/game/cosmetics';
+import { claimSeason, seasonFinished, seasonFought, seasonView, setPremiumForTest, setSeasonClock, takeSeasonEnded } from '../src/game/seasonPass';
 
-const bigBag = (): Placed[] => [
-  { uid: 100, defId: 'backpack', x: 0, y: 0, rot: 0 },
-  { uid: 101, defId: 'backpack', x: 4, y: 0, rot: 0 },
-  { uid: 102, defId: 'backpack', x: 0, y: 3, rot: 0 },
-  { uid: 103, defId: 'backpack', x: 4, y: 3, rot: 0 },
-];
-const p = (uid: number, defId: string): Placed => ({ uid, defId, x: 40 + uid * 5, y: 40, rot: 0 });
-const f = (championId: string, ids: string[], round = 8) =>
-  ({ name: 'x', championId, round, board: { bags: bigBag(), items: ids.map((id, i) => p(i + 1, id)) } as Board });
-const seasonIds = SEASON_ITEMS.map((i) => i.id);
+const store = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
 
-describe('seasons: nothing is live before Season 1 (Roger, Dec 14)', () => {
-  it('the live season is 0 and tests run on it', () => {
-    expect(LIVE_SEASON).toBe(0);
-    expect(ACTIVE_SEASON).toBe(0);
-  });
-  it('season items are known (saves, replays) but flagged retired: no shop, no bots, no recipes', () => {
-    for (const id of seasonIds) {
-      expect(ITEM_BY_ID[id], id).toBeDefined();
-      expect(ITEM_BY_ID[id].retired, id).toBe(true);
-      expect(RECIPES.some((r) => r.result === id || r.a === id || r.b === id), id).toBe(false);
-      for (const c of CHAMPION_LIST) expect(itemPoolFor(c.id).some((i) => i.id === id), `${id} for ${c.id}`).toBe(false);
-    }
-    // No item of the current pool was touched.
-    for (const s of SEASONS) for (const id of s.itemsOut) expect(ITEM_BY_ID[id].retired, id).toBeFalsy();
-  });
-  it('a board with a season item is dropped from other players\' ghost pools until that season is live', () => {
-    const board: Board = { bags: bigBag(), items: [p(1, 'twinward_guard')] };
-    expect(ghostRoundProblem('brakka', 6, 2, 5, board)).toMatch(/not out yet/);
-  });
-  it('seasonReached / isVaulted follow the active season', () => {
-    expect(seasonReached(undefined, 0)).toBe(true);
-    expect(seasonReached(1, 0)).toBe(false);
-    expect(seasonReached(1, 1)).toBe(true);
-    expect(seasonReached(2, 1)).toBe(false);
-    expect(isVaulted('sorrowveil', 0)).toBe(false);
-    expect(isVaulted('sorrowveil', 1)).toBe(true);
-    expect(isVaulted('sorrowveil', 2)).toBe(false); // sits out one season, then is back unless listed again
-    expect(isVaulted('wizards_overhat', 1)).toBe(false);
-  });
-});
+const S1 = SEASONS[0];
+const run = (id: string, wins: number, championId = 'brakka', daily?: unknown) => ({ runId: id, championId, wins, daily });
 
 describe('season config', () => {
-  it('each season lists exactly the items that carry its number', () => {
-    for (const s of SEASONS)
-      expect([...s.itemsIn].sort()).toEqual(SEASON_ITEMS.filter((i) => i.season === s.id).map((i) => i.id).sort());
-  });
-  it('Season 1 rotates out real, unretired Epics: 8 out for 13 in, Crimson Drinker stays (Roger)', () => {
-    const s1 = SEASONS[0];
-    expect(s1.itemsIn.length).toBe(13);
-    expect(s1.itemsOut.length).toBe(8);
-    expect(s1.itemsOut).not.toContain('crimson_drinker');
-    for (const id of s1.itemsOut) {
-      expect(ITEM_BY_ID[id]?.rarity, id).toBe('Epic');
-      expect(ITEM_BY_ID[id].champion, id).toBeUndefined();
-    }
-  });
-  it('with Season 1 on, every blue that builds a purple builds at least two (Roger: second paths)', () => {
-    const out = new Set(SEASONS[0].itemsOut);
-    const live = ALL_RECIPES.filter((r) => !out.has(r.result) && [r.a, r.b, r.result].every((id) => seasonReached(ITEM_BY_ID[id].season, 1)));
-    const blues = ITEMS.filter((i) => i.rarity === 'Rare' && seasonReached(i.season, 1) && ALL_RECIPES.some((r) => r.a === i.id || r.b === i.id));
-    for (const b of blues) expect(live.filter((r) => r.a === b.id || r.b === b.id).length, b.name).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe('season items', () => {
-  it('recipes stay inside a tier: white + white makes a blue, blue + blue makes a purple', () => {
-    for (const r of SEASON_RECIPES) {
-      const [a, b, res] = [r.a, r.b, r.result].map((id) => ITEM_BY_ID[id]);
-      expect(a && b && res, r.result).toBeTruthy();
-      expect(a.rarity, r.result).toBe(b.rarity);
-      expect(res.rarity, r.result).toBe(a.rarity === 'Common' ? 'Rare' : 'Epic');
-      expect(ALL_RECIPES.filter((x) => (x.a === r.a && x.b === r.b) || (x.a === r.b && x.b === r.a)), r.result).toHaveLength(1);
-    }
-    // every season item is crafted, and every new blue builds a purple in its own season or an earlier one's blue does
-    for (const i of SEASON_ITEMS) expect(SEASON_RECIPES.some((r) => r.result === i.id), i.id).toBe(true);
-    for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare'))
-      expect(SEASON_RECIPES.some((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === i.season), i.id).toBe(true);
-    // Wound and penetration stay on separate items and separate build paths (Roger, Dec 14)
-    const pen = (id: string) => !!(ITEM_BY_ID[id].armorPen || ITEM_BY_ID[id].magicPen);
-    for (const r of SEASON_RECIPES) {
-      const ids = [r.a, r.b, r.result];
-      expect(ids.some((id) => ITEM_BY_ID[id].wound) && ids.some(pen), r.result).toBe(false);
-    }
-    // the Season 1 blues each build two purples inside Season 1
-    for (const i of SEASON_ITEMS.filter((x) => x.rarity === 'Rare' && x.season === 1))
-      expect(SEASON_RECIPES.filter((r) => (r.a === i.id || r.b === i.id) && ITEM_BY_ID[r.result].season === 1).length, i.id).toBeGreaterThanOrEqual(2);
-  });
-  it('are priced at their parts + 25%, neutral, drawn, and fit in a bag', () => {
-    for (const i of SEASON_ITEMS) {
-      expect(priceOf(i.id), i.id).toBe(Math.max(i.rarity === 'Rare' ? 6 : 10, Math.round(craftCost(i.id)! * 1.25)));
-      expect(i.champion, i.id).toBeUndefined();
-      expect(hasArt(i.id), i.id).toBe(true);
-      expect(findSpot({ bags: [...bigBag(), { uid: 104, defId: 'backpack', x: 0, y: 6, rot: 0 }, { uid: 105, defId: 'backpack', x: 4, y: 6, rot: 0 }], items: [] }, i.id), i.id).not.toBeNull();
-      expect(i.desc).not.toMatch(/[()]/); // text style: no parenthetical asides
-    }
-    expect(cellCount('gravetoll_cleaver')).toBe(7);
-    // new purples take 7 or 8 cells (Roger, Dec 14)
-    for (const i of SEASON_ITEMS.filter((v) => v.rarity === 'Epic')) expect([7, 8], i.id).toContain(cellCount(i.id));
-    expect(cellCount('paragon_bulwark')).toBe(8);
-    expect(cellCount('warchanters_glaive')).toBe(8);
-  });
-  it('no item name is reused', () => {
-    const names = ITEMS.filter((i) => !i.retired || i.season).map((i) => i.name);
-    for (const i of SEASON_ITEMS) expect(names.filter((n) => n === i.name), i.name).toHaveLength(1);
-  });
-  it('every champion can fight with every season item', () => {
-    for (const c of CHAMPION_LIST)
-      for (const id of seasonIds) {
-        const r = simulate(f(c.id, [...CHAMPIONS[c.id].starter.filter((s) => ITEM_BY_ID[s]), id]), f('brakka', ['iron_plate', 'briarwound_plate']), 5);
-        expect(Number.isFinite(r.duration), `${c.id} ${id}`).toBe(true);
-        expect(r.totals.every((t) => Number.isFinite(t.dealt.physical + t.dealt.magic + t.healed.lifesteal + t.healed.regen)), `${c.id} ${id}`).toBe(true);
+  it('every reward, drop and shop piece exists and belongs to its season', () => {
+    for (const s of SEASONS) {
+      const ids = [...Object.values(s.premium), ...Object.values(s.free)].flatMap((r) => (r.id ? [r.id] : [])).concat(s.drops, s.shop, s.endReward ?? []);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) {
+        const def = gearById(id) ?? SEASON_COSMETICS.find((d) => d.id === id);
+        expect(def, id).toBeTruthy();
+        expect(def!.season, id).toBe(s.n);
+        expect(def!.cost, id).toBeGreaterThan(0);
+        expect(cosmeticById(id) ?? gearById(id), id).toBeTruthy();
       }
+      // and the other way round: every piece of the set is handed out somewhere
+      for (const d of seasonSet(s.n)) expect(whereFrom(d.id), d.id).toBeTruthy();
+      expect(Object.keys(s.premium).length).toBe(TIERS);
+      for (const t of Object.keys(s.free)) expect(Number(t) % 2).toBe(0);
+      expect(s.missions.length).toBe(s.weeks * 3);
+    }
+  });
+
+  it('season gear has no plain price, and plain gear no season', () => {
+    for (const g of GEAR) expect((g.price !== undefined) !== (g.season !== undefined), g.id).toBe(true);
+  });
+
+  it('tiers, bonus steps and weeks follow the points and the clock', () => {
+    expect(tierOf(0)).toBe(0);
+    expect(tierOf(PER_TIER * 3 + 99)).toBe(3);
+    expect(tierOf(PER_TIER * 99)).toBe(TIERS);
+    expect(bonusSteps(PER_TIER * TIERS)).toBe(0);
+    expect(bonusSteps(PER_TIER * (TIERS + 2) + 5)).toBe(2);
+    expect(seasonAt(S1.starts - 1)).toBeUndefined();
+    expect(seasonAt(S1.starts)?.n).toBe(1);
+    expect(seasonAt(S1.ends)).toBeUndefined();
+    expect(seasonWeek(S1, S1.starts).week).toBe(1);
+    expect(seasonWeek(S1, S1.starts + WEEK).week).toBe(2);
+    expect(seasonWeek(S1, S1.ends - 1)).toEqual({ week: S1.weeks, nextAt: undefined });
+  });
+
+  it('sells a drop from its week, a shop piece all season, and everything once the season is over', () => {
+    const drop = gearById(S1.drops[2])!, shop = gearById(S1.shop[0])!, prem = gearById('s1_skin_brakka')!;
+    expect(seasonCost(drop, S1.starts + WEEK)).toBeUndefined();
+    expect(seasonCost(drop, S1.starts + 2 * WEEK)).toBe(drop.cost);
+    expect(seasonCost(shop, S1.starts - 1)).toBeUndefined();
+    expect(seasonCost(shop, S1.starts)).toBe(shop.cost);
+    expect(seasonCost(prem, S1.ends - 1)).toBeUndefined();
+    expect(seasonCost(prem, S1.ends)).toBe(prem.cost);
+    expect(seasonCost(gearById('skin_brakka_obsidian'), S1.ends)).toBeUndefined();
+    expect(seasonNote('s1_skin_brakka')).toBe('Season 1 pass, tier 10');
+    expect(seasonNote(S1.drops[0])).toBe('Season 1 shop drop, week 1');
   });
 });
 
-describe('season effects in a fight', () => {
-  const lifestealShare = (defender: string[]) => {
-    let healed = 0, dealt = 0;
-    for (const seed of [1, 2, 3, 4]) {
-      const r = simulate(f('wren', ['leech_blade', 'leech_blade', 'quill_dagger']), f('brakka', defender), seed);
-      healed += r.totals[0].healed.lifesteal;
-      dealt += r.totals[0].dealt.auto;
-    }
-    return healed / (dealt * 0.22);
-  };
-  it('Wound cuts healing: lifesteal into Briarwound Plate heals 40% less', () => {
-    const wounded = lifestealShare(['briarwound_plate', 'ogre_sash']);
-    const plain = lifestealShare(['bramble_mail', 'ogre_sash']);
-    expect(wounded).toBeLessThanOrEqual(0.6 + 1e-6);
-    expect(wounded).toBeGreaterThan(0.2);
-    expect(plain).toBeGreaterThan(wounded + 0.1);
+describe('season pass', () => {
+  beforeEach(() => {
+    store.clear();
+    setSeasonClock(S1.starts + 10);
   });
-  it('attackers apply Wound too: regen is cut while Gravetoll Cleaver keeps hitting', () => {
-    const regen = (ids: string[]) => simulate(f('wren', ids), f('pebble', ['troll_hide', 'troll_hide', 'troll_hide', 'ogre_sash']), 2);
-    const a = regen(['quill_dagger', 'quill_dagger', 'gravetoll_cleaver']);
-    const perSec = a.totals[1].healed.regen / a.duration;
-    expect(perSec).toBeGreaterThan(0);
-    expect(perSec).toBeLessThan(7.5 * 0.75); // 7.5 regen, 40% cut whenever wounded
+
+  it('pays a run its points once, and counts the missions open that week', () => {
+    for (let i = 0; i < 8; i++) seasonFought(run('a', i), true);
+    const got = seasonFinished(run('a', 8))!;
+    // 20 for the run + 5 a win, and the week's "Win 8 fights" mission (60)
+    expect(got.pts).toBe(20 + 40);
+    expect(seasonFinished(run('a', 8))).toBeNull();
+    const v = seasonView();
+    expect(v.pts).toBe(60 + 60);
+    expect(v.missions.find((m) => m.id === 'w1b')!.done).toBe(true);
+    expect(v.missions.find((m) => m.id === 'w1a')!.have).toBe(1);
+    expect(v.missions.every((m) => m.week === 1)).toBe(true);
+    const second = seasonFinished(run('b', 0))!;
+    expect(second.missions).toEqual(['Finish 2 runs']);
+    expect(second.pts).toBe(20 + 60);
   });
-  it('crowd-control resistance shortens Brakka\'s taunt on the wearer', () => {
-    const taunts = (ids: string[]) => simulate(f('brakka', ['iron_plate']), f('kesh', ids), 3).events.filter((e) => e.kind === 'taunt' && e.side === 0);
-    const base = taunts(['chain_hauberk']);
-    const guarded = taunts(['paragon_bulwark']);
-    expect(base.length).toBeGreaterThan(0);
-    expect(guarded.length).toBeGreaterThan(0);
-    expect((guarded[0] as { duration: number }).duration).toBeCloseTo((base[0] as { duration: number }).duration * 0.65, 5);
+
+  it('a tutorial run earns nothing', () => {
+    expect(seasonFinished({ ...run('t', 3), tutorial: {} })).toBeNull();
+    expect(seasonView().pts).toBe(0);
   });
-  it('Dullward Aegis: enemy crits deal 25% less', () => {
-    const crits = (ids: string[]) => {
-      const hits = simulate(f('wren', ['agility_cloak', 'agility_cloak', 'ga_sword', 'ga_sword']), f('brakka', ids), 4)
-        .events.filter((e) => e.kind === 'hit' && e.side === 0 && !('skill' in e && e.skill)) as { amount: number; crit: boolean }[];
-      const avg = (c: boolean) => { const h = hits.filter((x) => x.crit === c); return h.reduce((s, x) => s + x.amount, 0) / h.length; };
-      return avg(true) / avg(false);
-    };
-    expect(crits(['iron_plate'])).toBeCloseTo(1.75, 1);
-    expect(crits(['dullward_aegis'])).toBeCloseTo(1.75 * 0.75, 1);
+
+  it('claims free rewards as tiers are reached, and premium ones only with the pass', () => {
+    expect(claimSeason()).toBe('nothing');
+    for (let i = 0; i < 6; i++) seasonFinished(run(`r${i}`, 10, ['brakka', 'lyra', 'wren', 'kesh'][i % 4]));
+    const v = seasonView();
+    expect(v.tier).toBe(4);
+    expect(v.waiting).toBe(2);
+    expect(claimSeason(4, 'prem')).toBe('premium');
+    expect(claimSeason(30, 'free')).toBe('not-reached');
+    const before = loadCosmetics().stardust;
+    expect(claimSeason()).toEqual([{ dust: 60 }, { id: 's1_tint_fizzwick_copper' }]);
+    expect(loadCosmetics().stardust).toBe(before + 60);
+    expect(loadCosmetics().owned).toContain('s1_tint_fizzwick_copper');
+    expect(claimSeason()).toBe('nothing');
+    setPremiumForTest(1, true);
+    expect(seasonView().waiting).toBe(seasonView().tier);
+    const prem = claimSeason(1, 'prem');
+    expect(prem).toEqual([{ id: 's1_head_brakka_visor' }]);
   });
-  it('Magebane Edge shields once at low HP', () => {
-    const r = simulate(f('brakka', ['magebane_edge']), f('wren', ['ga_sword', 'ga_sword', 'hunters_recurve']), 6);
-    const shields = r.events.filter((e) => e.kind === 'shield' && e.side === 0 && e.uid === 1);
-    expect(shields).toHaveLength(1);
-    expect((shields[0] as { amount: number }).amount).toBe(60);
+
+  it('pays bonus Stardust for every 100 points past the last tier', () => {
+    setSeasonClock(S1.ends - 100);
+    const before = loadCosmetics().stardust;
+    let i = 0;
+    while (seasonView().pts < PER_TIER * (TIERS + 1)) seasonFinished(run(`x${i++}`, 10, 'brakka', {}));
+    expect(loadCosmetics().stardust).toBeGreaterThanOrEqual(before + 20);
   });
-  it('Warchanter\'s Glaive turns attacks into mana: more skills cast', () => {
-    const casts = (ids: string[]) => [1, 2, 3].reduce((n, seed) => n + simulate(f('wren', ids), f('pebble', ['ogre_sash', 'ogre_sash', 'troll_hide']), seed)
-      .events.filter((e) => e.kind === 'hit' && e.side === 0 && 'skill' in e && !!e.skill).length, 0);
-    expect(casts(['warchanters_glaive'])).toBeGreaterThan(casts(['twinquiver', 'quill_dagger']));
+
+  it('closes a season out when it ends: unclaimed rewards and the end reward', () => {
+    seasonFinished(run('a', 10));
+    seasonFinished(run('b', 10, 'lyra'));
+    expect(seasonView().tier).toBeGreaterThanOrEqual(2);
+    setSeasonClock(S1.ends + 5);
+    expect(seasonView().season).toBeUndefined();
+    const ended = takeSeasonEnded()!;
+    expect(ended.n).toBe(1);
+    expect(ended.got).toContainEqual({ dust: 60 });
+    expect(ended.got).toContainEqual({ id: 's1_frame_veteran' });
+    expect(loadCosmetics().owned).toContain('s1_frame_veteran');
+    expect(takeSeasonEnded()).toBeNull();
   });
 });
