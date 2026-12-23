@@ -7,6 +7,10 @@
  *   A random variant plays each time, so repeats don't sound identical.
  * - `cast-<championId>-1` / `cast-<championId>-2`: that champion's A1 / A2 (optionally `-<n>` variants).
  * - `ult-<championId>`: that champion's ultimate (optionally `ult-<championId>-<n>` variants).
+ * - `strike-<championId>-<n>`: that champion's basic attack landing (their blade, boulder, arrow...), and skills that hit
+ *   with the same thing.
+ * - `land-<name>-<n>`: one skill landing (see audio/hitSounds.ts); `fx-<name>-<n>`: a moment with no synth version.
+ * - `cast-searradragon-1` / `-2`: Searra's dragon skills.
  *
  * Any sound without a file, and every sound while SFX_MODE is 'synth', uses the synthesized version in sfx.ts.
  */
@@ -31,6 +35,8 @@ export function groupSounds(names: string[]): Record<string, string[]> {
     if (m) { add(`cast:${m[1]}:${Number(m[2]) - 1}`, name); continue; }
     m = /^ult-([a-z0-9]+)(?:-\d+)?$/.exec(name);
     if (m) { add(`ult:${m[1]}`, name); continue; }
+    m = /^(strike|land|fx)-([a-z0-9]+?)(?:-\d+)?$/.exec(name);
+    if (m) { add(`${m[1]}:${m[2]}`, name); continue; }
     m = /^([a-zA-Z]+)-\d+$/.exec(name);
     if (m) add(m[1], name);
   }

@@ -49,15 +49,15 @@ export type Sfx =
   // UI and shop
   | 'click' | 'buy' | 'sell' | 'pickup' | 'place' | 'rotate' | 'combine' | 'reroll' | 'lock' | 'unlock' | 'deny' | 'fightStart'
   // battle
-  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'slow' | 'knock' | 'block' | 'thorns'
+  | 'hit' | 'hitRanged' | 'hitMagic' | 'crit' | 'critMagic' | 'burnTick' | 'shield' | 'stun' | 'knock' | 'block'
   | 'grow' | 'revive' | 'stasis' | 'veil' | 'fatigue' | 'wall' | 'clash' | 'rockDrop' | 'rockBlock' | 'rockBreak' | 'rockBump' | 'mineSet' | 'mineBoom' | 'minePop' | 'beam' | 'orbital' | 'swing' | 'cash' | 'bark' | 'rebuilt' | 'death' | 'win' | 'lose' | 'runWon' | 'runLost'
   // Doom's arrival (results screen)
   | 'doomLock' | 'doomReveal';
 
 /** Minimum gap between two plays of the same sound, so 4x speed fights don't turn into noise. */
 const GAP: Partial<Record<Sfx, number>> = {
-  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, thorns: 0.12, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
-  shield: 0.15, stun: 0.15, slow: 0.2, click: 0.03, rotate: 0.04,
+  hit: 0.05, hitRanged: 0.05, hitMagic: 0.05, crit: 0.06, critMagic: 0.06, burnTick: 0.15, wall: 0.07, clash: 0.1, rockBlock: 0.06, rockBump: 0.08, rockBreak: 0.12, mineBoom: 0.06, mineSet: 0.1, minePop: 0.1, beam: 0.08,
+  shield: 0.15, stun: 0.15, click: 0.03, rotate: 0.04,
 };
 
 /** Level of recorded samples relative to the synth voices (samples are normalized near full scale). */
@@ -364,12 +364,29 @@ class SfxEngine {
   /**
    * Play a named sound. `pitch` scales every frequency (1 = normal).
    * `weight` (hits only, about 0.3..1.5, 1 = a normal hit) makes big hits deeper, louder and longer.
+   * `synthOnly`: skip the recording (champions whose sounds haven't been redone keep the synth hits).
    */
-  play(name: Sfx, pitch = 1, weight = 1) {
+  play(name: Sfx, pitch = 1, weight = 1, synthOnly = false) {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
-    if (this.sample(name, pitch, weight)) return;
+    if (!synthOnly && this.sample(name, pitch, weight)) return;
     SOUNDS[name](this, pitch, weight);
+  }
+
+  /**
+   * Play a recorded sound that has no synth version of its own (`strike:kesh`, `land:gorge`, `fx:heal`).
+   * Without a recording it plays `fallback` instead, or nothing.
+   */
+  extra(key: string, fallback?: Sfx, pitch = 1, weight = 1, gap = 0.05) {
+    if (!this.ready()) return;
+    if (!this.has(key)) { if (fallback) this.play(fallback, pitch, weight); return; }
+    if (this.throttled(key, gap)) return;
+    if (!this.sample(key, pitch, weight) && fallback) this.play(fallback, pitch, weight);
+  }
+
+  /** True when recorded sounds are on and this one has a recording. */
+  has(key: string) {
+    return sfxMode() === 'samples' && !!SOUND_VARIANTS[key.toLowerCase()]?.length;
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
@@ -571,7 +588,6 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.tone({ type: 'sine', freq: 500 * p, to: 180 * p, dur: 0.1, gain: 0.25 });
     notes(a, [1700, 2000, 1700].map((f) => f * p), 0.08, { type: 'triangle', dur: 0.06, gain: 0.06 }, 0.1);
   },
-  slow: (a, p) => a.tone({ type: 'sine', freq: 420 * p, to: 180 * p, dur: 0.35, gain: 0.12, vib: [9, 20] }),
   knock: (a, p) => {
     a.tone({ type: 'sine', freq: 120 * p, to: 50 * p, dur: 0.18, gain: 0.35 });
     a.noise({ filter: 'bandpass', freq: 1800, to: 400, q: 1.5, dur: 0.25, gain: 0.12 });
@@ -580,10 +596,6 @@ const SOUNDS: Record<Sfx, Synth> = {
     a.tone({ type: 'sine', freq: 1500 * p, dur: 0.35, gain: 0.15 });
     a.tone({ type: 'sine', freq: 2260 * p, dur: 0.25, gain: 0.07 });
     a.noise({ filter: 'highpass', freq: 4000, dur: 0.05, gain: 0.06 });
-  },
-  thorns: (a, p) => {
-    a.noise({ filter: 'highpass', freq: 3000, dur: 0.03, gain: 0.08 });
-    a.tone({ type: 'square', freq: 1800 * p, dur: 0.02, gain: 0.04, lp: 5000 });
   },
   grow: (a, p) => {
     a.tone({ type: 'sine', freq: 70 * p, to: 150 * p, dur: 0.35, gain: 0.35, attack: 0.02 });

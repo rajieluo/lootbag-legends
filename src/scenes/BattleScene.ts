@@ -21,7 +21,8 @@ import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeR
 import { ARENA, FATIGUE_START, FIRE_CELL, PART_REACH, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
-import { sfx, voice, type Sfx } from '../audio/sfx';
+import { sfx, voice } from '../audio/sfx';
+import { OLD_SOUNDS, hitSound } from '../audio/hitSounds';
 import { bagMood, fatigueMood, fightMood, music, nextFromResult } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
@@ -2263,8 +2264,12 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        const hs = hitSound(this.champs[e.side].id, e, ranged);
+        const hp = e.side === 0 ? 1 : 0.9, hw = this.hitWeight(foe, dmg, e.crit);
+        const recorded = !!hs.key && sfx.has(hs.key), heard = !!hs.castIsHit && sfx.has(hs.castIsHit);
+        if (recorded) sfx.extra(hs.key!, undefined, hp, hw);
+        else if (!heard) sfx.play(hs.base, hp, hw, hs.synthOnly);
+        if (hs.crit && (recorded || heard || hs.synthOnly)) sfx.play(hs.crit, hp, hw);
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -2314,7 +2319,7 @@ export class BattleScene extends Phaser.Scene {
       case 'cast': {
         // Dragonborn casts come from Searra's dragon skills.
         const sk = (e.dragon ? this.champs[e.side].dragonSkills?.[e.slot] : undefined) ?? this.champs[e.side].skills[e.slot];
-        sfx.cast(this.champs[e.side].id, e.slot);
+        sfx.cast(e.dragon && sfx.has(`cast:searradragon:${e.slot}`) ? 'searradragon' : this.champs[e.side].id, e.slot);
         const reach = (this.rad(e.side) + sk.range) * AS;
         if (sk.fx === 'bash') this.shieldBash(e.side, reach); // Shield Bash: a shield thrusts into the enemy
         else if (sk.fx === 'ring') this.seismicSlam(e.side, reach); // Seismic Slam: the ground quakes out to the range
@@ -2344,6 +2349,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'heal': {
+        // Only heals worth noticing chime, and never lifesteal (Roger).
+        if (!e.lifesteal && e.amount >= 0.05 * (this.stateAt().s.maxHp[e.side] || 100) && !OLD_SOUNDS.has(this.champs[e.side].id)) sfx.extra('fx:heal', undefined, 1, 1, 0.6);
         const p = this.ballPos(e.side);
         floatText(this, p.x + 30, p.y - 30, `+${Math.round(e.amount)}`, '#86efac', 20);
         break;
@@ -2361,7 +2368,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'thorns': {
-        sfx.play('thorns');
         const p = this.ballPos((1 - e.side) as Side);
         floatText(this, p.x, p.y + 40, `-${e.amount} 🌵`, '#bef264', 18);
         break;
@@ -2373,7 +2379,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'stun': {
-        sfx.play('stun');
         // stars circle the target only for Shield Bash's stun (matched by duration), so other stuns look as before
         if (this.champs[e.side].skills.some((s) => s.fx === 'bash' && s.stun === e.duration)) this.stunStars((1 - e.side) as Side, e.duration);
         const p = this.ballPos((1 - e.side) as Side);
@@ -2387,7 +2392,8 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'dash': {
         // Blade Step: a steel wake that follows Varrie from where she started as she charges, then fades.
-        sfx.play('swing');
+        // (Blade Step's recorded cast already has the whoosh in it.)
+        if (!(this.champs[e.side].id === 'varro' && sfx.has('cast:varro:1'))) sfx.play('swing');
         if (this.in3d(e.side)) break; // the 3D arena streaks the floor itself
         const a = this.screen([e.x0, e.y0]);
         const g = this.add.graphics().setDepth(8);
@@ -2478,7 +2484,6 @@ export class BattleScene extends Phaser.Scene {
           sfx.play('minePop');
           this.burst(p.x, p.y, 0x9ca3af, 4);
         } else if (e.look === 'tar') {
-          sfx.play('slow');
           this.burst(p.x, p.y, 0x4a2d16, 10);
           const foe = this.ballPos((1 - e.side) as Side);
           floatText(this, foe.x, foe.y + 56, 'Tarred!', '#d6a56b', 22);
@@ -2501,7 +2506,7 @@ export class BattleScene extends Phaser.Scene {
           this.explosion(p.x, p.y, r, true);
           this.burst(p.x, p.y, 0xd4a64a, 16);
         } else if (e.what === 'part') {
-          sfx.play('pickup');
+          sfx.extra('fx:part', 'pickup');
           this.burst(p.x, p.y, 0xfcd34d, 6);
           floatText(this, p.x, p.y - 30, '🔧 Part!', '#fcd34d', 18);
         } else if (e.what === 'rebuilt') {
@@ -2524,7 +2529,9 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'snare': {
-        sfx.play('stun');
+        // Snarebow's steel jaws; a Snarevine root (Burdock) keeps the stun sound.
+        if (OLD_SOUNDS.has(this.champs[e.side].id)) sfx.play('stun');
+        else sfx.extra('fx:snare', 'stun');
         const p = this.ballPos((1 - e.side) as Side);
         fx2d.snareClamp(this, () => this.ballPos((1 - e.side) as Side), this.rad((1 - e.side) as Side) * AS);
         floatText(this, p.x, p.y + 56, 'Snared!', '#e5e7eb', 22);
@@ -2532,6 +2539,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'berserk': {
         if (e.as <= 0) break;
+        sfx.extra('fx:berserk');
         const p = this.ballPos(e.side);
         fx2d.rage(this, () => this.ballPos(e.side), this.rad(e.side) * AS);
         floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.as * 100)}% AS`, '#f87171', 24);
@@ -2586,7 +2594,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'slow': {
-        sfx.play('slow');
         const p = this.ballPos((1 - e.side) as Side);
         floatText(this, p.x, p.y + 56, 'Slowed', '#a5b4fc', 18);
         break;
@@ -2596,7 +2603,7 @@ export class BattleScene extends Phaser.Scene {
         const ult = this.champs[e.side].ult;
         const p = this.ballPos(e.side);
         sfx.ult(this.champs[e.side].id);
-        this.ultLine(e.side, p);
+        this.ultLine(e.side, p, 'lines', session.battle!.result.events.some((b) => b.kind === 'berserk' && b.side === e.side && b.t === e.t && b.as > 0));
         if (ult.kind === 'grow') {
           this.fx2(e.side).landslide(this, p.x, p.y, this.rad(e.side) * AS, (this.rad(e.side) + ult.range) * AS);
           this.rubble(p.x, p.y, 10, ult.range * AS * 0.8);
@@ -2722,7 +2729,7 @@ export class BattleScene extends Phaser.Scene {
    * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts), a random line each time,
    * for both sides.
    */
-  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines') {
+  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines', berserk = false) {
     const id = this.champs[side].id;
     const v = ULT_VOICE[id];
     const lines = v?.[set];
@@ -2733,7 +2740,10 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(55).setScale(0.6);
     this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 1300, duration: 600, onComplete: () => t.destroy() });
-    voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
+    const say = () => voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
+    // Berserker's Heart: Brakka yells first, then speaks.
+    if (berserk && sfx.has('fx:berserk')) this.time.delayedCall(1000, say);
+    else say();
   }
 
   /**
