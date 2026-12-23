@@ -187,7 +187,7 @@ export class Arena3D {
     this.fx = new Fx(this.batches, this.scene);
     const mk = (side: 0 | 1) => new Fighter(this.scene, this.fx, { side, championId: o.champions[side], radius: this.champs[side]?.body.radius ?? 30, ...o.fighters?.[side] });
     this.fighters = [mk(0), mk(1)];
-    for (const side of [0, 1] as const) if (this.champs[side]?.pet) this.dogs[side] = Dog.create(this.scene, side);
+    for (const side of [0, 1] as const) if (this.champs[side]?.pet) this.dogs[side] = Dog.create(this.scene, side, o.fighters?.[side]?.pet);
 
     // Searra's burning floor: cells stay lit for the rest of the fight.
     this.mirror = o.champions[0] === o.champions[1];

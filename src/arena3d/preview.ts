@@ -99,7 +99,7 @@ export class Preview {
     dressed.opts.dress?.(inst, this.rig, mats);
     this.dressed = dressed;
     this.turn.add(inst.root);
-    this.dog = championId === 'tilly' ? Dog.create(this.turn, 0) : null;
+    this.dog = championId === 'tilly' ? Dog.create(this.turn, 0, dressed.opts.pet) : null;
     this.ring = looks.frame ? makeRing(looks.frame) : null;
     this.trail = looks.trail ? makeTrail3D(looks.trail) : null;
     if ((this.ring || this.trail) && !this.batches) {
