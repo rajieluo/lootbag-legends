@@ -7,8 +7,8 @@
  * count wins), mission points are worked out from the missions done, and every Stardust reward is paid under a
  * one-time key in the wallet.
  *
- * The premium track is not sold on the web yet (payments come later), so `premium` stays false and its rewards show
- * as locked.
+ * The premium track is not sold on the web yet (payments come later), so `premium` stays false, and the screens leave
+ * the track out while PREMIUM_TRACK (data/seasons.ts) is off.
  */
 import { BONUS_DUST, POINTS, TIERS, bonusSteps, seasonAt, seasonByN, seasonWeek, tierOf, upcomingSeason, type MissionKind, type Reward, type Season } from '../data/seasons';
 import { addStardust, deviceId } from './cosmetics';

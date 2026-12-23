@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
 import { GEAR_CHAMPIONS, GEAR_LABEL, gearById, gearLabel, gearOf, type GearDef, type GearSlot } from '../data/gear';
 import { BAGS, BAG_TIERS, bagAllOwned, bagOdds, bagPercent, type BagDef, type BagResult } from '../data/lootbags';
-import { seasonNote, whereFrom } from '../data/seasons';
+import { PREMIUM_TRACK, seasonNote, whereFrom } from '../data/seasons';
 import type { Preview } from '../arena3d/preview';
 import { loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
 import { isPlayable } from '../game/devUnlock';
@@ -48,7 +48,7 @@ const RARITY_COLOR: Record<string, number> = { common: 0x9aa4b8, uncommon: 0x5fd
 function shortNote(id: string): string {
   const w = whereFrom(id);
   if (!w) return 'Reward';
-  if (w.src === 'premium') return `Pass tier ${w.tier}`;
+  if (w.src === 'premium') return PREMIUM_TRACK ? `Pass tier ${w.tier}` : `After Season ${w.n}`;
   if (w.src === 'free') return `Free tier ${w.tier}`;
   if (w.src === 'drop') return `Week ${w.week} drop`;
   return w.src === 'shop' ? 'Season shop' : 'Season reward';

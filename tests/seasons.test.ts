@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GEAR, SEASON_COSMETICS, gearById } from '../src/data/gear';
 import { cosmeticById } from '../src/data/cosmetics';
-import { PER_TIER, SEASONS, TIERS, WEEK, bonusSteps, seasonAt, seasonCost, seasonNote, seasonSet, seasonWeek, tierOf, whereFrom } from '../src/data/seasons';
+import { PER_TIER, PREMIUM_TRACK, SEASONS, TIERS, WEEK, bonusSteps, seasonAt, seasonCost, seasonNote, seasonSet, seasonWeek, tierOf, whereFrom } from '../src/data/seasons';
 import { loadCosmetics } from '../src/game/cosmetics';
 import { claimSeason, seasonFinished, seasonFought, seasonView, setPremiumForTest, setSeasonClock, takeSeasonEnded } from '../src/game/seasonPass';
 
@@ -62,7 +62,7 @@ describe('season config', () => {
     expect(seasonCost(prem, S1.ends - 1)).toBeUndefined();
     expect(seasonCost(prem, S1.ends)).toBe(prem.cost);
     expect(seasonCost(gearById('skin_brakka_obsidian'), S1.ends)).toBeUndefined();
-    expect(seasonNote('s1_skin_brakka')).toBe('Season 1 pass, tier 10');
+    expect(seasonNote('s1_skin_brakka')).toBe(PREMIUM_TRACK ? 'Season 1 pass, tier 10' : 'In the shop after Season 1 ends');
     expect(seasonNote(S1.drops[0])).toBe('Season 1 shop drop, week 1');
   });
 });
