@@ -77,6 +77,8 @@ export interface GhostBackend {
   ownerId?: string | null;
   /** Display names for owner ids (resolved on demand, never stored). */
   names?(ids: string[]): Promise<Record<string, string>>;
+  /** What these players have equipped now, by owner id (Supabase; ghostLooks.ts). */
+  looks?(ids: string[]): Promise<Record<string, Record<string, string>>>;
   /** One stored run by id (Supabase), for runs from earlier sessions that aren't in the loaded pool. */
   fetchOne?(runId: string): Promise<GhostRun | null>;
   /** The day's daily challenge entries, light rows without boards (leaderboard). */
@@ -99,6 +101,8 @@ export interface DailyEntry {
 
 export interface GhostOpponent {
   runId: string;
+  /** Whose run it is: the fight shows what they wear now. */
+  ownerId?: string | null;
   championId: string;
   board: Board;
   name: string;
@@ -196,6 +200,7 @@ export const POOL_SIZE = 6;
 export class GhostPool {
   private runs = new Map<string, GhostRun>();
   private names = new Map<string, string>();
+  private looks = new Map<string, Record<string, string>>();
   /** Name saved with runs recorded from now on (the menu's name; tests swap it). */
   playerName: () => string = getPlayerName;
   private backend: GhostBackend = memoryBackend();
@@ -260,6 +265,24 @@ export class GhostPool {
       const got = await this.backend.names(ids);
       for (const id of ids) if (got[id]) this.names.set(id, got[id]);
     } catch { /* names are cosmetic */ }
+  }
+
+  /**
+   * Asks what these players wear now. The shop does this for the round's possible opponents, so their current looks
+   * are here by the time a fight starts; until then (or offline) wornBy() has the last ones known.
+   */
+  async refreshLooks(owners: (string | null | undefined)[]): Promise<void> {
+    const ids = [...new Set(owners.filter((x): x is string => !!x))];
+    if (!this.backend.looks || !ids.length) return;
+    try {
+      const got = await this.backend.looks(ids);
+      for (const id of ids) if (got[id]) this.looks.set(id, got[id]);
+    } catch { /* looks are cosmetic: the ghost shows its plain champion */ }
+  }
+
+  /** What a player has equipped, as last asked (ghostLooks.ts reads it), or undefined if unknown. */
+  wornBy(ownerId: string | null | undefined): Record<string, string> | undefined {
+    return ownerId ? this.looks.get(ownerId) : undefined;
   }
 
   /**
@@ -497,7 +520,7 @@ export class GhostPool {
     const { board, dropped } = restored;
     if (!board.bags.length) return null;
     return {
-      runId: chosen.runId, championId: chosen.championId, board, dropped,
+      runId: chosen.runId, ownerId: chosen.ownerId, championId: chosen.championId, board, dropped,
       name: this.nameOf(chosen), wins: snap.wins, lives: snap.lives,
     };
   }
