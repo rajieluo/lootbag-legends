@@ -685,7 +685,7 @@ export const SAGE: ChampionDef = {
   auto: { orbit: { length: 130, look: 'staff', ends: 2, tangent: true }, adRatio: 0.8 },
   passive: 'Seventy-Two Changes: when an enemy pops one of his Hair Clones, Jinhou heals 4% max HP. Each clone the enemy pops, ult clones too, makes him attack 10% faster for the rest of the fight. Basic attack: a staff lies against his side and both ends hit for 80% AD as it circles him.',
   changes: { heal: 0.04, as: 0.1 },
-  ultimate: 'Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 6s. A clone the enemy touches bounces it back and vanishes.',
+  ultimate: 'Thousand Hairs: charges as you spend mana on skills and land basic attacks. When it fills with the enemy within 200, four clones pop up around the enemy and thrust their staffs at it, then stand for 5s. A clone the enemy touches bounces it back and vanishes.',
   armorMult: 1,
   baseArmor: 10,
   baseMr: 8,
@@ -711,7 +711,7 @@ export const SAGE: ChampionDef = {
       clone: { max: 2, autoAd: 0.35, spin: 0.5 },
     },
   ],
-  ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 6, damage: { base: 4, ad: 0.4 } },
+  ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 5, damage: { base: 4, ad: 0.4 } },
   starter: ['wooden_sword', 'null_mantle'],
 };
 
