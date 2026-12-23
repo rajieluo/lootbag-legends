@@ -5,9 +5,8 @@
  *   RUNS=runs.json npx vite-node scripts/winning-boards.ts  uses rows saved earlier
  *   DRY=1 ...                                               prints the picks without writing
  *
- * A candidate is a board a player really won their 10th fight with. Round 14 is the last possible round (9 wins,
- * 4 losses), so those come first; a champion with fewer than PER_CHAMP usable ones is topped up from runs that got
- * their 10th win in an earlier round, latest first. Left out: daily runs (their twists change the rules), boards a
+ * A candidate is a board a player really won their 10th fight with, from round FIRST_ROUND on (Roger, Dec 23: rounds
+ * 12 and 13 count as well as 14, the last possible round). Left out: daily runs (their twists change the rules), boards a
  * real run couldn't have, boards with a retired or removed item, and boards that no longer fit in the bags.
  *
  * Item numbers have changed since many of these runs, so each candidate also fights every player board recorded at
@@ -22,11 +21,11 @@ import { WINS_TO_WIN } from '../src/game/run';
 import { canPlaceBag, type Board } from '../src/game/grid';
 import { simulate } from '../src/sim/combat';
 
-const PER_CHAMP = 3, LAST_ROUND = 14, N = +(process.env.N ?? 6);
-/** Boards that share more than this part of their big items count as the same build. */
+const PER_CHAMP = 5, FIRST_ROUND = 12, LAST_ROUND = 14, N = +(process.env.N ?? 6);
+/** Two boards count as the same build when more than this part of all their big items is in both. */
 const SAME_BUILD = 0.6;
 /** A board that wins fewer of its test fights than this today isn't worth copying. */
-const MIN_RATE = 0.35;
+const MIN_RATE = 0.4;
 
 interface Row { run_id: string; champion: string; created_at: string; data: { daily?: unknown; rounds: Record<string, { wins: number; lives: number; won?: boolean; board: Board }> } }
 
@@ -84,7 +83,7 @@ for (const row of rows) {
   const last = row.data.rounds[LAST_ROUND];
   if (last && !ghostRoundProblem(row.champion, LAST_ROUND, last.wins, last.lives, last.board)) field.push({ champ: row.champion, board: restoreBoard(sortBags(last.board)).board });
   for (const [n, q] of Object.entries(row.data.rounds)) {
-    if (!q.won || q.wins !== WINS_TO_WIN - 1) continue;
+    if (+n < FIRST_ROUND || !q.won || q.wins !== WINS_TO_WIN - 1) continue;
     const board = usable(row.champion, +n, q);
     if (board) candidates.set(row.champion, [...(candidates.get(row.champion) ?? []), { row, round: +n, board, rate: 0 }]);
   }
@@ -107,7 +106,7 @@ function rate(champ: string, board: Board): number {
 
 const overlap = (a: Board, b: Board) => {
   const x = bigItems(a), y = bigItems(b);
-  return x.filter((i) => y.includes(i)).length / Math.max(1, Math.min(x.length, y.length));
+  return x.filter((i) => y.includes(i)).length / Math.max(1, new Set([...x, ...y]).size);
 };
 
 const strip = (p: { defId: string; x: number; y: number; rot: number }) => [p.defId, p.x, p.y, p.rot];
@@ -116,15 +115,10 @@ console.log(`${rows.length} runs, ${field.length} player boards at round ${LAST_
 for (const c of CHAMPION_LIST) {
   const all = candidates.get(c.id) ?? [];
   const picks: typeof all = [];
-  const take = (pool: typeof all) => {
-    for (const x of pool) x.rate = rate(c.id, x.board);
-    for (const x of pool.sort((a, b) => b.rate - a.rate)) {
-      if (picks.length >= PER_CHAMP) break;
-      if (x.rate >= MIN_RATE && picks.every((p) => overlap(p.board, x.board) <= SAME_BUILD)) picks.push(x);
-    }
-  };
-  for (let r = LAST_ROUND; r >= WINS_TO_WIN && picks.length < PER_CHAMP; r--) take(all.filter((x) => x.round === r));
-  console.log(`\n${c.id}: ${all.filter((x) => x.round === LAST_ROUND).length} usable round-${LAST_ROUND} winners, ${all.length} winners in all`);
+  for (const x of all) x.rate = rate(c.id, x.board);
+  for (const x of all.sort((a, b) => b.rate - a.rate))
+    if (picks.length < PER_CHAMP && x.rate >= MIN_RATE && picks.every((p) => overlap(p.board, x.board) <= SAME_BUILD)) picks.push(x);
+  console.log(`\n${c.id}: ${all.length} usable winners`);
   for (const p of picks)
     console.log(`  r${p.round} ${p.row.created_at.slice(0, 10)} wins ${Math.round(p.rate * 100)}% today: ${order(p.row, p.board).map((o) => `${o.round}:${o.item}`).join(' ')} | ${p.board.items.map((i) => i.defId).filter((i) => !isBig(i) && !isConsumable(i)).join(' ')}`);
   if (picks.length)
