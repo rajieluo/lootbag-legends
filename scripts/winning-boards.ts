@@ -5,8 +5,8 @@
  *   RUNS=runs.json npx vite-node scripts/winning-boards.ts  uses rows saved earlier
  *   DRY=1 ...                                               prints the picks without writing
  *
- * A candidate is a board a player really won their 10th fight with, from round FIRST_ROUND on (Roger, Dec 23: rounds
- * 12 and 13 count as well as 14, the last possible round). Left out: daily runs (their twists change the rules), boards a
+ * A candidate is a board a player really won their 10th fight with. Round 14 is the last possible round, and
+ * only those are shown; a champion with none falls back to round 13, then 12 (FIRST_ROUND; Roger, Dec 23). Left out: daily runs (their twists change the rules), boards a
  * real run couldn't have, boards with a retired or removed item, and boards that no longer fit in the bags.
  *
  * Item numbers have changed since many of these runs, so each candidate also fights every player board recorded at
@@ -115,9 +115,13 @@ console.log(`${rows.length} runs, ${field.length} player boards at round ${LAST_
 for (const c of CHAMPION_LIST) {
   const all = candidates.get(c.id) ?? [];
   const picks: typeof all = [];
-  for (const x of all) x.rate = rate(c.id, x.board);
-  for (const x of all.sort((a, b) => b.rate - a.rate))
-    if (picks.length < PER_CHAMP && x.rate >= MIN_RATE && picks.every((p) => overlap(p.board, x.board) <= SAME_BUILD)) picks.push(x);
+  // The latest round with a board worth showing; earlier ones aren't mixed in.
+  for (let r = LAST_ROUND; r >= FIRST_ROUND && !picks.length; r--) {
+    const pool = all.filter((x) => x.round === r);
+    for (const x of pool) x.rate = rate(c.id, x.board);
+    for (const x of pool.sort((a, b) => b.rate - a.rate))
+      if (picks.length < PER_CHAMP && x.rate >= MIN_RATE && picks.every((p) => overlap(p.board, x.board) <= SAME_BUILD)) picks.push(x);
+  }
   console.log(`\n${c.id}: ${all.length} usable winners`);
   for (const p of picks)
     console.log(`  r${p.round} ${p.row.created_at.slice(0, 10)} wins ${Math.round(p.rate * 100)}% today: ${order(p.row, p.board).map((o) => `${o.round}:${o.item}`).join(' ')} | ${p.board.items.map((i) => i.defId).filter((i) => !isBig(i) && !isConsumable(i)).join(' ')}`);
