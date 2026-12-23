@@ -1897,7 +1897,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (f.revive && !f.revive.used && f.hp <= 0) {
       f.revive.used = true;
       const before = Math.max(0, f.hp);
-      f.hp = Math.round(f.maxHp * f.revive.def.revive!.hpPct);
+      const { hpPct, maxHp } = f.revive.def.revive!;
+      f.hp = Math.round(Math.min(f.maxHp * hpPct, maxHp));
       totals[side].healed.revive += f.hp - before;
       events.push({ t, kind: 'revive', side, uid: f.revive.p.uid, amount: f.hp });
     }

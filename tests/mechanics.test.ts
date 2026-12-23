@@ -56,6 +56,23 @@ describe('new mechanics', () => {
     expect(r.events.filter((e) => e.kind === 'revive' && e.side === 0)).toHaveLength(1);
   });
 
+  it("Angel's Bargain revives at 30% HP, but never above 75 (Roger, Dec 23)", () => {
+    const angel: Placed = { uid: 1, defId: 'angels_bargain', x: 0, y: 0, rot: 0 };
+    const edge: Placed = { uid: 2, defId: 'boundless_edge', x: 0, y: 0, rot: 0 };
+    const revive = (round: number) => {
+      const r = simulate({ ...f([angel]), round }, { ...f([edge]), round }, 4);
+      const e = r.events.find((x) => x.kind === 'revive' && x.side === 0);
+      if (!e || e.kind !== 'revive') throw new Error('no revive');
+      return { hp: e.amount, share: r.snapshots[0].maxHp[0] * 0.3 };
+    };
+    const early = revive(1);
+    expect(early.share).toBeLessThan(75);
+    expect(early.hp).toBe(Math.round(early.share));
+    const late = revive(25);
+    expect(late.share).toBeGreaterThan(75);
+    expect(late.hp).toBe(75);
+  });
+
   it('Stillstone Hourglass makes you invulnerable but you keep fighting', () => {
     const hour: Placed = { uid: 1, defId: 'stillstone_hourglass', x: 0, y: 0, rot: 0 };
     const sword: Placed = { uid: 2, defId: 'ga_sword', x: 0, y: 0, rot: 0 };

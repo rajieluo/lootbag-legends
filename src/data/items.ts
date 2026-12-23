@@ -95,7 +95,7 @@ export const ITEMS: ItemDef[] = [
   { kind: 'item', id: 'crimson_drinker', name: 'Crimson Drinker', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🩸', price: 12,
     desc: '+33 AD. +16% lifesteal, autoattacks only. Overheal becomes a shield, up to 60. Unique.', stats: { ad: 33, lifesteal: 0.16 }, overhealShieldCap: 60 },
   { kind: 'item', id: 'angels_bargain', name: "Angel's Bargain", rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '👼', price: 12,
-    desc: '+20 AD. +15 armor. Revive once at 30% HP. Unique.', stats: { ad: 20, armor: 15 }, revive: { hpPct: 0.3 } },
+    desc: '+20 AD. +15 armor. Revive once at 30% HP, up to 75. Unique.', stats: { ad: 20, armor: 15 }, revive: { hpPct: 0.3, maxHp: 75 } },
   { kind: 'item', id: 'galeshot_longbow', name: 'Leviathan Slayer', rarity: 'Epic', w: 2, h: 4, tags: ['Weapon'], icon: '🎯', price: 12,
     desc: '+25 AD. +40% attack speed. Ignore 30% armor. Unique.', stats: { ad: 25, as: 0.4 }, armorPen: 0.3 },
   { kind: 'item', id: 'wizards_overhat', name: "Wizard's Overhat", rarity: 'Epic', w: 2, h: 4, tags: ['Weapon', 'Magic'], icon: '🎩', price: 12,
