@@ -575,8 +575,8 @@ export class MenuScene extends Phaser.Scene {
     y += 44;
     root.add(fitWidth(text(this, INFO_X, y, shortName(c).toUpperCase(), 52, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 1.5 }).setOrigin(0, 0.5), maxW));
     y += 44;
-    const full = c.name === shortName(c) ? c.title : `${c.name}, ${c.title}`;
-    root.add(fitWidth(text(this, INFO_X, y, full, 24, INK.dim).setOrigin(0, 0.5), maxW));
+    // Title only (Roger, Dec 23): the full name is in the details sheet.
+    root.add(fitWidth(text(this, INFO_X, y, c.title, 24, INK.dim).setOrigin(0, 0.5), maxW));
     y += 26;
     const rec = text(this, INFO_X + 28, y, this.statsText(c.id, false), 19, INK.good, { fontStyle: 'bold', wordWrap: { width: maxW - 28 } });
     root.add([icon(this, INFO_X + 10, y + 12, 'chart', 20, 0x6fe0a0), rec]);
