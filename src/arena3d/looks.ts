@@ -501,7 +501,7 @@ async function gearData() {
   }
 }
 
-/** The pack an add-on's model is in: a champion's own, or the season packs for the pieces named s1_head_..., s1_back_... */
+/** The pack an add-on's model is in (or in the one beside it named -web, made by tools/web-gear.mjs): a champion's own, or the season packs for the pieces named s1_head_..., s1_back_... */
 function gearPack(def: GearDef): string {
   const second = def.id.split('_')[1];
   return `gear-${second === def.champion ? def.champion : second}`;
@@ -650,7 +650,7 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
   worn = worn.filter((d) => d.champion === championId && CHAMP_MODEL[championId]);
   if (!worn.length) return { opts: {}, tick: () => {}, move: () => {} };
   await gearData();
-  await Promise.all([...new Set(worn.filter((d) => d.type !== 'skin' || d.kit).map(gearPack))].map(loadPack));
+  await Promise.all([...new Set(worn.filter((d) => d.type !== 'skin' || d.kit).map(gearPack))].flatMap((p) => [loadPack(p), loadPack(`${p}-web`)]));
   const skin = worn.find((d) => d.type === 'skin');
   // the champion's own look: the skin's colours, less whatever the add-ons cover up
   const hidden = worn.filter((d) => d.hide?.length);

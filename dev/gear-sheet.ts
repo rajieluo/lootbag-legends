@@ -14,15 +14,17 @@ const clock = Number(q.get('t') ?? 0.6);
 document.getElementById('title')!.textContent = q.get('title') ?? `${champ} gear`;
 document.getElementById('note')!.textContent = q.get('note') ?? 'Drafts for review. Views: front, back, and from the fight camera.';
 
-const SIZE = 360, SHOW = 236, SMALL = 236;
+const SIZE = 720, SHOW = 236, SMALL = 236;
 const preview = await Preview.create(SIZE);
 const cam = (preview as unknown as { camera: THREE.PerspectiveCamera }).camera;
 const cards = document.getElementById('cards')!;
 const view = (into: HTMLElement, label: string, size: number) => {
   const fig = document.createElement('figure');
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  c.getContext('2d')!.drawImage(preview.canvas, 0, 0, size, size);
+  // twice the size it is shown at, for a sheet taken at a device scale of 2
+  c.width = c.height = size * 2;
+  c.style.width = c.style.height = `${size}px`;
+  c.getContext('2d')!.drawImage(preview.canvas, 0, 0, size * 2, size * 2);
   fig.append(c, label);
   into.append(fig);
 };
@@ -55,6 +57,17 @@ for (const id of ids) {
   cam.lookAt(0, 2.5, 0);
   preview.render(clock, -0.5 + 0.9);
   view(views, 'fight camera', SMALL);
+  // Searra's skins go on the dragon she turns into as well
+  if (champ === 'searra' && (!def || def.type === 'skin')) {
+    await preview.show(champ, worn, true, { form: true });
+    cam.fov = 40;
+    cam.updateProjectionMatrix();
+    preview.render(clock, 0.3);
+    view(views, 'as the dragon', SHOW);
+    preview.render(clock, Math.PI - 0.5 + 0.6);
+    view(views, 'dragon, back', SHOW);
+    card.style.width = '1220px';
+  }
   cards.append(card);
 }
 (window as unknown as { __done: boolean }).__done = true;

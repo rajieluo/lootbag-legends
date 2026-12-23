@@ -87,3 +87,23 @@ export const teamRing = (g, r) => g('Ring', [0, 0, 0])('ffffff', band(r - 0.32, 
 
 // ---------- colours
 export const BRASS = 'd4a64a', BRASS_DARK = 'b8862e', BRONZE = '7c5a1e', GOLD = 'fcd34d', STEEL = '9aa7b4', INK = '2a1a08';
+
+// ---------- flat shapes laid out by direction
+/** A flat outline ([x, y] points, y up) cut from a sheet of the given thickness. */
+export function sheet(points, thick = 0.1) {
+  const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  return new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2);
+}
+/** The turn that takes +Y to `dir` with the flat side (+Z) facing `face` as nearly as it can. */
+export function aim(dir, face = [0, 0, 1]) {
+  const y = new THREE.Vector3(...dir).normalize();
+  const x = y.clone().cross(new THREE.Vector3(...face)).normalize();
+  const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+  return [e.x, e.y, e.z];
+}
+export const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+export const minus = (a, b) => a.map((v, i) => v - b[i]);
+export const plus = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
+export const span = (a, b) => Math.hypot(...minus(a, b));
+/** A round bar from a to b, r0 thick at a and r1 at b. */
+export const rod = (add, hex, a, b, r0, r1 = r0, n = 6, glow = false) => add(hex, bar(r1, r0, span(a, b), n), mix(a, b, 0.5), aim(minus(b, a), Math.abs(b[2] - a[2]) > span(a, b) * 0.9 ? [0, 1, 0] : [0, 0, 1]), 1, glow);

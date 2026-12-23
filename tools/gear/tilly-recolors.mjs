@@ -1,4 +1,4 @@
-// Five colour-only skins for Tilly, each with its own map for Bolt (<skin id>_bolt).
+// Colour-only skins for Tilly, each with its own map for Bolt (<skin id>_bolt).
 // Part colours (palette.txt). Tilly: 3d4a63 trousers, 5e3416 dark leather (boots, belt, straps, gloves, goggle strap),
 // d4a64a brass (boot trim, cog in hand), 2f7d5b shirt, 1f5a41 collar and cuffs, 9a5b2c apron and tool roll, fcd34d buckle,
 // 9aa7b4 wrench steel, c3cdd8 wrench jaws, ef4444 wrench grip, facc15 screwdriver, b8862e goggle rims and back cog,
@@ -14,6 +14,8 @@ export const catalog = [
   skin('gumball', 'Penny Gumball', 'Pink hair, mint stripes, and a cherry-red dog that rattles when he runs.'),
   skin('atticfind', 'Attic Find', 'Forty years under a dust sheet. The green is not paint, and Bolt would rather not discuss it.'),
   skin('blacklight', 'Blacklight Shift', 'The workshop after closing time. Everything that glows was supposed to.'),
+  skin('rosegold', 'Rose Gold', 'A customer finally paid an invoice. Bolt now has to be polished, and he loves it.'),
+  skin('puddleday', 'Puddle Day', 'Yellow oilskin, green wellies, a dog painted like a frog. He is rustproof. Mostly.'),
   skin('roadworks', 'Roadworks', 'Hi-vis apron, digger-yellow dog. Expect delays, mostly for the other team.'),
 ];
 
@@ -71,5 +73,27 @@ export const skins = {
   },
   skin_tilly_roadworks_bolt: {
     'd4a64a': 'f5c518', 'b8862e': '1f2126', '7c5a1e': '3a3f47', 'fcd34d': 'ff7a1a', '2a1a08': '1f2126', 'e0655a': 'e0655a',
+  },
+
+  // 6. The good invoice: aubergine velvet, lilac-silver hair, everything metal in rose gold.
+  skin_tilly_rosegold: {
+    '3d4a63': '3a2140', '5e3416': '2a1730', 'd4a64a': 'dd8c8c_m', '2f7d5b': '7a3f86', '1f5a41': '532a5e',
+    '9a5b2c': 'f3e3ea', 'fcd34d': 'f6c4bc_m', '9aa7b4': 'd99a9c_m', 'c3cdd8': 'f8d8d4_m', 'ef4444': '7a3f86',
+    'facc15': 'f6c4bc', 'b8862e': 'b9656e_m', '7c5a1e': '8a4450_m', 'e0763a': 'cfc2e0', 'b94d1c': 'a796c0',
+    '5ec8d8': 'ffd0e4', '1f8a70': '8a4fa0', '8a3a12': '6d5a86',
+  },
+  skin_tilly_rosegold_bolt: {
+    'd4a64a': 'dd8c8c_m', 'b8862e': 'b9656e_m', '7c5a1e': '7a3f86', 'fcd34d': 'fff0e0', '2a1a08': '2a1730', 'e0655a': 'e879a6',
+  },
+
+  // 7. Rain gear: a yellow oilskin over a navy jersey, green wellies, dark hair; Bolt is painted up as a frog.
+  skin_tilly_puddleday: {
+    '3d4a63': '35507a', '5e3416': '2f8f4a', 'd4a64a': 'f4f1e6', '2f7d5b': 'ffcf1f', '1f5a41': 'e0a80c',
+    '9a5b2c': 'ffdc4a', 'fcd34d': '2f8f4a', '9aa7b4': '5aa9dc', 'c3cdd8': '9fd4f2', 'ef4444': 'ffcf1f',
+    'facc15': '2f8f4a', 'b8862e': '2f8f4a', '7c5a1e': '1f6a36', 'e0763a': '5a3524', 'b94d1c': '3d2217',
+    '5ec8d8': 'bfe8ff', '1f8a70': '35507a', '8a3a12': '33190f',
+  },
+  skin_tilly_puddleday_bolt: {
+    'd4a64a': '6cc644', 'b8862e': 'f2eeb4', '7c5a1e': '3f8f34', 'fcd34d': 'ffd21f', '2a1a08': '1c3a1a', 'e0655a': 'ff7a9a',
   },
 };

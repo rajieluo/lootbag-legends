@@ -1,4 +1,5 @@
-// Gear for the champions whose models are made here (Tilly and Bolt, Jinhou), built in code like they are.
+// Gear built in code: all of it for the champions whose models are made here (Tilly and Bolt, Jinhou), and Searra's
+// newer pieces.
 //
 //   node tools/web-gear.mjs
 //
@@ -15,6 +16,7 @@
 //                   the champion's groups they ride on (Head, Torso, ArmL...), or anything else with a motion entry.
 // Bolt wears Tilly's skin: its colour map, or the map named <skin id>_bolt; a costume's parts for him are the model
 // of that name, with his groups (Torso, Head, Jaw, ArmL, ArmR, LegL, LegR, Tail, Key).
+// Searra's dragon works the same way: the map and the model named <skin id>_dragon.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,7 +24,11 @@ import { writePack } from './llp.mjs';
 import { modelSet } from './model-kit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OWNERS = ['tilly', 'sage'];
+const OWNERS = ['tilly', 'sage', 'searra'];
+// Searra came with gear from the Blender files (gear-searra.llp); those pieces are left alone, and what is made here
+// goes into a pack of its own beside them.
+const BLENDER = ['frost', 'jade', 'obsidian', 'void', 'geode', 'crown', 'toque', 'hoard', 'egg'];
+const PACK = { searra: 'gear-searra-web.llp' };
 const { models, build } = modelSet();
 const catalog = [], skins = {}, motion = {};
 for (const file of fs.readdirSync(path.join(here, 'gear')).filter((f) => f.endsWith('.mjs')).sort()) {
@@ -43,10 +49,10 @@ for (const [id, map] of Object.entries(skins)) {
 for (const d of catalog) if (!OWNERS.includes(d.champion) || owner(d.id) !== d.champion) throw new Error(`${d.id}: ids are <type>_<champion>_<name>`);
 for (const who of OWNERS) {
   const set = new Map([...models].filter(([n]) => owner(n) === who));
-  if (set.size) writePack(`gear-${who}.llp`, set);
+  if (set.size) writePack(PACK[who] ?? `gear-${who}.llp`, set);
 }
 
-const ours = (id) => OWNERS.includes(owner(id));
+const ours = (id) => OWNERS.includes(owner(id)) && !(owner(id) === 'searra' && BLENDER.includes(id.split('_')[2]));
 const root = path.join(here, '..');
 const merge = (file, add) => {
   const p = path.join(root, file);
