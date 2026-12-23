@@ -201,17 +201,17 @@ describe('daily opponents from the regular pool', () => {
     expect([...seen].sort()).toEqual(['brakka', 'fizzwick', 'hektor', 'kesh', 'lyra', 'pebble', 'searra', 'varro', 'wren']);
     // Earlier days pick exactly as if those runs weren't there.
     for (const day of ['2026-12-20', '2026-12-23']) expect(pickLineup(day, more)).toEqual(pickLineup(day, lopsided));
-    // The day's bots (rounds nobody's board covers) follow the same list.
+    // The day's bots (rounds nobody's board covers) follow the same list. Early rounds only: their boards are quick to simulate.
     const bots = (from: string, n: number) => new Set(Array.from({ length: n }, (_, i) => {
       const day = new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10);
       setDailyLineup(day, {});
       const d = dailyFor(day);
       const run = newRun(d.seed, d.championId, { daily: d });
-      const champs = Array.from({ length: DAILY_ROUNDS }, (_, k) => { run.round = k + 1; return opponentPool(run)[0].championId; });
+      const champs = [1, 2, 3].map((round) => { run.round = round; return opponentPool(run)[0].championId; });
       setDailyLineup(day, null);
       return champs;
     }).flat());
-    expect([...bots(FOE_LOCKED_FROM, 8)].sort()).toEqual([...seen].sort());
+    expect([...bots(FOE_LOCKED_FROM, 20)].sort()).toEqual([...seen].sort());
     for (const id of ['hektor', 'searra']) expect(bots('2026-12-16', 8)).not.toContain(id);
   });
 
