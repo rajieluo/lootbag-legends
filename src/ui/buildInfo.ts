@@ -1,8 +1,14 @@
 import Phaser from 'phaser';
 import { ITEM_BY_ID, RECIPES, priceOf, type ChampionDef } from '../data';
 import { RECOMMENDED, REC_STAT } from '../data/recommended';
-import { drawShapeFit } from './recipeView';
-import { C, H, RARITY_COLOR, W, hex, text } from './theme';
+import { WINNING_BOARDS } from '../data/winningBoards';
+import { computeStats } from '../sim/combat';
+import { sfx } from '../audio/sfx';
+import { BoardTips } from './itemTooltip';
+import { inlineItems } from './itemView';
+import { miniBoard } from './miniBoard';
+import { drawShapeFit, showRecipesFor, type TargetHook } from './recipeView';
+import { C, H, RARITY_COLOR, W, button, fitText, hex, text } from './theme';
 
 /** One-line summary for a champion card, e.g. "❤️ ⚔️ 🧿 · Spirit Mantle". */
 export function buildSummary(champId: string): string {
@@ -14,24 +20,124 @@ export function buildSummary(champId: string): string {
 /** Whether `itemId` is the item recommended for this champion. */
 export const isRecommendedItem = (champId: string, itemId: string) => RECOMMENDED[champId]?.item === itemId;
 
-/** Popup with a champion's recommended stats and item. Tap anywhere to close. */
-export function showBuildInfo(scene: Phaser.Scene, champ: ChampionDef, depth = 70): Phaser.GameObjects.Container | null {
-  const rec = RECOMMENDED[champ.id];
-  if (!rec) return null;
+const PX = 32, PW = W - 64;
+
+export interface BuildInfoOpts {
+  /** In a run's shop: lets the recipe popup set the build target. */
+  target?: TargetHook;
+  /** Items the player already has, ticked in the recipe popup. */
+  owned?: Set<string>;
+}
+
+/**
+ * Popup with a champion's build guide, in two tabs: real boards players won their run with (Roger, Dec 23: one
+ * recommended item isn't enough for new players), and the stats and item to aim for. Tap outside to close.
+ */
+export function showBuildInfo(scene: Phaser.Scene, champ: ChampionDef, depth = 70, opts: BuildInfoOpts = {}): Phaser.GameObjects.Container | null {
+  if (!RECOMMENDED[champ.id]) return null;
   const root = scene.add.container(0, 0).setDepth(depth);
-  const PX = 32, PW = W - 64;
   root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
-  const g = scene.add.graphics();
-  root.add(g);
-  const body = scene.add.container(0, 0);
-  root.add(body);
+  const boards = WINNING_BOARDS[champ.id] ?? [];
+  let page: Phaser.GameObjects.Container | null = null;
 
-  let y = 24;
-  body.add(text(scene, PX + 28, y, `⭐ Recommended build`, 28, '#f3efe0', { fontStyle: 'bold' }));
-  y += 40;
-  body.add(text(scene, PX + 28, y, `${champ.name} · ${champ.role}`, 17, hex(C.accent)));
-  y += 40;
+  const show = (tab: 'boards' | 'basics', index = 0) => {
+    page?.destroy();
+    const cur = scene.add.container(0, 0);
+    page = cur;
+    root.add(cur);
+    const g = scene.add.graphics();
+    // Taps on the panel don't close the popup.
+    const guard = scene.add.zone(PX, 0, PW, 10).setOrigin(0).setInteractive();
+    const body = scene.add.container(0, 0);
+    cur.add([g, guard, body]);
 
+    let y = 24;
+    body.add(text(scene, PX + 28, y, '⭐ Build guide', 28, '#f3efe0', { fontStyle: 'bold' }));
+    y += 40;
+    body.add(text(scene, PX + 28, y, `${champ.name} · ${champ.role}`, 17, hex(C.accent)));
+    y += 38;
+    if (boards.length) {
+      const bw = (PW - 56 - 12) / 2;
+      ([['boards', 'Winning boards'], ['basics', 'Stats and item']] as const).forEach(([id, label], i) => {
+        const on = id === tab;
+        body.add(button(scene, PX + 28 + bw / 2 + i * (bw + 12), y + 24, bw, 48, label, () => { if (!on) show(id); }, { size: 19, primary: on }));
+      });
+      y += 66;
+    }
+    const drawBoard = tab === 'boards' ? boardPage(scene, champ, body, y, index, opts, (i) => show('boards', i)) : null;
+    y = drawBoard ? drawBoard.bottom : basicsPage(scene, champ, body, y);
+
+    const PH = y + 52;
+    const PY = Math.max(24, (H - PH) / 2);
+    body.setY(PY);
+    guard.setPosition(PX, PY).setSize(PW, PH);
+    g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
+    g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
+    cur.add(text(scene, W / 2, PY + PH - 26, 'Tap outside to close', 15, '#8f88ad').setOrigin(0.5));
+    // The tooltips work in screen coordinates, so they go on once the panel's position is known.
+    drawBoard?.addTips(new BoardTips(scene, cur, depth), PY);
+  };
+  show(boards.length ? 'boards' : 'basics');
+  return root;
+}
+
+/** One winning board: the backpack, the stats it gives, and its big items in the order the player got them. */
+function boardPage(
+  scene: Phaser.Scene, champ: ChampionDef, body: Phaser.GameObjects.Container, y: number, index: number,
+  opts: BuildInfoOpts, go: (index: number) => void,
+): { bottom: number; addTips: (tips: BoardTips, top: number) => void } {
+  const boards = WINNING_BOARDS[champ.id];
+  const { board, round, order } = boards[index];
+  const n = boards.length;
+  if (n > 1) {
+    body.add(button(scene, PX + 28 + 28, y + 26, 56, 52, '‹', () => go((index + n - 1) % n), { size: 30 }));
+    body.add(button(scene, PX + PW - 28 - 28, y + 26, 56, 52, '›', () => go((index + 1) % n), { size: 30 }));
+  }
+  body.add(text(scene, W / 2, y + 14, `Won the run in round ${round}`, 21, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0.5));
+  body.add(text(scene, W / 2, y + 40, n > 1 ? `A real player's board · ${index + 1} of ${n}` : "A real player's board", 15, '#a59fc0').setOrigin(0.5));
+  y += 66;
+
+  const area = { x: PX + 20, y, w: PW - 40, h: 350 };
+  const mb = miniBoard(scene, board, area.x, area.y, area.w, area.h);
+  body.add(mb);
+  y += area.h + 10;
+  body.add(text(scene, W / 2, y, 'Tap an item to see what it does', 15, '#a59fc0').setOrigin(0.5, 0));
+  y += 30;
+
+  const st = computeStats(champ.id, round, board);
+  const stats = text(scene, W / 2, y,
+    `❤️ ${st.maxHp}   ⚔️ ${st.ad} AD   ✨ ${st.ap} AP   ⚡ ${(champ.attackSpeed * (1 + st.as)).toFixed(2)}/s   🛡️ ${st.armor}   🧿 ${st.mr}`
+      + (st.haste > 0 ? `   ⏱️ ${st.haste}` : '') + (st.crit > 0 ? `   🎯 ${Math.round(st.crit * 100)}%` : ''), 17, '#f3efe0').setOrigin(0.5, 0);
+  body.add(stats.setScale(Math.min(1, (PW - 56) / stats.width)));
+  y += 38;
+
+  body.add(text(scene, PX + 28, y, 'Big items, in the order they got them', 17, '#f3efe0', { fontStyle: 'bold' }));
+  y += 28;
+  body.add(text(scene, PX + 28, y, 'Tap one for its parts.', 15, '#a59fc0'));
+  y += 28;
+  const GAP = 10, cw = (PW - 56 - GAP) / 2, ch = 56;
+  order.forEach((o, i) => {
+    const def = ITEM_BY_ID[o.item];
+    const x = PX + 28 + (i % 2) * (cw + GAP), cy = y + Math.floor(i / 2) * (ch + 8);
+    const cg = scene.add.graphics();
+    cg.fillStyle(0x2a2440, 1).fillRoundedRect(x, cy, cw, ch, 10);
+    const pic = inlineItems(scene, x + 8, cy + 8, [{ id: def.id }], 18, '#f3efe0', { box: 40 });
+    const tx = x + 58;
+    const name = fitText(text(scene, tx, cy + 28, def.name, 17, hex(RARITY_COLOR[def.rarity]), { fontStyle: 'bold' }), cw - 58 - 10);
+    const z = scene.add.zone(x, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
+    z.on('pointerup', () => { sfx.play('click'); showRecipesFor(scene, def.id, opts.owned ?? new Set(), body.parentContainer.parentContainer.depth + 10, opts.target); });
+    body.add([cg, pic, text(scene, tx, cy + 8, `Round ${o.round}`, 14, '#fde68a'), name, z]);
+  });
+  y += Math.ceil(order.length / 2) * (ch + 8) + 4;
+  return {
+    bottom: y,
+    addTips: (tips, top) => tips.addBoard(board, mb.getData('ox'), mb.getData('oy') + top, mb.getData('cell'), { ...area, y: area.y + top }),
+  };
+}
+
+/** The stats to stack and the one item to aim for. Returns the y below the last line. */
+function basicsPage(scene: Phaser.Scene, champ: ChampionDef, body: Phaser.GameObjects.Container, y: number): number {
+  const rec = RECOMMENDED[champ.id];
   body.add(text(scene, PX + 28, y, 'Stats to stack, most important first', 17, '#f3efe0', { fontStyle: 'bold' }));
   y += 32;
   rec.stats.forEach((s, i) => {
@@ -68,12 +174,5 @@ export function showBuildInfo(scene: Phaser.Scene, champ: ChampionDef, depth = 7
   y += why.height + 18;
   body.add(text(scene, PX + 28, y, 'A starting point picked from the kit and from simulated fights, not a rule.', 13, '#a59fc0', { wordWrap: { width: PW - 56 } }));
   y += 30;
-
-  const PH = y + 56;
-  const PY = Math.max(24, (H - PH) / 2);
-  body.setY(PY);
-  g.fillStyle(0x1b1828, 1).fillRoundedRect(PX, PY, PW, PH, 18);
-  g.lineStyle(3, C.gold, 1).strokeRoundedRect(PX, PY, PW, PH, 18);
-  root.add(text(scene, W / 2, PY + PH - 26, 'Tap anywhere to close', 15, '#6b6585').setOrigin(0.5));
-  return root;
+  return y;
 }

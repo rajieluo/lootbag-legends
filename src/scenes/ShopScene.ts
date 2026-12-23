@@ -482,15 +482,20 @@ export class ShopScene extends Phaser.Scene {
         });
         L(z);
       });
-      // Recommended build chip (tooltip with stats + signature item).
+      // Build guide chip (winning boards, stats to stack, signature item).
       const bx = W - 36 - 150, by = INFO_Y + 12;
       const bg = this.add.graphics();
       bg.fillStyle(0x3b2f14, 1).fillRoundedRect(bx, by, 150, 34, 10);
       bg.lineStyle(2, C.gold, 1).strokeRoundedRect(bx, by, 150, 34, 10);
       L(bg);
-      L(text(this, bx + 75, by + 17, '⭐ Best build', 15, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
+      L(text(this, bx + 75, by + 17, '⭐ Build guide', 15, '#fde68a', { fontStyle: 'bold' }).setOrigin(0.5));
       const bz = this.add.zone(bx, by, 150, 34).setOrigin(0).setInteractive({ useHandCursor: true });
-      bz.on('pointerup', () => { sfx.play('click'); showBuildInfo(this, champ, 60); });
+      bz.on('pointerup', () => {
+        sfx.play('click');
+        showBuildInfo(this, champ, 60, {
+          target: this.targetHook(), owned: new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId)),
+        });
+      });
       L(bz);
       if (mergeNames.length)
         L(text(this, 36, INFO_Y + ih - 22, `✨ Ready to combine: ${mergeNames.join(', ')}. Drag one part onto the other.`, 14, '#fde68a'));
