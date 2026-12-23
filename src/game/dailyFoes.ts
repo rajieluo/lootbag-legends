@@ -28,7 +28,7 @@
 import { CHAMPIONS } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { dailyCanFace, dailyFoeChampions, dailyFor } from './daily';
-import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, restoreBoard, type GhostRun } from './ghosts';
+import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, isLuckyStart, restoreBoard, type GhostRun } from './ghosts';
 import type { Board } from './grid';
 
 /**
@@ -61,6 +61,12 @@ export const FOE_CHAMPION_GAP = 2;
  * leaderboards still replay. Move it if this ships after that day has begun.
  */
 export const FOE_CAP_FROM = '2026-12-23';
+
+/**
+ * First day that leaves out lucky starts (a purple item on round 1 or 2; Roger, Dec 22). Earlier days keep them, so
+ * their leaderboards still replay. Move it if this ships after that day has begun.
+ */
+export const FOE_NO_LUCKY_FROM = '2026-12-25';
 
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
@@ -110,7 +116,8 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   pool.sort((a, b) => (a.runId < b.runId ? -1 : 1));
   const lineup: DailyLineup = {};
   const used = new Set<string>();
-  const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && restoreBoard(r.rounds[key].board).board.bags.length > 0;
+  const noLucky = day >= FOE_NO_LUCKY_FROM;
+  const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && !(noLucky && isLuckyStart(r, Number(key))) && restoreBoard(r.rounds[key].board).board.bags.length > 0;
   const ahead = aheadOn(day);
   const capped = day >= FOE_CAP_FROM;
   const times = new Map<string, number>();

@@ -171,6 +171,20 @@ const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.
 export const newRunId = (seed: number) => `${Date.now().toString(36)}-${(seed >>> 0).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 const NAME_FALLBACK = 'A player';
+/** Rounds in which a board with a purple (Epic) or better item is too lucky to be an opponent (Roger, Dec 22). */
+export const LUCKY_START_UNTIL = 2;
+/**
+ * True when a run's board at `round` is a rare lucky start: a purple or better on round 1 or 2. Those boards are
+ * still recorded (sharing, replays) but never fought; the run's other rounds stay in the pool.
+ */
+export function isLuckyStart(r: GhostRun, round: number): boolean {
+  if (round > LUCKY_START_UNTIL) return false;
+  return !!r.rounds[String(round)]?.board?.items?.some((i) => {
+    const rarity = ITEM_BY_ID[migrateId(i.defId)]?.rarity;
+    return rarity === 'Epic' || rarity === 'Legendary';
+  });
+}
+
 /** Opponent slots per round: the closest ghosts, topped up with bots. */
 export const POOL_SIZE = 6;
 
@@ -444,7 +458,7 @@ export class GhostPool {
    * This round's opponent pool: up to POOL_SIZE ghosts at this round with the closest record (never
    * the current run, never the previous round's ghost), plus which of the POOL_SIZE slots the fight
    * will use. Slots past the ghosts are bots. Ghosts of unreleased champions only count on devices
-   * that unlocked that champion (Roger, Dec 4). Seeded by the run, so the shop can show the same pool
+   * that unlocked that champion (Roger, Dec 4), and lucky starts are left out (isLuckyStart). Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
   matchup(run: RunState): { ghosts: GhostRun[]; slot: number } {
@@ -456,7 +470,7 @@ export class GhostPool {
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const pool = this.all()
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)

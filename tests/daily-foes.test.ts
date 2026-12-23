@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
@@ -68,6 +68,21 @@ describe('daily opponents from the regular pool', () => {
     expect(pickLineup(DAY, [dailyRun, going, late])).toEqual({});
     const lineup = pickLineup(DAY, [...runs, dailyRun, going, late]);
     for (const f of Object.values(lineup)) expect(['going', 'late', dailyRun.runId]).not.toContain(f.runId);
+  });
+
+  it('leaves out boards with a purple on round 1 or 2, from FOE_NO_LUCKY_FROM on', () => {
+    const lucky = runs.map((r) => {
+      const c = { ...structuredClone(r), updatedAt: 0 };
+      const { board } = c.rounds['2'];
+      // Swapped in for everything else, so the board stays within a round 2 budget.
+      board.items = [{ uid: 1, defId: 'spirit_mantle', x: board.bags[0].x, y: board.bags[0].y, rot: 0 }];
+      return c;
+    });
+    // Earlier days keep them: their lineups must not change.
+    expect(pickLineup(FOE_CAP_FROM, lucky)['2']).toBeDefined();
+    const after = pickLineup(FOE_NO_LUCKY_FROM, lucky);
+    expect(after['2']).toBeUndefined();
+    expect(after['3']).toBeDefined();
   });
 
   // Dec 16 2026, the one day of later-round foes (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL); runs dated before it.
