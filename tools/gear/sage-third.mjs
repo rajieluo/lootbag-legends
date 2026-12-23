@@ -1,13 +1,12 @@
-// Jinhou's third set: the Unsealed and Snow Peak Warlord costumes, a dragon-wound staff and a pair of burning wheels.
+// Jinhou's third set: the Unsealed and Snow Peak Warlord costumes and a pair of burning wheels.
 import { PI, box, ball, bar, cone, band, hoop, both, sheet, rod, aim, mix, plus, minus } from '../model-kit.mjs';
 
-const SEAL = 'skin_sage_unsealed', SNOW = 'skin_sage_snowpeak', DRAGON = 'weapon_sage_dragonpillar', WHEELS = 'side_sage_wheels';
+const SEAL = 'skin_sage_unsealed', SNOW = 'skin_sage_snowpeak', WHEELS = 'side_sage_wheels';
 const SX = 3.2, SY = 3.3, ALONG = [PI / 2, 0, 0];
 
 export const catalog = [
   { id: SEAL, type: 'skin', champion: 'sage', kit: true, fx: 'embers', name: 'Unsealed', blurb: 'They dropped a mountain on him. Five hundred years later he stood up, and kept a piece.', price: 700 },
   { id: SNOW, type: 'skin', champion: 'sage', kit: true, fx: 'sparkles', name: 'Snow Peak Warlord', blurb: 'Nobody has ever taken the summit from him. A few of them are still up there.', price: 700 },
-  { id: DRAGON, type: 'weapon', champion: 'sage', name: 'Dragon Pillar', blurb: 'It used to hold up the palace ceiling. The dragon came with it, asleep.', price: 350, replace: 'Staff' },
   { id: WHEELS, type: 'side', champion: 'sage', name: 'Fire Wheels', blurb: 'Won in a bet with a boy who rides them through the clouds. Brakes not included.', price: 400 },
 ];
 
@@ -106,36 +105,6 @@ export function models(build) {
       staff(STEEL, bar(0.5, 0.5, 0.5, 8), [SX, SY, 10.4 * s], ALONG);
       for (const [x, h, r, z, t] of [[0, 2.7, 0.5, 11.9, 0], [0.7, 1.7, 0.34, 11.3, 0.55], [-0.7, 1.7, 0.34, 11.3, -0.55]]) staff(x ? ICE_DARK : ICE, cone(r, h, 5), [SX + x, SY, z * s], aim([Math.sin(t), 0, Math.cos(t) * s], [0, 1, 0]), 1, !x);
       for (const z of [2.4, 6.6]) staff(ICE, bar(0.4, 0.4, 0.3, 6), [SX, SY, z * s], ALONG, 1, true);
-    });
-  }
-
-  // ================================================================ Dragon Pillar
-  {
-    const JADE = '2fae86', JADE_DARK = '1c7a60', G = 'ffcf4a', G_DARK = 'd4922a', RED = 'e0342e';
-    const staff = build(DRAGON, 'gear', 0)('Staff', [0, 0, 0]);
-    staff(JADE_DARK, bar(0.34, 0.34, 22, 8), [SX, SY, 0], ALONG);
-    for (const z of [-9.3, -0.2, 0.2, 9.3]) staff(G_DARK, bar(0.44, 0.44, 0.24, 8), [SX, SY, z], ALONG);
-    // two dragons wound round it from the middle out
-    both((s) => {
-      const at = (t) => { const a = t * 2 * PI * 2.6, r = 0.52; return [SX + Math.cos(a) * r, SY + Math.sin(a) * r, s * (0.7 + t * 9.6)]; };
-      for (let i = 0; i < 34; i++) {
-        const w = 0.13 + 0.17 * Math.min(1, i / 16);
-        rod(staff, i % 3 ? G : G_DARK, at(i / 34), at((i + 1.1) / 34), w, w, 5);
-        if (i % 4 === 2) { const p = at(i / 34), o = [p[0] - SX, p[1] - SY, 0]; staff(RED, cone(0.13, 0.42, 4), plus(p, o, 0.65), aim(o, [0, 0, 1])); }
-      }
-      // heads at the ends, jaws open on a pearl
-      const p = (x, y, z) => [SX + x, SY + y, s * z];
-      staff(G, ball(0.85, 1), p(0, 0, 10.9), [0, 0, 0], [1, 0.8, 1.05]);
-      staff(G, box(0.95, 0.36, 1.35), p(0, 0.32, 12.0), [0.2 * -s, 0, 0]);
-      staff(G_DARK, box(0.8, 0.28, 1.15), p(0, -0.45, 11.8), [0.3 * s, 0, 0]);
-      staff('bff5ff', ball(0.36, 1), p(0, -0.05, 12.45), [0, 0, 0], 1, true);
-      both((h) => {
-        staff(RED, ball(0.17, 0), p(0.5 * h, 0.55, 11.4), [0, 0, 0], 1, true);
-        rod(staff, 'fff3d0', p(0.4 * h, 0.55, 10.7), p(0.95 * h, 1.05, 9.5), 0.17, 0.04, 5);
-        rod(staff, RED, p(0.75 * h, 0, 10.7), p(1.5 * h, 0.05, 9.7), 0.28, 0.04, 4);
-        rod(staff, RED, p(0.7 * h, -0.3, 10.9), p(1.25 * h, -0.45, 10.2), 0.2, 0.04, 4);
-        rod(staff, 'fff3d0', p(0.4 * h, 0.3, 12.55), p(1.2 * h, 0.35, 12.1), 0.07, 0.03, 4);
-      });
     });
   }
 

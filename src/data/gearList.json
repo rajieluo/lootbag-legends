@@ -188,7 +188,6 @@
   {"id":"weapon_sage_brothers","type":"weapon","champion":"sage","name":"Brothers' Arms","blurb":"Pigsy's rake on one end, Sandy's spade on the other. Both have been asking where they went.","price":350,"replace":"Staff"},
   {"id":"skin_sage_unsealed","type":"skin","champion":"sage","kit":true,"fx":"embers","name":"Unsealed","blurb":"They dropped a mountain on him. Five hundred years later he stood up, and kept a piece.","price":700},
   {"id":"skin_sage_snowpeak","type":"skin","champion":"sage","kit":true,"fx":"sparkles","name":"Snow Peak Warlord","blurb":"Nobody has ever taken the summit from him. A few of them are still up there.","price":700},
-  {"id":"weapon_sage_dragonpillar","type":"weapon","champion":"sage","name":"Dragon Pillar","blurb":"It used to hold up the palace ceiling. The dragon came with it, asleep.","price":350,"replace":"Staff"},
   {"id":"side_sage_wheels","type":"side","champion":"sage","name":"Fire Wheels","blurb":"Won in a bet with a boy who rides them through the clouds. Brakes not included.","price":400},
   {"id":"head_searra_smores","type":"head","champion":"searra","name":"Horn Marshmallows","blurb":"Golden brown on every side. The one that caught fire was on purpose.","price":250},
   {"id":"back_searra_souvenirs","type":"back","champion":"searra","name":"Knights' Leftovers","blurb":"Every knight leaves something behind. Mostly in a hurry.","price":300},
