@@ -34,7 +34,7 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `pebble-4` | Mountains don't move. I do. |
 | `wren-1` | Bullseye! |
 | `wren-2` | Arrows fly! |
-| `wren-3` | All bark AND bite! |
+| `wren-3` | Try dodging these! |
 | `wren-4` | Catch! |
 | `kesh-1` | Into the veil. |
 | `kesh-2` | Don't blink. |
@@ -46,19 +46,19 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `varro-4` (Varrie) | No blade left behind! |
 | `hektor-1` | Doom from above! |
 | `hektor-2` | Bow before Doom! |
-| `hektor-3` | Defy no longer! |
+| `hektor-3` | I. Am. Doom. (plays `doom-1`; needs no file of its own) |
 | `hektor-4` | Bask in my brilliance! |
 | `searra-1` | Join the inferno! |
 | `searra-2` | Only ashes will remain. |
 | `searra-3` | Face the flames! |
 | `searra-4` | Welcome to my world! |
-| `rex-1` | Would that help, by chance? |
+| `rex-1` | Can I interest you in this? |
 | `rex-2` | All strings attached! |
 | `rex-3` | Try before you die! |
 | `rex-4` | Limited time only! |
 | `rex-close-1` | I'm just circling back. (when the mark executes) |
 | `rex-close-2` | But wait, there was more! |
-| `rex-close-3` | You're overdraft! |
+| `rex-close-3` | You're overdrawn! |
 | `rex-close-4` | Pleasure doing business. |
 | `burdock-1` | The garden wakes! |
 | `burdock-2` | Rise and shine, little ones! |
@@ -72,11 +72,11 @@ A test fails if a file here doesn't match a name below, so a typo shows up in CI
 | `tilly-2` | I can fix him! |
 | `tilly-3` | He's meant to do that! |
 | `tilly-4` | Now, Bolt! |
-| `sage-1` (Jinhou) | One of me was plenty! |
-| `sage-2` (Jinhou) | Guess which! Wrong! |
-| `sage-3` (Jinhou) | Hairs to spare! |
+| `sage-1` (Jinhou) | One of me wasn't enough! |
+| `sage-2` (Jinhou) | Which one's the real me? |
+| `sage-3` (Jinhou) | Plenty more of me! |
 | `sage-4` (Jinhou) | Surrounded by greatness! |
-| `doom-1` | I. Am. Doom. (Hektor, Doom event) |
+| `doom-1` | I. Am. Doom. (Hektor, Doom event and ult) |
 
 ## Pick, win and knockout lines
 
@@ -116,7 +116,7 @@ Pick plays when you tap a champion on the home screen; knockout when a fighter i
 | `kesh-ko-2` | Seen... at last. |
 | `varro-pick-1` (Varrie) | A hundred blades, at your service. |
 | `varro-pick-2` (Varrie) | Let's see your steel. |
-| `varro-win-1` (Varrie) | Not a scratch on them. Well, on me. |
+| `varro-win-1` (Varrie) | Not a scratch on my blades! |
 | `varro-win-2` (Varrie) | Sharpest in the arena. |
 | `varro-ko-1` (Varrie) | My blades... scattered. |
 | `varro-ko-2` (Varrie) | Dulled, for now. |
@@ -158,7 +158,7 @@ Pick plays when you tap a champion on the home screen; knockout when a fighter i
 | `tilly-ko-2` | Bolt, fetch... help... |
 | `sage-pick-1` (Jinhou) | The Great Sage has arrived! |
 | `sage-pick-2` (Jinhou) | Hold my peach. |
-| `sage-win-1` (Jinhou) | I'd bow, but you should. |
+| `sage-win-1` (Jinhou) | Go on, you may bow. |
 | `sage-win-2` (Jinhou) | Not even one hair out of place. |
 | `sage-ko-1` (Jinhou) | Just a clone... |
 | `sage-ko-2` (Jinhou) | Five hundred years... again? |
