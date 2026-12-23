@@ -618,7 +618,9 @@ export class Arena3D {
       const q = Math.min(1, (clock - p.at) / PART_FLIGHT);
       const to = toWorld(V2, x, y, 0);
       M1.compose(V1.lerpVectors(p.from, to, q).setY(0.15 + 7 * 4 * q * (1 - q) * 0.7), Q1.setFromEuler(E1.set((1 - q) * 9, clock * 0.9 + x, (1 - q) * 7)), ONE);
-      const pool = this.prop(p.model, side as 0 | 1);
+      // another companion in Bolt's place leaves its own parts, where it has them (<its id>_<Bolt's part>)
+      const swap = `${this.o.fighters?.[side]?.pet?.model}_${p.model}`;
+      const pool = this.prop(model(swap) ? swap : p.model, side as 0 | 1);
       if (pool.ok) pool.take(M1, 2.4);
       if (q >= 1) {
         const glint = 0.5 + 0.5 * Math.sin(clock * 5 + x);

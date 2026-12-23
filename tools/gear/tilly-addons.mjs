@@ -1,5 +1,5 @@
-// Tilly's add-ons: three for her head (the Blueprint Hat in two versions to choose from), two for her back, a tin robot that marches beside her and a duck on wheels
-// to take Bolt's place.
+// Tilly's add-ons: three for her head, two for her back, a tin robot that marches beside her and a duck on wheels
+// to take Bolt's place (with the duck's own loose parts for Overwind).
 import * as THREE from 'three';
 import { PI, box, ball, bar, cone, band, hoop, cog, both, BRASS, BRASS_DARK, BRONZE, GOLD, STEEL, INK } from '../model-kit.mjs';
 
@@ -262,5 +262,44 @@ export function models(build) {
     key(BRONZE, bar(0.12, 0.12, 0.7, 6), [K[0], K[1] + 0.3, K[2]]);
     both((s) => key(GOLD, hoop(0.4, 0.15, 8), [K[0] + 0.45 * s, K[1] + 0.98, K[2]]));
     key(GOLD, box(0.3, 0.3, 0.26), [K[0], K[1] + 0.86, K[2]]);
+
+    // What Overwind leaves of the duck: one model for each of Bolt's loose parts (tools/web-models.mjs), named
+    // <piece id>_<Bolt's part>, lying on the floor about the origin like his.
+    const part = (name) => build(`pet_tilly_quackwork_${name}`, 'prop', 0)('Body', [0, 0, 0]);
+    // Part_Head: the duck's head on its side, bill open
+    const a = part('Part_Head');
+    a(TIN, ball(0.6), [0, 0.56, 0], [0, 0, 0], [1, 0.95, 1]);
+    a(BILL, box(0.56, 0.14, 0.62), [0, 0.5, 0.74], [-0.2, 0, 0]);
+    a(BILL, box(0.48, 0.1, 0.56), [0, 0.28, 0.66], [0.3, 0, 0]);
+    a(RED, box(0.28, 0.06, 0.4), [0, 0.34, 0.62], [0.3, 0, 0]);
+    both((s) => {
+      a('ffffff', bar(0.17, 0.17, 0.1, 8), [0.34 * s, 0.74, 0.42], [PI / 2 - 0.2, 0.5 * s, 0]);
+      a(INK, bar(0.1, 0.1, 0.1, 8), [0.36 * s, 0.74, 0.46], [PI / 2 - 0.2, 0.5 * s, 0]);
+    });
+    for (const [z, r] of [[0.2, 0.5], [0, 0], [-0.2, -0.5]]) a(TIN_DARK, box(0.12, 0.42, 0.24), [0, 1.22 - Math.abs(r) * 0.16, z], [-r, 0, 0]);
+    // Part_Leg: a red wheel lying flat, with its stub of axle
+    const b = part('Part_Leg');
+    b(RED, bar(0.62, 0.62, 0.28, 10), [0, 0.16, 0]);
+    b(TIN, bar(0.24, 0.24, 0.36, 6), [0, 0.2, 0]);
+    b(CREAM, box(1.04, 0.05, 0.16), [0, 0.32, 0]);
+    b(CREAM, box(0.16, 0.05, 1.04), [0, 0.32, 0]);
+    b(BRONZE, bar(0.09, 0.09, 0.7, 6), [0, 0.6, 0]);
+    // Part_Cog: a tin wing and a couple of tail feathers
+    const c = part('Part_Cog');
+    c(TIN_DARK, ball(0.7, 0), [0, 0.22, 0], [0, 0.3, 0], [1.3, 0.3, 0.8]);
+    c(TIN, ball(0.42, 0), [0.2, 0.36, 0.05], [0, 0.3, 0], [1.2, 0.3, 0.8]);
+    c(TIN_DARK, cone(0.3, 0.8, 4), [-0.85, 0.16, 0.5], [PI / 2, 0, 0.9], [1.1, 1, 0.45]);
+    c(TIN, cone(0.2, 0.55, 4), [-0.6, 0.14, 0.8], [PI / 2, 0, 0.4], [1.1, 1, 0.45]);
+    // Part_Spring: the brass cart it rode on, tipped up, with its pull ring
+    const d = part('Part_Spring');
+    d(BRASS_DARK, box(1.0, 0.2, 1.7), [0, 0.5, 0], [0.5, 0.2, 0]);
+    d(BRONZE, bar(0.09, 0.09, 1.4, 6), [0, 0.3, -0.42], [0, 0.2, PI / 2]);
+    d(BRONZE, hoop(0.2, 0.07, 6), [0.2, 1.0, 0.82], [0.5, 0.2, 0]);
+    d(CREAM, ball(0.36, 0), [0, 0.2, 0.5], [0, 0, 0], [1, 0.5, 1]);
+    // Part_Key: its wind-up key, standing
+    const e = part('Part_Key');
+    e(BRONZE, bar(0.12, 0.12, 0.7, 6), [0, 0.4, 0]);
+    both((s) => e(GOLD, hoop(0.4, 0.15, 8), [0.45 * s, 1.08, 0]));
+    e(GOLD, box(0.3, 0.3, 0.26), [0, 0.96, 0]);
   }
 }
