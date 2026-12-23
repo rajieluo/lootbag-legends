@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getDef, ITEM_BY_ID, RECIPES, craftCost, priceOf } from '../data';
+import { getDef, ITEM_BY_ID, RECIPES, craftCost, partsOf, priceOf } from '../data';
 import { cellCount, size } from '../game/grid';
 import { drawItem, inlineItems } from './itemView';
 import { C, H, RARITY_COLOR, W, button, hex, text } from './theme';
@@ -14,7 +14,10 @@ export interface TargetHook {
 
 /** Recipes that use `id` as a part (Roger: tap a component to plan what it builds into). */
 export function recipesUsing(id: string) {
-  return RECIPES.filter((r) => (r.a === id || r.b === id) && isItemVisible(ITEM_BY_ID[r.result])).map((r) => ({ partner: r.a === id ? r.b : r.a, result: r.result }));
+  return RECIPES.filter((r) => partsOf(r).includes(id) && isItemVisible(ITEM_BY_ID[r.result])).map((r) => {
+    const rest = partsOf(r).filter((_p, i, all) => i !== all.indexOf(id));
+    return { partner: rest[0], partner2: rest[1] as string | undefined, result: r.result };
+  });
 }
 
 /** Draws an item's real shape scaled to fit inside maxW x maxH (top-left at 0,0). */
@@ -51,7 +54,7 @@ export function resultCard(scene: Phaser.Scene, resultId: string, x: number, y: 
 }
 
 /** Does `id` have any recipe to show (made from something, or builds into something)? */
-export const hasRecipes = (id: string) => RECIPES.some((r) => r.result === id || r.a === id || r.b === id);
+export const hasRecipes = (id: string) => RECIPES.some((r) => r.result === id || partsOf(r).includes(id));
 
 /** Full-screen recipe view for `id`: what it is made from, and everything it builds into with the partner part.
  *  Basic items also list the next tier (Roger): under each blue, the purples it builds into and their partner.
@@ -129,12 +132,13 @@ function recipeBody(
     rg.fillStyle(0x2a2440, 1).fillRoundedRect(PX + 12, y, PW - 24, FROM - 10, 12);
     root.add(rg);
     let x = PX + 26;
-    [from.a, from.b].forEach((part, i) => {
+    const three = !!from.c;
+    partsOf(from).forEach((part, i) => {
       const have = owned.has(part);
-      const line = inlineItems(scene, x, y + 14, [i ? '+  ' : '', { id: part }, ` ${getDef(part).name}${have ? ' ✓' : ''}`], 17, have ? '#86efac' : hex(RARITY_COLOR[getDef(part).rarity]), { box: 46 });
+      const line = inlineItems(scene, x, y + 14, [i ? '+  ' : '', { id: part }, ` ${getDef(part).name}${have ? ' ✓' : ''}`], three ? 14 : 17, have ? '#86efac' : hex(RARITY_COLOR[getDef(part).rarity]), { box: 46 });
       root.add(line);
       tap(x + (i ? 28 : 0), y, line.getData('w') - (i ? 28 : 0) + 8, FROM - 10, part);
-      x += line.getData('w') + 18;
+      x += line.getData('w') + (three ? 8 : 18);
     });
     y += FROM;
   }
@@ -156,7 +160,8 @@ function recipeBody(
     root.add(text(scene, tx, y + 8, `${res.name} ›`, 20, hex(RARITY_COLOR[res.rarity]), { fontStyle: 'bold' }));
     root.add(text(scene, PX + PW - 24, y + 11, cellsLabel(u.result), 14, '#fde68a').setOrigin(1, 0));
     root.add(text(scene, PX + PW - 24, y + 34, `🔨 ${craftCost(u.result)} · built 🪙 ${priceOf(u.result)}`, 14, '#86efac').setOrigin(1, 0));
-    const pl = inlineItems(scene, tx, y + 30, ['+ ', { id: part.id }, ` ${part.name}${owned.has(u.partner) ? ' ✓' : ''}`], 16, owned.has(u.partner) ? '#86efac' : '#e7e2f7');
+    const p2 = u.partner2 ? ['  + ', { id: u.partner2 }, ` ${getDef(u.partner2).name}${owned.has(u.partner2) ? ' ✓' : ''}`] : [];
+    const pl = inlineItems(scene, tx, y + 30, ['+ ', { id: part.id }, ` ${part.name}${owned.has(u.partner) ? ' ✓' : ''}`, ...p2], u.partner2 ? 14 : 16, owned.has(u.partner) ? '#86efac' : '#e7e2f7');
     root.add(pl);
     root.add(text(scene, tx, y + 58, res.desc, 13, '#a59fc0', { wordWrap: { width: PX + PW - 24 - tx }, maxLines: 2 }));
     // Whole row opens the result; the partner line opens the partner.
@@ -174,7 +179,7 @@ function recipeBody(
         const top = getDef(n.result);
         const have = owned.has(n.partner);
         const ly = sy + SUB_HEAD + j * SUB;
-        const line = inlineItems(scene, sx + 12, ly + 2, ['+ ', { id: n.partner }, ` ${getDef(n.partner).name}${have ? ' ✓' : ''}`], 15, have ? '#86efac' : '#e7e2f7', { box: 30 });
+        const line = inlineItems(scene, sx + 12, ly + 2, ['+ ', { id: n.partner }, ` ${getDef(n.partner).name}${have ? ' ✓' : ''}`, ...(n.partner2 ? [' + ', { id: n.partner2 }] : [])], 15, have ? '#86efac' : '#e7e2f7', { box: 30 });
         root.add(line);
         const arrowX = sx + 12 + line.getData('w');
         const rl = inlineItems(scene, arrowX, ly + 2, ['  →  ', { id: n.result }], 15, '#e7e2f7', { box: 30 });

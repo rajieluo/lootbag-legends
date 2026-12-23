@@ -43,6 +43,24 @@ export interface ItemDef {
   champion?: string;
   /** Kept only so old saves and ghosts still load: never offered in shops, bot builds or the Item index (old Mountainheart, Dec 7). */
   retired?: boolean;
+  /** Season this item joins the pool in (data/seasons.ts). Before that season is active it is flagged retired. */
+  season?: number;
+  /**
+   * Wound (anti-heal): the wounded fighter heals `pct` less from every source for `duration` s. Wounds don't stack: the strongest applies.
+   * `on` says what applies it: 'damage' = any damage you deal, 'auto' = your basic attacks, 'skill' = your skills and ultimate,
+   * 'struck' = whoever damages you gets wounded.
+   */
+  wound?: { pct: number; on: 'damage' | 'auto' | 'skill' | 'struck'; duration: number };
+  /** Stuns, roots, taunts and slows on you last this much shorter (0.2 = 20%). Unique: highest applies. */
+  tenacity?: number;
+  /** Enemy crits against you deal this much less (0.25 = 25% less, never under a normal hit). Unique: highest applies. */
+  critResist?: number;
+  /** Each basic attack that lands gives this much mana. */
+  manaOnHit?: number;
+  /** After casting a skill, the next basic attack deals base + ad x AD more, at most once per cooldown. Unique: strongest applies. */
+  spellstrike?: { base: number; ad: number; cooldown: number };
+  /** Once per battle at this HP share: gain a shield. */
+  lowHpShield?: { threshold: number; amount: number };
   // ---- combat behaviour (all optional, read by the sim) ----
   /** Stats this item gives your champion. */
   stats?: Stats;

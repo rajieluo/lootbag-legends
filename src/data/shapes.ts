@@ -4,6 +4,8 @@
  * so the price/space balance rule still holds. Roger wants a good chunk of items to stay rectangles,
  * so only some signature Epics are listed; everything else is a plain w x h rectangle.
  */
+import { SEASON_SHAPES, SEASON_SHAPE_CELLS } from './seasonItems';
+
 export const SHAPES: Record<string, string[]> = {
   // 8 cells (were 2x4)
   boundless_edge: ['####..', '..####'], // long blade: two 4-cell rows offset by two (Roger)
@@ -35,7 +37,8 @@ export const SHAPES: Record<string, string[]> = {
   zephyr_charm: ['#.', '#.', '##'], // sabre up, swept guard
   // 5 cells (was 2x3; Roger Nov 30: T shape, stats nerfed a little)
   war_hammer: ['###', '.#.', '.#.'], // T: hammer head on a haft
-
+  // Season items (data/seasonItems.ts)
+  ...SEASON_SHAPES,
 };
 
 /** Shaped items whose cell count differs from their w x h rectangle, and their real cell count. */
@@ -45,4 +48,5 @@ export const SHAPE_CELLS_CHANGED: Record<string, number> = {
   mountainheart_v2: 8, // 3x3 heart minus a corner
   hunters_recurve: 5, // C shape
   leech_blade: 4, zephyr_charm: 4, // L shapes
+  ...SEASON_SHAPE_CELLS,
 };

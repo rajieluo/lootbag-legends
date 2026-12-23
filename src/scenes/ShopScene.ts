@@ -1,6 +1,6 @@
 import { bakedTexture, freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES, partsOf } from '../data';
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
@@ -697,15 +697,20 @@ export class ShopScene extends Phaser.Scene {
       const slot = this.benchSlotAt(p);
       const item = slot === null ? undefined : this.run.bench[slot];
       if (!item || item.uid === exclude) return null;
-      const result = recipeFor(defId, item.defId);
+      const result = recipeFor(defId, item.defId, this.othersFor(exclude, item.uid));
       return result ? { item, result, slot: slot! } : null;
     }
     const cx = Math.floor((p.x - BX) / CELL);
     const cy = Math.floor((p.y - BY) / CELL);
     const item = this.run.board.items.find((i) => i.uid !== exclude && cellsOf(i).some(([x, y]) => x === cx && y === cy));
     if (!item) return null;
-    const result = recipeFor(defId, item.defId);
+    const result = recipeFor(defId, item.defId, this.othersFor(exclude, item.uid));
     return result ? { item, result } : null;
+  }
+
+  /** Ids of everything owned besides the dragged item and the one under it: a three-part recipe needs its third part there. */
+  private othersFor(dragged: number | undefined, under: number): string[] {
+    return [...this.run.bench, ...this.run.board.items].filter((i) => i.uid !== dragged && i.uid !== under).map((i) => i.defId);
   }
 
   /** Storage slot index under the pointer, if any. */
@@ -835,7 +840,7 @@ export class ShopScene extends Phaser.Scene {
     let shown = 0;
     for (const u of uses) {
       const part = getDef(u.partner);
-      const pt = inlineItems(this, x, y + hgt / 2 - 17, ['+', { id: part.id }], 18, owned.has(u.partner) ? '#86efac' : '#f3efe0', { box: 34 });
+      const pt = inlineItems(this, x, y + hgt / 2 - 17, ['+', { id: part.id }, ...(u.partner2 ? ['+', { id: u.partner2 }] : [])], 18, owned.has(u.partner) ? '#86efac' : '#f3efe0', { box: 34 });
       const shape = drawShapeFit(this, u.result, 54, hgt - 4, 16);
       const need = pt.getData('w') + 4 + shape.getData('pw') + 14;
       if (x + need > right - (shown < uses.length - 1 ? moreW : 0)) {
@@ -1000,9 +1005,9 @@ function recipeInfo(id: string): string | null {
   if (made) {
     const craft = craftCost(id)!;
     const save = priceOf(id) - craft;
-    return `✨ Made from ${name(made.a)} + ${name(made.b)}: parts 🪙 ${craft}` + (save > 0 ? `, so crafting it saves 🪙 ${save}` : '');
+    return `✨ Made from ${partsOf(made).map(name).join(' + ')}: parts 🪙 ${craft}` + (save > 0 ? `, so crafting it saves 🪙 ${save}` : '');
   }
-  const uses = RECIPES.filter((r) => r.a === id || r.b === id).map((r) => `+ ${name(r.a === id ? r.b : r.a)} → ${name(r.result)}`);
+  const uses = RECIPES.filter((r) => partsOf(r).includes(id)).map((r) => `+ ${partsOf(r).filter((_p, i, all) => i !== all.indexOf(id)).map(name).join(' + ')} → ${name(r.result)}`);
   if (!uses.length) return null;
   return uses.length > 2 ? `✨ Builds into ${uses.map((u) => u.split('→ ')[1]).join(', ')} (📖 for parts)` : `✨ ${uses.join('  ·  ')}`;
 }

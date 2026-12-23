@@ -1,4 +1,4 @@
-import { ITEM_BY_ID, RECIPES } from './items';
+import { ITEM_BY_ID, ALL_RECIPES, RECIPES } from './items';
 import { BAG_BY_ID } from './bags';
 import type { BagDef, ItemDef } from './types';
 import { PRICE } from './types';
@@ -25,8 +25,8 @@ const craftMemo = new Map<string, number | null>();
 /** Gold to get this item by buying its parts and combining them (cheapest way for each part), or null if it has no recipe. */
 export function craftCost(id: string): number | null {
   if (craftMemo.has(id)) return craftMemo.get(id)!;
-  const r = RECIPES.find((x) => x.result === id);
-  const v = r ? cheapest(r.a) + cheapest(r.b) : null;
+  const r = RECIPES.find((x) => x.result === id) ?? ALL_RECIPES.find((x) => x.result === id);
+  const v = r ? cheapest(r.a) + cheapest(r.b) + (r.c ? cheapest(r.c) : 0) : null;
   craftMemo.set(id, v);
   return v;
 }
@@ -81,3 +81,5 @@ export const isConsumable = (id: string): boolean => {
   return !!d && d.tags.some((t) => t === 'Potion' || t === 'Food');
 };
 export * from './release';
+export * from './itemSeasons';
+export * from './seasonItems';

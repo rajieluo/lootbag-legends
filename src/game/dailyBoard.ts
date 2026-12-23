@@ -33,7 +33,7 @@ export function rankEntries(entries: DailyEntry[]): DailyEntry[] {
 /** Combines it takes to build an item from basic parts (0 for a basic part). */
 const combinesIn = (id: string): number => {
   const r = RECIPES.find((x) => x.result === id);
-  return r ? 1 + combinesIn(r.a) + combinesIn(r.b) : 0;
+  return r ? 1 + combinesIn(r.a) + combinesIn(r.b) + (r.c ? combinesIn(r.c) : 0) : 0;
 };
 
 /**

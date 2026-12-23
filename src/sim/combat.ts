@@ -343,6 +343,23 @@ interface FighterRt extends FighterStats {
   burnAcc: { amount: number; blocked: number };
   execute: { threshold: number; bonus: number } | null;
   revive: ItemRt | null;
+  /** Wound sources this fighter carries, by what applies them (strongest of each): share of healing cut and for how long. */
+  woundOn: Record<'damage' | 'auto' | 'skill' | 'struck', { pct: number; duration: number } | null>;
+  /** Wound on this fighter: it heals woundPct less until woundUntil. */
+  woundPct: number;
+  woundUntil: number;
+  /** Stuns, roots, taunts and slows on this fighter last this much shorter. */
+  tenacity: number;
+  /** Enemy crits deal this much less to this fighter. */
+  critResist: number;
+  /** Mana gained per basic attack landed. */
+  manaOnHit: number;
+  /** Spellstring Bow: a skill cast arms the next basic attack. */
+  spellstrike: { base: number; ad: number; cooldown: number } | null;
+  spellstrikeReady: boolean;
+  spellstrikeAt: number;
+  /** Once per battle: a shield at low HP (Magebane Edge). */
+  lowHpShield: ItemRt | null;
   stasis: ItemRt | null;
   stasisUntil: number;
   /** Invulnerable from an item (stasis), not from Kesh's Veil. Fizzwick's traps still hit a Veiled enemy (Roger). */
@@ -643,6 +660,18 @@ function buildFighter(f: FighterInput): FighterRt {
     burnAcc: { amount: 0, blocked: 0 },
     execute: items.map((i) => i.def.executeMagic).filter((e) => e).sort((a, b) => b!.bonus - a!.bonus)[0] ?? null,
     revive: items.find((i) => i.def.revive) ?? null,
+    woundOn: Object.fromEntries((['damage', 'auto', 'skill', 'struck'] as const).map((on) => [
+      on, items.map((i) => i.def.wound).filter((w) => w?.on === on).sort((a, b) => b!.pct - a!.pct)[0] ?? null,
+    ])) as FighterRt['woundOn'],
+    woundPct: 0,
+    woundUntil: -1,
+    tenacity: Math.min(0.8, Math.max(0, ...items.map((i) => i.def.tenacity ?? 0))),
+    critResist: Math.max(0, ...items.map((i) => i.def.critResist ?? 0)),
+    manaOnHit: items.reduce((a, i) => a + (i.def.manaOnHit ?? 0), 0),
+    spellstrike: items.map((i) => i.def.spellstrike).filter((s) => !!s).sort((x, y) => y!.base + y!.ad * 100 - (x!.base + x!.ad * 100))[0] ?? null,
+    spellstrikeReady: false,
+    spellstrikeAt: -Infinity,
+    lowHpShield: items.find((i) => i.def.lowHpShield) ?? null,
     stasis: items.find((i) => i.def.stasis) ?? null,
     stasisUntil: -1,
     itemStasisUntil: -1,
@@ -806,6 +835,24 @@ export function openHeading(f: { x: number; y: number; radius: number }, ux: num
 export function simulate(a: FighterInput, b: FighterInput, seed: number, startRule: StartRule = START_RULE): BattleResult {
   const rng = new Rng(seed);
   const F: [FighterRt, FighterRt] = [buildFighter(a), buildFighter(b)];
+  // Crit defense (Dullward Aegis): the enemy's crits deal less, never under a normal hit.
+  for (const side of [0, 1] as const) {
+    const cut = F[1 - side].critResist;
+    if (cut > 0) {
+      F[side].critMult = Math.max(1, F[side].critMult * (1 - cut));
+      F[side].skillCritMult = Math.max(1, F[side].skillCritMult * (1 - cut));
+    }
+  }
+  /** The fight clock, for helpers that aren't handed the time (heal). */
+  let now = 0;
+  /** Crowd control on `f` (stun, root, taunt, slow) lasts shorter with Twinward Guard / Paragon Bulwark. */
+  const ccFor = (f: FighterRt, duration: number) => duration * (1 - f.tenacity);
+  /** Wound `f` (anti-heal): the strongest Wound applies, and a fresh one refreshes the timer. */
+  const woundFoe = (f: FighterRt, w: { pct: number; duration: number } | null, t: number) => {
+    if (!w) return;
+    f.woundPct = t <= f.woundUntil ? Math.max(f.woundPct, w.pct) : w.pct;
+    f.woundUntil = Math.max(f.woundUntil, t + w.duration);
+  };
   const events: BattleEvent[] = [];
   // Start in opposite corners (side 0 bottom-left, side 1 top-right), heading off at a random angle outside
   // the banned zones for melee and ranged (startAngle).
@@ -871,7 +918,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       own.snareQ = true;
       own.freeSkill = 0; // and costs no mana, so it is never stuck waiting
       events.push({ t, kind: 'reset', side: k.side, slot: 0 });
-      foe.rootUntil = Math.max(foe.rootUntil, t + root);
+      foe.rootUntil = Math.max(foe.rootUntil, t + ccFor(foe, root));
       foe.vx *= 0.001;
       foe.vy *= 0.001;
       traps = traps.filter((q) => q !== k);
@@ -1856,11 +1903,18 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     me.taken.enemy += landed;
     them.dealt[src] += landed;
     them.dealt[magic ? 'magic' : 'physical'] += landed;
+    // Wound (anti-heal): from the attacker's items, by what kind of hit this was; and Briarwound Plate wounds whoever hurts its owner.
+    if (src !== 'thorns' && landed > 0) {
+      woundFoe(f, attacker.woundOn.damage, t);
+      woundFoe(f, src === 'auto' ? attacker.woundOn.auto : attacker.woundOn.skill, t);
+      woundFoe(attacker, f.woundOn.struck, t);
+    }
     return { dealt: landed, hpLost, blocked: amount - landed };
   };
 
   const heal = (f: FighterRt, amount: number, src: 'regen' | 'lifesteal' | 'abilities' | 'items') => {
     const before = f.hp;
+    if (now <= f.woundUntil) amount *= 1 - f.woundPct; // Wounded: every heal is cut
     f.hp = Math.min(f.maxHp, f.hp + amount);
     totals[F.indexOf(f)].healed[src] += f.hp - before;
     return f.hp - before;
@@ -1893,6 +1947,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       f.stasisUntil = t + d;
       f.itemStasisUntil = t + d;
       events.push({ t, kind: 'stasis', side, uid: f.stasis.p.uid, duration: d });
+    }
+    if (f.lowHpShield && !f.lowHpShield.used && f.hp > 0 && f.hp <= f.maxHp * f.lowHpShield.def.lowHpShield!.threshold) {
+      f.lowHpShield.used = true;
+      const amount = f.lowHpShield.def.lowHpShield!.amount;
+      addShield(f, amount);
+      events.push({ t, kind: 'shield', side, uid: f.lowHpShield.p.uid, amount });
     }
     if (f.revive && !f.revive.used && f.hp <= 0) {
       f.revive.used = true;
@@ -1968,9 +2028,16 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       f.crushingAt = t;
     }
     if (f.nthHit && f.autosLanded % f.nthHit.every === 0) bonus += f.nthHit.base + f.nthHit.ad * f.ad;
+    if (f.spellstrike && f.spellstrikeReady) {
+      bonus += f.spellstrike.base + f.spellstrike.ad * f.ad;
+      f.spellstrikeReady = false;
+      f.spellstrikeAt = t;
+    }
     dmg = Math.round(dmg + bonus);
     const { blocked, dealt } = takeDamage(foe, dmg, t, magic);
     events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic });
+    // Warchanter's Glaive: basic attacks that land give mana.
+    if (f.manaOnHit > 0) f.mana = Math.min(f.champ.mana.max, f.mana + f.manaOnHit);
     // Runic Snare: the next basic attack after the enemy is caught adds a skill hit (Roger: skill damage, AP ratio, Doom Mark applies).
     if (f.fieldShot && foe.hp > 0) {
       const fs = f.fieldShot;
@@ -2097,8 +2164,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       addSpore(f, foe, pl, t, pl.plant.spore?.max ?? 1);
     } else if (a.kind === 'root') {
       if (t > foe.stasisUntil && foe.hp > 0) {
-        foe.rootUntil = Math.max(foe.rootUntil, t + a.duration);
-        events.push({ t, kind: 'snare', side, duration: a.duration });
+        foe.rootUntil = Math.max(foe.rootUntil, t + ccFor(foe, a.duration));
+        events.push({ t, kind: 'snare', side, duration: round1(ccFor(foe, a.duration)) });
       }
     } else if (a.kind === 'beam') {
       if (foe.hp <= 0) return;
@@ -2316,6 +2383,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const foe = F[foeSide];
     if (!drop) events.push({ t, kind: 'cast', side, skill: sk.name, slot, ...(f.champ.dragonSkills?.includes(sk) ? { dragon: true } : {}) });
     if (!drop) f.pitchReady = true;
+    // Spellstring Bow: a skill arms the next basic attack.
+    if (!drop && f.spellstrike && t - f.spellstrikeAt >= f.spellstrike.cooldown - 1e-9) f.spellstrikeReady = true;
     // Damage is worked out when cast; it applies when the skill lands.
     let dmg = 0;
     if (sk.damage) {
@@ -2353,7 +2422,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       const per = Math.round((dmg / lc.ticks) * 10) / 10;
       f.leech = { until: t + dur, next: t + every, every, per, heal: lc.heal, pull: lc.pull, name: sk.name, magic: !!sk.damage?.magic };
       foe.moveSlowPct = Math.max(t <= foe.moveSlowUntil ? foe.moveSlowPct : 0, lc.slow);
-      foe.moveSlowUntil = Math.max(foe.moveSlowUntil, t + dur);
+      foe.moveSlowUntil = Math.max(foe.moveSlowUntil, t + ccFor(foe, dur));
       events.push({ t, kind: 'leech', side, duration: round1(dur) });
       if (f.burn) { foe.burnUntil = t + f.burn.duration; foe.burnPct = f.burn.pctMaxHp; }
       return;
@@ -2432,7 +2501,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       }
       if (sk.moveSlow && t > guardUntil) {
         foe.moveSlowPct = Math.max(t <= foe.moveSlowUntil ? foe.moveSlowPct : 0, sk.moveSlow.pct);
-        foe.moveSlowUntil = t + sk.moveSlow.duration;
+        foe.moveSlowUntil = t + ccFor(foe, sk.moveSlow.duration);
       }
       // Tar stacks (Roger): each puddle the enemy steps in adds its bonus until a mine hit uses them all up.
       if (sk.mineAmp) foe.mineAmp += sk.mineAmp;
@@ -2443,7 +2512,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       }
       if (sk.slow) {
         foe.slowPct = Math.max(foe.slowPct, sk.slow.pct);
-        foe.slowUntil = t + sk.slow.duration;
+        foe.slowUntil = t + ccFor(foe, sk.slow.duration);
         events.push({ t, kind: 'slow', side, duration: sk.slow.duration });
       }
       // Scorch (Searra): the skill sets the ground around the enemy on fire, and it burns while it stands there.
@@ -2661,6 +2730,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
 
   /** Stun `foe`; while it is taunted the stun waits and applies in full when the taunt ends. */
   const stunFoe = (foe: FighterRt, duration: number, t: number) => {
+    duration = ccFor(foe, duration);
     if (t < foe.tauntUntil - 1e-9) foe.pendingStun += duration;
     else foe.stunUntil = Math.max(foe.stunUntil, t + duration);
   };
@@ -2744,6 +2814,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
   let winner: Side | null = null;
   while (t < MAX_TIME - 1e-9 && winner === null) {
     t = round1(t + TICK);
+    now = t;
     for (const k of rocks.filter((r) => t >= r.until - 1e-9)) removeRock(k, t, false);
     for (const c of clones.filter((k) => t >= k.until - 1e-9)) removeClone(c, t, false);
     if (clones.length) popClonesOnCasts(t);
@@ -3093,8 +3164,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
               foe.pendingStun += foe.stunUntil - t;
               foe.stunUntil = t;
             }
-            foe.tauntUntil = Math.max(foe.tauntUntil, t + ult.taunt);
-            events.push({ t, kind: 'taunt', side, duration: ult.taunt });
+            foe.tauntUntil = Math.max(foe.tauntUntil, t + ccFor(foe, ult.taunt));
+            events.push({ t, kind: 'taunt', side, duration: ccFor(foe, ult.taunt) });
           }
           f.ultThorns = Math.round(ult.thorns.base + ult.thorns.armor * f.armor);
           f.ultThornsUntil = t + ult.thorns.duration;
