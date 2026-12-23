@@ -504,7 +504,7 @@ export class OutfitsScene extends Phaser.Scene {
     this.head.setBalance(this.state.stardust);
     const { root, y0 } = this.openOverlay(640);
     const tier = BAG_TIERS[res.tier];
-    const kind = isGear(def) ? (def.type === 'skin' ? tier.label : GEAR_LABEL[def.type]) : EFFECT_LABEL[def.type];
+    const kind = isGear(def) ? (def.type !== 'skin' ? GEAR_LABEL[def.type] : def.kit ? 'Costume skin' : 'Skin') : EFFECT_LABEL[def.type];
     root.add(text(this, W / 2, y0 + 44, res.dup ? 'DUPLICATE' : def.type === 'skin' ? 'NEW SKIN!' : `NEW ${kind.toUpperCase()}!`, 34, res.dup ? INK.dim : INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
     root.add(glow(this, W / 2, y0 + 250, 170, tier.color, 0.5));
     if (!isGear(def)) {
