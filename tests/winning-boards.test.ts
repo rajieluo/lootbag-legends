@@ -6,8 +6,11 @@ import { isReleased } from '../src/data/release';
 
 // If one of these fails after an item change, rerun scripts/winning-boards.ts to pick boards that still work.
 describe('winning boards in the build guide', () => {
-  it('every released champion has at least one', () => {
-    for (const id of Object.keys(CHAMPIONS).filter(isReleased)) expect(WINNING_BOARDS[id]?.length, id).toBeGreaterThan(0);
+  it('every released champion has one to three', () => {
+    for (const id of Object.keys(CHAMPIONS).filter(isReleased)) {
+      expect(WINNING_BOARDS[id]?.length, id).toBeGreaterThan(0);
+      expect(WINNING_BOARDS[id].length, id).toBeLessThanOrEqual(3);
+    }
   });
 
   it('are boards a player can still build today', () => {
