@@ -712,7 +712,7 @@ export const SAGE: ChampionDef = {
     },
   ],
   ult: { kind: 'hairs', name: 'Thousand Hairs', icon: '🌀', charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 6, damage: { base: 4, ad: 0.4 } },
-  starter: ['wooden_sword', 'warded_bracer'],
+  starter: ['wooden_sword', 'null_mantle'],
 };
 
 export const CHAMPIONS: Record<string, ChampionDef> = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
