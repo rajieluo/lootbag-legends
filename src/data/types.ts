@@ -57,6 +57,8 @@ export interface ItemDef {
   critResist?: number;
   /** Each basic attack that lands gives this much mana. */
   manaOnHit?: number;
+  /** After casting a skill, the next basic attack deals base + ad x AD more, at most once per cooldown. Unique: strongest applies. */
+  spellstrike?: { base: number; ad: number; cooldown: number };
   /** Once per battle at this HP share: gain a shield. */
   lowHpShield?: { threshold: number; amount: number };
   // ---- combat behaviour (all optional, read by the sim) ----

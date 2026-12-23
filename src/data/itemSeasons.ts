@@ -36,12 +36,14 @@ export const ITEM_SEASONS: ItemSeasonDef[] = [
       'warlords_gauntlet', 'platesplitter_saber', 'voidward_shroud',
       // penetration purples kept apart from the Wound line (Roger, Dec 14)
       'keenstring_shortbow', 'voidscript_grimoire',
+      // tome + bow blue (Roger, Dec 23)
+      'spellstring_bow',
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
     // a purple still builds at least two while this season is on, leaning on Big Staff routes (5 -> 3); H.A. Sword
     // keeps 3 (Roger). It is 8 out for 13 in, so Season 1 grows the pool by 5 unless Roger picks more to rotate out.
     itemsOut: [
-      'stillstone_hourglass', 'wardveil_scepter', 'sorrowveil', 'echoing_lantern',
+      'stillstone_hourglass', 'wardveil_scepter', 'sorrowveil', // Echoing Lantern stays: it now builds from Spellstring Bow (Roger, Dec 23)
       'titans_girdle', 'bramble_mail', 'specter_waltz',
       'galeshot_longbow', // Leviathan Slayer (H.A. Sword + Hunter's Recurve)
       // Crimson Drinker stays in (Roger, Dec 14): H.A. Sword keeps 3 routes.

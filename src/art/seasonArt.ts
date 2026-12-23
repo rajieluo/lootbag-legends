@@ -54,6 +54,13 @@ export const SEASON_ART: Record<string, string> = {
     poly([50, 8, 50, 292, 28, 240, 18, 110], '#2a1650', NS) + poly([50, 8, 82, 96, 50, 130], voidL, NS) +
     line('M50 130 L70 250 M50 130 L18 110 M50 130 V292', '#c4b5fd', 2.5) + spark(66, 60, 10, '#e9d5ff') + spark(30, 200, 7, '#c4b5fd'),
 
+  spellstring_bow: // Rare 1x3, attack speed + mana + empowered attack after a skill (Primer Tome + Hornbow): a slim bow with a glowing rune string and a page charm
+    line('M72 30 V270', rune, 5) + line('M72 30 V270', 'rgba(255,255,255,0.6)', 2) +
+    rod('M74 28 Q6 150 74 272', wood, 16) + path('M64 44 Q22 150 64 256', 'none', `stroke="${HI}" stroke-width="5"`) +
+    rect(20, 128, 26, 44, voidP, 8) + rect(20, 140, 26, 6, gold, 0, NS) + rect(20, 156, 26, 6, gold, 0, NS) +
+    circ(74, 28, 9, gold) + circ(74, 272, 9, gold) +
+    poly([72, 132, 86, 150, 72, 168, 58, 150], rune, 'stroke-width="3"') + spark(84, 70, 9, '#e0f2fe') + spark(80, 226, 7, '#e0f2fe'),
+
   gravetoll_cleaver: // Epic ['###','.##','.#.','.#.'], AD + attack speed + HP + Wound (Withering Charm + Twinblades): a heavy cleaver with a hooked beak behind the head, haft down its back
     path('M130 18 H52 Q16 20 12 54 Q44 58 78 84 L130 100Z', steelD) + path('M124 30 H56 Q34 32 28 46', 'none', `stroke="${HI}" stroke-width="7"`) +
     '<g transform="translate(100 0)">' +

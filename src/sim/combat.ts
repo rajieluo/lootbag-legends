@@ -354,6 +354,10 @@ interface FighterRt extends FighterStats {
   critResist: number;
   /** Mana gained per basic attack landed. */
   manaOnHit: number;
+  /** Spellstring Bow: a skill cast arms the next basic attack. */
+  spellstrike: { base: number; ad: number; cooldown: number } | null;
+  spellstrikeReady: boolean;
+  spellstrikeAt: number;
   /** Once per battle: a shield at low HP (Magebane Edge). */
   lowHpShield: ItemRt | null;
   stasis: ItemRt | null;
@@ -664,6 +668,9 @@ function buildFighter(f: FighterInput): FighterRt {
     tenacity: Math.min(0.8, Math.max(0, ...items.map((i) => i.def.tenacity ?? 0))),
     critResist: Math.max(0, ...items.map((i) => i.def.critResist ?? 0)),
     manaOnHit: items.reduce((a, i) => a + (i.def.manaOnHit ?? 0), 0),
+    spellstrike: items.map((i) => i.def.spellstrike).filter((s) => !!s).sort((x, y) => y!.base + y!.ad * 100 - (x!.base + x!.ad * 100))[0] ?? null,
+    spellstrikeReady: false,
+    spellstrikeAt: -Infinity,
     lowHpShield: items.find((i) => i.def.lowHpShield) ?? null,
     stasis: items.find((i) => i.def.stasis) ?? null,
     stasisUntil: -1,
@@ -2021,6 +2028,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       f.crushingAt = t;
     }
     if (f.nthHit && f.autosLanded % f.nthHit.every === 0) bonus += f.nthHit.base + f.nthHit.ad * f.ad;
+    if (f.spellstrike && f.spellstrikeReady) {
+      bonus += f.spellstrike.base + f.spellstrike.ad * f.ad;
+      f.spellstrikeReady = false;
+      f.spellstrikeAt = t;
+    }
     dmg = Math.round(dmg + bonus);
     const { blocked, dealt } = takeDamage(foe, dmg, t, magic);
     events.push({ t, kind: 'hit', side, uid: -1, amount: dmg, blocked, crit, magic });
@@ -2371,6 +2383,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const foe = F[foeSide];
     if (!drop) events.push({ t, kind: 'cast', side, skill: sk.name, slot, ...(f.champ.dragonSkills?.includes(sk) ? { dragon: true } : {}) });
     if (!drop) f.pitchReady = true;
+    // Spellstring Bow: a skill arms the next basic attack.
+    if (!drop && f.spellstrike && t - f.spellstrikeAt >= f.spellstrike.cooldown - 1e-9) f.spellstrikeReady = true;
     // Damage is worked out when cast; it applies when the skill lands.
     let dmg = 0;
     if (sk.damage) {

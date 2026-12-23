@@ -18,6 +18,8 @@ export const SEASON_ITEMS: ItemDef[] = [
     desc: '+10 AD. Ignore 12% armor. Unique.', stats: { ad: 10 }, armorPen: 0.12 },
   { kind: 'item', id: 'voidglass_shard', name: 'Voidglass Shard', rarity: 'Rare', w: 1, h: 3, tags: ['Gem', 'Magic'], icon: '🔮', season: 1,
     desc: '+16 AP. Ignore 12% MR.', stats: { ap: 16 }, magicPen: 0.12 },
+  { kind: 'item', id: 'spellstring_bow', name: 'Spellstring Bow', rarity: 'Rare', w: 1, h: 3, tags: ['Weapon', 'Magic'], icon: '🏹', season: 1,
+    desc: '+10% attack speed. +10 start mana. +2 mana regen. After a skill, your next autoattack deals 10 + 40% AD more. Unique.', stats: { as: 0.1, mana: 10, manaRegen: 2 }, spellstrike: { base: 10, ad: 0.4, cooldown: 1.5 } },
   // ---- Season 1 purples (blue + blue) ----
   { kind: 'item', id: 'gravetoll_cleaver', name: 'Gravetoll Cleaver', rarity: 'Epic', w: 3, h: 4, tags: ['Weapon'], icon: '🪓', season: 1,
     desc: '+24 AD. +30% attack speed. +45 HP. Autoattacks Wound: enemy heals 40% less for 3s. Unique.', stats: { ad: 24, as: 0.3, hp: 45 }, wound: { pct: 0.4, on: 'auto', duration: WOUND_S } },
@@ -87,6 +89,9 @@ export const SEASON_RECIPES: { a: string; b: string; result: string }[] = [
   // Wound and penetration never share a recipe (Roger, Dec 14)
   { a: 'honed_shortsword', b: 'hunters_recurve', result: 'keenstring_shortbow' },
   { a: 'voidglass_shard', b: 'runic_codex', result: 'voidscript_grimoire' },
+  // Spellstring Bow (Roger, Dec 23). In Season 1 Echoing Lantern builds from it instead of Runic Codex.
+  { a: 'primer_tome', b: 'recurve_bow', result: 'spellstring_bow' },
+  { a: 'spellstring_bow', b: 'wraith_cowl', result: 'echoing_lantern' },
   // Season 2
   { a: 'wooden_sword', b: 'null_mantle', result: 'spellbreaker_shortblade' },
   { a: 'primer_tome', b: 'quill_dagger', result: 'battle_hymnal' },

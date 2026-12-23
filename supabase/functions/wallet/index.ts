@@ -1504,6 +1504,20 @@ var SEASON_ITEMS = [
     stats: { ap: 16 },
     magicPen: 0.12
   },
+  {
+    kind: "item",
+    id: "spellstring_bow",
+    name: "Spellstring Bow",
+    rarity: "Rare",
+    w: 1,
+    h: 3,
+    tags: ["Weapon", "Magic"],
+    icon: "\u{1F3F9}",
+    season: 1,
+    desc: "+10% attack speed. +10 start mana. +2 mana regen. After a skill, your next autoattack deals 10 + 40% AD more. Unique.",
+    stats: { as: 0.1, mana: 10, manaRegen: 2 },
+    spellstrike: { base: 10, ad: 0.4, cooldown: 1.5 }
+  },
   // ---- Season 1 purples (blue + blue) ----
   {
     kind: "item",
@@ -1757,6 +1771,9 @@ var SEASON_RECIPES = [
   // Wound and penetration never share a recipe (Roger, Dec 14)
   { a: "honed_shortsword", b: "hunters_recurve", result: "keenstring_shortbow" },
   { a: "voidglass_shard", b: "runic_codex", result: "voidscript_grimoire" },
+  // Spellstring Bow (Roger, Dec 23). In Season 1 Echoing Lantern builds from it instead of Runic Codex.
+  { a: "primer_tome", b: "recurve_bow", result: "spellstring_bow" },
+  { a: "spellstring_bow", b: "wraith_cowl", result: "echoing_lantern" },
   // Season 2
   { a: "wooden_sword", b: "null_mantle", result: "spellbreaker_shortblade" },
   { a: "primer_tome", b: "quill_dagger", result: "battle_hymnal" },
@@ -1787,7 +1804,9 @@ var ITEM_SEASONS = [
       "voidward_shroud",
       // penetration purples kept apart from the Wound line (Roger, Dec 14)
       "keenstring_shortbow",
-      "voidscript_grimoire"
+      "voidscript_grimoire",
+      // tome + bow blue (Roger, Dec 23)
+      "spellstring_bow"
     ],
     // Draft, to be checked against pick and win rates before the season ships. Picked so that every blue that builds
     // a purple still builds at least two while this season is on, leaning on Big Staff routes (5 -> 3); H.A. Sword
@@ -1796,7 +1815,7 @@ var ITEM_SEASONS = [
       "stillstone_hourglass",
       "wardveil_scepter",
       "sorrowveil",
-      "echoing_lantern",
+      // Echoing Lantern stays: it now builds from Spellstring Bow (Roger, Dec 23)
       "titans_girdle",
       "bramble_mail",
       "specter_waltz",
@@ -2830,7 +2849,8 @@ var BASE_RECIPES = [
 var ITEMS = [...BASE_ITEMS, ...SEASON_ITEMS].map((i) => !i.retired && (!seasonReached(i.season) || isVaulted(i.id)) ? { ...i, retired: true } : i);
 var ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 var ALL_RECIPES = [...BASE_RECIPES, ...SEASON_RECIPES];
-var RECIPES = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+var WORKING = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+var RECIPES = WORKING.filter((r, i) => !WORKING.some((x, j) => j > i && x.result === r.result));
 
 // src/data/bags.ts
 var BAGS2 = [

@@ -7,7 +7,7 @@
  * Screenshot the page at 760 px wide to get the sheet.
  */
 import { writeFileSync } from 'node:fs';
-import { SEASON_ITEMS, ITEM_BY_ID, ALL_RECIPES } from '../src/data';
+import { SEASON_ITEMS, SEASON_RECIPES, ITEM_BY_ID, ALL_RECIPES } from '../src/data';
 import { shapeCells } from '../src/game/grid';
 import { artSvg } from '../src/art/itemArt';
 
@@ -15,10 +15,13 @@ const SEASON = +(process.env.SEASON ?? 1), OUT = process.env.OUT ?? `season-${SE
 let u = 0;
 const art = (id: string, px: number) => { const d = ITEM_BY_ID[id]; return artSvg(id, shapeCells(id, 0), d.w, d.h, px, { uid: `${id}-${u++}`, background: '#2f3a57' }) ?? d.icon; };
 const tier = (id: string) => ({ Common: 'w', Rare: 'b', Epic: 'p' } as Record<string, string>)[ITEM_BY_ID[id].rarity];
-const tag = (id: string) => { const s = ITEM_BY_ID[id].season; return s === SEASON ? '<i>NEW</i>' : s ? `<i class="old">S${s}</i>` : ''; };
+const tag = (id: string) => { const s = ITEM_BY_ID[id].season; return s === SEASON ? '<i>NEW</i>' : s ? `<i class="old">S${s}</i>` : SEASON_RECIPES.some((r) => r.result === id) ? '<i class="old">NEW PATH</i>' : ''; };
 const chip = (id: string, px: number) => `<div class="chip ${tier(id)}"><div class="art">${art(id, px)}</div><div class="nm">${ITEM_BY_ID[id].name}${tag(id)}</div></div>`;
-const rec = (id: string) => ALL_RECIPES.find((r) => r.result === id);
-const purples = SEASON_ITEMS.filter((i) => i.season === SEASON && i.rarity === 'Epic');
+// The newest recipe wins: a season can give an older item a new build path.
+const rec = (id: string) => [...ALL_RECIPES].reverse().find((r) => r.result === id && [r.a, r.b].every((p) => (ITEM_BY_ID[p].season ?? 0) <= SEASON));
+const seasonOf = (r: { a: string; b: string; result: string }) => Math.max(...[r.a, r.b, r.result].map((id) => ITEM_BY_ID[id].season ?? 0));
+// This season's purples, plus older purples this season re-routes through one of its blues.
+const purples = SEASON_RECIPES.filter((r) => seasonOf(r) === SEASON && ITEM_BY_ID[r.result].rarity === 'Epic').map((r) => ITEM_BY_ID[r.result]);
 // A block per season blue (this season's or an earlier one's) that one of this season's purples is built from.
 const blues = SEASON_ITEMS.filter((b) => b.rarity === 'Rare' && (b.season ?? 0) <= SEASON && (b.season === SEASON || purples.some((p) => [rec(p.id)!.a, rec(p.id)!.b].includes(b.id))));
 const trees = blues.map((b) => {
@@ -45,6 +48,6 @@ section{background:#1d2438;margin:14px;border-radius:18px;padding:16px}
 .chip .art{display:flex}.chip .nm{font-size:17px;font-weight:600}.chip i{font-style:normal;font-size:11px;background:#f59e0b;color:#231;border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:middle}.chip i.old{background:#64748b;color:#fff}
 .w{border-color:#9aa3b5;background:#262d42}.b{border-color:#4f8ff7;background:#1c2b4d}.p{border-color:#a56bf5;background:#2a2050}
 .plus,.eq{font-size:26px;color:#8fa0c4;font-weight:700}
-</style><h1>Season ${SEASON} item trees</h1><h2>${nb} new blues, ${purples.length} new purples. Draft numbers.</h2>
+</style><h1>Season ${SEASON} item trees</h1><h2>${nb} new blues, ${purples.filter((p) => p.season === SEASON).length} new purples. Draft numbers.</h2>
 <div class="key"><b class="w" style="border:2px solid #9aa3b5">white</b><b class="b" style="border:2px solid #4f8ff7">blue</b><b class="p" style="border:2px solid #a56bf5">purple</b></div>${trees}</body></html>`);
 console.log('wrote', OUT);

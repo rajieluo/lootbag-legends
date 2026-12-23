@@ -220,4 +220,6 @@ export const ITEM_BY_ID: Record<string, ItemDef> = Object.fromEntries(ITEMS.map(
 /** Every recipe, including ones the active season doesn't offer. Prices use these, so an item out of the pool keeps its worth. */
 export const ALL_RECIPES: Recipe[] = [...BASE_RECIPES, ...SEASON_RECIPES];
 /** Recipes that work right now: nothing retired on either side. */
-export const RECIPES: Recipe[] = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+const WORKING: Recipe[] = ALL_RECIPES.filter((r) => [r.a, r.b, r.result].every((id) => !ITEM_BY_ID[id]?.retired));
+/** A season can give an item a new build path (Echoing Lantern in Season 1): the later recipe for a result replaces the earlier one. */
+export const RECIPES: Recipe[] = WORKING.filter((r, i) => !WORKING.some((x, j) => j > i && x.result === r.result));
