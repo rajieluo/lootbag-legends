@@ -3,7 +3,8 @@ import type { CosmeticDef } from '../data/cosmetics';
 import type { Emblem, MasteryFrame } from '../data/masteryCosmetics';
 import type { GearDef } from '../data/gear';
 import type { Arena3D } from './arena3d';
-import { instance, loadPack, model, type Inst, type SkinMap } from './assets';
+import { instance, loadPack, model, NEON, SOLID, type Inst, type SkinMap } from './assets';
+import type { PetLook } from './dog';
 import type { Batches } from './batch';
 import { CHAMP_MODEL, type Fighter, type FighterOpts } from './fighter';
 import { ARENAS, arenaForSeed, type ArenaDef, type Stage } from './stage';
@@ -545,6 +546,7 @@ function attach(inst: Inst, mats: [THREE.Material, THREE.Material], def: GearDef
       mesh.matrixAutoUpdate = false;
       movers.push({ mesh, steps: m.steps, from, joint: joint.clone() });
     } else mesh.position.copy(from).add(joint);
+    mesh.userData.host = hostName;
     host.parent.add(mesh);
   }
 }
@@ -611,6 +613,29 @@ function skinFx(fx: SkinFx) {
 
 /** What a champion's other form is called in skin ids. */
 const FORM_TAG: Record<string, string> = { searra: 'dragon' };
+/** What a champion's companion is called in skin ids (Tilly's dog: skin_tilly_frost_bolt). */
+const PET_TAG: Record<string, string> = { tilly: 'bolt' };
+
+/**
+ * What the champion's companion wears. The skin's colours go on it too, or the skin's own map for it, named
+ * <skin id>_<pet>; a costume skin's parts for it are the model of that name; a `pet` piece is another model in its place.
+ */
+function petLook(championId: string, worn: GearDef[], skin: GearDef | undefined, movers: Mover[]): PetLook | undefined {
+  const tag = PET_TAG[championId];
+  if (!tag) return undefined;
+  const swap = worn.find((d) => d.type === 'pet');
+  const petId = skin ? `${skin.id}_${tag}` : '';
+  const key = petId && skins![petId] ? petId : skin?.id;
+  return {
+    model: swap?.id,
+    skin: key ? skins![key] : undefined,
+    skinKey: key,
+    dress: (inst) => {
+      // a costume's parts are cut for Bolt: another companion keeps its own shape
+      if (!swap && skin?.kit && model(petId)) attach(inst, [SOLID, NEON], { ...skin, id: petId }, movers);
+    },
+  };
+}
 
 export interface Dressed {
   opts: Partial<FighterOpts>;
@@ -627,6 +652,14 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
   await gearData();
   await Promise.all([...new Set(worn.filter((d) => d.type !== 'skin' || d.kit).map(gearPack))].map(loadPack));
   const skin = worn.find((d) => d.type === 'skin');
+  // the champion's own look: the skin's colours, less whatever the add-ons cover up
+  const hidden = worn.filter((d) => d.hide?.length);
+  let bodySkin: SkinMap | undefined = skin ? skins![skin.id] : undefined, bodyKey = skin?.id;
+  if (hidden.length) {
+    bodySkin = { ...bodySkin };
+    for (const d of hidden) for (const hex of d.hide!) bodySkin[hex] = '000000_x';
+    bodyKey = [skin?.id ?? '', ...hidden.map((d) => d.id)].join('+');
+  }
   const movers: Mover[] = [];
   const fx = skin?.fx && SKIN_FX[skin.fx] ? skinFx(SKIN_FX[skin.fx]) : null;
   // a champion's other form (Searra's dragon) wears the skin too: the same colour map, or the skin's own map and
@@ -635,15 +668,16 @@ export async function dress(championId: string, worn: GearDef[]): Promise<Dresse
   const formKey = formId && skins![formId] ? formId : skin?.id;
   return {
     opts: {
-      skin: skin ? skins![skin.id] : undefined,
-      skinKey: skin?.id,
+      skin: bodySkin,
+      skinKey: bodyKey,
       formSkin: formKey ? skins![formKey] : undefined,
       formSkinKey: formKey,
       dressForm: (inst, _rig, mats) => {
         if (skin?.kit && formId) attach(inst, mats, { ...skin, id: formId }, movers);
       },
+      pet: petLook(championId, worn, skin, movers),
       dress: (inst, _rig, mats) => {
-        for (const def of worn) if (def.type !== 'skin' || def.kit) attach(inst, mats, def, movers);
+        for (const def of worn) if ((def.type !== 'skin' || def.kit) && !(def.type === 'pet' && PET_TAG[championId])) attach(inst, mats, def, movers);
         moveGear(movers, 0);
       },
     },

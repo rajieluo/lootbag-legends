@@ -169,7 +169,35 @@ var gearList_default = [
   { id: "pet_hektor_orrery", type: "pet", champion: "hektor", name: "Pocket Orrery", blurb: "A small sun with two planets going round it, instead of his satellite.", price: 400, replace: "Drone", set: "dreams" },
   { id: "back_hektor_sails", type: "back", champion: "hektor", name: "Solar Sails", blurb: "Two wings of solar panels that tilt to catch the light.", price: 400, set: "dreams" },
   { id: "skin_hektor_pharaoh", type: "skin", champion: "hektor", kit: true, fx: "sparkles", name: "Star Pharaoh", blurb: "Lapis and gold, a cobra on his brow and a golden mask.", price: 700, set: "dreams" },
-  { id: "skin_hektor_hologram", type: "skin", champion: "hektor", kit: true, fx: "static", name: "Projection Error", blurb: "He is not really here. Scan lines sweep him and bits of him glitch.", season: 1, src: "premium", rarity: "epic", cost: 700, set: "dreams" }
+  { id: "skin_hektor_hologram", type: "skin", champion: "hektor", kit: true, fx: "static", name: "Projection Error", blurb: "He is not really here. Scan lines sweep him and bits of him glitch.", season: 1, src: "premium", rarity: "epic", cost: 700, set: "dreams" },
+  { id: "head_sage_plumes", type: "head", champion: "sage", name: "Marshal's Plumes", blurb: "Two pheasant feathers, each longer than he is tall. Doorways are a negotiation.", price: 250 },
+  { id: "head_sage_stablehat", type: "head", champion: "sage", name: "Stable Master's Hat", blurb: "His first job in Heaven came with a hat. Then he asked what the rank was.", price: 250 },
+  { id: "head_sage_peach", type: "head", champion: "sage", name: "Banquet Peach", blurb: "Ripens once every nine thousand years. He was not invited, so he took one bite.", price: 250 },
+  { id: "back_sage_flags", type: "back", champion: "sage", name: "General's Flags", blurb: "Two flags for a general of the opera stage. The other two are waiting on his next promotion.", price: 300 },
+  { id: "back_sage_fan", type: "back", champion: "sage", name: "Borrowed Fan", blurb: "One wave puts out a mountain of fire. Princess Iron Fan would like it back.", price: 300 },
+  { id: "side_sage_clone", type: "side", champion: "sage", name: "Spare Hair", blurb: "One plucked hair that never changed back. It has its own cloud and its own opinions.", price: 400 },
+  { id: "weapon_sage_brush", type: "weapon", champion: "sage", name: "Was Here Brush", blurb: "He signed a pillar at the edge of the sky with it. The pillar was a finger.", price: 350, replace: "Staff" },
+  { id: "skin_sage_lionnight", type: "skin", champion: "sage", name: "Lantern Night Lion", blurb: "A festival lion takes two dancers. He plucked a hair and hired the back half.", price: 700, kit: true, fx: "sparkles" },
+  { id: "skin_sage_hotspring", type: "skin", champion: "sage", name: "Hot Spring Macaque", blurb: "Five hundred years under a mountain earns a long soak. He brought the tub along.", price: 700, kit: true, fx: "bubbles" },
+  { id: "skin_sage_sixeared", type: "skin", champion: "sage", recolor: true, name: "Six-Eared Rival", blurb: "Same face, same staff, same boasts. Even the Buddha had to look twice.", price: 400 },
+  { id: "skin_sage_peachthief", type: "skin", champion: "sage", recolor: true, name: "Peach Thief", blurb: "Hired to guard the orchard of immortality. The peaches never stood a chance.", price: 400, fx: "petals" },
+  { id: "skin_sage_stoneegg", type: "skin", champion: "sage", recolor: true, name: "Stone Egg", blurb: "Hatched from a mountain-top boulder. The moss came with him.", price: 400 },
+  { id: "skin_sage_operastage", type: "skin", champion: "sage", recolor: true, name: "Opera Stage", blurb: "Yellow silk, a white face and a red heart on it. Mind the somersaults.", price: 400 },
+  { id: "skin_sage_seapalace", type: "skin", champion: "sage", recolor: true, name: "Sea Palace", blurb: "He went down to borrow a staff. He came back up with the wardrobe.", price: 400 },
+  { id: "head_tilly_blueprint", type: "head", champion: "tilly", hide: ["e0763b", "b94d1d"], name: "Blueprint Hat", blurb: "A paper hat folded from her best plan. She remembers most of it.", price: 250 },
+  { id: "head_tilly_weathercock", type: "head", champion: "tilly", name: "Weathercock", blurb: "A weather vane on her bun. It points wherever she is not going.", price: 250 },
+  { id: "head_tilly_handybun", type: "head", champion: "tilly", name: "Handy Bun", blurb: "Pencil, screwdriver, paintbrush. The bun holds more than the toolbox.", price: 250 },
+  { id: "back_tilly_geartrain", type: "back", champion: "tilly", name: "Gear Train", blurb: "Three cogs that turn each other all day. What they drive is a secret, even to her.", price: 300 },
+  { id: "back_tilly_helpinghand", type: "back", champion: "tilly", name: "Helping Hand", blurb: "A third arm on a spring. So far all it has learned is waving.", price: 300 },
+  { id: "side_tilly_tintot", type: "side", champion: "tilly", name: "Tin Tot", blurb: "A toy robot she built at six. It still marches beside her and still cannot turn left.", price: 400 },
+  { id: "pet_tilly_quackwork", type: "pet", champion: "tilly", name: "Quackwork", blurb: "A tin duck on wheels instead of Bolt. Wind it up and it bites just as hard.", price: 400 },
+  { id: "skin_tilly_moonshot", type: "skin", champion: "tilly", kit: true, fx: "sparkles", name: "Moonshot", blurb: "She went up to tighten one bolt on the moon. Bolt went up to chase it.", price: 700 },
+  { id: "skin_tilly_greenthumb", type: "skin", champion: "tilly", kit: true, fx: "petals", name: "Green Thumb", blurb: "Everything she plants comes up with teeth. Bolt now runs on sunlight.", price: 700 },
+  { id: "skin_tilly_nightwatch", type: "skin", champion: "tilly", recolor: true, name: "Night Watchmaker", blurb: "Navy serge and silver tools. Bolt got polished until the moon could check its hair in him.", price: 400 },
+  { id: "skin_tilly_gumball", type: "skin", champion: "tilly", recolor: true, name: "Penny Gumball", blurb: "Pink hair, mint stripes, and a cherry-red dog that rattles when he runs.", price: 400 },
+  { id: "skin_tilly_atticfind", type: "skin", champion: "tilly", recolor: true, name: "Attic Find", blurb: "Forty years under a dust sheet. The green is not paint, and Bolt would rather not discuss it.", price: 400 },
+  { id: "skin_tilly_blacklight", type: "skin", champion: "tilly", recolor: true, name: "Blacklight Shift", blurb: "The workshop after closing time. Everything that glows was supposed to.", price: 400 },
+  { id: "skin_tilly_roadworks", type: "skin", champion: "tilly", recolor: true, name: "Roadworks", blurb: "Hi-vis apron, digger-yellow dog. Expect delays, mostly for the other team.", price: 400 }
 ];
 
 // src/data/gear.ts
@@ -866,7 +894,7 @@ var SAGE = {
     }
   ],
   ult: { kind: "hairs", name: "Thousand Hairs", icon: "\u{1F300}", charge: 90, chargePerAuto: 6, range: 200, count: 4, spread: 60, life: 6, damage: { base: 4, ad: 0.4 } },
-  starter: ["wooden_sword", "warded_bracer"]
+  starter: ["wooden_sword", "null_mantle"]
 };
 var CHAMPIONS = { brakka: BRAKKA, lyra: LYRA, pebble: PEBBLE, wren: WREN, kesh: KESH, fizzwick: FIZZWICK, varro: VARRO, hektor: HEKTOR, rex: REX, searra: SEARRA, burdock: BURDOCK, tilly: TILLY, sage: SAGE };
 var CHAMPION_LIST = [BRAKKA, LYRA, PEBBLE, WREN, KESH, FIZZWICK, VARRO, HEKTOR, REX, SEARRA, BURDOCK, TILLY, SAGE];
@@ -2420,24 +2448,25 @@ var FIRE_ROWS = ARENA.h / FIRE_CELL;
 var START_BAN = 15 * Math.PI / 180;
 
 // src/data/voiceLines.ts
+var DOOM_LINE = "I. Am. Doom.";
 var ULT_VOICE = {
   brakka: { lines: ["YOU NOT GOING ANYWHERE", "STEEL BITE BACK!", "YOU CHASE ME NOW!", "BRAKKA STAND!"], pitch: 0.5, rate: 0.85, color: "#fbbf24", voice: "male" },
   lyra: { lines: ["Make a wish!", "Count them as they fall!", "Your stars have burned out!", "You can't outrun the sky!"], pitch: 1.2, rate: 1, color: "#c4b5fd", voice: "female" },
   pebble: { lines: ["Feel the earth quake!", "Down you go!", "Bigger. Stronger. ROCK!", "Mountains don't move. I do."], pitch: 0.3, rate: 0.8, color: "#e7c98a", voice: "male" },
-  wren: { lines: ["Bullseye!", "Arrows fly!", "All bark AND bite!", "Catch!"], pitch: 1.15, rate: 1.15, color: "#86efac", voice: "female" },
+  wren: { lines: ["Bullseye!", "Arrows fly!", "Try dodging these!", "Catch!"], pitch: 1.15, rate: 1.15, color: "#86efac", voice: "female" },
   kesh: { lines: ["Into the veil.", "Don't blink.", "From the shadows.", "Time's up."], pitch: 0.8, rate: 0.9, color: "#a78bfa", voice: "male" },
   varro: { lines: ["Return, my blades!", "Pick a favorite!", "A thousand cuts!", "No blade left behind!"], pitch: 1, rate: 0.95, color: "#e2e8f0", voice: "female" },
-  hektor: { lines: ["Doom from above!", "Bow before Doom!", "Defy no longer!", "Bask in my brilliance!"], pitch: 0.6, rate: 0.9, color: "#f87171", voice: "male" },
+  hektor: { lines: ["Doom from above!", "Bow before Doom!", DOOM_LINE, "Bask in my brilliance!"], pitch: 0.6, rate: 0.9, color: "#f87171", voice: "male" },
   searra: { lines: ["Join the inferno!", "Only ashes will remain.", "Face the flames!", "Welcome to my world!"], pitch: 0.85, rate: 0.95, color: "#fb923c", voice: "female" },
   rex: {
-    lines: ["Would that help, by chance?", "All strings attached!", "Try before you die!", "Limited time only!"],
-    close: ["I'm just circling back.", "But wait, there was more!", "You're overdraft!", "Pleasure doing business."],
+    lines: ["Can I interest you in this?", "All strings attached!", "Try before you die!", "Limited time only!"],
+    close: ["I'm just circling back.", "But wait, there was more!", "You're overdrawn!", "Pleasure doing business."],
     pitch: 1.15,
     rate: 1.15,
     color: "#4ade80",
     voice: "male"
   },
-  sage: { lines: ["One of me was plenty!", "Guess which! Wrong!", "Hairs to spare!", "Surrounded by greatness!"], pitch: 1.25, rate: 1.15, color: "#fbbf24", voice: "male" },
+  sage: { lines: ["One of me wasn't enough!", "Which one's the real me?", "Plenty more of me!", "Surrounded by greatness!"], pitch: 1.25, rate: 1.15, color: "#fbbf24", voice: "male" },
   burdock: { lines: ["The garden wakes!", "Rise and shine, little ones!", "Let it grow, let it grow!", "We bloom together!"], pitch: 0.7, rate: 0.9, color: "#86efac", voice: "male" },
   tilly: { lines: ["Bolt, play dead!", "I can fix him!", "He's meant to do that!", "Now, Bolt!"], pitch: 1.4, rate: 1.1, color: "#fcd34d", voice: "female" },
   fizzwick: { lines: ["Light it up!", "I'm gonna blow!", "Again. Again!", "Tick tick boom!"], pitch: 1.8, rate: 1.25, color: "#fb923c", voice: "male" }
@@ -2448,11 +2477,11 @@ var MOMENT_LINES = {
   pebble: { pick: ["Pebble... rolls in.", "Small rock. Big plans."], win: ["Solid.", "Rock beats everything."], ko: ["Just... a little crack.", "Back to gravel."] },
   wren: { pick: ["Eyes up. I've got this.", "Quiver's full!"], win: ["Right on target!", "Never missed a thing."], ko: ["Out of arrows...", "I didn't see that coming."] },
   kesh: { pick: ["You won't see me coming.", "The veil opens."], win: ["Clean.", "Gone without a trace."], ko: ["Back to the shadows...", "Seen... at last."] },
-  varro: { pick: ["A hundred blades, at your service.", "Let's see your steel."], win: ["Not a scratch on them. Well, on me.", "Sharpest in the arena."], ko: ["My blades... scattered.", "Dulled, for now."] },
+  varro: { pick: ["A hundred blades, at your service.", "Let's see your steel."], win: ["Not a scratch on my blades!", "Sharpest in the arena."], ko: ["My blades... scattered.", "Dulled, for now."] },
   hektor: { pick: ["Doom has chosen you.", "Kneel, and fight."], win: ["As foretold.", "Doom is inevitable."], ko: ["Doom... delayed.", "This is not the end of Doom."] },
   searra: { pick: ["The fire rises.", "The hearth is warm. For now."], win: ["Burned to a crisp.", "Nothing left but embers."], ko: ["My fire... flickers.", "The flame will return."] },
   rex: { pick: ["Rex Revenue, at your service!", "Have I got a deal for you!"], win: ["Sold!", "A very profitable quarter."], ko: ["No refunds...", "I'll circle back."] },
-  sage: { pick: ["The Great Sage has arrived!", "Hold my peach."], win: ["I'd bow, but you should.", "Not even one hair out of place."], ko: ["Just a clone...", "Five hundred years... again?"] },
+  sage: { pick: ["The Great Sage has arrived!", "Hold my peach."], win: ["Go on, you may bow.", "Not even one hair out of place."], ko: ["Just a clone...", "Five hundred years... again?"] },
   burdock: { pick: ["Let's plant something.", "Every seed counts."], win: ["A fine harvest.", "Blooming lovely."], ko: ["Back to the soil...", "Pruned."] },
   tilly: { pick: ["Walkies, Bolt!", "He only bites on purpose."], win: ["Who's a good boy? Bolt is!", "And no parts left over!"], ko: ["Bolt... stay...", "Bolt, fetch... help..."] },
   fizzwick: { pick: ["Fizzwick's on the job!", "Who wants explosions?"], win: ["Kaboom! Ha!", "Science wins again!"], ko: ["Ow. Too much boom.", "Back to the workshop..."] }

@@ -10,7 +10,7 @@ import { buyItem, openLootbag } from '../game/serverWallet';
 import { equipGear, gearPrice, unequipGear, wornBy } from '../game/wardrobe';
 import { spending } from '../ui/spendNote';
 import { champIcon } from '../ui/championView';
-import { cosmeticsTop, saveOutfitChampion, saveTab, savedOutfitChampion, sectionOf, type CosmeticsTop } from '../ui/cosmeticsNav';
+import { cosmeticsTop, outfitChampions, saveOutfitChampion, saveTab, savedOutfitChampion, sectionOf, type CosmeticsTop } from '../ui/cosmeticsNav';
 import { icon } from '../ui/icons';
 import { glow, nightBackground, panel } from '../ui/paint';
 import { C, FONT_DISPLAY, H, INK, W, button, fitText, text } from '../ui/theme';
@@ -228,8 +228,9 @@ export class OutfitsScene extends Phaser.Scene {
   private drawTop() {
     this.top?.destroy();
     const root = (this.top = this.add.container(0, 0));
-    const n = GEAR_CHAMPIONS.length, step = FULL / n;
-    GEAR_CHAMPIONS.forEach((id, i) => {
+    const champs = outfitChampions();
+    const n = champs.length, step = FULL / n;
+    champs.forEach((id, i) => {
       const x = EDGE + step / 2 + i * step;
       const on = id === this.champ;
       if (on) root.add(glow(this, x, CHAMP_Y, CHAMP_D * 0.8, 0xe8c170, 0.5));

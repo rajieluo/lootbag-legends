@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { instance, tintMaterial, type Inst, type SkinMap } from './assets';
+import type { PetLook } from './dog';
 import type { Fx } from './fx';
 import { Rig } from './rig';
 
@@ -68,6 +69,8 @@ export interface FighterOpts {
   /** One of Jinhou's clones: see-through, no team ring, and it pops up from nothing. 'gold' is an ultimate one. */
   clone?: 'hair' | 'gold';
   dressForm?: (inst: Inst, rig: Rig | null, materials: [THREE.Material, THREE.Material]) => void;
+  /** What the champion's companion wears (Tilly's dog Bolt): see PetLook in dog.ts. */
+  pet?: PetLook;
 }
 
 export class Fighter {
