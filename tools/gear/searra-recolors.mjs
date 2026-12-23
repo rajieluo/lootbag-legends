@@ -13,6 +13,8 @@ export const catalog = [
   skin('dragonfruit', 'Dragonfruit', 'Sweet, full of seeds, and not to be picked by hand.'),
   skin('kintsugi', 'Fine Porcelain', 'Every crack is mended in gold. Nobody asks what happened to whoever dropped her.'),
   skin('bumble', 'Bumblewyrm', 'By every law of flight she should never leave the ground. She ate the lawmakers.'),
+  skin('winterrose', 'Winter Rose', 'White as the first snow, red as whoever walked across it.'),
+  skin('lastlight', 'Last Light', 'The whole sunset, every evening, whether or not the sun has finished with it.'),
 ];
 
 /** One set of colours for her and the dragon. */
@@ -44,5 +46,17 @@ export const skins = {
     hair: ['2b2018', '19120d', 'ffc21a'], scale: ['ffc21a', '2b2018', 'ffe07a'], gold: ['fff1bf', 'd9a92a'], gem: 'ff9a1a_n',
     horn: ['2b2018', 'ffc21a'], claw: '2b2018', boot: '19120d', wing: ['d9f1fa', 'a8d4e8'], bone: '2b2018',
     fire: ['ffa51a_n', 'ffdf5a_n', 'fffbe0_n'], glow: 'ffb01a_n', lash: '19120d', eye: 'ffd21a_n', cheek: 'ffb347',
+  }),
+  // snow-white hair, black scales, crimson wings and flame
+  skin_searra_winterrose: both({
+    hair: ['f4f1f4', 'c9c3cf', 'ffffff'], scale: ['2b2a35', '191820', 'b3142f'], gold: ['dfe3ec_m', '9aa1b2_m'], gem: 'ff2f4f_n',
+    horn: ['3a3844', 'dfe3ec'], claw: 'e9ecf2', boot: '191820', wing: ['cf1a38', '8f0f28'], bone: '2b2a35',
+    fire: ['ff2747_n', 'ff8a9a_n', 'ffffff_n'], glow: 'ff2f4f_n', lash: '191820', eye: 'ff3a55_n', cheek: 'e58a98',
+  }),
+  // dusk from the ground up: violet scales, coral hair, wings of orange cloud and a pale star of a flame
+  skin_searra_lastlight: both({
+    hair: ['ff7a66', 'd9486e', 'ffc06a'], scale: ['5a3fa8', '36256e', 'b45cc0'], gold: ['ffd98a', 'e09a5a'], gem: 'ffe9a8_n',
+    horn: ['2e2458', 'ff9a6a'], claw: 'ffe3b0', boot: '241a4a', wing: ['ffb05e', 'ff6f70'], bone: '6a3f9e',
+    fire: ['ffd45a_n', 'fff0b0_n', 'ffffff_n'], glow: 'ffc06a_n', lash: '36256e', eye: 'ffd45a_n', cheek: 'ffa07a',
   }),
 };

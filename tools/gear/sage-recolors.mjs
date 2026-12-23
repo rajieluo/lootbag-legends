@@ -18,6 +18,7 @@ export const catalog = [
   skin('operastage', 'Opera Stage', 'Yellow silk, a white face and a red heart on it. Mind the somersaults.'),
   skin('snubnose', 'Golden Snub-Nose', 'The blue face is natural. He tells everyone he won it.'),
   skin('inkwash', 'Ink Wash', 'Painted in eleven strokes. The red seal is where the painter gave up and signed.'),
+  skin('thunderfur', 'Thunder Fur', 'He caught one lightning bolt to see how it tasted. It has not left.'),
   skin('seapalace', 'Sea Palace', 'He went down to borrow a staff. He came back up with the wardrobe.'),
 ];
 
@@ -98,5 +99,16 @@ export const skins = {
     fbbf24: 'c9c5bb', d49a12: '84827f',
     ee9a3a: 'ece7db', '2e1a14': '101013',
     ef4444: 'e02424_n', c81e1e: '1d1d21',
+  },
+  // slate fur and black-blue armour, with every bit of trim lit up
+  skin_sage_thunderfur: {
+    c98a3c: '3a4458', a56a28: '1f2634',
+    f6d3ae: 'a9bdd2', f9e0c4: 'd3e0ec', f3c9a0: '7f95ad',
+    '5e320f': '10141d', '5b3416': '1f2634', '5b2410': '1f2634', fff7db: '10141d',
+    f59e0b: '6ff0ff_n', '3a1a06': '0d1119',
+    dc2626: '22335c', '991b1b': '141e3a',
+    fbbf24: '3fd8ff_n', d49a12: '2c6f9e',
+    ee9a3a: '56627a', '2e1a14': '10141d',
+    ef4444: 'ffffff_n', c81e1e: '141e3a',
   },
 };

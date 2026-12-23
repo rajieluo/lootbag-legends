@@ -107,3 +107,8 @@ export const plus = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
 export const span = (a, b) => Math.hypot(...minus(a, b));
 /** A round bar from a to b, r0 thick at a and r1 at b. */
 export const rod = (add, hex, a, b, r0, r1 = r0, n = 6, glow = false) => add(hex, bar(r1, r0, span(a, b), n), mix(a, b, 0.5), aim(minus(b, a), Math.abs(b[2] - a[2]) > span(a, b) * 0.9 ? [0, 1, 0] : [0, 0, 1]), 1, glow);
+/** A frame at `o` whose up is `dir` and whose flat side faces `face`: at(x, y, z) places a point in it, rot is its turn. */
+export function plane(o, dir, face, k = 1) {
+  const rot = aim(dir, face), m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot));
+  return { rot, at: (x, y, z = 0) => plus(o, new THREE.Vector3(x * k, y * k, z * k).applyMatrix4(m).toArray()) };
+}

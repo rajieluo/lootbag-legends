@@ -16,6 +16,7 @@ export const catalog = [
   skin('blacklight', 'Blacklight Shift', 'The workshop after closing time. Everything that glows was supposed to.'),
   skin('rosegold', 'Rose Gold', 'A customer finally paid an invoice. Bolt now has to be polished, and he loves it.'),
   skin('puddleday', 'Puddle Day', 'Yellow oilskin, green wellies, a dog painted like a frog. He is rustproof. Mostly.'),
+  skin('dunes', 'Dune Salvager', 'Everything she wears came out of the sand. So did he.'),
   skin('roadworks', 'Roadworks', 'Hi-vis apron, digger-yellow dog. Expect delays, mostly for the other team.'),
 ];
 
@@ -95,5 +96,16 @@ export const skins = {
   },
   skin_tilly_puddleday_bolt: {
     'd4a64a': '6cc644', 'b8862e': 'f2eeb4', '7c5a1e': '3f8f34', 'fcd34d': 'ffd21f', '2a1a08': '1c3a1a', 'e0655a': 'ff7a9a',
+  },
+
+  // 8. Desert scavenger: sand linen, a turquoise scarf and lens, sun-bleached hair; Bolt is rust with turquoise joints.
+  skin_tilly_dunes: {
+    '3d4a63': '8a6a48', '5e3416': '4a3020', 'd4a64a': 'b0552e', '2f7d5b': 'e8d3a4', '1f5a41': '1fa3a0',
+    '9a5b2c': 'b88a56', 'fcd34d': '2fc0b8', '9aa7b4': '8a5a40', 'c3cdd8': 'b07a54', 'ef4444': '1fa3a0',
+    'facc15': '2fc0b8', 'b8862e': '7a3a22', '7c5a1e': '4f2616', 'e0763a': 'f0d9a0', 'b94d1c': 'cfae70',
+    '5ec8d8': '3fe0d8_n', '1f8a70': '1f7f8a', '8a3a12': '9a7a48',
+  },
+  skin_tilly_dunes_bolt: {
+    'd4a64a': 'b5562c', 'b8862e': '7d3a20', '7c5a1e': '1fa3a0', 'fcd34d': '3fe0d8', '2a1a08': '2a1610', 'e0655a': 'e8b07a',
   },
 };
