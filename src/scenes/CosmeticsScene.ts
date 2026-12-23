@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPION_LIST } from '../data';
-import { ARENAS_3D, COSMETICS, STARDUST, cosmeticPrice, shownInShop, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
+import { ARENAS_3D, COSMETICS, cosmeticPrice, shownInShop, type CosmeticDef, type CosmeticType } from '../data/cosmetics';
 import { equip, equipped, inFloorPool, loadCosmetics, markSeen, pooledFloors, setInFloorPool, type CosmeticState } from '../game/cosmetics';
 import { masteryFramesOf } from '../data/masteryCosmetics';
 import { playableChampions } from '../game/devUnlock';
@@ -33,7 +33,7 @@ import { spending } from '../ui/spendNote';
  */
 
 const EDGE = 24, GAP = 12, FULL = W - 2 * EDGE;
-const HERO_Y = NAV_BOTTOM + 44, HERO_H = 196;
+const HERO_Y = NAV_BOTTOM + 16, HERO_H = 196;
 const GRID_Y = HERO_Y + HERO_H + 16, COLS = 3, CARD_W = (FULL - GAP * (COLS - 1)) / COLS, CARD_H = 200;
 const VIEW_BOTTOM = H - 108;
 /** The frames' champion row, between the panel and the cards. */
@@ -92,7 +92,6 @@ export class CosmeticsScene extends Phaser.Scene {
 
     this.top = cosmeticsTop(this, (id) => (id === 'outfit' ? this.scene.start('outfits') : this.setTab(id)));
     this.top.setBalance(this.state.stardust);
-    text(this, W / 2, NAV_BOTTOM + 22, `Looks only. Earn Stardust: ${STARDUST.perWin} per fight won, ${STARDUST.perRun} per finished run, +${STARDUST.perfectBonus} for 10 wins`, 17, INK.dim).setOrigin(0.5);
 
     this.clip = this.make.graphics({}, false);
     this.mask = this.clip.createGeometryMask();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dailyFor } from '../src/game/daily';
+import { FOE_LOCKED_FROM, dailyFor } from '../src/game/daily';
 import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, FOE_WHOLE_FROM, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
@@ -192,6 +192,27 @@ describe('daily opponents from the regular pool', () => {
       expect(n / days).toBeGreaterThan(1.4);
       expect(n / days).toBeLessThan(2.6);
     }
+  });
+
+  it('draws from champions players still have to unlock from Dec 24, never unreleased ones (Roger)', () => {
+    const more = [...lopsided, ...['hektor', 'searra', 'rex', 'burdock', 'tilly', 'sage'].map((championId) => ({ ...structuredClone(lopsided[0]), runId: `${championId}-0`, championId }))];
+    const seen = new Set<string>();
+    for (let i = 0; i < 20; i++) for (const c of champsOf(new Date(Date.parse(FOE_LOCKED_FROM) + i * 864e5).toISOString().slice(0, 10), more)) seen.add(c);
+    expect([...seen].sort()).toEqual(['brakka', 'fizzwick', 'hektor', 'kesh', 'lyra', 'pebble', 'searra', 'varro', 'wren']);
+    // Earlier days pick exactly as if those runs weren't there.
+    for (const day of ['2026-12-20', '2026-12-23']) expect(pickLineup(day, more)).toEqual(pickLineup(day, lopsided));
+    // The day's bots (rounds nobody's board covers) follow the same list. Early rounds only: their boards are quick to simulate.
+    const bots = (from: string, n: number) => new Set(Array.from({ length: n }, (_, i) => {
+      const day = new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10);
+      setDailyLineup(day, {});
+      const d = dailyFor(day);
+      const run = newRun(d.seed, d.championId, { daily: d });
+      const champs = [1, 2, 3].map((round) => { run.round = round; return opponentPool(run)[0].championId; });
+      setDailyLineup(day, null);
+      return champs;
+    }).flat());
+    expect([...bots(FOE_LOCKED_FROM, 20)].sort()).toEqual([...seen].sort());
+    for (const id of ['hektor', 'searra']) expect(bots('2026-12-16', 8)).not.toContain(id);
   });
 
   it('still fills a round only one champion reached, and counts it toward the cap', () => {

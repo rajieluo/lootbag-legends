@@ -93,13 +93,13 @@ var gearList_default = [
   { id: "back_searra_hoard", type: "back", champion: "searra", name: "Hoard Pack", blurb: "An open chest of coins, gems and one very nice sword, carried where everyone can see it.", price: 300 },
   { id: "side_searra_egg", type: "side", champion: "searra", name: "Hoard Egg", blurb: "A dragon egg in a floating nest, with someone peeking out.", price: 400 },
   { id: "skin_searra_geode", type: "skin", champion: "searra", kit: true, fx: "sparkles", name: "Geode Wyrm", blurb: "Plain grey rock until she cracked. Now it is crystal all the way through.", price: 700 },
-  { id: "s1_skin_brakka", type: "skin", champion: "brakka", name: "Forgelord", blurb: "Black iron plate with white-hot edges. He hammered it himself.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 800 },
-  { id: "s1_skin_lyra", type: "skin", champion: "lyra", name: "Cinder Sage", blurb: "Soot-dark robes, hair like a banked fire and a star straight from the furnace.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 800 },
-  { id: "s1_skin_pebble", type: "skin", champion: "pebble", name: "Crucible Heart", blurb: "Cast iron all through, with a cap of molten gold.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 800 },
-  { id: "s1_skin_wren", type: "skin", champion: "wren", name: "Ashen Fletcher", blurb: "A cloak of grey ash, coal-red hair and a bow like a hot wire.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 800 },
-  { id: "s1_skin_kesh", type: "skin", champion: "kesh", name: "Slagblade", blurb: "A scorched cloak and blades still glowing from the quench.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 800 },
-  { id: "s1_skin_varro", type: "skin", champion: "varro", name: "Tempered Duelist", blurb: "A coat of dark leather and iron, and a blade tempered straw-gold.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 800 },
-  { id: "s1_skin_fizzwick", type: "skin", champion: "fizzwick", name: "Furnace Tinker", blurb: "A soot-black coat, a beard like live coals and a bomb that is already lit.", fx: "embers", season: 1, src: "free", rarity: "epic", cost: 800 },
+  { id: "s1_skin_brakka", type: "skin", champion: "brakka", name: "Forgelord", blurb: "Black iron plate with white-hot edges. He hammered it himself.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 500 },
+  { id: "s1_skin_lyra", type: "skin", champion: "lyra", name: "Cinder Sage", blurb: "Soot-dark robes, hair like a banked fire and a star straight from the furnace.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 500 },
+  { id: "s1_skin_pebble", type: "skin", champion: "pebble", name: "Crucible Heart", blurb: "Cast iron all through, with a cap of molten gold.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 500 },
+  { id: "s1_skin_wren", type: "skin", champion: "wren", name: "Ashen Fletcher", blurb: "A cloak of grey ash, coal-red hair and a bow like a hot wire.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 500 },
+  { id: "s1_skin_kesh", type: "skin", champion: "kesh", name: "Slagblade", blurb: "A scorched cloak and blades still glowing from the quench.", fx: "embers", season: 1, src: "premium", rarity: "epic", cost: 500 },
+  { id: "s1_skin_varro", type: "skin", champion: "varro", name: "Tempered Duelist", blurb: "A coat of dark leather and iron, and a blade tempered straw-gold.", fx: "embers", season: 1, src: "shop", rarity: "epic", cost: 500 },
+  { id: "s1_skin_fizzwick", type: "skin", champion: "fizzwick", name: "Furnace Tinker", blurb: "A soot-black coat, a beard like live coals and a bomb that is already lit.", fx: "embers", season: 1, src: "free", rarity: "epic", cost: 500 },
   { id: "s1_tint_brakka_brass", type: "skin", champion: "brakka", recolor: true, name: "Soot and Brass", blurb: "Sooty hide, brass plate and a copper shield.", season: 1, src: "premium", rarity: "common", cost: 400 },
   { id: "s1_tint_lyra_coalfire", type: "skin", champion: "lyra", recolor: true, name: "Coalfire", blurb: "Charcoal robes, a red hat and copper hair.", season: 1, src: "premium", rarity: "common", cost: 400 },
   { id: "s1_tint_pebble_pigiron", type: "skin", champion: "pebble", recolor: true, name: "Pig Iron", blurb: "Rust-brown stone under a cap of verdigris.", season: 1, src: "premium", rarity: "common", cost: 400 },
@@ -359,19 +359,19 @@ var WREN = {
   title: "the Far-Sight",
   role: "Marksman",
   damage: "physical",
-  baseHp: 70,
-  hpPerRound: 10,
-  baseAd: 18,
+  baseHp: 74,
+  hpPerRound: 8,
+  baseAd: 21,
   attackSpeed: 0.6,
   body: { radius: 28, speed: 250, attackRange: 340, chase: 0 },
   icon: "\u{1F3F9}",
-  passive: "Bullseye: every 4th basic attack is a guaranteed crit. Basic attacks are long-range arrows that deal 40% AD physical damage and can crit.",
+  passive: "Bullseye: every 4th basic attack is a guaranteed crit. Basic attacks are long-range arrows that deal 34% AD physical damage and can crit.",
   ultimate: "Volley: charges as you spend mana on skills and land basic attacks. Each time it fills, loose 6 rapid arrows. Each deals 2 + 20% AD physical damage. Volley arrows are skill hits: no on-hit effects or lifesteal.",
   armorMult: 1,
   baseArmor: 35,
   baseMr: 25,
   mana: { start: 10, regen: 6, max: 100 },
-  auto: { projectile: { speed: 800 }, adRatio: 0.4 },
+  auto: { projectile: { speed: 800 }, adRatio: 0.34 },
   critEvery: 4,
   autoBuild: true,
   skills: [
@@ -1141,6 +1141,8 @@ var COSMETICS = [
   ...SEASON_COSMETICS.map((d) => ({ ...d, style: d.style, unlock: seasonNote(d.id) }))
 ];
 var cosmeticPrice = (def, now = Date.now() / 1e3) => def.price ?? seasonCost(def, now);
+var ARENAS_3D = ["forge", "frost", "hall", "foundry"];
+var shownInShop = (d, three) => !three || d.type !== "floor" || ARENAS_3D.includes(d.arena ?? "");
 var BY_ID2 = new Map([...COSMETICS, ...MASTERY_FRAMES].map((c) => [c.id, c]));
 var cosmeticById = (id) => id ? BY_ID2.get(id) : void 0;
 var STARDUST = { perWin: 3, perRun: 5, perfectBonus: 20 };
@@ -1294,20 +1296,26 @@ function buy(id) {
 
 // src/data/lootbags.ts
 var DUPLICATE = 0.5;
+var isGear = (def) => "champion" in def;
+var bagItemById = (id) => gearById(id) ?? cosmeticById(id);
 var BAGS = [
-  { id: "bag_skins", name: "Skin Lootbag", price: 250, color: 15253872, color2: 9068346, blurb: "One random skin for one of your champions. Mostly recolours, sometimes a costume.", weights: [["skin", 80], ["costume", 20]] },
-  { id: "bag_dreams", name: "Dream Lootbag", price: 500, color: 11693055, color2: 4860538, blurb: "Always a costume skin: the ones that bring a whole new model.", weights: [["costume", 100]] }
+  { id: "bag_skins", name: "Skin Lootbag", price: 250, color: 15253872, color2: 9068346, blurb: "One random cosmetic. Mostly skins, but also outfit pieces, frames, trails and, now and then, a floor.", weights: [["skin", 45], ["costume", 15], ["gear", 25], ["effect", 15]] },
+  { id: "bag_dreams", name: "Dream Lootbag", price: 550, color: 11693055, color2: 4860538, blurb: "High tier only: a costume skin with a whole new model, or a floor.", weights: [["costume", 100]] }
 ];
 var bagById = (id) => BAGS.find((b) => b.id === id);
 function bagTierOf(def) {
-  if (!def || gearById(def.id) !== def) return void 0;
-  if (def.type !== "skin" || def.season !== void 0 || def.src !== void 0) return void 0;
+  if (!def || bagItemById(def.id) !== def) return void 0;
+  if (def.season !== void 0 || def.src !== void 0) return void 0;
   if (typeof def.price !== "number" || def.price <= 0) return void 0;
+  if (def.type === "floor") return shownInShop(def, true) ? "costume" : void 0;
+  if (!isGear(def)) return "effect";
+  if (def.type !== "skin") return "gear";
   return def.kit ? "costume" : "skin";
 }
 var bagRefund = (def) => Math.floor((def.price ?? 0) * DUPLICATE);
+var BAG_POOL = [...GEAR, ...COSMETICS];
 function bagOdds(bag, canUse) {
-  const groups = bag.weights.map(([tier, weight]) => ({ tier, weight, items: GEAR.filter((d) => bagTierOf(d) === tier && (!canUse || canUse(d.champion))) })).filter((g) => g.items.length > 0 && g.weight > 0);
+  const groups = bag.weights.map(([tier, weight]) => ({ tier, weight, items: BAG_POOL.filter((d) => bagTierOf(d) === tier && (!canUse || !isGear(d) || canUse(d.champion))) })).filter((g) => g.items.length > 0 && g.weight > 0);
   const total2 = groups.reduce((a, g) => a + g.weight, 0);
   const out = { tiers: [], items: [] };
   for (const g of groups) {

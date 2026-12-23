@@ -11,7 +11,7 @@ import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutor
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
 import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
-import { FOE_WHOLE_FROM, dailyFoe } from './dailyFoes';
+import { FOE_WHOLE_FROM, dailyFoe, type DailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -480,7 +480,10 @@ export interface PoolSlot {
 /** Champion a bot in pool slot `slot` plays this round (fixed per run, round and slot). */
 const botSlotChampion = (run: RunState, slot: number) => botChampion(hashSeed(run.seed, 'botslot', run.round, run.history.length, slot), faceFilter(run));
 /** Which champions bots may play: daily runs use one fixed list for everyone (never this device's unlocks). */
-const faceFilter = (run: RunState) => (run.daily ? dailyCanFace : canFace);
+const faceFilter = (run: RunState) => {
+  const day = run.daily?.day;
+  return day ? (id: string) => dailyCanFace(id, day) : canFace;
+};
 
 /**
  * The round's matchup. Daily runs don't use the normal matchup: each round has one opponent fixed for
@@ -504,6 +507,8 @@ export function opponentPool(run: RunState): PoolSlot[] {
   // The shop redraws on every move; bot boards and damage sims only change with the round or the ghost pool.
   const cacheKey = [run.runId, run.round, run.history.length, run.wins, run.lives, ...m.ghosts.map((r) => r.runId), run.daily ? dailyFoe(run.daily.day, run.round)?.runId ?? 'bot' : ''].join('|');
   if (poolCache?.key === cacheKey) return poolCache.slots;
+  // Ghosts wear what their owners wear now (Roger, Dec 23): ask while the player shops.
+  void ghosts.refreshLooks(run.daily ? [foeOwner(dailyFoe(run.daily.day, run.round))] : m.ghosts.map((r) => r.ownerId));
   // Daily challenge (Roger, Dec 13): the opponents are fixed, so show exactly the one you'll fight, board and all.
   if (run.daily) {
     const o = slotOpponent(run, m, m.slot);
@@ -536,6 +541,7 @@ function challengePool(run: RunState): PoolSlot[] {
   if (list.length > 1) list = list.filter((r) => r.runId !== last);
   const cacheKey = ['challenge', run.runId, run.round, ...list.map((r) => r.runId)].join('|');
   if (poolCache?.key === cacheKey) return poolCache.slots;
+  void ghosts.refreshLooks([c.ownerId]);
   let slots: PoolSlot[] = list.map((r) => {
     const s = r.rounds[key];
     const board = restoreBoard(s.board).board;
@@ -561,6 +567,9 @@ function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, slot: num
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }
 
+/** Whose run a daily opponent is. Lineups stored before Dec 23 don't say, but the run may be in the pool. */
+const foeOwner = (f: DailyFoe | undefined) => f && (f.ownerId ?? ghosts.get(f.runId)?.ownerId);
+
 /** Daily challenge: this round's opponent from the day's lineup (a regular player's board), or null for the day's bot. */
 function dailyGhost(run: RunState): GhostOpponent | null {
   const f = dailyFoe(run.daily!.day, run.round);
@@ -568,15 +577,15 @@ function dailyGhost(run: RunState): GhostOpponent | null {
   let restored: ReturnType<typeof restoreBoard>;
   try { restored = restoreBoard(f.board, run.daily!.day < FOE_WHOLE_FROM); } catch { return null; }
   if (!restored.board.bags.length) return null;
-  return { runId: f.runId, championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
+  return { runId: f.runId, ownerId: foeOwner(f), championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
 
 export interface BattleSetup {
   enemyName: string;
   /** 'ghost' = another player's recorded board for this round; 'bot' = generated fallback. */
   enemySource: 'ghost' | 'bot';
-  /** For ghosts: which run, its record at this round, and items that no longer exist or fit. */
-  ghost?: { runId: string; wins: number; lives: number; dropped: string[] };
+  /** For ghosts: which run, whose it is, its record at this round, and items that no longer exist or fit. */
+  ghost?: { runId: string; ownerId?: string | null; wins: number; lives: number; dropped: string[] };
   /** Champion each side plays: [you, enemy]. */
   champions: [string, string];
   enemyBoard: Board;
@@ -633,7 +642,7 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   return {
     enemyName: enemy.name,
     enemySource: g ? 'ghost' : 'bot',
-    ghost: g ? { runId: g.runId, wins: g.wins, lives: g.lives, dropped: g.dropped } : undefined,
+    ghost: g ? { runId: g.runId, ownerId: g.ownerId, wins: g.wins, lives: g.lives, dropped: g.dropped } : undefined,
     champions: [run.championId, enemyChampion],
     enemyBoard: enemy.board,
     playerBoard,

@@ -34,6 +34,7 @@ export function newChallenge(ownerId: string, ownerName: string, runs: (GhostRun
 
 export interface ChallengeOpponent {
   runId: string;
+  ownerId: string;
   championId: string;
   board: Board;
   dropped: string[];
@@ -65,7 +66,7 @@ export function challengeOpponent(c: ChallengeState, seed: number, round: number
   if (!chosen || !snap) return null;
   const { board, dropped } = restoreBoard(snap.board);
   if (!board.bags.length) return null;
-  return { runId: chosen.runId, championId: chosen.championId, board, dropped, name: c.ownerName, wins: snap.wins, lives: snap.lives };
+  return { runId: chosen.runId, ownerId: c.ownerId, championId: chosen.championId, board, dropped, name: c.ownerName, wins: snap.wins, lives: snap.lives };
 }
 
 /** True when a finished run beat the profile. */

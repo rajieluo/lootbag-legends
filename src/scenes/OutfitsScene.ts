@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { GEAR_CHAMPIONS, GEAR_LABEL, gearById, gearLabel, gearOf, type GearDef, type GearSlot } from '../data/gear';
-import { BAGS, BAG_TIERS, bagAllOwned, bagOdds, bagPercent, type BagDef, type BagResult } from '../data/lootbags';
+import { GEAR_CHAMPIONS, GEAR_LABEL, gearLabel, gearOf, type GearDef, type GearSlot } from '../data/gear';
+import { BAGS, BAG_TIERS, bagAllOwned, bagItemById, bagOdds, bagPercent, isGear, type BagDef, type BagResult } from '../data/lootbags';
 import { PREMIUM_TRACK, seasonNote, whereFrom } from '../data/seasons';
 import type { Preview } from '../arena3d/preview';
-import { loadCosmetics, markSeen, type CosmeticState } from '../game/cosmetics';
+import type { CosmeticDef, CosmeticType } from '../data/cosmetics';
+import { arena3dEnabled } from '../arena3d/settings';
+import { wearFrame } from '../game/mastery';
+import { rewardPic } from '../ui/rewardPic';
+import { equip, loadCosmetics, markSeen, setInFloorPool, type CosmeticState } from '../game/cosmetics';
 import { isPlayable } from '../game/devUnlock';
 import { buyItem, openLootbag } from '../game/serverWallet';
 import { equipGear, gearPrice, unequipGear, wornBy } from '../game/wardrobe';
@@ -19,8 +23,8 @@ import { sfx } from '../audio/sfx';
 
 /**
  * Outfits (from the Roblox version): champion gear for 3D fights, and the first section of the cosmetics (Roger,
- * Dec 21; ui/cosmeticsNav.ts draws the row of sections). Pick a champion and a slot, tap a card to try the piece on in the portrait up top, and buy, wear or take it off with the panel's button. Lootbags (one random skin
- * for Stardust) open from the button at the bottom, with their odds shown before every purchase.
+ * Dec 21; ui/cosmeticsNav.ts draws the row of sections). Pick a champion and a slot, tap a card to try the piece on in the portrait up top, and buy, wear or take it off with the panel's button. Lootbags (one random
+ * cosmetic for Stardust: a skin, another outfit piece, a frame, a trail or a floor) open from the button at the bottom, with their odds shown before every purchase.
  * Looks only: nothing here changes a fight.
  */
 
@@ -41,6 +45,8 @@ const TABS: { label: string; slots: GearSlot[] }[] = [
   { label: 'Extras', slots: ['side'] },
   { label: 'Swaps', slots: ['weapon', 'pet'] },
 ];
+/** What a lootbag's frame, trail or floor is called when it comes out. */
+const EFFECT_LABEL: Record<CosmeticType, string> = { frame: 'Frame', trail: 'Trail', floor: 'Floor' };
 const NONE: Record<GearSlot, string> = { skin: 'Own colours', head: 'No headgear', back: 'Nothing', side: 'No extra', weapon: 'Own weapon', pet: 'Own companion' };
 const RARITY_COLOR: Record<string, number> = { common: 0x9aa4b8, uncommon: 0x5fd38d, rare: 0x3d8bfd, epic: 0xb26bff };
 
@@ -441,11 +447,16 @@ export class OutfitsScene extends Phaser.Scene {
   private showBags() {
     if (this.overlay) return;
     this.state = loadCosmetics();
-    const { root, y0 } = this.openOverlay(880);
+    const { root, y0 } = this.openOverlay(900);
     root.add(text(this, W / 2, y0 + 44, 'LOOTBAGS', 34, INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
-    root.add(text(this, W / 2, y0 + 84, 'One random skin for a champion you can play. A skin you already\nhave pays back half its price in Stardust.', 17, INK.dim, { align: 'center' }).setOrigin(0.5, 0));
-    BAGS.forEach((bag, i) => this.bagCard(root, bag, EDGE + 20, y0 + 150 + i * 310, FULL - 40, 290));
-    root.add(button(this, W / 2, y0 + 880 - 52, 260, 60, 'Close', () => this.closeOverlay(), { size: 24 }));
+    root.add(text(this, W / 2, y0 + 84, 'One random cosmetic. Outfits are for champions you can play. One you\nalready have pays back half its price in Stardust.', 17, INK.dim, { align: 'center' }).setOrigin(0.5, 0));
+    let y = y0 + 150;
+    for (const bag of BAGS) {
+      const h = 230 + 30 * bag.weights.length; // a line for each tier of the odds
+      this.bagCard(root, bag, EDGE + 20, y, FULL - 40, h);
+      y += h + 20;
+    }
+    root.add(button(this, W / 2, y0 + 900 - 52, 260, 60, 'Close', () => this.closeOverlay(), { size: 24 }));
   }
 
   private bagCard(root: Phaser.GameObjects.Container, bag: BagDef, x: number, y: number, w: number, h: number) {
@@ -469,7 +480,7 @@ export class OutfitsScene extends Phaser.Scene {
     const can = odds.items.length > 0 && !allOwned && this.state.stardust >= bag.price;
     const by2 = y + h - 44;
     if (allOwned || !odds.items.length) {
-      root.add(text(this, x + w / 2, by2, allOwned ? '✓ You own every skin in this bag' : 'Nothing in this bag yet', 20, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
+      root.add(text(this, x + w / 2, by2, allOwned ? '✓ You own everything in this bag' : 'Nothing in this bag yet', 20, INK.good, { fontStyle: 'bold' }).setOrigin(0.5));
       return;
     }
     const b = button(this, x + w / 2, by2, w - 40, 58, `Open for ${bag.price}`, () => {
@@ -487,30 +498,49 @@ export class OutfitsScene extends Phaser.Scene {
   }
 
   private showBagResult(res: BagResult) {
-    const def = gearById(res.id)!;
+    const def = bagItemById(res.id);
+    if (!def) return this.closeOverlay(); // a piece newer than this copy of the game: it is in the wallet
     this.state = loadCosmetics();
     this.head.setBalance(this.state.stardust);
     const { root, y0 } = this.openOverlay(640);
     const tier = BAG_TIERS[res.tier];
-    root.add(text(this, W / 2, y0 + 44, res.dup ? 'DUPLICATE' : 'NEW SKIN!', 34, res.dup ? INK.dim : INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
+    const kind = isGear(def) ? (def.type !== 'skin' ? GEAR_LABEL[def.type] : def.kit ? 'Costume skin' : 'Skin') : EFFECT_LABEL[def.type];
+    root.add(text(this, W / 2, y0 + 44, res.dup ? 'DUPLICATE' : def.type === 'skin' ? 'NEW SKIN!' : `NEW ${kind.toUpperCase()}!`, 34, res.dup ? INK.dim : INK.gold, { fontFamily: FONT_DISPLAY, fontStyle: 'bold', letterSpacing: 3 }).setOrigin(0.5));
     root.add(glow(this, W / 2, y0 + 250, 170, tier.color, 0.5));
-    // the champion wearing it, turning
-    this.champ = def.champion;
-    this.sel = { def, slot: 'skin' };
-    this.tab = 0;
-    if (this.preview) {
+    if (!isGear(def)) {
+      root.add(rewardPic(this, W / 2, y0 + 240, 300, { id: def.id }, arena3dEnabled(), true));
+    } else if (this.preview) {
+      // the champion wearing it, turning
+      this.lookAt(def);
       root.add(this.add.image(W / 2, y0 + 240, HERO_KEY).setDisplaySize(330, 330));
       this.showHero();
-    } else root.add(champIcon(this, W / 2, y0 + 240, def.champion, 200).root);
+    } else {
+      this.lookAt(def);
+      root.add(champIcon(this, W / 2, y0 + 240, def.champion, 200).root);
+    }
     root.add(fitText(text(this, W / 2, y0 + 424, def.name, 32, INK.main, { fontFamily: FONT_DISPLAY, fontStyle: 'bold' }).setOrigin(0.5), FULL - 60));
-    root.add(text(this, W / 2, y0 + 466, `${CHAMPIONS[def.champion]?.name ?? ''} · ${tier.label}`, 18, `#${tier.color.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
+    root.add(text(this, W / 2, y0 + 466, isGear(def) ? `${CHAMPIONS[def.champion]?.name ?? ''} · ${kind}` : `${kind} · Every champion`, 18, `#${tier.color.toString(16)}`, { fontStyle: 'bold' }).setOrigin(0.5));
     root.add(text(this, W / 2, y0 + 500, res.dup ? `You already have it: +${res.dust} Stardust back.` : def.blurb, 17, INK.dim, { align: 'center', wordWrap: { width: FULL - 80 } }).setOrigin(0.5, 0));
     const by = y0 + 640 - 50;
     if (res.dup) root.add(button(this, W / 2, by, 280, 60, 'OK', () => this.afterBag(), { size: 24, primary: true }));
     else {
-      root.add(button(this, W / 2 - 150, by, 280, 60, 'Wear it', () => { equipGear(def.id); this.afterBag(); }, { size: 24, primary: true }));
+      root.add(button(this, W / 2 - 150, by, 280, 60, isGear(def) ? 'Wear it' : 'Equip it', () => { if (isGear(def)) equipGear(def.id); else this.useEffect(def); this.afterBag(); }, { size: 24, primary: true }));
       root.add(button(this, W / 2 + 150, by, 280, 60, 'Later', () => this.afterBag(), { size: 24 }));
     }
+  }
+
+  /** Turns the screen to a piece's champion and slot. */
+  private lookAt(def: GearDef) {
+    this.champ = def.champion;
+    this.sel = { def, slot: def.type };
+    this.tab = Math.max(0, TABS.findIndex((t) => t.slots.includes(def.type)));
+  }
+
+  /** Puts on a frame, trail or floor from a lootbag, the way buying one does. */
+  private useEffect(def: CosmeticDef) {
+    if (def.type === 'frame') wearFrame(this.champ, def);
+    else equip(def.id);
+    if (def.type === 'floor') setInFloorPool(def.id, true);
   }
 
   private afterBag() {
@@ -519,6 +549,7 @@ export class OutfitsScene extends Phaser.Scene {
     this.overlay = undefined;
     this.state = loadCosmetics();
     this.head.setBalance(this.state.stardust);
-    this.setTab(0);
+    this.head.setSection('outfit'); // a frame, trail or floor puts a "new" dot on its section
+    this.setTab(this.tab);
   }
 }

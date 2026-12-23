@@ -83,6 +83,8 @@ export const DAILY_ROUNDS = 14;
 /** One round's opponent: a recorded player's board at that round. */
 export interface DailyFoe {
   runId: string;
+  /** Whose run it is (missing in lineups stored before Dec 23). */
+  ownerId?: string | null;
   championId: string;
   name: string;
   /** The round the board was recorded at (the daily round + FOE_ROUND_AHEAD where one exists); missing in older lineups = the daily's round. Only the board comes from it. */
@@ -97,9 +99,9 @@ export interface DailyFoe {
 export type DailyLineup = Record<string, DailyFoe>;
 
 /** Runs that qualify: regular, finished, current item set, a champion every device can face. */
-const eligible = (r: GhostRun, before: number) =>
+const eligible = (r: GhostRun, day: string, before: number) =>
   isGhostRun(r) && !r.daily && r.source === 'player' && !!r.done && r.updatedAt < before
-  && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId);
+  && isCurrentBuild(r.build) && !!CHAMPIONS[r.championId] && dailyCanFace(r.championId, day);
 
 /**
  * Picks the day's lineup from the candidate runs. Pure and order-independent: the same runs and day
@@ -111,7 +113,7 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   const seen = new Set<string>();
   const pool: GhostRun[] = [];
   for (const raw of runs) {
-    if (!eligible(raw, before) || seen.has(raw.runId)) continue;
+    if (!eligible(raw, day, before) || seen.has(raw.runId)) continue;
     seen.add(raw.runId);
     const r = structuredClone(raw);
     dropImpossibleRounds(r);
@@ -161,7 +163,7 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
     used.add(r.runId);
     times.set(r.championId, (times.get(r.championId) ?? 0) + 1);
     const s = r.rounds[String(from)];
-    lineup[String(round)] = { runId: r.runId, championId: r.championId, name: nameOf(r), round: from, wins: s.wins, lives: s.lives, board: s.board };
+    lineup[String(round)] = { runId: r.runId, ownerId: r.ownerId, championId: r.championId, name: nameOf(r), round: from, wins: s.wins, lives: s.lives, board: s.board };
   }
   return lineup;
 }
@@ -217,7 +219,7 @@ export function loadDailyFoes(day: string): Promise<DailyLineup | null> {
       const runs = await ghosts.dailyFoeRuns(
         Date.parse(`${day}T00:00:00Z`), FOE_LIMIT,
         // Only champions a daily opponent can play, so the others' runs don't use up the limit.
-        day >= FOE_CAP_FROM ? dailyFoeChampions() : undefined,
+        day >= FOE_CAP_FROM ? dailyFoeChampions(day) : undefined,
       );
       if (!runs) return null;
       const lineup = pickLineup(day, runs);

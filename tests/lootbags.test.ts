@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GEAR, gearById, wornGear } from '../src/data/gear';
+import { ARENAS_3D, COSMETICS } from '../src/data/cosmetics';
+import { MASTERY_FRAMES } from '../src/data/masteryCosmetics';
 import { BAGS, bagAllOwned, bagOdds, bagPercent, bagPick, bagRefund, bagTierOf, rollBag } from '../src/data/lootbags';
 import { addStardust, loadCosmetics } from '../src/game/cosmetics';
 import { buyGear, equipGear, openBag, unequipGear, wornBy } from '../src/game/wardrobe';
@@ -39,27 +41,40 @@ describe('gear catalog', () => {
 describe('lootbags', () => {
   beforeEach(() => store.clear());
 
-  it('hold only skins sold for plain Stardust', () => {
+  it('hold only what is sold for plain Stardust', () => {
     for (const g of GEAR) {
       const tier = bagTierOf(g);
-      if (g.type !== 'skin' || g.season !== undefined) expect(tier, g.id).toBeUndefined();
-      else expect(tier, g.id).toBe(g.kit ? 'costume' : 'skin');
+      if (g.season !== undefined) expect(tier, g.id).toBeUndefined();
+      else expect(tier, g.id).toBe(g.type !== 'skin' ? 'gear' : g.kit ? 'costume' : 'skin');
     }
+    for (const c of COSMETICS) {
+      const out = c.season !== undefined || (c.type === 'floor' && !ARENAS_3D.includes(c.arena ?? ''));
+      expect(bagTierOf(c), c.id).toBe(out ? undefined : c.type === 'floor' ? 'costume' : 'effect');
+    }
+    for (const f of MASTERY_FRAMES) expect(bagTierOf(f), f.id).toBeUndefined();
   });
 
-  it('odds add up to 1 and split 80 / 20 between the tiers', () => {
+  it('odds add up to 1 and split 45 / 15 / 25 / 15 between the tiers', () => {
     const odds = bagOdds(SKINS);
     expect(odds.items.reduce((a, it) => a + it.p, 0)).toBeCloseTo(1, 9);
-    expect(odds.tiers.map((t) => [t.tier, t.p])).toEqual([['skin', 0.8], ['costume', 0.2]]);
+    expect(odds.tiers.map((t) => [t.tier, t.p])).toEqual([['skin', 0.45], ['costume', 0.15], ['gear', 0.25], ['effect', 0.15]]);
     expect(bagOdds(DREAMS).tiers).toHaveLength(1);
-    expect(bagOdds(DREAMS).items.every((it) => it.def.kit)).toBe(true);
+    // the high tier is one pool: every costume and every floor has the same chance
+    const dream = bagOdds(DREAMS).items;
+    expect(new Set(dream.map((it) => it.def.type))).toEqual(new Set(['skin', 'floor']));
+    for (const it of dream) expect(it.p).toBeCloseTo(1 / dream.length, 9);
+    const high = odds.items.filter((it) => it.tier === 'costume');
+    expect(high.map((it) => it.def.id)).toEqual(dream.map((it) => it.def.id));
+    for (const it of high) expect(it.p).toBeCloseTo(0.15 / high.length, 9);
   });
 
   it('leaves out champions the player cannot play and spreads the odds over the rest', () => {
     const odds = bagOdds(SKINS, (c) => c !== 'hektor');
-    expect(odds.items.some((it) => it.def.champion === 'hektor')).toBe(false);
+    expect(odds.items.some((it) => 'champion' in it.def && it.def.champion === 'hektor')).toBe(false);
     expect(odds.items.reduce((a, it) => a + it.p, 0)).toBeCloseTo(1, 9);
-    expect(bagOdds(SKINS, () => false).items).toHaveLength(0);
+    // frames, trails and floors belong to no champion
+    expect(bagOdds(SKINS, () => false).items.every((it) => !('champion' in it.def))).toBe(true);
+    expect(bagOdds(DREAMS, () => false).items.every((it) => it.def.type === 'floor')).toBe(true);
   });
 
   it('the same roll always lands on the same skin, and every skin can be rolled', () => {
@@ -87,12 +102,22 @@ describe('lootbags', () => {
     expect(loadCosmetics().stardust).toBe(350 - 250 + 200);
   });
 
+  it('gives every type of cosmetic, and pays back half the price of one already owned', () => {
+    const items = bagOdds(SKINS).items;
+    expect(new Set(items.map((it) => it.def.type))).toEqual(new Set(['skin', 'head', 'back', 'side', 'weapon', 'pet', 'frame', 'trail', 'floor']));
+    addStardust(500, 'test');
+    const last = items[items.length - 1].def;
+    expect(openBag('bag_skins', 0.999999999)).toMatchObject({ id: last.id, tier: 'effect', dup: false });
+    expect(loadCosmetics().owned).toContain(last.id);
+    expect(openBag('bag_skins', 0.999999999)).toMatchObject({ id: last.id, dup: true, dust: last.price! / 2 });
+  });
+
   it('is not sold once every skin in it is owned', () => {
     const odds = bagOdds(DREAMS);
     const owned = odds.items.map((it) => it.def.id);
     expect(bagAllOwned(odds, owned)).toBe(true);
     expect(rollBag({ stardust: 9999, owned }, 'bag_dreams', undefined, 0.5)).toBe('all-owned');
-    expect(rollBag({ stardust: 9999, owned: owned.slice(1) }, 'bag_dreams', undefined, 0.5)).toMatchObject({ paid: 500 });
+    expect(rollBag({ stardust: 9999, owned: owned.slice(1) }, 'bag_dreams', undefined, 0.5)).toMatchObject({ paid: 550 });
   });
 
   it('shows percentages exactly when they are short', () => {

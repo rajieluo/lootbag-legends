@@ -1,56 +1,73 @@
 /**
- * Lootbags (from the Roblox version): a bag bought with Stardust that holds one random champion skin. A skin the
- * player already has turns into Stardust instead, at half of the skin's shop price. Looks only. Stardust is the
- * only way to pay.
+ * Lootbags (from the Roblox version): a bag bought with Stardust that holds one random cosmetic: a champion skin, or
+ * (Roger, Dec 23) another outfit piece, a frame, a trail or a floor. One the player already has turns into Stardust
+ * instead, at half of its shop price. Looks only. Stardust is the only way to pay.
  *
- * What is in a bag is worked out from data/gear.ts, so a new skin joins the bags the day it is added:
- *   in   every skin that is sold for a plain Stardust `price`
- *   out  everything that belongs to a season or a pass, and everything that is not a skin
- *   out  skins of a champion this player cannot play yet: a bag never hands out a skin that cannot be worn
- * A skin is in one of two tiers: "costume" (a costume skin with a model of its own) or "skin" (a recolour). A bag
- * gives each tier a share of the odds, and every skin of a tier the same chance. bagOdds returns exactly the table
- * openBag rolls on, and the shop shows that same table before every purchase, so the odds on screen are the real ones.
+ * What is in a bag is worked out from data/gear.ts and data/cosmetics.ts, so a new cosmetic joins the bags the day it is added:
+ *   in   everything that is sold for a plain Stardust `price`
+ *   out  everything that belongs to a season, a pass or champion mastery
+ *   out  gear of a champion this player cannot play yet: a bag never hands out a piece that cannot be worn
+ *   out  floors with no 3D arena: the shop hides them in 3D mode, so they could not be found there after a drop
+ * There are four tiers: "skin" (a recolour), "costume" (the high tier: costume
+ * skins, which have a model of their own, and floors, in one pool; Roger, Dec 23), "gear" (headgear, back
+ * pieces, extras and swaps) and "effect" (frames and trails, for every champion). A bag gives each tier a share
+ * of the odds, and every piece of a tier the same chance. bagOdds returns exactly the table openBag rolls on, and the
+ * shop shows that same table before every purchase, so the odds on screen are the real ones.
  */
+import { COSMETICS, cosmeticById, shownInShop, type CosmeticDef } from './cosmetics';
 import { GEAR, gearById, type GearDef } from './gear';
 
-/** A duplicate pays back this share of the skin's shop price (rounded down): 200 for a 400 skin, 350 for a 700 one. */
+/** A duplicate pays back this share of the piece's shop price (rounded down): 200 for a 400 skin, 350 for a 700 one. */
 export const DUPLICATE = 0.5;
 
-export type BagTier = 'skin' | 'costume';
+/** What a bag can hold. Gear belongs to one champion; frames, trails and floors to none. */
+export type BagItem = GearDef | CosmeticDef;
+export const isGear = (def: BagItem): def is GearDef => 'champion' in def;
+/** A bag's item by id. */
+export const bagItemById = (id: string): BagItem | undefined => gearById(id) ?? cosmeticById(id);
+
+export type BagTier = 'skin' | 'costume' | 'gear' | 'effect';
 export const BAG_TIERS: Record<BagTier, { label: string; plural: string; color: number }> = {
   skin: { label: 'Skin', plural: 'Skins', color: 0x3d8bfd },
-  costume: { label: 'Costume skin', plural: 'Costume skins', color: 0xb26bff },
+  costume: { label: 'Costume or floor', plural: 'Costumes and floors', color: 0xb26bff },
+  gear: { label: 'Outfit piece', plural: 'Outfit pieces', color: 0x5fd38d },
+  effect: { label: 'Frame or trail', plural: 'Frames and trails', color: 0xf2a33c },
 };
 
 export interface BagDef { id: string; name: string; price: number; color: number; color2: number; blurb: string; weights: [BagTier, number][] }
 /** weights: tier and share rows, in the order they are shown. The odds are each share over their total (a tier with nothing in it is left out). */
 export const BAGS: BagDef[] = [
-  { id: 'bag_skins', name: 'Skin Lootbag', price: 250, color: 0xe8c170, color2: 0x8a5f3a, blurb: 'One random skin for one of your champions. Mostly recolours, sometimes a costume.', weights: [['skin', 80], ['costume', 20]] },
-  { id: 'bag_dreams', name: 'Dream Lootbag', price: 500, color: 0xb26bff, color2: 0x4a2a7a, blurb: 'Always a costume skin: the ones that bring a whole new model.', weights: [['costume', 100]] },
+  { id: 'bag_skins', name: 'Skin Lootbag', price: 250, color: 0xe8c170, color2: 0x8a5f3a, blurb: 'One random cosmetic. Mostly skins, but also outfit pieces, frames, trails and, now and then, a floor.', weights: [['skin', 45], ['costume', 15], ['gear', 25], ['effect', 15]] },
+  { id: 'bag_dreams', name: 'Dream Lootbag', price: 550, color: 0xb26bff, color2: 0x4a2a7a, blurb: 'High tier only: a costume skin with a whole new model, or a floor.', weights: [['costume', 100]] },
 ];
 export const bagById = (id: string) => BAGS.find((b) => b.id === id);
 
 /** The tier of a catalog entry, or undefined if it never comes out of a bag. */
-export function bagTierOf(def: GearDef | undefined): BagTier | undefined {
-  if (!def || gearById(def.id) !== def) return undefined;
-  if (def.type !== 'skin' || def.season !== undefined || def.src !== undefined) return undefined;
+export function bagTierOf(def: BagItem | undefined): BagTier | undefined {
+  if (!def || bagItemById(def.id) !== def) return undefined;
+  if (def.season !== undefined || def.src !== undefined) return undefined;
   if (typeof def.price !== 'number' || def.price <= 0) return undefined;
+  if (def.type === 'floor') return shownInShop(def, true) ? 'costume' : undefined;
+  if (!isGear(def)) return 'effect';
+  if (def.type !== 'skin') return 'gear';
   return def.kit ? 'costume' : 'skin';
 }
 
-/** What a duplicate of this skin pays in Stardust. */
-export const bagRefund = (def: GearDef) => Math.floor((def.price ?? 0) * DUPLICATE);
+/** What a duplicate of this piece pays in Stardust. */
+export const bagRefund = (def: BagItem) => Math.floor((def.price ?? 0) * DUPLICATE);
 
 export interface BagOdds {
   tiers: { tier: BagTier; p: number; each: number; count: number }[];
   /** In tier order, then catalog order; their p add up to 1 (or the list is empty). */
-  items: { def: GearDef; tier: BagTier; p: number }[];
+  items: { def: BagItem; tier: BagTier; p: number }[];
 }
+
+const BAG_POOL: BagItem[] = [...GEAR, ...COSMETICS];
 
 /** A bag's odds for one player. canUse(championId) says whether the player can play that champion (absent: everyone). */
 export function bagOdds(bag: BagDef, canUse?: (championId: string) => boolean): BagOdds {
   const groups = bag.weights
-    .map(([tier, weight]) => ({ tier, weight, items: GEAR.filter((d) => bagTierOf(d) === tier && (!canUse || canUse(d.champion))) }))
+    .map(([tier, weight]) => ({ tier, weight, items: BAG_POOL.filter((d) => bagTierOf(d) === tier && (!canUse || !isGear(d) || canUse(d.champion))) }))
     .filter((g) => g.items.length > 0 && g.weight > 0);
   const total = groups.reduce((a, g) => a + g.weight, 0);
   const out: BagOdds = { tiers: [], items: [] };
@@ -72,14 +89,14 @@ export function bagPick(odds: BagOdds, r: number) {
   return odds.items[odds.items.length - 1]; // r at the very top, where rounding leaves the sum a hair under 1
 }
 
-/** Does the player own every skin these odds can give? (Then a bag could only pay Stardust back, at a loss, so it is not sold.) */
+/** Does the player own everything these odds can give? (Then a bag could only pay Stardust back, at a loss, so it is not sold.) */
 export const bagAllOwned = (odds: BagOdds, owned: string[]) => odds.items.every((it) => owned.includes(it.def.id));
 
 export interface BagResult { bag: string; id: string; tier: BagTier; dup: boolean; dust: number; paid: number }
 export type BagRefusal = 'unknown' | 'empty' | 'all-owned' | 'too-poor';
 
 /**
- * Works out what opening a bag does to a wallet, without changing it: the skin, whether it is a duplicate and the
+ * Works out what opening a bag does to a wallet, without changing it: the piece, whether it is a duplicate and the
  * Stardust paid back. r: the roll, a random number from 0 up to 1, made by the caller.
  */
 export function rollBag(wallet: { stardust: number; owned: string[] }, bagId: string, canUse: ((championId: string) => boolean) | undefined, r: number): BagResult | BagRefusal {

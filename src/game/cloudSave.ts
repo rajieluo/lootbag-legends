@@ -20,6 +20,7 @@ import { loadMastery, mergeMastery, onMasteryChange, parseMastery, payMasteryRew
 import { loadStats } from './playerStats';
 import { emptySeason, loadSeasonSave, mergeSeason, onSeasonChange, parseSeasonSave, storeSeasonSave, type SeasonSave } from './seasonPass';
 import { accounts } from './accounts';
+import { publishLooks } from './ghostLooks';
 import { walletSync, walletTied } from './serverWallet';
 import { supabaseAuth, supabaseConfig, supabaseRest } from './supabaseStore';
 
@@ -130,7 +131,10 @@ async function syncOnce(): Promise<SyncResult> {
   if (!b) return 'signed-out';
   let account: string | null;
   try { account = await b.account(); } catch { return 'offline'; }
-  if (!account) return 'signed-out';
+  if (!account) {
+    void publishLooks(null);
+    return 'signed-out';
+  }
   let remote: CloudDoc | null;
   try { remote = await b.load(account); } catch (e) { console.warn('[cloud save] load failed', e); return 'offline'; }
 
@@ -171,6 +175,8 @@ async function syncOnce(): Promise<SyncResult> {
     const wallet = await walletSync(account);
     const merged = docOf(loadCosmetics(), loadMastery(), loadSeasonSave());
     if (!remote || !sameState(merged, remote)) await b.save(account, merged);
+    // What is worn also goes to a public row, for this player's ghosts (Roger, Dec 23).
+    void publishLooks(account);
     if (!sameState(merged, localBefore)) for (const fn of syncListeners) fn();
     return wallet === 'offline' ? 'offline' : 'synced';
   } catch (e) {
