@@ -29,6 +29,7 @@ import { sfx, voice } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
 import { wakeRendering } from '../ui/frameRate';
 import { champIcon } from '../ui/championView';
+import { WINNING_BOARDS } from '../data/winningBoards';
 import { buildSummary, showBuildInfo } from '../ui/buildInfo';
 import { getPlayerName, shouldAskName } from '../game/playerName';
 import { askPlayerName } from '../ui/nameDialog';
@@ -676,11 +677,11 @@ export class MenuScene extends Phaser.Scene {
     ability('A2', SKILL_ICON[c.skills[1].fx], c.skills[1].desc);
     ability('Ult', c.ult.icon, c.ultimate, true);
     y += 4;
-    // Recommended stats and signature item: tap for the full tooltip.
+    // Recommended stats and signature item: tap for the build guide (winning boards, stats, item).
     const rh = 60;
     body.add(panel(this, X, y, IW, rh, { gold: true, radius: 12 }));
     body.add(icon(this, X + 28, y + rh / 2, 'star', 24, 0xe8c170));
-    body.add(text(this, X + 52, y + 9, 'RECOMMENDED', 13, '#f3e2b4', { fontStyle: 'bold', letterSpacing: 1.5 }));
+    body.add(text(this, X + 52, y + 9, WINNING_BOARDS[c.id] ? 'BUILD GUIDE · WINNING BOARDS' : 'BUILD GUIDE', 13, '#f3e2b4', { fontStyle: 'bold', letterSpacing: 1.5 }));
     body.add(fitWidth(text(this, X + 52, y + 28, buildSummary(c.id), 18, '#f3e2b4', { fontStyle: 'bold' }), IW - 52 - 46));
     body.add(icon(this, X + IW - 24, y + rh / 2, 'next', 20, 0xf3e2b4));
     body.add(this.add.zone(X, y, IW, rh).setOrigin(0).setInteractive({ useHandCursor: true })

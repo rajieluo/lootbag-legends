@@ -68,6 +68,7 @@ npm test           # vitest: grid rules, combat sim, run flow
 npm run build      # dist/index.html (one self-contained file) + dist/artifact.html
 npx vite-node scripts/balance.ts   # balance report (N=400 fights per row by default; set N=100 for a quick run)
 npx vite-node scripts/recommend.ts # recommended builds: win-rate gain per stat bundle and finished item, per champion (feeds src/data/recommended.ts)
+npx vite-node scripts/winning-boards.ts # build guide: picks real winning boards per champion from the recorded runs (writes src/data/winningBoards.json)
 ```
 
 ## Host it online (GitHub Pages + Supabase)
