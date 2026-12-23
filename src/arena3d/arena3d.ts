@@ -4,7 +4,7 @@ import { PART_REACH, TICK, type BattleEvent, type BattleResult, type Snapshot } 
 import { instance, loadChampions, loadPack, model, tintMaterial, type Inst } from './assets';
 import { Batches } from './batch';
 import { ANIM, Fighter, SCALE, SIDE_COLOR, toWorld, type FighterOpts } from './fighter';
-import { Dog } from './dog';
+import { Dog, type PetLook } from './dog';
 import { FIRE_ORANGE, FIRE_VIOLET, FireFloor, type FirePalette } from './firefloor';
 import { Fx } from './fx';
 import { RuneRings } from './runes';
@@ -79,14 +79,15 @@ class PropPool {
   private items: { inst: Inst; color: number }[] = [];
   private used = 0;
   readonly ok: boolean;
-  constructor(private root: THREE.Object3D, private name: string) {
+  /** look: a skin's colours for every copy (Tilly's gears and Bolt's loose parts wear what Bolt wears). */
+  constructor(private root: THREE.Object3D, private name: string, private look?: PetLook) {
     this.ok = !!model(name);
   }
   /** m: where its origin goes (position and turn); scale; color for its "Tint" parts. */
   take(m: THREE.Matrix4, scale = 1, color?: number) {
     let it = this.items[this.used];
     if (!it) {
-      const inst = instance(this.name, color === undefined ? {} : { tint: { Tint: tintMaterial(color, true) } })!;
+      const inst = instance(this.name, { skin: this.look?.skin, skinKey: this.look?.skinKey, tint: color === undefined ? undefined : { Tint: tintMaterial(color, true) } })!;
       inst.root.matrixAutoUpdate = false;
       this.root.add(inst.root);
       it = { inst, color: color ?? -1 };
@@ -289,9 +290,12 @@ export class Arena3D {
 
   // ---------- playback ----------
 
-  private prop(name: string): PropPool {
-    let p = this.props.get(name);
-    if (!p) this.props.set(name, (p = new PropPool(this.scene, name)));
+  /** side: whose prop it is, when it takes the colours of that side's companion skin. */
+  private prop(name: string, side?: 0 | 1): PropPool {
+    const look = side === undefined ? undefined : this.o.fighters?.[side]?.pet;
+    const key = look?.skin ? `${name}|${look.skinKey}` : name;
+    let p = this.props.get(key);
+    if (!p) this.props.set(key, (p = new PropPool(this.scene, name, look?.skin ? look : undefined)));
     return p;
   }
 
@@ -473,7 +477,7 @@ export class Arena3D {
         this.fireball(x, y, ang, n + 1, clock);
         continue;
       }
-      const pool = this.prop(name);
+      const pool = this.prop(name, q[2] as 0 | 1);
       if (pool.ok) {
         const spin = SPINS[name];
         pool.take(this.spot(x, y, 1.6, spin ? clock * spin + n + 1 : -ang), 1, KIND_COLOR[q[3]] ?? KIND_COLOR[0]);
@@ -614,7 +618,7 @@ export class Arena3D {
       const q = Math.min(1, (clock - p.at) / PART_FLIGHT);
       const to = toWorld(V2, x, y, 0);
       M1.compose(V1.lerpVectors(p.from, to, q).setY(0.15 + 7 * 4 * q * (1 - q) * 0.7), Q1.setFromEuler(E1.set((1 - q) * 9, clock * 0.9 + x, (1 - q) * 7)), ONE);
-      const pool = this.prop(p.model);
+      const pool = this.prop(p.model, side as 0 | 1);
       if (pool.ok) pool.take(M1, 2.4);
       if (q >= 1) {
         const glint = 0.5 + 0.5 * Math.sin(clock * 5 + x);

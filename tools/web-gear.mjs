@@ -34,6 +34,12 @@ for (const file of fs.readdirSync(path.join(here, 'gear')).filter((f) => f.endsW
   part.models?.(build);
 }
 const owner = (id) => id.split('_')[1];
+// Tilly's bun has colours of its own (so headgear can hide it): in a skin it goes wherever her hair goes.
+const BUN = { e0763a: 'e0763b', b94d1c: 'b94d1d' };
+for (const [id, map] of Object.entries(skins)) {
+  if (owner(id) !== 'tilly') continue;
+  for (const [hair, bun] of Object.entries(BUN)) if (map[hair] && !map[bun]) map[bun] = map[hair];
+}
 for (const d of catalog) if (!OWNERS.includes(d.champion) || owner(d.id) !== d.champion) throw new Error(`${d.id}: ids are <type>_<champion>_<name>`);
 for (const who of OWNERS) {
   const set = new Map([...models].filter(([n]) => owner(n) === who));

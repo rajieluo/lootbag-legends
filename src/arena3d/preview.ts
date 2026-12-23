@@ -16,6 +16,8 @@ export interface PreviewLooks { frame?: CosmeticDef; trail?: CosmeticDef }
 const BODY = 2.7;
 /** Bolt sits this far to Tilly's side and in front of her, looking the way she does. */
 const DOG_AT = new THREE.Vector3(2.5, 0, 1.3), DOG_LOOK = new THREE.Vector3(2.5, 0, 9);
+/** Small champions are shown closer: the camera's field of view in degrees, 38 for everyone else. */
+const FOV: Record<string, number> = { tilly: 31 };
 /** With a trail the champion walks a circle of this radius, at this many turns a second, so the trail has a path to follow. */
 const WALK_R = 5.5, WALK_TURNS = 0.42;
 
@@ -108,6 +110,8 @@ export class Preview {
     }
     this.camera.position.set(0, 10.5, 22.5);
     this.camera.lookAt(0, 3.6, 0);
+    this.camera.fov = FOV[championId] ?? 38;
+    this.camera.updateProjectionMatrix();
     this.lower(0);
     this.last = null;
     return true;

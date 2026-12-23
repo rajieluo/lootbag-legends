@@ -6,7 +6,9 @@
 import type Phaser from 'phaser';
 import { COSMETIC_TYPES, TYPE_LABEL, cosmeticById, type CosmeticType } from '../data/cosmetics';
 import { GEAR_CHAMPIONS } from '../data/gear';
+import { isReleased } from '../data/release';
 import { loadCosmetics } from '../game/cosmetics';
+import { isPlayable } from '../game/devUnlock';
 import { needsSignIn } from '../game/serverWallet';
 import { wakeRendering } from './frameRate';
 import { icon } from './icons';
@@ -31,13 +33,15 @@ const write = (key: string, v: string) => { try { localStorage.setItem(key, v); 
 /** The section CosmeticsScene shows (kept, so a restart of the screen stays on it). */
 export const savedTab = (): CosmeticType => COSMETIC_TYPES.find((t) => t === read(TAB_KEY)) ?? COSMETIC_TYPES[0];
 export const saveTab = (t: CosmeticType) => write(TAB_KEY, t);
+/** The champions OutfitsScene offers: an unreleased one only to a player who has unlocked it. */
+export const outfitChampions = () => GEAR_CHAMPIONS.filter((c) => isReleased(c) || isPlayable(c));
 /** The champion OutfitsScene shows. */
-export const savedOutfitChampion = () => GEAR_CHAMPIONS.find((c) => c === read(OUTFIT_KEY)) ?? GEAR_CHAMPIONS[0];
+export const savedOutfitChampion = () => outfitChampions().find((c) => c === read(OUTFIT_KEY)) ?? GEAR_CHAMPIONS[0];
 export const saveOutfitChampion = (id: string) => write(OUTFIT_KEY, id);
 
 /** Opens the cosmetics from the home screen: on outfits, for the champion picked there (if it has any). */
 export function openCosmetics(scene: Phaser.Scene, champ: string) {
-  if (GEAR_CHAMPIONS.includes(champ)) saveOutfitChampion(champ);
+  if (outfitChampions().includes(champ)) saveOutfitChampion(champ);
   scene.scene.start('outfits');
 }
 

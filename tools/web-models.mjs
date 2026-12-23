@@ -16,7 +16,7 @@ const { models, build } = modelSet();
 // ================================================================ Tilly Cogsworth
 {
   const g = build('Tilly', 'champion', 2.8);
-  const SKIN = 'f8d2b0', HAIR = 'e0763a', HAIR_DARK = 'b94d1c', SHIRT = '2f7d5b', SHIRT_DARK = '1f5a41', LEATHER = '9a5b2c', LEATHER_DARK = '5e3416';
+  const SKIN = 'f8d2b0', HAIR = 'e0763a', HAIR_DARK = 'b94d1c', BUN = 'e0763b', BUN_TIE = 'b94d1d', SHIRT = '2f7d5b', SHIRT_DARK = '1f5a41', LEATHER = '9a5b2c', LEATHER_DARK = '5e3416';
 
   both((s) => {
     const leg = g(s > 0 ? 'LegL' : 'LegR', [0.52 * s, 1.5, 0]);
@@ -54,8 +54,9 @@ const { models, build } = modelSet();
   head(HAIR_DARK, box(1.9, 0.8, 0.5), [0, 3.85, -1.4], [0.25, 0, 0]);
   for (const [x, w, y, r] of [[-0.92, 0.52, 5.02, 0.25], [-0.42, 0.56, 5.12, -0.12], [0.12, 0.6, 5.1, 0.14], [0.66, 0.56, 5.08, -0.2], [1.04, 0.44, 4.98, -0.3]]) head(x > 0 ? HAIR_DARK : HAIR, box(w, 0.52, 0.3), [x, y, 1.32 - Math.abs(x) * 0.32], [-0.2, x * 0.4, r]);
   both((s) => head(HAIR, box(0.34, 1.15, 0.62), [1.36 * s, 4.4, 0.36], [0, 0, 0.08 * s]));
-  head(HAIR, ball(0.86), [0.78, 6.3, -0.72]);
-  head(HAIR_DARK, band(0.5, 0.26, 0.16, 8), [0.62, 5.78, -0.58], [-0.3, 0, -0.35]);
+  // the bun is a shade of its own (one step off the hair's), so headgear that covers her whole head can tuck it away
+  head(BUN, ball(0.86), [0.78, 6.3, -0.72]);
+  head(BUN_TIE, band(0.5, 0.26, 0.16, 8), [0.62, 5.78, -0.58], [-0.3, 0, -0.35]);
   // brass goggles pushed up on her forehead
   head(LEATHER_DARK, band(1.38, 0.3, 0.14, 12), [0, 5.4, -0.36], [0.16, 0, 0]);
   both((s) => {

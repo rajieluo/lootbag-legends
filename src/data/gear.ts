@@ -42,6 +42,8 @@ export interface GearDef extends SeasonPiece {
   kit?: boolean;
   /** Particles the skin gives off in a fight. */
   fx?: string;
+  /** Part colours of the champion that are not drawn while this is worn (a hat that covers Tilly's bun). */
+  hide?: string[];
   /** A skin that only swaps colours. */
   recolor?: boolean;
   set?: string;
