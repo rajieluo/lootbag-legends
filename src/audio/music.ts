@@ -31,7 +31,7 @@ export interface Track {
 const FIGHT = { fadeIn: 0.05 };
 
 export const TRACKS: Record<Mood, Track> = {
-  menu: { file: 'menu.m4a', loop: 48 }, // "Road of Legends"
+  menu: { file: 'menu.m4a', loop: 50.4 }, // "Road of Legends"
   bagEarly: { file: 'bag-early.m4a', loop: 41.53848073 }, // "Room for One More"
   bagLate: { file: 'bag-late.m4a', loop: 57.53190476 }, // "Fiddler's Pockets"
   fight1: { file: 'fight-1.m4a', loop: 29.09090703, ...FIGHT }, // "Last Stool Standing"
