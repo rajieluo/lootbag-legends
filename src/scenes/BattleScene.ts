@@ -21,7 +21,8 @@ import { RUNE_SPAN, RUNE_SPIN, STAR_SPIN, ringOpen, runeRing } from '../ui/runeR
 import { ARENA, FATIGUE_START, FIRE_CELL, PART_REACH, FIRE_COLS, FIRE_ROWS, TICK, computeStats, hasteMult, plantSpot, type BattleEvent, type Side, type Snapshot } from '../sim/combat';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { CRIT_GLOW, DMG_COLOR, damageKind } from '../ui/damageColors';
-import { sfx, voice, type Sfx } from '../audio/sfx';
+import { sfx, voice } from '../audio/sfx';
+import { OLD_SOUNDS, hitSound } from '../audio/hitSounds';
 import { bagMood, fatigueMood, fightMood, music, nextFromResult } from '../audio/music';
 import { soundButton } from '../ui/soundButton';
 import { ULT_VOICE, randomVoiceLine } from '../data/voiceLines';
@@ -2263,8 +2264,12 @@ export class BattleScene extends Phaser.Scene {
         const dmg = Math.round(e.amount - e.blocked);
         const ranged = !e.skill && !!this.champs[e.side].auto?.projectile;
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
-        const hs: Sfx = burnTick ? 'burnTick' : e.crit ? (e.magic ? 'critMagic' : 'crit') : e.magic ? 'hitMagic' : ranged ? 'hitRanged' : 'hit';
-        sfx.play(hs, e.side === 0 ? 1 : 0.9, this.hitWeight(foe, dmg, e.crit));
+        const hs = hitSound(this.champs[e.side].id, e, ranged);
+        const hp = e.side === 0 ? 1 : 0.9, hw = this.hitWeight(foe, dmg, e.crit);
+        if (hs.key && sfx.has(hs.key)) {
+          sfx.extra(hs.key, undefined, hp, hw);
+          if (hs.crit) sfx.play(hs.crit, hp, hw);
+        } else sfx.play(hs.base, hp, hw, hs.synthOnly);
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -2314,7 +2319,7 @@ export class BattleScene extends Phaser.Scene {
       case 'cast': {
         // Dragonborn casts come from Searra's dragon skills.
         const sk = (e.dragon ? this.champs[e.side].dragonSkills?.[e.slot] : undefined) ?? this.champs[e.side].skills[e.slot];
-        sfx.cast(this.champs[e.side].id, e.slot);
+        sfx.cast(e.dragon && sfx.has(`cast:searradragon:${e.slot}`) ? 'searradragon' : this.champs[e.side].id, e.slot);
         const reach = (this.rad(e.side) + sk.range) * AS;
         if (sk.fx === 'bash') this.shieldBash(e.side, reach); // Shield Bash: a shield thrusts into the enemy
         else if (sk.fx === 'ring') this.seismicSlam(e.side, reach); // Seismic Slam: the ground quakes out to the range
@@ -2344,6 +2349,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'heal': {
+        // Only heals worth noticing chime: lifesteal and regen trickle in all fight long.
+        if (e.amount >= 0.05 * (this.stateAt().s.maxHp[e.side] || 100) && !OLD_SOUNDS.has(this.champs[e.side].id)) sfx.extra('fx:heal', undefined, 1, 1, 0.6);
         const p = this.ballPos(e.side);
         floatText(this, p.x + 30, p.y - 30, `+${Math.round(e.amount)}`, '#86efac', 20);
         break;
@@ -2387,7 +2394,8 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'dash': {
         // Blade Step: a steel wake that follows Varrie from where she started as she charges, then fades.
-        sfx.play('swing');
+        // (Blade Step's recorded cast already has the whoosh in it.)
+        if (!(this.champs[e.side].id === 'varro' && sfx.has('cast:varro:1'))) sfx.play('swing');
         if (this.in3d(e.side)) break; // the 3D arena streaks the floor itself
         const a = this.screen([e.x0, e.y0]);
         const g = this.add.graphics().setDepth(8);
@@ -2447,6 +2455,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'trap': {
+        sfx.extra('fx:trapset');
         const p = this.screen([e.x, e.y]);
         floatText(this, p.x, p.y - 30, 'Trap set', '#d1d5db', 16);
         break;
@@ -2501,7 +2510,7 @@ export class BattleScene extends Phaser.Scene {
           this.explosion(p.x, p.y, r, true);
           this.burst(p.x, p.y, 0xd4a64a, 16);
         } else if (e.what === 'part') {
-          sfx.play('pickup');
+          sfx.extra('fx:part', 'pickup');
           this.burst(p.x, p.y, 0xfcd34d, 6);
           floatText(this, p.x, p.y - 30, '🔧 Part!', '#fcd34d', 18);
         } else if (e.what === 'rebuilt') {
@@ -2524,7 +2533,9 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'snare': {
-        sfx.play('stun');
+        // Snarebow's steel jaws; a Snarevine root (Burdock) keeps the stun sound.
+        if (OLD_SOUNDS.has(this.champs[e.side].id)) sfx.play('stun');
+        else sfx.extra('fx:snare', 'stun');
         const p = this.ballPos((1 - e.side) as Side);
         fx2d.snareClamp(this, () => this.ballPos((1 - e.side) as Side), this.rad((1 - e.side) as Side) * AS);
         floatText(this, p.x, p.y + 56, 'Snared!', '#e5e7eb', 22);
@@ -2532,6 +2543,7 @@ export class BattleScene extends Phaser.Scene {
       }
       case 'berserk': {
         if (e.as <= 0) break;
+        sfx.extra('fx:berserk');
         const p = this.ballPos(e.side);
         fx2d.rage(this, () => this.ballPos(e.side), this.rad(e.side) * AS);
         floatText(this, p.x, p.y + 60, `BERSERK +${Math.round(e.as * 100)}% AS`, '#f87171', 24);
@@ -2551,6 +2563,7 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'cloneGone': {
+        if (e.broke) sfx.extra('fx:clonepop');
         if (!this.a3) this.hairPuff(e.x, e.y, e.broke ? 14 : 6);
         if (e.broke) {
           const p = this.screen([e.x, e.y]);
@@ -2764,6 +2777,14 @@ export class BattleScene extends Phaser.Scene {
       const a = snaps[k - 1], b = snaps[k];
       for (const sd of [0, 1] as Side[]) if (atWall(b, sd) && !atWall(a, sd)) sfx.play('wall', sd === 0 ? 1.1 : 0.9);
       if (touching(b) && !touching(a)) sfx.play('clash');
+      for (const sd of [0, 1] as Side[]) {
+        // A basic shot (or one of Volley's arrows) leaving: a new bolt in the air. Those have no event of their own.
+        const id = this.champs[sd].id;
+        const flying = (s: Snapshot) => s.proj.filter((q) => q[2] === sd && (q[3] === 0 || q[3] === 3 || (q[3] === 2 && id === 'wren'))).length;
+        if (this.champs[sd].auto?.projectile && flying(b) > flying(a)) sfx.extra(`shoot:${id}`, undefined, sd === 0 ? 1 : 0.92);
+      }
+      // One of Varrie's blades sticking into the floor.
+      if (b.blades?.some((n) => n[3] === 0 && !a.blades?.some((o) => o[4] === n[4]))) sfx.extra('fx:bladedrop', undefined, 1, 1, 0.12);
       for (const sd of [0, 1] as Side[]) if (onRock(b, sd) && !onRock(a, sd)) sfx.play('rockBump', sd === 0 ? 1.1 : 0.9);
     }
     this.bounceSnap = Math.max(this.bounceSnap, upto);

@@ -364,12 +364,29 @@ class SfxEngine {
   /**
    * Play a named sound. `pitch` scales every frequency (1 = normal).
    * `weight` (hits only, about 0.3..1.5, 1 = a normal hit) makes big hits deeper, louder and longer.
+   * `synthOnly`: skip the recording (champions whose sounds haven't been redone keep the synth hits).
    */
-  play(name: Sfx, pitch = 1, weight = 1) {
+  play(name: Sfx, pitch = 1, weight = 1, synthOnly = false) {
     if (!this.ready()) return;
     if (this.throttled(name, GAP[name] ?? 0.02)) return;
-    if (this.sample(name, pitch, weight)) return;
+    if (!synthOnly && this.sample(name, pitch, weight)) return;
     SOUNDS[name](this, pitch, weight);
+  }
+
+  /**
+   * Play a recorded sound that has no synth version of its own (`strike:kesh`, `shoot:wren`, `land:gorge`, `fx:heal`).
+   * Without a recording it plays `fallback` instead, or nothing.
+   */
+  extra(key: string, fallback?: Sfx, pitch = 1, weight = 1, gap = 0.05) {
+    if (!this.ready()) return;
+    if (!this.has(key)) { if (fallback) this.play(fallback, pitch, weight); return; }
+    if (this.throttled(key, gap)) return;
+    if (!this.sample(key, pitch, weight) && fallback) this.play(fallback, pitch, weight);
+  }
+
+  /** True when recorded sounds are on and this one has a recording. */
+  has(key: string) {
+    return sfxMode() === 'samples' && !!SOUND_VARIANTS[key.toLowerCase()]?.length;
   }
 
   /** A champion's skill (slot 0 = A1, 1 = A2). Unknown champions fall back to a generic cast. */
