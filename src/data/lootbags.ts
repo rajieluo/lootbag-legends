@@ -8,8 +8,9 @@
  *   out  everything that belongs to a season, a pass or champion mastery
  *   out  gear of a champion this player cannot play yet: a bag never hands out a piece that cannot be worn
  *   out  floors with no 3D arena: the shop hides them in 3D mode, so they could not be found there after a drop
- * There are four tiers: "skin" (a recolour), "costume" (a costume skin with a model of its own), "gear" (headgear, back
- * pieces, extras and swaps) and "effect" (frames, trails and floors, for every champion). A bag gives each tier a share
+ * There are four tiers: "skin" (a recolour), "costume" (the high tier: costume
+ * skins, which have a model of their own, and floors, in one pool; Roger, Dec 23), "gear" (headgear, back
+ * pieces, extras and swaps) and "effect" (frames and trails, for every champion). A bag gives each tier a share
  * of the odds, and every piece of a tier the same chance. bagOdds returns exactly the table openBag rolls on, and the
  * shop shows that same table before every purchase, so the odds on screen are the real ones.
  */
@@ -28,16 +29,16 @@ export const bagItemById = (id: string): BagItem | undefined => gearById(id) ?? 
 export type BagTier = 'skin' | 'costume' | 'gear' | 'effect';
 export const BAG_TIERS: Record<BagTier, { label: string; plural: string; color: number }> = {
   skin: { label: 'Skin', plural: 'Skins', color: 0x3d8bfd },
-  costume: { label: 'Costume skin', plural: 'Costume skins', color: 0xb26bff },
+  costume: { label: 'Costume or floor', plural: 'Costumes and floors', color: 0xb26bff },
   gear: { label: 'Outfit piece', plural: 'Outfit pieces', color: 0x5fd38d },
-  effect: { label: 'Frame, trail or floor', plural: 'Frames, trails, floors', color: 0xf2a33c },
+  effect: { label: 'Frame or trail', plural: 'Frames and trails', color: 0xf2a33c },
 };
 
 export interface BagDef { id: string; name: string; price: number; color: number; color2: number; blurb: string; weights: [BagTier, number][] }
 /** weights: tier and share rows, in the order they are shown. The odds are each share over their total (a tier with nothing in it is left out). */
 export const BAGS: BagDef[] = [
-  { id: 'bag_skins', name: 'Skin Lootbag', price: 250, color: 0xe8c170, color2: 0x8a5f3a, blurb: 'One random cosmetic. Mostly skins, but also outfit pieces, frames, trails and floors.', weights: [['skin', 40], ['costume', 20], ['gear', 25], ['effect', 15]] },
-  { id: 'bag_dreams', name: 'Dream Lootbag', price: 500, color: 0xb26bff, color2: 0x4a2a7a, blurb: 'Always a costume skin: the ones that bring a whole new model.', weights: [['costume', 100]] },
+  { id: 'bag_skins', name: 'Skin Lootbag', price: 250, color: 0xe8c170, color2: 0x8a5f3a, blurb: 'One random cosmetic. Mostly skins, but also outfit pieces, frames, trails and, now and then, a floor.', weights: [['skin', 45], ['costume', 15], ['gear', 25], ['effect', 15]] },
+  { id: 'bag_dreams', name: 'Dream Lootbag', price: 550, color: 0xb26bff, color2: 0x4a2a7a, blurb: 'High tier only: a costume skin with a whole new model, or a floor.', weights: [['costume', 100]] },
 ];
 export const bagById = (id: string) => BAGS.find((b) => b.id === id);
 
@@ -46,7 +47,8 @@ export function bagTierOf(def: BagItem | undefined): BagTier | undefined {
   if (!def || bagItemById(def.id) !== def) return undefined;
   if (def.season !== undefined || def.src !== undefined) return undefined;
   if (typeof def.price !== 'number' || def.price <= 0) return undefined;
-  if (!isGear(def)) return shownInShop(def, true) ? 'effect' : undefined;
+  if (def.type === 'floor') return shownInShop(def, true) ? 'costume' : undefined;
+  if (!isGear(def)) return 'effect';
   if (def.type !== 'skin') return 'gear';
   return def.kit ? 'costume' : 'skin';
 }
@@ -60,12 +62,12 @@ export interface BagOdds {
   items: { def: BagItem; tier: BagTier; p: number }[];
 }
 
-const POOL: BagItem[] = [...GEAR, ...COSMETICS];
+const BAG_POOL: BagItem[] = [...GEAR, ...COSMETICS];
 
 /** A bag's odds for one player. canUse(championId) says whether the player can play that champion (absent: everyone). */
 export function bagOdds(bag: BagDef, canUse?: (championId: string) => boolean): BagOdds {
   const groups = bag.weights
-    .map(([tier, weight]) => ({ tier, weight, items: POOL.filter((d) => bagTierOf(d) === tier && (!canUse || !isGear(d) || canUse(d.champion))) }))
+    .map(([tier, weight]) => ({ tier, weight, items: BAG_POOL.filter((d) => bagTierOf(d) === tier && (!canUse || !isGear(d) || canUse(d.champion))) }))
     .filter((g) => g.items.length > 0 && g.weight > 0);
   const total = groups.reduce((a, g) => a + g.weight, 0);
   const out: BagOdds = { tiers: [], items: [] };
