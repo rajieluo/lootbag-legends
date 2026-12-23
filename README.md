@@ -150,6 +150,10 @@ at that round, and beats the profile with more wins than the runs' average.
   every sync merges it with the account's: Stardust and XP are counted per device so nothing counts twice,
   cosmetics and one-time grant keys are joined, the newer equipped set wins. Signing in to a different account
   swaps in that account's progress instead of merging. Code: `src/game/cloudSave.ts`.
+- **Ghosts wear their owner's cosmetics** (Roger, Dec 23): run `supabase/migrations/0008_player_looks.sql` once (table
+  `player_looks`). Each player, guests included, publishes one public row with only the ids they have equipped, and a
+  ghost fight shows what that ghost's owner wears now, however old the run is. Until the SQL is run, ghosts keep the
+  plain look. Code: `src/game/ghostLooks.ts`.
 
 ## Balance rule
 

@@ -233,6 +233,18 @@ export async function fetchNames(cfg: SupabaseConfig, ids: string[], f: typeof f
   return out;
 }
 
+/** What these players wear now, by player id (ghostLooks.ts). Players who never published any are left out. Public reads. */
+export async function fetchLooks(cfg: SupabaseConfig, ids: string[], f: typeof fetch = fetch): Promise<Record<string, Record<string, string>>> {
+  const want = [...new Set(ids)].filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, NAMES_PER_CALL);
+  if (!want.length) return {};
+  const res = await f(`${cfg.url}/rest/v1/player_looks?select=owner_id,worn&owner_id=in.(${want.join(',')})`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+  });
+  if (!res.ok) throw new Error(`looks: ${res.status}`);
+  const rows: { owner_id: string; worn: Record<string, string> }[] = await res.json();
+  return Object.fromEntries(rows.map((r) => [r.owner_id, r.worn]));
+}
+
 /** Most daily entries read for one day's leaderboard. */
 export const DAILY_LIMIT = 2000;
 
@@ -285,6 +297,7 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
       return rows.map((r) => r.data);
     },
     names: (ids) => fetchNames(cfg, ids),
+    looks: (ids) => fetchLooks(cfg, ids),
     fetchOne: (runId) => fetchRun(cfg, runId),
     dailyEntries: (day) => fetchDailyEntries(cfg, day),
     foeRuns: (before, limit, champions) => fetchFoeRuns(cfg, before, limit, champions),
