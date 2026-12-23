@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, FOE_WHOLE_FROM, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
 import { ghosts, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
@@ -83,6 +83,21 @@ describe('daily opponents from the regular pool', () => {
     const after = pickLineup(FOE_NO_LUCKY_FROM, lucky);
     expect(after['2']).toBeUndefined();
     expect(after['3']).toBeDefined();
+  });
+
+  it('fields whole boards from FOE_WHOLE_FROM on; earlier days keep the ones they were played with', () => {
+    // The pouch was moved to the far side of the satchel bought after it.
+    const bag = (defId: string, x: number) => ({ uid: 0, defId, x, y: 0, rot: 0 as const });
+    const foe = { runId: 'x', championId: 'brakka', name: 'x', wins: 0, lives: 5, board: { bags: [bag('backpack', 0), bag('pouch', 6), bag('satchel', 4)], items: [bag('apple', 6)] } };
+    const foeBags = (day: string) => {
+      setDailyLineup(day, { 1: foe });
+      const d = dailyFor(day);
+      const { enemyBoard } = fight(newRun(d.seed, d.championId, { daily: d }));
+      setDailyLineup(day, null);
+      return enemyBoard.bags.map((b) => b.defId);
+    };
+    expect(foeBags(FOE_WHOLE_FROM)).toEqual(['backpack', 'satchel', 'pouch']);
+    expect(foeBags('2026-12-23')).toEqual(['backpack', 'satchel']);
   });
 
   // Dec 16 2026, the one day of later-round foes (FOE_AHEAD_FROM..FOE_AHEAD_UNTIL); runs dated before it.

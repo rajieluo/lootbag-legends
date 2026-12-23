@@ -7,7 +7,7 @@
 import type Phaser from 'phaser';
 import { BAG_BY_ID, ITEM_BY_ID, migrateId } from '../data';
 import { simulate } from '../sim/combat';
-import { canPlaceBag, canPlaceItem, type Board } from './grid';
+import { canPlaceItem, connectBags, type Board } from './grid';
 import { cleanBoard } from './ghosts';
 import { battleSeed, type BattleSetup, type RoundRecord } from './run';
 
@@ -45,7 +45,7 @@ function fightBoard(raw: Board): Board {
   // really fit are kept, so a crafted link can't stack thousands of items and freeze the fight.
   const board = cleanBoard(raw) ?? { bags: [], items: [] };
   const out: Board = { bags: [], items: [], ...(board.upgrades ? { upgrades: [...board.upgrades] } : {}) };
-  for (const b of board.bags) if (BAG_BY_ID[b.defId] && canPlaceBag(out, b)) out.bags.push({ ...b });
+  out.bags = connectBags(board.bags.filter((b) => BAG_BY_ID[b.defId])).map((b) => ({ ...b }));
   board.items.forEach((p, i) => {
     // Stored boards (ghost rows) drop item uids; the fight tells copies apart by uid, so give them back.
     const it = { ...p, uid: p.uid || 1000 + i, defId: migrateId(p.defId) };

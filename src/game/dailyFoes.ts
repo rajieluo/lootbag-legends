@@ -68,6 +68,13 @@ export const FOE_CAP_FROM = '2026-12-23';
  */
 export const FOE_NO_LUCKY_FROM = '2026-12-25';
 
+/**
+ * First day whose foes keep every bag and item of their board (restoreBoard used to lose bags that were moved after
+ * a later one was bought; Roger, Dec 23). Earlier days keep the boards they were fought with, so their leaderboards
+ * still replay. Move it if this ships after that day has begun.
+ */
+export const FOE_WHOLE_FROM = '2026-12-25';
+
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
 /** Most fights a run can have: 10 wins and 4 losses (WINS_TO_WIN + START_LIVES - 1 in run.ts). */
