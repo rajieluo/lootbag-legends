@@ -2266,10 +2266,10 @@ export class BattleScene extends Phaser.Scene {
         const burnTick = e.skill === 'Tar Burn' || e.skill === 'Scorched Earth';
         const hs = hitSound(this.champs[e.side].id, e, ranged);
         const hp = e.side === 0 ? 1 : 0.9, hw = this.hitWeight(foe, dmg, e.crit);
-        if (hs.key && sfx.has(hs.key)) {
-          sfx.extra(hs.key, undefined, hp, hw);
-          if (hs.crit) sfx.play(hs.crit, hp, hw);
-        } else sfx.play(hs.base, hp, hw, hs.synthOnly);
+        const recorded = !!hs.key && sfx.has(hs.key), heard = !!hs.castIsHit && sfx.has(hs.castIsHit);
+        if (recorded) sfx.extra(hs.key!, undefined, hp, hw);
+        else if (!heard) sfx.play(hs.base, hp, hw, hs.synthOnly);
+        if (hs.crit && (recorded || heard || hs.synthOnly)) sfx.play(hs.crit, hp, hw);
         // Demo and Close lands: the sale rings up (on the hit, clear of the ult stinger and voice line).
         if (e.skill && this.champs[e.side].ult.kind === 'demo' && e.skill === this.champs[e.side].ult.name) sfx.play('cash');
         if (e.skill === 'Split Shot') {
@@ -2349,8 +2349,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'heal': {
-        // Only heals worth noticing chime: lifesteal and regen trickle in all fight long.
-        if (e.amount >= 0.05 * (this.stateAt().s.maxHp[e.side] || 100) && !OLD_SOUNDS.has(this.champs[e.side].id)) sfx.extra('fx:heal', undefined, 1, 1, 0.6);
+        // Only heals worth noticing chime, and never lifesteal (Roger).
+        if (!e.lifesteal && e.amount >= 0.05 * (this.stateAt().s.maxHp[e.side] || 100) && !OLD_SOUNDS.has(this.champs[e.side].id)) sfx.extra('fx:heal', undefined, 1, 1, 0.6);
         const p = this.ballPos(e.side);
         floatText(this, p.x + 30, p.y - 30, `+${Math.round(e.amount)}`, '#86efac', 20);
         break;
@@ -2368,7 +2368,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'thorns': {
-        sfx.play('thorns');
         const p = this.ballPos((1 - e.side) as Side);
         floatText(this, p.x, p.y + 40, `-${e.amount} 🌵`, '#bef264', 18);
         break;
@@ -2380,7 +2379,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'stun': {
-        sfx.play('stun');
         // stars circle the target only for Shield Bash's stun (matched by duration), so other stuns look as before
         if (this.champs[e.side].skills.some((s) => s.fx === 'bash' && s.stun === e.duration)) this.stunStars((1 - e.side) as Side, e.duration);
         const p = this.ballPos((1 - e.side) as Side);
@@ -2455,7 +2453,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'trap': {
-        sfx.extra('fx:trapset');
         const p = this.screen([e.x, e.y]);
         floatText(this, p.x, p.y - 30, 'Trap set', '#d1d5db', 16);
         break;
@@ -2487,7 +2484,6 @@ export class BattleScene extends Phaser.Scene {
           sfx.play('minePop');
           this.burst(p.x, p.y, 0x9ca3af, 4);
         } else if (e.look === 'tar') {
-          sfx.play('slow');
           this.burst(p.x, p.y, 0x4a2d16, 10);
           const foe = this.ballPos((1 - e.side) as Side);
           floatText(this, foe.x, foe.y + 56, 'Tarred!', '#d6a56b', 22);
@@ -2563,7 +2559,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'cloneGone': {
-        if (e.broke) sfx.extra('fx:clonepop');
         if (!this.a3) this.hairPuff(e.x, e.y, e.broke ? 14 : 6);
         if (e.broke) {
           const p = this.screen([e.x, e.y]);
@@ -2599,7 +2594,6 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'slow': {
-        sfx.play('slow');
         const p = this.ballPos((1 - e.side) as Side);
         floatText(this, p.x, p.y + 56, 'Slowed', '#a5b4fc', 18);
         break;
@@ -2609,7 +2603,7 @@ export class BattleScene extends Phaser.Scene {
         const ult = this.champs[e.side].ult;
         const p = this.ballPos(e.side);
         sfx.ult(this.champs[e.side].id);
-        this.ultLine(e.side, p);
+        this.ultLine(e.side, p, 'lines', session.battle!.result.events.some((b) => b.kind === 'berserk' && b.side === e.side && b.t === e.t && b.as > 0));
         if (ult.kind === 'grow') {
           this.fx2(e.side).landslide(this, p.x, p.y, this.rad(e.side) * AS, (this.rad(e.side) + ult.range) * AS);
           this.rubble(p.x, p.y, 10, ult.range * AS * 0.8);
@@ -2735,7 +2729,7 @@ export class BattleScene extends Phaser.Scene {
    * Ultimate voice line: a callout over the ball and a spoken cue (see data/voiceLines.ts), a random line each time,
    * for both sides.
    */
-  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines') {
+  private ultLine(side: Side, p: { x: number; y: number }, set: 'lines' | 'close' = 'lines', berserk = false) {
     const id = this.champs[side].id;
     const v = ULT_VOICE[id];
     const lines = v?.[set];
@@ -2746,7 +2740,10 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(55).setScale(0.6);
     this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, y: y - 30, alpha: 0, delay: 1300, duration: 600, onComplete: () => t.destroy() });
-    voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
+    const say = () => voice.say(line, { pitch: v.pitch, rate: v.rate, voice: v.voice, interrupt: set === 'close' });
+    // Berserker's Heart: Brakka yells first, then speaks.
+    if (berserk && sfx.has('fx:berserk')) this.time.delayedCall(1000, say);
+    else say();
   }
 
   /**
@@ -2777,14 +2774,6 @@ export class BattleScene extends Phaser.Scene {
       const a = snaps[k - 1], b = snaps[k];
       for (const sd of [0, 1] as Side[]) if (atWall(b, sd) && !atWall(a, sd)) sfx.play('wall', sd === 0 ? 1.1 : 0.9);
       if (touching(b) && !touching(a)) sfx.play('clash');
-      for (const sd of [0, 1] as Side[]) {
-        // A basic shot (or one of Volley's arrows) leaving: a new bolt in the air. Those have no event of their own.
-        const id = this.champs[sd].id;
-        const flying = (s: Snapshot) => s.proj.filter((q) => q[2] === sd && (q[3] === 0 || q[3] === 3 || (q[3] === 2 && id === 'wren'))).length;
-        if (this.champs[sd].auto?.projectile && flying(b) > flying(a)) sfx.extra(`shoot:${id}`, undefined, sd === 0 ? 1 : 0.92);
-      }
-      // One of Varrie's blades sticking into the floor.
-      if (b.blades?.some((n) => n[3] === 0 && !a.blades?.some((o) => o[4] === n[4]))) sfx.extra('fx:bladedrop', undefined, 1, 1, 0.12);
       for (const sd of [0, 1] as Side[]) if (onRock(b, sd) && !onRock(a, sd)) sfx.play('rockBump', sd === 0 ? 1.1 : 0.9);
     }
     this.bounceSnap = Math.max(this.bounceSnap, upto);

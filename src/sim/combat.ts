@@ -51,7 +51,7 @@ export type Side = 0 | 1;
 export type BattleEvent =
   | { t: number; kind: 'hit'; side: Side; uid: number; amount: number; blocked: number; crit: boolean; magic: boolean; skill?: string }
   | { t: number; kind: 'cast'; side: Side; skill: string; slot: 0 | 1; dragon?: boolean }
-  | { t: number; kind: 'heal'; side: Side; uid: number; amount: number }
+  | { t: number; kind: 'heal'; side: Side; uid: number; amount: number; lifesteal?: boolean }
   | { t: number; kind: 'armor'; side: Side; uid: number; amount: number; stat?: 'armor' | 'mr' | 'dr' }
   | { t: number; kind: 'shield'; side: Side; uid: number; amount: number }
   | { t: number; kind: 'thorns'; side: Side; amount: number }
@@ -1040,7 +1040,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     events.push({ t, kind: 'hit', side, uid: -1, amount: phys, blocked, crit, magic: false, skill: name });
     if (w && w.lifesteal > 0 && dealt > 0) {
       const healed = heal(f, dealt * w.lifesteal * sw.lifesteal, 'lifesteal');
-      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed), lifesteal: true });
     }
     // Magic part: a share of her total AP on every swing, plus a share of a swung staff's own AP.
     if ((sw.ap ?? 0) * f.ap > 0 || (w && w.ap > 0)) {
@@ -1998,7 +1998,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (f.lifesteal > 0 && dealt > 0) {
       const want = dealt * f.lifesteal;
       const healed = heal(f, want, 'lifesteal');
-      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed) });
+      if (healed > 0) events.push({ t, kind: 'heal', side, uid: -1, amount: round1(healed), lifesteal: true });
       const extra = Math.min(want - healed, f.overhealCap - f.overhealGiven);
       if (extra > 0.5) {
         f.overhealGiven += extra;
