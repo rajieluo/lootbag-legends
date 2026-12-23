@@ -18,5 +18,8 @@ screen opens; these files are not embedded in the page.
 
 `bag-late.m4a` is the whole song: its opening strum lands where the recording's final chord would, in time.
 
+`menu.m4a` is 20 bars at 100 BPM (48 s). The song itself stops a bar short of a full phrase, so its last two bars were
+written by ElevenLabs (inpainting between the song's end and its start): they wind the band down and lead back to the opening.
+
 Each looping file is 0.2 s of the loop's end, the loop itself, then 0.3 s of its start. When you replace one, keep that
 padding and set the exact loop length in `TRACKS`. Level: -16 LUFS, 96 kbps AAC.
