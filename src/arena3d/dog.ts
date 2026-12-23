@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { instance, tintMaterial } from './assets';
+import { instance, model, tintMaterial, type Inst, type SkinMap } from './assets';
 import { SIDE_COLOR } from './fighter';
 
 /**
@@ -9,6 +9,12 @@ import { SIDE_COLOR } from './fighter';
  */
 const { sin, min, max, abs, PI } = Math;
 const lerpAngle = (a: number, b: number, k: number) => a + ((((b - a + PI) % (2 * PI)) + 2 * PI) % (2 * PI) - PI) * k;
+
+/**
+ * What Bolt wears: Tilly's skin recolours him too (its own map for him if it has one), a costume skin brings parts of
+ * his own, and a companion swap is another model with his groups. Filled in by looks.ts.
+ */
+export interface PetLook { model?: string; skin?: SkinMap; skinKey?: string; dress?: (inst: Inst) => void }
 
 /** Clip lengths in seconds. nip: a snap at the enemy. bark: off he goes. shake: Rattle. */
 /** He is drawn a little larger than he is in the fight's rules, so he reads from the camera's height. */
@@ -29,9 +35,21 @@ export class Dog {
   private last = new THREE.Vector3();
 
   /** Null when the models have not been loaded. */
-  static create(parent: THREE.Object3D, side: 0 | 1): Dog | null {
-    const inst = instance('Bolt', { tint: { Tint: tintMaterial(SIDE_COLOR[side], true) } });
-    return inst && new Dog(parent, inst.groups);
+  static create(parent: THREE.Object3D, side: 0 | 1, look: PetLook = {}): Dog | null {
+    const inst = instance(look.model && model(look.model) ? look.model : 'Bolt', { skin: look.skin, skinKey: look.skinKey, tint: { Tint: tintMaterial(SIDE_COLOR[side], true) } });
+    if (!inst) return null;
+    look.dress?.(inst);
+    const dog = new Dog(parent, inst.groups);
+    // what he wears was added in his model's own space, beside the group it rides on: move it onto that group
+    for (const extra of [...inst.root.children]) {
+      const host = dog.g[extra.userData.host as string];
+      if (!host || extra === inst.groups[extra.name]) continue;
+      const hold = new THREE.Group();
+      hold.position.copy(inst.tpl.groups.get(extra.userData.host as string)!.joint).negate();
+      hold.add(extra);
+      host.add(hold);
+    }
+    return dog;
   }
 
   private constructor(private parent: THREE.Object3D, groups: Record<string, THREE.Mesh>) {
