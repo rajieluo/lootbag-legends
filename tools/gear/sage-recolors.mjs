@@ -1,4 +1,4 @@
-// Five recolours for Jinhou (champion id `sage`). Colour maps only: his staff and his clones wear them too.
+// Recolours for Jinhou (champion id `sage`). Colour maps only: his staff and his clones wear them too.
 //
 // His part colours (tools/web-models.mjs):
 //   c98a3c fur            a56a28 dark fur (ruff, ears, cheek tufts, tail rings)
@@ -16,6 +16,7 @@ export const catalog = [
   skin('peachthief', 'Peach Thief', 'Hired to guard the orchard of immortality. The peaches never stood a chance.', { fx: 'petals' }),
   skin('stoneegg', 'Stone Egg', 'Hatched from a mountain-top boulder. The moss came with him.'),
   skin('operastage', 'Opera Stage', 'Yellow silk, a white face and a red heart on it. Mind the somersaults.'),
+  skin('thunderfur', 'Thunder Fur', 'He caught one lightning bolt to see how it tasted. It has not left.', { hold: 'pass' }),
   skin('seapalace', 'Sea Palace', 'He went down to borrow a staff. He came back up with the wardrobe.'),
 ];
 
@@ -74,5 +75,16 @@ export const skins = {
     fbbf24: 'f1efe2', d49a12: 'a9c4cc',
     ee9a3a: '2fb7a2', '2e1a14': '0f2a48',
     ef4444: 'ff7458_n', c81e1e: '0e8f93',
+  },
+  // slate fur and black-blue armour, with every bit of trim lit up
+  skin_sage_thunderfur: {
+    c98a3c: '3a4458', a56a28: '1f2634',
+    f6d3ae: 'a9bdd2', f9e0c4: 'd3e0ec', f3c9a0: '7f95ad',
+    '5e320f': '10141d', '5b3416': '1f2634', '5b2410': '1f2634', fff7db: '10141d',
+    f59e0b: '6ff0ff_n', '3a1a06': '0d1119',
+    dc2626: '22335c', '991b1b': '141e3a',
+    fbbf24: '3fd8ff_n', d49a12: '2c6f9e',
+    ee9a3a: '56627a', '2e1a14': '10141d',
+    ef4444: 'ffffff_n', c81e1e: '141e3a',
   },
 };

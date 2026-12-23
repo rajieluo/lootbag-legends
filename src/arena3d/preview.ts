@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CosmeticDef } from '../data/cosmetics';
 import type { GearDef } from '../data/gear';
 import { canLoad, instance, loadChampions, tintMaterial } from './assets';
-import { CHAMP_MODEL, SIDE_COLOR, WEAPON_GROUP } from './fighter';
+import { ANIM, CHAMP_MODEL, SIDE_COLOR, WEAPON_GROUP } from './fighter';
 import { Batches } from './batch';
 import { arenaById, dress, lightArena, makeRing, makeTrail3D, type Dressed } from './looks';
 import { Dog } from './dog';
@@ -10,7 +10,12 @@ import { buildStage } from './stage';
 import { Rig } from './rig';
 
 /** The frame ring and trail a champion is shown with (the Cosmetics screen in 3D mode). */
-export interface PreviewLooks { frame?: CosmeticDef; trail?: CosmeticDef }
+export interface PreviewLooks {
+  frame?: CosmeticDef;
+  trail?: CosmeticDef;
+  /** Shows the champion's other form (Searra's dragon) instead. */
+  form?: boolean;
+}
 
 /** A champion's body radius in the preview, in studs: what a fight gives the ring and the trail to size themselves by. */
 const BODY = 2.7;
@@ -87,7 +92,8 @@ export class Preview {
     if (token !== this.token) return false;
     this.clear();
     const mats: [THREE.Material, THREE.Material] = [new THREE.MeshLambertMaterial({ vertexColors: true }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })];
-    const inst = instance(CHAMP_MODEL[championId] ?? '', { materials: mats, skin: dressed.opts.skin, skinKey: dressed.opts.skinKey, tint: { Ring: tintMaterial(SIDE_COLOR[0], true) } });
+    const form = looks.form ? ANIM[championId]?.form : undefined;
+    const inst = instance(form?.model ?? CHAMP_MODEL[championId] ?? '', { materials: mats, skin: form ? dressed.opts.formSkin : dressed.opts.skin, skinKey: form ? dressed.opts.formSkinKey : dressed.opts.skinKey, tint: { Ring: tintMaterial(SIDE_COLOR[0], true) } });
     if (!inst) return false;
     this.mats = mats;
     // The orbiting weapon gets a holder, so a weapon from its gear goes where the champion's own was.
@@ -98,7 +104,7 @@ export class Preview {
     const held = HELD[championId];
     holder.visible = weapon === 'held' ? !!held : weapon;
     if (holder.visible && held && this.rig) this.hold(holder, held, this.rig);
-    dressed.opts.dress?.(inst, this.rig, mats);
+    (form ? dressed.opts.dressForm : dressed.opts.dress)?.(inst, this.rig, mats);
     this.dressed = dressed;
     this.turn.add(inst.root);
     this.dog = championId === 'tilly' ? Dog.create(this.turn, 0, dressed.opts.pet) : null;

@@ -1,4 +1,4 @@
-// Five colour-only skins for Tilly, each with its own map for Bolt (<skin id>_bolt).
+// Colour-only skins for Tilly, each with its own map for Bolt (<skin id>_bolt).
 // Part colours (palette.txt). Tilly: 3d4a63 trousers, 5e3416 dark leather (boots, belt, straps, gloves, goggle strap),
 // d4a64a brass (boot trim, cog in hand), 2f7d5b shirt, 1f5a41 collar and cuffs, 9a5b2c apron and tool roll, fcd34d buckle,
 // 9aa7b4 wrench steel, c3cdd8 wrench jaws, ef4444 wrench grip, facc15 screwdriver, b8862e goggle rims and back cog,
@@ -7,13 +7,15 @@
 // Bolt: d4a64a body, b8862e bands, tail spring and muzzle, 7c5a1e ears, legs, jaw and key shaft,
 // fcd34d eyes (they glow already), rivets, tail ball and key, 2a1a08 nose, e0655a tongue.
 const P = 400;
-const skin = (name, title, blurb) => ({ id: `skin_tilly_${name}`, type: 'skin', champion: 'tilly', recolor: true, name: title, blurb, price: P });
+const skin = (name, title, blurb, extra = {}) => ({ id: `skin_tilly_${name}`, type: 'skin', champion: 'tilly', recolor: true, name: title, blurb, price: P, ...extra });
 
 export const catalog = [
   skin('nightwatch', 'Night Watchmaker', 'Navy serge and silver tools. Bolt got polished until the moon could check its hair in him.'),
   skin('gumball', 'Penny Gumball', 'Pink hair, mint stripes, and a cherry-red dog that rattles when he runs.'),
   skin('atticfind', 'Attic Find', 'Forty years under a dust sheet. The green is not paint, and Bolt would rather not discuss it.'),
   skin('blacklight', 'Blacklight Shift', 'The workshop after closing time. Everything that glows was supposed to.'),
+  skin('rosegold', 'Rose Gold', 'A customer finally paid an invoice. Bolt now has to be polished, and he loves it.', { hold: 'pass' }),
+  skin('dunes', 'Dune Salvager', 'Everything she wears came out of the sand. So did he.', { hold: 'pass' }),
   skin('roadworks', 'Roadworks', 'Hi-vis apron, digger-yellow dog. Expect delays, mostly for the other team.'),
 ];
 
@@ -71,5 +73,27 @@ export const skins = {
   },
   skin_tilly_roadworks_bolt: {
     'd4a64a': 'f5c518', 'b8862e': '1f2126', '7c5a1e': '3a3f47', 'fcd34d': 'ff7a1a', '2a1a08': '1f2126', 'e0655a': 'e0655a',
+  },
+
+  // 6. The good invoice: aubergine velvet, lilac-silver hair, everything metal in rose gold.
+  skin_tilly_rosegold: {
+    '3d4a63': '3a2140', '5e3416': '2a1730', 'd4a64a': 'dd8c8c_m', '2f7d5b': '7a3f86', '1f5a41': '532a5e',
+    '9a5b2c': 'f3e3ea', 'fcd34d': 'f6c4bc_m', '9aa7b4': 'd99a9c_m', 'c3cdd8': 'f8d8d4_m', 'ef4444': '7a3f86',
+    'facc15': 'f6c4bc', 'b8862e': 'b9656e_m', '7c5a1e': '8a4450_m', 'e0763a': 'cfc2e0', 'b94d1c': 'a796c0',
+    '5ec8d8': 'ffd0e4', '1f8a70': '8a4fa0', '8a3a12': '6d5a86',
+  },
+  skin_tilly_rosegold_bolt: {
+    'd4a64a': 'dd8c8c_m', 'b8862e': 'b9656e_m', '7c5a1e': '7a3f86', 'fcd34d': 'fff0e0', '2a1a08': '2a1730', 'e0655a': 'e879a6',
+  },
+
+  // 7. Desert scavenger: sand linen, a turquoise scarf and lens, sun-bleached hair; Bolt is rust with turquoise joints.
+  skin_tilly_dunes: {
+    '3d4a63': '8a6a48', '5e3416': '4a3020', 'd4a64a': 'b0552e', '2f7d5b': 'e8d3a4', '1f5a41': '1fa3a0',
+    '9a5b2c': 'b88a56', 'fcd34d': '2fc0b8', '9aa7b4': '8a5a40', 'c3cdd8': 'b07a54', 'ef4444': '1fa3a0',
+    'facc15': '2fc0b8', 'b8862e': '7a3a22', '7c5a1e': '4f2616', 'e0763a': 'f0d9a0', 'b94d1c': 'cfae70',
+    '5ec8d8': '3fe0d8_n', '1f8a70': '1f7f8a', '8a3a12': '9a7a48',
+  },
+  skin_tilly_dunes_bolt: {
+    'd4a64a': 'b5562c', 'b8862e': '7d3a20', '7c5a1e': '1fa3a0', 'fcd34d': '3fe0d8', '2a1a08': '2a1610', 'e0655a': 'e8b07a',
   },
 };
