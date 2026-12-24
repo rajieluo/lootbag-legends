@@ -41,7 +41,7 @@ import { openReplayLink } from '../ui/replayOpen';
 import { showSavedReplays, takeReopenReplays } from '../ui/replayList';
 import { loadSavedReplays } from '../game/savedReplays';
 import { seasonView } from '../game/seasonPass';
-import { champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, type MasteryState } from '../game/mastery';
+import { champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, totalXp, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
 import { frameImage } from '../ui/cosmeticFx';
@@ -248,7 +248,7 @@ export class MenuScene extends Phaser.Scene {
     const half = (FULL - GAP) / 2;
     const startNew = () => {
       // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
-      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY });
+      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY, startXp: totalXp() });
       saveRun(session.run);
       this.scene.start('shop');
     };

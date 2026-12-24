@@ -13,7 +13,7 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { CHAMPION_LIST, ITEMS, migrateId } from '../src/data';
-import { goldFeatures, roundPos } from '../src/game/gearScore';
+import { KEEP, KEEPS, goldFeatures, roundPos } from '../src/game/gearScore';
 import { dropImpossibleRounds, isCurrentBuild, isGhostRun, isLuckyStart, restoreBoard, type GhostRun } from '../src/game/ghosts';
 import type { Board } from '../src/game/grid';
 import { simulate } from '../src/sim/combat';
@@ -22,8 +22,6 @@ import { simulate } from '../src/sim/combat';
 const POOL = 400;
 const K = +(process.env.K ?? 30);
 const ROUNDS = 14;
-/** Share of recorded boards that stay under the cap. */
-const KEEP = 0.8;
 const RIDGE = 5;
 
 interface Row { created_at: string; owner_id: string | null; data: GhostRun }
@@ -113,9 +111,9 @@ function fit(X: number[][], y: number[]): number[] {
 const dot = (x: number[], w: number[]) => x.reduce((s, v, i) => s + v * w[i], 0);
 const quantile = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.floor(q * (v.length - 1))];
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
-const capsOf = (es: Entry[], score: number[]) => Array.from({ length: ROUNDS }, (_, i) => {
+const capsOf = (es: Entry[], score: number[], keep = KEEP) => Array.from({ length: ROUNDS }, (_, i) => {
   const s = score.filter((_, k) => es[k].round === i + 1);
-  return s.length ? quantile(s, KEEP) : Infinity;
+  return s.length ? quantile(s, keep) : Infinity;
 });
 
 const rows = async (): Promise<Row[]> => (process.env.RUNS ? JSON.parse(readFileSync(process.env.RUNS, 'utf8')) : download());
@@ -153,8 +151,8 @@ if (process.env.SHARD) {
     champions: Object.fromEntries(champs.map((id, i) => [id, pair(c, champs.length, i)])),
     gold: w.slice(g, g + 3).map(r2),
     base: w.slice(g + 3).map(r2),
-    cap: capsOf(es, X.map((x) => dot(x, w))).map(r2),
+    caps: KEEPS.map((k) => capsOf(es, X.map((x) => dot(x, w)), k).map(r2)),
   };
-  console.log('cap per round', out.cap.join(' '));
+  KEEPS.forEach((k, i) => console.log(`cap per round, ${100 * k}% of boards:`, out.caps[i].join(' ')));
   if (!process.env.DRY) writeFileSync('src/data/gearScore.json', `${JSON.stringify(out, null, 1).replace(/\[\s+([^\]]*?)\s+\]/g, (_, s) => `[${s.replace(/\s+/g, ' ')}]`)}\n`);
 }

@@ -28,7 +28,7 @@
 import { CHAMPIONS } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { dailyCanFace, dailyFoeChampions, dailyFor } from './daily';
-import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, isLuckyStart, restoreBoard, type GhostRun } from './ghosts';
+import { dropImpossibleRounds, ghosts, isCurrentBuild, isGhostRun, isLuckyStart, isTooStrong, recordedGear, restoreBoard, type GhostRun } from './ghosts';
 import type { Board } from './grid';
 
 /**
@@ -74,6 +74,21 @@ export const FOE_NO_LUCKY_FROM = '2026-12-25';
  * still replay. Move it if this ships after that day has begun.
  */
 export const FOE_WHOLE_FROM = '2026-12-25';
+
+/**
+ * First day under the gear score cap (gearScore.ts; Roger, Dec 24): the strongest fifth of recorded boards stays out,
+ * except in the day's killer rounds. The same for every player, new or not. Earlier days keep their opponents, so their
+ * leaderboards still replay. Move it if this ships after that day has begun; ship a refit of the score just after UTC
+ * midnight, because it can change the day's lineup.
+ */
+export const FOE_GEAR_FROM = '2026-12-25';
+/** Each of these stretches of the day has one killer round, very hard on purpose to keep dailies exciting (Roger, Dec 24). */
+export const FOE_KILLER_SPANS: readonly [number, number][] = [[4, 6], [7, 10], [11, 14]];
+/** A killer round's opponent is one of this many: the strongest boards of the round, all over the cap. */
+export const FOE_KILLER_PICK = 5;
+/** The day's killer rounds. */
+export const killerRounds = (day: string): number[] =>
+  FOE_KILLER_SPANS.map(([a, b], i) => a + Math.floor(new Rng(hashSeed(dailyFor(day).seed, 'foe-killer', i)).next() * (b - a + 1)));
 
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
@@ -129,6 +144,7 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
   const hasBoard = (r: GhostRun, key: string) => !!r.rounds[key] && !(noLucky && isLuckyStart(r, Number(key))) && restoreBoard(r.rounds[key].board).board.bags.length > 0;
   const ahead = aheadOn(day);
   const capped = day >= FOE_CAP_FROM;
+  const killers = day >= FOE_GEAR_FROM ? killerRounds(day) : null;
   const times = new Map<string, number>();
   for (let i = 1; i <= DAILY_ROUNDS; i++) {
     // Capped days go from the last round back: few runs get that far, so those rounds have the least choice.
@@ -143,15 +159,22 @@ export function pickLineup(day: string, runs: GhostRun[], nameOf: (r: GhostRun) 
     if (!at.length) continue;
     if (capped) {
       // Each rule gives way when it would leave nobody: a player's board still beats a bot.
-      const narrow = (ok: (championId: string) => boolean) => {
-        const left = at.filter((r) => ok(r.championId));
+      const keep = (ok: (r: GhostRun) => boolean) => {
+        const left = at.filter(ok);
         if (left.length) at = left;
       };
+      const narrow = (ok: (championId: string) => boolean) => keep((r) => ok(r.championId));
+      if (killers && !killers.includes(round)) keep((r) => !isTooStrong(r, from));
       narrow((id) => (times.get(id) ?? 0) < FOE_CHAMPION_CAP);
       // The nearest round first, so a short choice still avoids two in a row.
       for (let gap = 1; gap <= FOE_CHAMPION_GAP; gap++) {
         const near = lineup[String(round + gap)]?.championId;
         narrow((id) => id !== near);
+      }
+      // After the champion rules: a killer round never brings a champion back too often.
+      if (killers?.includes(round)) {
+        keep((r) => isTooStrong(r, from));
+        at = [...at].sort((a, b) => recordedGear(b, from) - recordedGear(a, from)).slice(0, FOE_KILLER_PICK);
       }
       const champs = [...new Set(at.map((r) => r.championId))].sort();
       const champ = champs[Math.floor(new Rng(hashSeed(seed, 'foe-champion', round)).next() * champs.length)];
