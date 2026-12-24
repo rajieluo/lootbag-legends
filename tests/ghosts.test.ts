@@ -145,23 +145,25 @@ describe('lucky starts (a purple item on round 1 or 2)', () => {
   it('are never opponents; blues and later purples still are', () => {
     const run = newRun(3);
     for (const [round, id, faced] of [
-      [1, 'boundless_edge', false], [2, 'boundless_edge', false], [3, 'boundless_edge', true], [2, 'ga_sword', true],
+      [1, 'boundless_edge', false], [2, 'boundless_edge', false], [5, 'boundless_edge', true],
       [2, 'giants_belt', false], // an old id that now means the purple Titan's Girdle
     ] as const) {
       const pool = new GhostPool();
       pool.add(withItem(run, round, id));
       expect(pool.matchup({ ...newRun(8), round }).ghosts.length, `${id} r${round}`).toBe(faced ? 1 : 0);
     }
+    // A blue isn't a lucky start (on top of a full starting board it can still be over the gear score cap).
+    expect(isLuckyStart(withItem(run, 2, 'ga_sword'), 2)).toBe(false);
   });
 
   it("keep the same run's later rounds in the pool", () => {
     const run = newRun(3);
     const g = withItem(run, 1, 'boundless_edge');
-    g.rounds['3'] = { ...structuredClone(g.rounds['1']), round: 3 };
+    g.rounds['5'] = { ...structuredClone(g.rounds['1']), round: 5 };
     const pool = new GhostPool();
     pool.add(g);
     expect(pool.matchup({ ...newRun(8), round: 1 }).ghosts).toEqual([]);
-    expect(pool.matchup({ ...newRun(8), round: 3 }).ghosts.map((r) => r.runId)).toEqual([g.runId]);
+    expect(pool.matchup({ ...newRun(8), round: 5 }).ghosts.map((r) => r.runId)).toEqual([g.runId]);
   });
 
   it('no champion starts with one', () => {
