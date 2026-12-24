@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ITEM_BY_ID, RECIPES, priceOf, type ChampionDef } from '../data';
 import { RECOMMENDED, REC_STAT } from '../data/recommended';
 import { WINNING_BOARDS } from '../data/winningBoards';
+import { markBuildTipSeen } from '../game/buildTip';
 import { computeStats } from '../sim/combat';
 import { sfx } from '../audio/sfx';
 import { BoardTips } from './itemTooltip';
@@ -79,6 +80,58 @@ export function showBuildInfo(scene: Phaser.Scene, champ: ChampionDef, depth = 7
   };
   show(boards.length ? 'boards' : 'basics');
   return root;
+}
+
+/** Label of the results screen's build guide link: winning boards when there are any, otherwise the stats and item page. */
+export function buildLinkLabel(champ: ChampionDef): string {
+  const name = champ.name.split(' ')[0];
+  return WINNING_BOARDS[champ.id]?.length ? `Browse winning ${name} boards ›` : `${name} build guide ›`;
+}
+
+/**
+ * Quiet link to the build guide on the results of a lost run, centred on (x, y). Roger (Dec 24): have it available,
+ * but not so up front that it insults the player, so it is plain muted text and never mentions the loss.
+ */
+export function buildLink(scene: Phaser.Scene, champ: ChampionDef, x: number, y: number) {
+  if (!RECOMMENDED[champ.id]) return;
+  const t = text(scene, x, y, buildLinkLabel(champ), 22, '#a59fc0').setOrigin(0.5);
+  const zone = scene.add.zone(x, y, t.width + 48, 48).setInteractive({ useHandCursor: true });
+  zone.on('pointerover', () => t.setColor('#f3efe0'));
+  zone.on('pointerout', () => t.setColor('#a59fc0'));
+  zone.on('pointerup', () => { sfx.play('click'); markBuildTipSeen(); showBuildInfo(scene, champ, 60); });
+}
+
+/**
+ * The first lost run's tip (Roger, Dec 24; game/buildTip.ts): a tutorial-style card over the results that offers the
+ * build guide and lights up the quiet link at (x, y), where it stays from now on.
+ */
+export function showBuildTip(scene: Phaser.Scene, champ: ChampionDef, x: number, y: number) {
+  markBuildTipSeen();
+  const GLOW = 0xfde68a;
+  const root = scene.add.container(0, 0).setDepth(55).setAlpha(0);
+  root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0).setInteractive());
+  const BW = W - 100, BH = 300, bx = 50, by = y - 60 - BH;
+  const g = scene.add.graphics();
+  g.fillStyle(0x221d36, 1).fillRoundedRect(bx, by, BW, BH, 22);
+  g.lineStyle(3, GLOW, 0.9).strokeRoundedRect(bx, by, BW, BH, 22);
+  root.add(g);
+  const name = champ.name.split(' ')[0];
+  root.add(text(scene, bx + 28, by + 24, '🎓 Tip', 18, '#a59fc0', { fontStyle: 'bold' }));
+  root.add(text(scene, bx + 28, by + 56, 'Want ideas for your next run?', 30, '#f3efe0', { fontStyle: 'bold' }));
+  const line = WINNING_BOARDS[champ.id]?.length
+    ? `See backpacks that real players won a run with as ${name}.`
+    : `See the stats and item that suit ${name}.`;
+  root.add(text(scene, bx + 28, by + 106, `${line} It's also in the shop, under ⭐ Build guide.`, 21, '#c9c2e6', { wordWrap: { width: BW - 56 } }));
+  root.add(button(scene, bx + 28 + 100, by + BH - 58, 200, 68, 'Not now', () => root.destroy(), { size: 24 }));
+  root.add(button(scene, bx + BW - 28 - 165, by + BH - 58, 330, 68, 'Show me ›', () => { root.destroy(); showBuildInfo(scene, champ, 60); }, { size: 26, fill: 0x166534 }));
+  // The link, lit above the shade.
+  const label = text(scene, x, y, buildLinkLabel(champ), 22, '#f3efe0').setOrigin(0.5);
+  const ring = scene.add.graphics();
+  ring.lineStyle(4, GLOW, 1).strokeRoundedRect(x - label.width / 2 - 20, y - 22, label.width + 40, 44, 14);
+  root.add([ring, label]);
+  scene.tweens.add({ targets: ring, alpha: 0.35, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  scene.tweens.add({ targets: root, alpha: 1, duration: 250 });
+  root.once('destroy', () => scene.tweens.killTweensOf(ring));
 }
 
 /** One winning board: the backpack, the stats it gives, and its big items in the order the player got them. */

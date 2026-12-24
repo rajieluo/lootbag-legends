@@ -3,10 +3,12 @@ import { CHAMPIONS } from '../data';
 import { WINS_TO_WIN, isOver, saveRun, type RoundRecord } from '../game/run';
 import { drawableBoard, loadPastRuns, rememberRun, summarize, type PastRun } from '../game/runHistory';
 import type { Board } from '../game/grid';
+import { buildTipDue } from '../game/buildTip';
 import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
 import { wakeRendering } from '../ui/frameRate';
 import { BoardTips } from '../ui/itemTooltip';
+import { buildLink, showBuildTip } from '../ui/buildInfo';
 import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
@@ -41,6 +43,8 @@ export type EndData = {
 };
 
 const ROW_H = 54;
+/** Build guide link on a lost run, between the history and the bottom buttons. */
+const LINK_Y = 1093;
 /** Save to profile button, right of the mastery XP bar under the title. */
 const SAVE_W = 230, SAVE_X = W - 135, SAVE_LEFT = SAVE_X - SAVE_W / 2;
 /** The run that just ended, so "Back" from an older run returns to it. */
@@ -224,7 +228,23 @@ export class EndScene extends Phaser.Scene {
       button(this, W - 290, 278, 210, 56, this.past ? '🔎 Last fight' : '🔎 Final fight', () => this.showRound(last), { size: 22, fill: C.buttonHi });
       button(this, W - 115, 278, 120, 56, '📤 Share', () => this.showShare(), { size: 22, fill: 0x166534 });
     }
-    this.drawRounds(r.history);
+    // A lost run gets a quiet link to builds that work for this champion (Roger, Dec 24); long histories tighten to make room.
+    const champ = !this.past && !won ? CHAMPIONS[r.championId] : undefined;
+    this.drawRounds(r.history, true, champ ? LINK_Y - 26 : undefined);
+    if (champ) buildLink(this, champ, W / 2, LINK_Y);
+    // The first lost run also gets a one-time tip about it, a moment after the results and never on top of an open
+    // round or list. With Doom or Searra arriving it waits for the results after their fight.
+    if (champ && !this.doomPending && !this.searraPending && buildTipDue(r)) {
+      const tip = this.time.addEvent({
+        delay: 1200, loop: true,
+        callback: () => {
+          if (this.overlay) return;
+          tip.remove();
+          if (buildTipDue(r)) showBuildTip(this, champ, W / 2, LINK_Y);
+          wakeRendering();
+        },
+      });
+    }
     if (this.browse) this.showPastRuns();
 
     const by = H - 110;
@@ -462,32 +482,35 @@ export class EndScene extends Phaser.Scene {
       .catch(() => fail('Check your connection and try again.'));
   }
 
-  private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true) {
+  /** One row per round from LIST_Y down; rows get shorter when the list would pass `bottom`. */
+  private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true, bottom = Infinity) {
+    const n = Math.max(1, history.length);
+    const rowH = Math.min(ROW_H, Math.floor((bottom - LIST_Y - 10) / n));
     const g = this.add.graphics();
-    const h = Math.max(1, history.length) * ROW_H + 20;
+    const h = n * rowH + 20;
     g.fillStyle(C.panel, 1).fillRoundedRect(40, LIST_Y - 10, W - 80, h, 18);
     if (!history.length) text(this, W / 2, LIST_Y + 17, 'No fights recorded.', 22, '#a59fc0').setOrigin(0.5);
     history.forEach((rec, i) => {
-      const y = LIST_Y + i * ROW_H;
+      const y = LIST_Y + i * rowH;
       const row = this.add.container(0, y);
       const bg = this.add.graphics();
       const paint = (hi: boolean) => {
         bg.clear();
-        bg.fillStyle(rec.won ? 0x14532d : 0x7f1d1d, hi ? 0.55 : 0.32).fillRoundedRect(52, 2, W - 104, ROW_H - 6, 12);
+        bg.fillStyle(rec.won ? 0x14532d : 0x7f1d1d, hi ? 0.55 : 0.32).fillRoundedRect(52, 2, W - 104, rowH - 6, 12);
       };
       paint(false);
       row.add(bg);
-      row.add(text(this, 70, ROW_H / 2 - 2, `R${rec.round}`, 22, '#a59fc0').setOrigin(0, 0.5));
-      row.add(text(this, 130, ROW_H / 2 - 2, rec.won ? 'WIN' : 'LOSS', 20, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0, 0.5));
+      row.add(text(this, 70, rowH / 2 - 2, `R${rec.round}`, 22, '#a59fc0').setOrigin(0, 0.5));
+      row.add(text(this, 130, rowH / 2 - 2, rec.won ? 'WIN' : 'LOSS', 20, rec.won ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(0, 0.5));
       const enemyChamp = rec.champions?.[1];
-      if (enemyChamp) row.add(champIcon(this, 222, ROW_H / 2 - 2, enemyChamp, 38).root);
+      if (enemyChamp) row.add(champIcon(this, 222, rowH / 2 - 2, enemyChamp, 38).root);
       const name = `${rec.ghost ? '👻' : '🤖'} ${rec.enemy}`;
-      row.add(text(this, 250, ROW_H / 2 - 2, name.length > 22 ? name.slice(0, 21) + '…' : name, 22, '#f3efe0').setOrigin(0, 0.5));
+      row.add(text(this, 250, rowH / 2 - 2, name.length > 22 ? name.slice(0, 21) + '…' : name, 22, '#f3efe0').setOrigin(0, 0.5));
       const canTap = typeof tappable === 'function' ? tappable(i) : tappable;
-      if (rec.wins !== undefined) row.add(text(this, canTap ? W - 100 : W - 72, ROW_H / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, 20, '#e7e2f7').setOrigin(1, 0.5));
+      if (rec.wins !== undefined) row.add(text(this, canTap ? W - 100 : W - 72, rowH / 2 - 2, `🏆${rec.wins} ❤️${rec.lives}`, 20, '#e7e2f7').setOrigin(1, 0.5));
       if (!canTap) return;
-      row.add(text(this, W - 70, ROW_H / 2 - 2, '›', 30, '#a59fc0').setOrigin(0.5));
-      const zone = this.add.zone(52, 2, W - 104, ROW_H - 6).setOrigin(0).setInteractive({ useHandCursor: true });
+      row.add(text(this, W - 70, rowH / 2 - 2, '›', 30, '#a59fc0').setOrigin(0.5));
+      const zone = this.add.zone(52, 2, W - 104, rowH - 6).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => paint(true));
       zone.on('pointerout', () => paint(false));
       zone.on('pointerup', () => {
