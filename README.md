@@ -123,6 +123,14 @@ casts, stuns and ultimates, the same numbers as the Victory / Defeat screen.
 
 Fights recorded before match logging (Dec 2026) still get rows, with the match columns empty.
 
+### Ghost results
+
+Run `supabase/migrations/0009_ghost_results.sql` once in the SQL Editor (after 0008). It keeps one small row per fight
+against another player's ghost, filled by a trigger when the fighter's run is saved, and adds past fights once. The
+game asks `my_ghosts()` for the "Your ghosts" screen: win % per past run, latest fights, and the Stardust ghost wins pay
+(3 each, up to 30 a day, collected from the next UTC day; numbers in `src/game/ghostResults.ts`). Until the file is run,
+the screen says the results couldn't be loaded and nothing else changes.
+
 ### Accounts and challenges
 
 Players can create an account (a player name, email and password), keep up to 5 finished runs on their
