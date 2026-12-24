@@ -18,6 +18,7 @@ import type { RoundRecord, RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
 import { ghostRoundProblem } from './ghostCheck';
+import { isOverGeared } from './gearScore';
 import type { DailyTag } from './daily';
 
 export const GHOST_VERSION = 1;
@@ -192,6 +193,20 @@ export function isLuckyStart(r: GhostRun, round: number): boolean {
     const rarity = ITEM_BY_ID[migrateId(i.defId)]?.rarity;
     return rarity === 'Epic' || rarity === 'Legendary';
   });
+}
+
+const overGeared = new WeakMap<GhostRound, boolean>();
+/**
+ * True when a run's board at `round` is above the round's gear score cap (gearScore.ts; Roger, Dec 24: players were
+ * frustrated by opponents with insane builds). Like lucky starts, it is still recorded but never fought.
+ */
+export function isTooStrong(r: GhostRun, round: number): boolean {
+  const g = r.rounds[String(round)];
+  if (!g?.board?.items) return false;
+  // The shop redraws on every move, so each recorded board is scored once.
+  let over = overGeared.get(g);
+  if (over === undefined) overGeared.set(g, over = isOverGeared(r.championId, round, g.board));
+  return over;
 }
 
 /** Opponent slots per round: the closest ghosts, topped up with bots. */
@@ -486,7 +501,8 @@ export class GhostPool {
    * This round's opponent pool: up to POOL_SIZE ghosts at this round with the closest record (never
    * the current run, never the previous round's ghost), plus which of the POOL_SIZE slots the fight
    * will use. Slots past the ghosts are bots. Ghosts of unreleased champions only count on devices
-   * that unlocked that champion (Roger, Dec 4), and lucky starts are left out (isLuckyStart). Seeded by the run, so the shop can show the same pool
+   * that unlocked that champion (Roger, Dec 4), and lucky starts (isLuckyStart) and boards over the gear
+   * score cap (isTooStrong) are left out. Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
   matchup(run: RunState): { ghosts: GhostRun[]; slot: number } {
@@ -498,7 +514,7 @@ export class GhostPool {
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const pool = this.all()
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && !isTooStrong(r, run.round) && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)
