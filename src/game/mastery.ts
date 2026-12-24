@@ -152,6 +152,9 @@ export function loadMastery(): MasteryState {
   return s;
 }
 
+/** XP earned with every champion together: how experienced the player is (new players get easier opponents, ghosts.ts). */
+export const totalXp = (s = loadMastery()): number => Object.values(s.xp).reduce((a, b) => a + b, 0);
+
 export const champMastery = (s: MasteryState, championId: string) => levelOf(s.xp[championId] ?? 0);
 
 export interface MasteryGain {

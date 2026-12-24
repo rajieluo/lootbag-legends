@@ -61,6 +61,8 @@ export interface RunState {
   runId?: string;
   /** Test run (`?legendary` in the URL): starts with the champion's Legendary in storage and is never recorded as a ghost. */
   test?: boolean;
+  /** The player's mastery XP (all champions) when the run started: new players meet easier boards. Absent in older saves, dailies and challenges. */
+  startXp?: number;
   /** Item the player is building toward (see game/target.ts); its missing parts are highlighted in the shop. */
   target?: string;
   /** Tutorial run (game/tutorial.ts): scripted shop and fights, never saved, recorded as a ghost or kept in history. */
@@ -148,11 +150,12 @@ export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
 /** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
 const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
 
-export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag } = {}): RunState {
+export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag; startXp?: number } = {}): RunState {
   const run: RunState = {
     version: 1, seed, championId, round: 1, gold: startGold(opts.daily), lives: START_LIVES, wins: 0,
     board: { bags: [], items: [] }, bench: [], shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
     rerolls: 0, uidCounter: 1, history: [], runId: newRunId(seed),
+    ...(opts.startXp !== undefined ? { startXp: opts.startXp } : {}),
   };
   // Head Start daily twist: one finished item instead of the starter parts (storage if it doesn't fit the bag).
   const headStart = opts.daily?.twist === 'headstart' ? headStartItem(championId) : null;

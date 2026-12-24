@@ -23,9 +23,20 @@ export interface GearData {
   gold: [number, number, number];
   /** Starting points per round, round 1 first. */
   base: number[];
-  /** Highest score a ghost may have to be an opponent, round 1 first. */
-  cap: number[];
+  /** The score that each share (KEEPS) of recorded boards stays under, round 1 first. */
+  caps: number[][];
 }
+/** The shares of recorded boards that `caps` has a row for. */
+export const KEEPS = [0.4, 0.5, 0.6, 0.7, 0.8];
+/** Share of recorded boards most players can meet: the strongest fifth is hidden (Roger, Dec 24). */
+export const KEEP = 0.8;
+/** Share a brand-new player can meet: only the weaker 40% (Roger, Dec 24: easier boards for new players). */
+export const KEEP_NEW = 0.4;
+/** Total mastery XP at which a player no longer counts as new: about four average runs. */
+export const NEW_UNTIL_XP = 400;
+
+/** Share of recorded boards a player with this much mastery XP (all champions) can meet: grows evenly until they aren't new. */
+export const keepFor = (xp: number): number => KEEP_NEW + (KEEP - KEEP_NEW) * Math.min(1, Math.max(0, xp) / NEW_UNTIL_XP);
 const DATA = data as unknown as GearData;
 
 /** The round as the points use it: -6/7 at round 1, 0 at round 7, 1 at round 14. */
@@ -55,8 +66,11 @@ export function gearScore(championId: string, round: number, board: Board): numb
   return s;
 }
 
-/** Highest gear score an opponent may have at `round`: the strongest fifth of recorded boards is above it. */
-export const gearCap = (round: number): number => at(DATA.cap, round);
-
-/** True when a recorded board is too strong to be handed out as an opponent. */
-export const isOverGeared = (championId: string, round: number, board: Board): boolean => gearScore(championId, round, board) > gearCap(round);
+/** Highest gear score an opponent may have at `round`, so that `keep` of the recorded boards are allowed. */
+export function gearCap(round: number, keep = KEEP): number {
+  const i = Math.max(0, KEEPS.findIndex((k) => k >= keep - 1e-9));
+  const hi = at(DATA.caps[i], round);
+  if (i === 0) return hi;
+  const lo = at(DATA.caps[i - 1], round);
+  return hi - (hi - lo) * Math.max(0, (KEEPS[i] - keep) / (KEEPS[i] - KEEPS[i - 1]));
+}

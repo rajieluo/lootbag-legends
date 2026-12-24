@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FOE_LOCKED_FROM, dailyFor } from '../src/game/daily';
-import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, FOE_WHOLE_FROM, dailyFoe, loadDailyFoes, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
+import { DAILY_ROUNDS, FOE_AHEAD_FROM, FOE_AHEAD_UNTIL, FOE_CAP_FROM, FOE_CHAMPION_CAP, FOE_CHAMPION_GAP, FOE_GEAR_FROM, FOE_KILLER_SPANS, FOE_NO_LUCKY_FROM, FOE_ROUND_AHEAD, FOE_WHOLE_FROM, dailyFoe, loadDailyFoes, killerRounds, pickLineup, setDailyLineup } from '../src/game/dailyFoes';
 import { dailyRunProblem } from '../src/game/dailyBoard';
-import { ghosts, type GhostRun } from '../src/game/ghosts';
+import { ghosts, isTooStrong, type GhostRun } from '../src/game/ghosts';
 import { fetchFoeRuns } from '../src/game/supabaseStore';
 import { START_LIVES, WINS_TO_WIN, applyResult, battleSeed, buy, fight, isOver, newRun, opponentPool, type RunState } from '../src/game/run';
 import { priceOf } from '../src/data';
@@ -83,6 +83,32 @@ describe('daily opponents from the regular pool', () => {
     const after = pickLineup(FOE_NO_LUCKY_FROM, lucky);
     expect(after['2']).toBeUndefined();
     expect(after['3']).toBeDefined();
+  });
+
+  it('has three killer rounds a day from FOE_GEAR_FROM on, and keeps the strongest boards out of the others (Roger)', () => {
+    // Boards that a run could really have by then; the ones with purples are over the cap.
+    const base = structuredClone(runs[0]);
+    const plain = { ...base.rounds['1'].board, items: [{ uid: 0, defId: 'apple', x: 0, y: 0, rot: 0 as const }] };
+    const purples = (k: number) => Array.from({ length: Math.min(4, k >> 1) }, () => ({ uid: 0, defId: 'boundless_edge', x: 0, y: 0, rot: 0 as const }));
+    const list = Array.from({ length: 40 }, (_, i): GhostRun => ({
+      ...structuredClone(base), runId: `gear-${i}`, championId: ['brakka', 'lyra', 'wren', 'kesh', 'pebble'][i % 5], updatedAt: 1000,
+      rounds: Object.fromEntries(Array.from({ length: DAILY_ROUNDS }, (_, k) => [k + 1, {
+        round: k + 1, wins: Math.min(k, 5), lives: 5, board: { ...plain, items: i % 2 ? [...plain.items, ...purples(k + 1)] : plain.items },
+      }])),
+    }));
+    const killersMet = new Set<number>();
+    for (let d = 1; d <= 20; d++) {
+      const day = `2031-03-${String(d).padStart(2, '0')}`;
+      const ks = killerRounds(day);
+      ks.forEach((k, i) => { expect(k).toBeGreaterThanOrEqual(FOE_KILLER_SPANS[i][0]); expect(k).toBeLessThanOrEqual(FOE_KILLER_SPANS[i][1]); });
+      for (const [k, f] of Object.entries(pickLineup(day, list))) {
+        const strong = isTooStrong(list.find((r) => r.runId === f.runId)!, +k);
+        if (strong) { expect(ks, `${day} r${k}`).toContain(+k); killersMet.add(+k); }
+      }
+    }
+    expect(killersMet.size).toBeGreaterThan(0);
+    // Days before the switch keep their old lineups.
+    expect(FOE_GEAR_FROM > '2026-12-24').toBe(true);
   });
 
   it('fields whole boards from FOE_WHOLE_FROM on; earlier days keep the ones they were played with', () => {
