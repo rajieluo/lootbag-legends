@@ -25,6 +25,8 @@ import { SKILL_ICON } from '../ui/skillInfo';
 import { artKey } from '../ui/artTextures';
 import { volumeSlider } from '../ui/soundButton';
 import { showFightSettings } from '../ui/fightSettings';
+import { showGhostPanel } from '../ui/ghostPanel';
+import { ghostReward, hasGhostResults, knownGhostResults, loadGhostResults, winPct } from '../game/ghostResults';
 import { sfx, voice } from '../audio/sfx';
 import { tipLink } from '../ui/tipJar';
 import { wakeRendering } from '../ui/frameRate';
@@ -61,7 +63,7 @@ let challengeLinkHandled = false;
 const EDGE = 24, GAP = 12, ROW1_Y = 56, SLIDER_W = 170, FULL = W - 2 * EDGE;
 const SOUND_X = W - EDGE - 14 - SLIDER_W - 44; // the slider's knob stops at the right margin
 const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT + 26;
-const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1001, NAV_H = 84, FIGHTS_Y = 1077;
+const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1001, NAV_H = 84, FIGHTS_Y = 1077, FIGHTS_W = 240;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
 
@@ -147,6 +149,7 @@ export class MenuScene extends Phaser.Scene {
     // Footer, from the bottom: Ko-fi link, ghost pool line (or the test-mode note), then the fight settings.
     if (TEST_LEGENDARY) text(this, W / 2, H - 70, 'Test mode: start with your Legendary + a Satchel · not saved as a ghost', 16, '#fbbf24').setOrigin(0.5);
     this.fightSettingsButton();
+    this.ghostsButton();
     this.pick(this.picked);
 
     // Async PvP pool: other players' recorded runs you can be matched against.
@@ -170,12 +173,37 @@ export class MenuScene extends Phaser.Scene {
 
   /** 3D fights or the classic ball view, and the battery saver (Roger, Dec 21: moved here from the Outfits screen). */
   private fightSettingsButton() {
-    button(this, W / 2, FIGHTS_Y + this.below, 260, 44, `⚙ 3D fights: ${arena3dEnabled() ? 'ON' : 'OFF'}`, () => {
+    // Beside "Your ghosts" where the game has other players' runs, else on its own in the middle.
+    const x = hasGhostResults() ? EDGE + FIGHTS_W / 2 : W / 2;
+    button(this, x, FIGHTS_Y + this.below, FIGHTS_W, 44, `⚙ 3D fights: ${arena3dEnabled() ? 'ON' : 'OFF'}`, () => {
       this.sheet = showFightSettings(this, () => {
         this.sheet = undefined;
         if (this.syncPending) this.scene.restart();
       });
     }, { size: 20 });
+  }
+
+  /** How your past runs do against other players (Roger, Dec 24): their win rate, or the Stardust they earned you. */
+  private ghostsButton() {
+    if (!hasGhostResults()) return;
+    const w = FULL - GAP - FIGHTS_W;
+    const b = button(this, W - EDGE - w / 2, FIGHTS_Y + this.below, w, 44, '', () => {
+      this.sheet = showGhostPanel(this, () => {
+        this.sheet = undefined;
+        // Collected Stardust shows on the Cosmetics button.
+        if (this.syncPending || loadCosmetics().stardust !== before) this.scene.restart();
+        else label();
+      });
+    }, { size: 20 });
+    const before = loadCosmetics().stardust;
+    const label = () => {
+      if (!b.scene) return;
+      const r = knownGhostResults(), due = r ? ghostReward(r).stardust : 0;
+      b.label.setText(due ? `👻 Your ghosts: +${due} Stardust` : r?.fights ? `👻 Your ghosts: ${winPct(r)}% wins` : '👻 Your ghosts').setColor(due ? INK.gold : INK.main);
+      wakeRendering();
+    };
+    label();
+    void loadGhostResults().then(label);
   }
 
   /** Backpack emblem with a gold glow, and the two-line wordmark (the second line in gold). */

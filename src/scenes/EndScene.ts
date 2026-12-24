@@ -5,6 +5,7 @@ import { drawableBoard, loadPastRuns, rememberRun, summarize, type PastRun } fro
 import type { Board } from '../game/grid';
 import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
+import { wakeRendering } from '../ui/frameRate';
 import { BoardTips } from '../ui/itemTooltip';
 import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
@@ -24,6 +25,7 @@ import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
 import { getPlayerName, safeName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
+import { knownGhostResults, loadGhostResults, winPct } from '../game/ghostResults';
 import type { GhostRun } from '../game/ghosts';
 import { fetchNames, fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
@@ -651,6 +653,21 @@ export class EndScene extends Phaser.Scene {
       // Share any past run straight from the list (Roger, Dec 4).
       if (r.history.length) o.add(button(this, W - 124, y + (rowH - 10) / 2, 120, 52, '📤 Share', () => this.showShare(r, () => this.showPastRuns()), { size: 20, fill: 0x166534 }));
     });
+    // How each run does as a ghost (Roger, Dec 24): its win % against other players, once someone has fought it.
+    const records = this.add.container(0, 0);
+    o.add(records);
+    const showRecords = () => {
+      if (!records.scene) return;
+      records.removeAll(true);
+      const by = new Map(knownGhostResults()?.runs.map((g) => [g.runId, g]));
+      runs.forEach((r, i) => {
+        const g = by.get(r.runId);
+        if (g) records.add(text(this, W - 200, 220 + i * rowH + 44, `👻 ${winPct(g)}%`, 18, winPct(g) >= 50 ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(1, 0));
+      });
+      wakeRendering();
+    };
+    showRecords();
+    if (runs.length) void loadGhostResults().then(showRecords);
     if (!runs.length) o.add(text(this, W / 2, 400, 'No finished runs yet.', 22, '#a59fc0').setOrigin(0.5));
     o.add(button(this, W / 2, H - 150, 260, 76, 'Close', () => this.closeOverlay(), { size: 24, fill: C.buttonHi }));
   }
