@@ -9,7 +9,7 @@
  * repaired on load: unknown ids are dropped, items whose shape no longer fits are moved to the
  * nearest free spot or dropped, and the dropped names are kept so the fight screen can say so.
  */
-import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, isConsumable, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
 import type { StartRule } from '../sim/combat';
@@ -175,6 +175,17 @@ export function restoreBoard(raw: Board, storedOrder = false): { board: Board; d
   return { board, dropped: dropped.map((id) => ITEM_BY_ID[id]?.name ?? BAG_BY_ID[id]?.name ?? id) };
 }
 
+/**
+ * The board a ghost fights with: only its first consumable (Potion or Food) stays (Roger, Dec 24). The same board if it
+ * has one or none. The recorded run keeps them all.
+ */
+export function keepOneConsumable(board: Board): Board {
+  const used = (p: Placed) => isConsumable(migrateId(p.defId));
+  const first = board.items.find(used);
+  const items = board.items.filter((p) => p === first || !used(p));
+  return items.length === board.items.length ? board : { ...board, items };
+}
+
 const strip = (p: Placed) => ({ defId: p.defId, x: p.x, y: p.y, rot: p.rot });
 const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...(b.upgrades?.length ? { upgrades: [...b.upgrades] } : {}) }) as Board;
 
@@ -202,12 +213,12 @@ const gearScores = new WeakMap<GhostRound, number>();
  */
 export const isTooStrong = (r: GhostRun, round: number, keep = KEEP): boolean => recordedGear(r, round) > gearCap(round, keep);
 
-/** Gear score of a run's recorded board at `round` (-Infinity without one). The shop redraws on every move, so each board is scored once. */
+/** Gear score of a run's board at `round` as it would be fought, with one consumable (-Infinity without a board). The shop redraws on every move, so each board is scored once. */
 export function recordedGear(r: GhostRun, round: number): number {
   const g = r.rounds[String(round)];
   if (!g?.board?.items) return -Infinity;
   let score = gearScores.get(g);
-  if (score === undefined) gearScores.set(g, score = gearScore(r.championId, round, g.board));
+  if (score === undefined) gearScores.set(g, score = gearScore(r.championId, round, keepOneConsumable(g.board)));
   return score;
 }
 
@@ -553,7 +564,8 @@ export class GhostPool {
       console.warn('[ghosts] unusable ghost', chosen.runId, e);
       return null;
     }
-    const { board, dropped } = restored;
+    const { dropped } = restored;
+    const board = keepOneConsumable(restored.board);
     if (!board.bags.length) return null;
     return {
       runId: chosen.runId, ownerId: chosen.ownerId, championId: chosen.championId, board, dropped,

@@ -7,14 +7,14 @@
  *   FIT=dir ...                                           fits from the saved shards
  *   DRY=1 ...                                             prints the check without writing
  *
- * Every board the game could hand out fights K other boards from its round under today's rules; its win rate is
+ * Boards keep one consumable, as ghosts fight. Every board the game could hand out fights K other boards from its round under today's rules; its win rate is
  * what the score should say. Ridge regression then gives points to the champion, each item and the board's gold. The printed check
  * is honest: each player's boards are scored by a fit that never saw that player.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { CHAMPION_LIST, ITEMS, migrateId } from '../src/data';
 import { KEEP, KEEPS, goldFeatures, roundPos } from '../src/game/gearScore';
-import { dropImpossibleRounds, isCurrentBuild, isGhostRun, isLuckyStart, restoreBoard, type GhostRun } from '../src/game/ghosts';
+import { dropImpossibleRounds, isCurrentBuild, isGhostRun, isLuckyStart, keepOneConsumable, restoreBoard, type GhostRun } from '../src/game/ghosts';
 import type { Board } from '../src/game/grid';
 import { simulate } from '../src/sim/combat';
 
@@ -51,7 +51,7 @@ function play(rows: Row[], shard: number, shards: number): Entry[] {
     dropImpossibleRounds(r);
     for (const g of Object.values(r.rounds)) {
       if (g.round > ROUNDS || isLuckyStart(r, g.round)) continue;
-      const { board } = restoreBoard(g.board);
+      const board = keepOneConsumable(restoreBoard(g.board).board);
       if (board.bags.length) byRound.set(g.round, [...(byRound.get(g.round) ?? []), { owner: r.ownerId ?? r.runId, champ: r.championId, round: g.round, board, rate: 0 }]);
     }
   }

@@ -3,7 +3,7 @@ import { Rng, hashSeed } from '../sim/rng';
 import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
 import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
-import { POOL_SIZE, ghosts, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
+import { POOL_SIZE, ghosts, keepOneConsumable, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { challengeOpponent, type ChallengeState } from './challenge';
@@ -11,7 +11,7 @@ import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutor
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
 import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
-import { FOE_WHOLE_FROM, dailyFoe, type DailyFoe } from './dailyFoes';
+import { FOE_ONE_CONSUMABLE_FROM, FOE_WHOLE_FROM, dailyFoe, type DailyFoe } from './dailyFoes';
 
 export const WINS_TO_WIN = 10;
 export const START_LIVES = 5;
@@ -547,7 +547,7 @@ function challengePool(run: RunState): PoolSlot[] {
   void ghosts.refreshLooks([c.ownerId]);
   let slots: PoolSlot[] = list.map((r) => {
     const s = r.rounds[key];
-    const board = restoreBoard(s.board).board;
+    const board = keepOneConsumable(restoreBoard(s.board).board);
     return { kind: 'ghost', championId: r.championId, name: c.ownerName, wins: s.wins, lives: s.lives, damage: damageProfile(r.championId, board, run.round) };
   });
   if (!slots.length) {
@@ -577,10 +577,12 @@ const foeOwner = (f: DailyFoe | undefined) => f && (f.ownerId ?? ghosts.get(f.ru
 function dailyGhost(run: RunState): GhostOpponent | null {
   const f = dailyFoe(run.daily!.day, run.round);
   if (!f) return null;
+  const { day } = run.daily!;
   let restored: ReturnType<typeof restoreBoard>;
-  try { restored = restoreBoard(f.board, run.daily!.day < FOE_WHOLE_FROM); } catch { return null; }
+  try { restored = restoreBoard(f.board, day < FOE_WHOLE_FROM); } catch { return null; }
   if (!restored.board.bags.length) return null;
-  return { runId: f.runId, ownerId: foeOwner(f), championId: f.championId, board: restored.board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
+  const board = day < FOE_ONE_CONSUMABLE_FROM ? restored.board : keepOneConsumable(restored.board);
+  return { runId: f.runId, ownerId: foeOwner(f), championId: f.championId, board, name: f.name, wins: f.wins, lives: f.lives, dropped: restored.dropped };
 }
 
 export interface BattleSetup {

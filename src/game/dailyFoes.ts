@@ -90,6 +90,12 @@ export const FOE_KILLER_PICK = 5;
 export const killerRounds = (day: string): number[] =>
   FOE_KILLER_SPANS.map(([a, b], i) => a + Math.floor(new Rng(hashSeed(dailyFor(day).seed, 'foe-killer', i)).next() * (b - a + 1)));
 
+/**
+ * First day whose foes bring at most one consumable (keepOneConsumable in ghosts.ts; Roger, Dec 24).
+ * Earlier days keep them all, so their leaderboards still replay. Move it if this ships after that day has begun.
+ */
+export const FOE_ONE_CONSUMABLE_FROM = '2026-12-25';
+
 /** Most finished runs a day's lineup is drawn from (the latest to finish before the day began). */
 export const FOE_LIMIT = 150;
 /** Most fights a run can have: 10 wins and 4 losses (WINS_TO_WIN + START_LIVES - 1 in run.ts). */
