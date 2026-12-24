@@ -3,7 +3,7 @@ import { CHAMPIONS, ITEMS, ITEM_BY_ID } from '../src/data';
 import data from '../src/data/gearScore.json';
 import { botBoard } from '../src/game/bot';
 import { gearCap, gearScore, isOverGeared } from '../src/game/gearScore';
-import { GAME_BUILD, GhostPool, isTooStrong, newRunId, type GhostRun } from '../src/game/ghosts';
+import { GAME_BUILD, GhostPool, isOnFire, isTooStrong, newRunId, type GhostRun } from '../src/game/ghosts';
 import type { Board } from '../src/game/grid';
 import { newRun } from '../src/game/run';
 
@@ -54,5 +54,19 @@ describe('gear score', () => {
     pool.add(g);
     expect(pool.matchup({ ...newRun(8), round: ROUND }).ghosts).toEqual([]);
     expect(pool.matchup({ ...newRun(8), round: 10 }).ghosts).toHaveLength(1);
+  });
+
+  it('lets players on a win streak with few losses meet boards over the cap', () => {
+    const strong = ghost(loaded(8));
+    const pool = new GhostPool();
+    pool.add(strong);
+    const run = (results: string) => ({
+      ...newRun(8), round: ROUND, wins: 5, lives: 3,
+      history: [...results].map((c, i) => ({ round: i + 1, won: c === 'W', enemy: 'x' })) as ReturnType<typeof newRun>['history'],
+    });
+    for (const [results, hot] of [['', false], ['WW', false], ['WWW', true], ['LWWW', true], ['WWWL', false], ['LLWWW', false], ['WWLWW', false]] as const) {
+      expect(isOnFire(run(results)), results).toBe(hot);
+      expect(pool.matchup(run(results)).ghosts.length, results).toBe(hot ? 1 : 0);
+    }
   });
 });

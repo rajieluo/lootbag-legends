@@ -209,6 +209,12 @@ export function isTooStrong(r: GhostRun, round: number): boolean {
   return over;
 }
 
+/** A player on this long a win streak, with at most this many losses in the run, can meet boards over the cap (Roger, Dec 24). */
+export const HOT_STREAK = 3;
+export const HOT_MAX_LOSSES = 1;
+export const isOnFire = (run: RunState): boolean =>
+  run.history.length >= HOT_STREAK && run.history.slice(-HOT_STREAK).every((h) => h.won) && run.history.filter((h) => !h.won).length <= HOT_MAX_LOSSES;
+
 /** Opponent slots per round: the closest ghosts, topped up with bots. */
 export const POOL_SIZE = 6;
 
@@ -502,7 +508,7 @@ export class GhostPool {
    * the current run, never the previous round's ghost), plus which of the POOL_SIZE slots the fight
    * will use. Slots past the ghosts are bots. Ghosts of unreleased champions only count on devices
    * that unlocked that champion (Roger, Dec 4), and lucky starts (isLuckyStart) and boards over the gear
-   * score cap (isTooStrong) are left out. Seeded by the run, so the shop can show the same pool
+   * score cap (isTooStrong, unless the player isOnFire) are left out. Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
   matchup(run: RunState): { ghosts: GhostRun[]; slot: number } {
@@ -513,8 +519,9 @@ export class GhostPool {
       return Math.abs(s.wins - run.wins) + 0.5 * Math.abs(s.lives - run.lives);
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
+    const uncapped = isOnFire(run);
     const pool = this.all()
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && !isTooStrong(r, run.round) && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && (uncapped || !isTooStrong(r, run.round)) && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)
