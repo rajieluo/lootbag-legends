@@ -8,7 +8,7 @@
  * toward lifetime stats (like the tutorial), but they are kept in Past runs.
  */
 import type { GhostRun } from './ghosts';
-import { restoreBoard } from './ghosts';
+import { keepOneConsumable, restoreBoard } from './ghosts';
 import { safeName } from './playerName';
 import { Rng, hashSeed } from '../sim/rng';
 import type { Board } from './grid';
@@ -64,7 +64,8 @@ export function challengeOpponent(c: ChallengeState, seed: number, round: number
   }
   const snap = chosen?.rounds[snapKey];
   if (!chosen || !snap) return null;
-  const { board, dropped } = restoreBoard(snap.board);
+  const { board: whole, dropped } = restoreBoard(snap.board);
+  const board = keepOneConsumable(whole);
   if (!board.bags.length) return null;
   return { runId: chosen.runId, ownerId: c.ownerId, championId: chosen.championId, board, dropped, name: c.ownerName, wins: snap.wins, lives: snap.lives };
 }
