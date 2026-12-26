@@ -9,7 +9,7 @@
 import { CHAMPIONS } from '../data';
 import {
   AccountError, MAX_SAVED, handleOf, isAuthLinkHash, PASSWORD_MIN, accounts, cleanGhostName, GHOST_NAME_MAX,
-  type AccountService, type Challenge, type ChallengeResult, type Profile, type SavedGhost,
+  type AccountService, type Challenge, type ChallengeResult, type Profile, type SavedGhost, type ResetLink,
 } from '../game/accounts';
 import { NAME_MAX, setPlayerName } from '../game/playerName';
 import { tryDevCode } from '../game/devUnlock';
@@ -460,8 +460,8 @@ export function askRunName(suggested: string): Promise<string | null> {
 }
 
 /**
- * Opened from a password reset email (`#...type=recovery` in the URL): takes over that account on
- * this device and asks for a new password. Resolves true if the page was a reset link.
+ * Opened from a password reset email (`#...type=recovery` in the URL): asks for a new password, and signs this
+ * device in to that account once it is saved. Resolves true if the page was a reset link.
  */
 export { isAuthLinkHash };
 
@@ -470,10 +470,10 @@ export async function handlePasswordResetLink(): Promise<boolean> {
   const hash = location.hash;
   try { history.replaceState(null, '', location.pathname + location.search); } catch { /* sandboxed */ }
   const svc = await accounts();
-  if (!svc?.adoptRecovery) return false;
-  let ok = false;
+  if (!svc?.openRecovery) return false;
+  let link: ResetLink | null = null;
   // An expired or already-used link comes back as #error=access_denied&error_code=otp_expired.
-  if (!/error_code=/.test(hash)) try { ok = await svc.adoptRecovery(hash); } catch (e) { console.warn('[accounts] reset link', e); }
+  if (!/error_code=/.test(hash)) try { link = await svc.openRecovery(hash); } catch (e) { console.warn('[accounts] reset link', e); }
   return new Promise((resolve) => {
     const back = el('div', 'position:fixed;inset:0;z-index:1002;display:flex;align-items:center;justify-content:center;'
       + 'background:rgba(10,8,20,.72);touch-action:manipulation;padding:16px;box-sizing:border-box;');
@@ -485,7 +485,7 @@ export async function handlePasswordResetLink(): Promise<boolean> {
     const close = () => { back.remove(); wakeRendering(); resolve(true); };
     back.addEventListener('keydown', (e) => e.stopPropagation());
     const status = el('div', `font-size:14px;min-height:18px;color:${COLORS.faint};`);
-    if (!ok) {
+    if (!link) {
       const x = btn('Close');
       x.onclick = close;
       form.append(el('div', 'font-size:20px;font-weight:bold;', 'Reset link expired'),
@@ -496,12 +496,19 @@ export async function handlePasswordResetLink(): Promise<boolean> {
     const pass = input('password', 'New password', 72, 'new-password');
     const save = btn('Save new password', 'primary');
     save.type = 'submit';
-    form.append(el('div', 'font-size:20px;font-weight:bold;', 'Set a new password'), pass, status, save);
+    const cancel = btn('Cancel');
+    cancel.onclick = close;
+    const reset = link;
+    form.append(el('div', 'font-size:20px;font-weight:bold;', 'Set a new password'),
+      el('div', `font-size:15px;color:${COLORS.dim};line-height:1.4;overflow-wrap:anywhere;`, `For the account ${reset.email ?? 'in this link'}.`
+        + (reset.replaces ? ' Saving signs this device in to it and leaves the player you are using now.' : '')
+        + " If you didn't ask for this, press Cancel."),
+      pass, status, save, cancel);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       save.disabled = true;
       try {
-        await svc.setPassword(pass.value);
+        await reset.save(pass.value);
         const me = await svc.me();
         if (me) setPlayerName(me.username);
         close();
