@@ -330,9 +330,9 @@ describe('daily opponents from the regular pool', () => {
 
   it('asks Supabase only for finished regular runs from before the day began', async () => {
     let url = '';
-    const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ data: runs[0] }] }; }) as unknown as typeof fetch;
+    const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ run_id: runs[0].runId, owner_id: 'u1', data: { ...runs[0], ownerId: 'someone-else' } }] }; }) as unknown as typeof fetch;
     const got = await fetchFoeRuns({ url: 'https://x.supabase.co', key: 'k' }, BEFORE, 150, ['brakka', 'lyra'], f);
-    expect(got).toEqual([runs[0]]);
+    expect(got).toEqual([{ ...runs[0], ownerId: 'u1' }]);
     expect(url).toContain('data->daily=is.null');
     expect(url).toContain('done=is.true');
     expect(url).toContain('source=eq.player');

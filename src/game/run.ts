@@ -6,7 +6,7 @@ import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlant
 import { POOL_SIZE, ghosts, keepOneConsumable, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
 import { damageProfile, type DamageProfile } from '../sim/damageProfile';
-import { challengeOpponent, type ChallengeState } from './challenge';
+import { challengeOpponent, cleanChallengeRuns, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
 import { grantUpgrades } from './upgrades';
@@ -765,7 +765,10 @@ export function saveRun(run: RunState | null): void {
 /** The challenge run in progress, if any. */
 export function loadChallengeRun(): RunState | null {
   const run = loadRun(CHALLENGE_SAVE_KEY);
-  return run?.challenge ? run : null;
+  if (!run?.challenge) return null;
+  // One started before its runs were checked (Dec 26) may hold a malformed run.
+  run.challenge.runs = cleanChallengeRuns(run.challenge.runs);
+  return run.challenge.runs.length ? run : null;
 }
 export function loadRun(key = SAVE_KEY): RunState | null {
   try {

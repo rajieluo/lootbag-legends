@@ -86,6 +86,8 @@ artifact build keeps using the artifact's shared database.
    and nobody can delete through the API.
    Then run `supabase/migrations/0004_ghost_run_limits.sql` the same way (after 0002): per-player
    run limits, no future timestamps, and players can only write `source = 'player'` runs.
+   Last, after all the others, run `supabase/migrations/0010_upload_limits.sql`: limits on challenge results, and
+   every run's data carries its real owner and id.
 3. **Turn on anonymous sign-ins**: Authentication > Sign In / Providers > "Allow anonymous sign-ins".
    Each browser signs in once as an anonymous user; that id is the run's `owner_id`.
    Against sign-up spam, keep the anonymous sign-in rate limit low (Authentication > Rate Limits,

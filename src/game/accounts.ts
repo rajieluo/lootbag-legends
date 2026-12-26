@@ -81,6 +81,16 @@ export interface ChallengeResult {
   mine: boolean;
 }
 
+/** An opened password reset link. */
+export interface ResetLink {
+  /** The account it is for. */
+  email: string | null;
+  /** This device is signed in as (or playing as a guest under) someone else, whom saving would replace. */
+  replaces: boolean;
+  /** Sets the new password and signs this device in to the account. */
+  save(password: string): Promise<void>;
+}
+
 export interface AccountService {
   kind: 'supabase' | 'shared';
   /** Username + password sign-up and sign-in (hosted game). False in the artifact, where the claude.ai profile is the account. */
@@ -102,8 +112,8 @@ export interface AccountService {
   forgotPassword(email: string): Promise<void>;
   /** Sets a new password (after opening a reset link). */
   setPassword(password: string): Promise<void>;
-  /** Takes over the account from a reset link's URL hash; true if it was one. */
-  adoptRecovery?(hash: string): Promise<boolean>;
+  /** Opens a reset link's URL hash, or null if it isn't a working one. Nothing changes on this device until save(). */
+  openRecovery?(hash: string): Promise<ResetLink | null>;
   signOut(): Promise<void>;
   myGhosts(): Promise<SavedGhost[]>;
   /** Everyone's saved runs, newest first (artifact only: there are no links or names to send to there). */
@@ -358,10 +368,22 @@ export function supabaseAccounts(cfg: SupabaseConfig, auth: AnonAuth = supabaseA
       }
     },
 
-    async adoptRecovery(hash) {
-      if (!(await auth.adoptRecovery(hash))) return false;
-      setProfile(await loadProfile(auth.userId!));
-      return true;
+    async openRecovery(hash) {
+      const link = await auth.readRecovery(hash);
+      if (!link) return null;
+      return {
+        email: link.user.email ?? null,
+        replaces: !!auth.userId && auth.userId !== link.user.id,
+        async save(password) {
+          if (password.length < PASSWORD_MIN) throw new AccountError(`Password: at least ${PASSWORD_MIN} characters.`);
+          try {
+            await auth.finishRecovery(link, password);
+          } catch (e) {
+            throw authMessage(e);
+          }
+          setProfile(await loadProfile(auth.userId!));
+        },
+      };
     },
 
     async setPassword(password) {
