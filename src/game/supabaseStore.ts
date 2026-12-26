@@ -22,6 +22,12 @@ export function supabaseConfig(): SupabaseConfig | null {
   return url && key ? { url, key } : null;
 }
 
+/** An opened password reset link: a session for its account, not in use on this device yet. */
+export interface Recovery {
+  access_token: string; refresh_token: string | null; expires_at?: number; expires_in: number;
+  user: { id: string; email?: string };
+}
+
 interface Session { access_token: string; refresh_token: string; expires_at: number; user_id: string }
 
 function readSession(): Session | null {
@@ -55,10 +61,10 @@ export class AnonAuth {
   }
 
   /** Updates the signed-in user (PUT /auth/v1/user), e.g. to add an email and password. */
-  async updateUser(body: object): Promise<void> {
+  async updateUser(body: object, token?: string): Promise<void> {
     const res = await fetch(`${this.cfg.url}/auth/v1/user`, {
       method: 'PUT',
-      headers: { apikey: this.cfg.key, Authorization: `Bearer ${await this.token()}`, 'Content-Type': 'application/json' },
+      headers: { apikey: this.cfg.key, Authorization: `Bearer ${token ?? await this.token()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new AuthError(res.status, await res.text());
@@ -77,18 +83,25 @@ export class AnonAuth {
   }
 
   /**
-   * Takes over the session from a password reset link (`#access_token=...&type=recovery` in the URL).
-   * Returns true if this page was opened from one.
+   * Reads a password reset link (`#access_token=...&type=recovery` in the URL), or null if it isn't one. The session
+   * on this device stays as it is until finishRecovery(): anyone can make such a link for their own account, and
+   * opening one must not cost a guest their player (Roger, Dec 26 security review).
    */
-  async adoptRecovery(hash: string): Promise<boolean> {
+  async readRecovery(hash: string): Promise<Recovery | null> {
     const h = new URLSearchParams(hash.replace(/^#/, ''));
-    if (h.get('type') !== 'recovery' || !h.get('access_token')) return false;
+    if (h.get('type') !== 'recovery' || !h.get('access_token')) return null;
     const access_token = h.get('access_token')!;
     const res = await fetch(`${this.cfg.url}/auth/v1/user`, { headers: { apikey: this.cfg.key, Authorization: `Bearer ${access_token}` } });
     if (!res.ok) throw new AuthError(res.status, await res.text());
     const user = await res.json();
-    this.store({ access_token, refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || undefined, expires_in: Number(h.get('expires_in')) || 3600, user });
-    return true;
+    if (typeof user?.id !== 'string') return null;
+    return { access_token, refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || undefined, expires_in: Number(h.get('expires_in')) || 3600, user };
+  }
+
+  /** Sets the new password on the link's account, then signs this device in to it. */
+  async finishRecovery(r: Recovery, password: string): Promise<void> {
+    await this.updateUser({ password }, r.access_token);
+    this.store(r);
   }
 
   /** Fetches a fresh token now (after an update, so claims like is_anonymous are current). */
@@ -197,17 +210,27 @@ export function toRow(run: GhostRun, ownerId: string) {
   };
 }
 
+/** Columns read with a stored run. */
+const RUN_COLS = 'run_id,owner_id,data';
+interface RunRow { run_id: string; owner_id: string; data: GhostRun }
+/**
+ * A stored run under the id and owner the database checked. `data` is whatever the uploader sent, so its own copy
+ * of them could name another player (Roger, Dec 26 security review).
+ */
+const runOf = (r: RunRow): GhostRun =>
+  (r.data && typeof r.data === 'object' ? { ...r.data, runId: r.run_id, ownerId: r.owner_id } : r.data);
+
 /**
  * One run by id, for short share links. Reads need only the public key (RLS lets anyone read runs),
  * so a visitor opening a link doesn't create an anonymous account.
  */
 export async function fetchRun(cfg: SupabaseConfig, runId: string, f: typeof fetch = fetch): Promise<GhostRun | null> {
-  const res = await f(`${cfg.url}/rest/v1/${TABLE}?select=data&run_id=eq.${encodeURIComponent(runId)}&limit=1`, {
+  const res = await f(`${cfg.url}/rest/v1/${TABLE}?select=${RUN_COLS}&run_id=eq.${encodeURIComponent(runId)}&limit=1`, {
     headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
   });
   if (!res.ok) throw new Error(`fetch run: ${res.status}`);
-  const rows: { data: GhostRun }[] = await res.json();
-  return rows[0]?.data ?? null;
+  const rows: RunRow[] = await res.json();
+  return rows[0] ? runOf(rows[0]) : null;
 }
 
 /** Owner ids per name lookup, so the URL stays short. */
@@ -274,11 +297,11 @@ export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typ
 export async function fetchFoeRuns(cfg: SupabaseConfig, before: number, limit: number, champions?: string[], f: typeof fetch = fetch): Promise<GhostRun[]> {
   const at = encodeURIComponent(new Date(before).toISOString());
   const who = champions?.length ? `&champion=in.(${champions.map(encodeURIComponent).join(',')})` : '';
-  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true${who}&checked_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
+  const q = `select=${RUN_COLS}&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true${who}&checked_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
   const res = await f(`${cfg.url}/rest/v1/${TABLE}?${q}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
   if (!res.ok) throw new Error(`daily opponents: ${res.status}`);
-  const rows: { data: GhostRun }[] = await res.json();
-  return rows.map((r) => r.data);
+  const rows: RunRow[] = await res.json();
+  return rows.map(runOf);
 }
 
 export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend> {
@@ -292,9 +315,9 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
     async load() {
       // Only runs the server has checked (supabase/migrations/0011_checked_runs.sql), from the current item set (older builds are kept for analytics but not fought).
       // Daily challenge runs (data.daily set) are never ghosts, so they don't take up pool slots.
-      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&checked_at=not.is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
-      const rows: { data: GhostRun }[] = await res.json();
-      return rows.map((r) => r.data);
+      const res = await rest(`${TABLE}?select=${RUN_COLS}&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&checked_at=not.is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
+      const rows: RunRow[] = await res.json();
+      return rows.map(runOf);
     },
     names: (ids) => fetchNames(cfg, ids),
     looks: (ids) => fetchLooks(cfg, ids),

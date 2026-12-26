@@ -82,6 +82,18 @@ describe('Beat my profile', () => {
     expect(o.runId).toBe('x');
   });
 
+  it('leaves out malformed uploads instead of crashing', () => {
+    const good = ghostRun('good', 'brakka', 3, 2);
+    const holes = { ...ghostRun('holes', 'lyra', 3, 99), rounds: { ...ghostRun('x', 'lyra', 1, 1).rounds, '2': null, '3': { round: 3, wins: 0, lives: 5, board: { bags: 'x' }, won: true }, nope: {} } };
+    const bad = [null, 'x', {}, { runId: 'r', championId: 'brakka', finalWins: 0 }, { ...good, championId: 'toString' }, { ...good, rounds: { '1': null } }];
+    const m = newChallenge('o', 'R', [...bad, holes, good] as any);
+    expect(m.runs.map((r) => [r.runId, Object.keys(r.rounds)])).toEqual([['holes', ['1']], ['good', ['1', '2', '3']]]);
+    expect(m.target).toBe(6); // wins past 10 count as 10
+    for (let round = 1; round < 6; round++) expect(challengeOpponent(m, 1, round)).toBeTruthy();
+    expect(newChallenge('o', 'R', bad as any).runs).toEqual([]);
+    expect(newChallenge('o', 'R', null as any).target).toBe(0);
+  });
+
   it('challenge runs fight the profile, stay out of the ghost pool and keep their own save slot', () => {
     memStorage();
     const normal = newRun(1, 'brakka');
@@ -266,8 +278,8 @@ describe('password recovery', () => {
     expect(JSON.parse(rec.init.body)).toEqual({ email: 'roger@example.com' });
   });
 
-  it('signs in with the recovery email, and takes over the account from a reset link', async () => {
-    memStorage();
+  it('signs in with the recovery email, and switches to the account of a reset link only once the new password is saved', async () => {
+    const store = memStorage();
     const calls: { url: string; init: any }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: any = {}) => {
       calls.push({ url, init });
@@ -279,9 +291,19 @@ describe('password recovery', () => {
     const svc = supabaseAccounts(cfg, new AnonAuth(cfg));
     expect(await svc.signIn('a@b.co', 'pw')).toEqual({ id: 'u9', username: 'Roger' });
     expect(JSON.parse(calls.find((c) => c.url.includes('grant_type=password'))!.init.body).email).toBe('a@b.co');
-    expect(await svc.adoptRecovery!('#access_token=tok&refresh_token=r2&expires_in=3600&type=recovery')).toBe(true);
+    const session = store['backpack-battler:supabase-session:v1'];
+    const link = (await svc.openRecovery!('#access_token=tok&refresh_token=r2&expires_in=3600&type=recovery'))!;
+    expect(link).toMatchObject({ email: 'a@b.co', replaces: true });
+    // Opening it (someone else may have made it) or a refused password leaves this device's player alone.
+    await expect(link.save('short')).rejects.toThrow('at least');
+    expect(store['backpack-battler:supabase-session:v1']).toBe(session);
+    expect((await svc.me())!.id).toBe('u9');
+    await link.save('new password');
+    const put = calls.find((c) => c.init.method === 'PUT')!;
+    expect(put.init.headers.Authorization).toBe('Bearer tok');
+    expect(JSON.parse(put.init.body)).toEqual({ password: 'new password' });
     expect(await svc.me()).toEqual({ id: 'u7', username: 'Roger' });
-    expect(await svc.adoptRecovery!('#access_token=tok&type=signup')).toBe(false);
+    expect(await svc.openRecovery!('#access_token=tok&type=signup')).toBeNull();
   });
 });
 
