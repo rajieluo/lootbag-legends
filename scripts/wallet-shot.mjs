@@ -18,9 +18,12 @@ await page.evaluate(async ([scene, dust, offlineAfter, signedOut]) => {
   const cloud = await import('/src/game/cloudSave.ts');
   const wallet = await import('/src/game/serverWallet.ts');
   const { applyActions } = await import('/src/server/walletRules.ts');
+  const { loadCosmetics } = await import('/src/game/cosmetics.ts');
   if (Number(dust) > 0) addStardust(Number(dust), 'screenshot');
   for (let i = 0; i < 5; i++) pass.seasonFinished({ runId: `shot${i}`, championId: 'brakka', wins: 10 });
   const server = (window.__server = { doc: null, save: null, calls: 0 });
+  // What the player had when the server took over.
+  const legacy = JSON.parse(JSON.stringify({ save: { cosmetics: loadCosmetics(), season: pass.loadSeasonSave() } }));
   const account = async () => (signedOut ? null : 'tester');
   cloud.setCloudBackendForTests({ account, load: async () => server.save, save: async (_a, doc) => { server.save = JSON.parse(JSON.stringify(doc)); } });
   wallet.setWalletBackendForTests({
@@ -28,7 +31,7 @@ await page.evaluate(async ([scene, dust, offlineAfter, signedOut]) => {
     call: async (actions) => {
       if (offlineAfter !== '' && server.calls >= Number(offlineAfter)) throw new Error('offline');
       server.calls++;
-      const res = applyActions(server.doc, JSON.parse(JSON.stringify(actions)));
+      const res = applyActions(server.doc, JSON.parse(JSON.stringify(actions)), { legacy });
       server.doc = res.doc;
       return JSON.parse(JSON.stringify(res.reply));
     },

@@ -15,6 +15,7 @@ import type { GhostRun } from './ghosts';
 import { BY_LETTER, LETTER, decodeBoard, encodeBoard, shareBase } from './shareRun';
 import { cleanName, safeName } from './playerName';
 import { runSeedFromId } from './replay';
+import { startRuleFrom } from '../sim/combat';
 
 export const REPLAY_PARAM = 'f';
 
@@ -62,7 +63,7 @@ export function decodeReplay(code: string | null | undefined): SharedReplay | nu
     playerName: decName(name),
     rec: {
       round: n, won: res[0] === '1', enemy: decName(enemy) || (ghost ? 'Player ghost' : 'Bot'), ...(ghost ? { ghost: '?' } : {}),
-      champions, board, enemyBoard, seed: s >>> 0, startRule: rule === '2' ? 2 : 1,
+      champions, board, enemyBoard, seed: s >>> 0, startRule: startRuleFrom(rule),
     },
   };
 }
@@ -83,7 +84,7 @@ export function replayFromGhost(g: GhostRun, round: number): SharedReplay | null
     playerName: safeName(sent?.names?.[0]) || safeName(g.playerName),
     rec: {
       round, won: !!r.won, enemy: safeName(sent?.names?.[1]) || (ghost ? safeName(opp.name) || 'Player ghost' : 'Bot'), ...(ghost ? { ghost: opp.runId ?? '?' } : {}),
-      champions: [g.championId, opp.champion], board: r.board, enemyBoard, startRule: sent.startRule === 2 ? 2 : 1,
+      champions: [g.championId, opp.champion], board: r.board, enemyBoard, startRule: startRuleFrom(sent.startRule),
       ...(r.fight?.duration !== undefined ? { duration: r.fight.duration } : {}),
     },
   };

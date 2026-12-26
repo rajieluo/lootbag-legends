@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COSMETICS } from '../src/data/cosmetics';
 import { gearOf } from '../src/data/gear';
 import { masteryFramesOf } from '../src/data/masteryCosmetics';
 import { updateCosmetics } from '../src/game/cosmetics';
-import { looksFrom, myLooks, myWorn, publishLooks } from '../src/game/ghostLooks';
+import { looksFrom, myLooks, looksSent, looksToSend, myWorn } from '../src/game/ghostLooks';
 import { GAME_BUILD, GhostPool, ghosts, memoryBackend, type GhostRun } from '../src/game/ghosts';
 import { fight, newRun, opponentPool } from '../src/game/run';
 import { fetchLooks } from '../src/game/supabaseStore';
@@ -82,39 +82,22 @@ describe('ghost fights', () => {
 });
 
 describe('player_looks in Supabase', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
   it('reads rows by owner id with the public key', async () => {
     const f = vi.fn(async () => new Response(JSON.stringify([{ owner_id: U1, worn: { trail: 't' } }])));
     expect(await fetchLooks({ url: 'https://x.supabase.co', key: 'pk' }, [U1, U1, 'not-an-id'], f as never)).toEqual({ [U1]: { trail: 't' } });
     expect((f.mock.calls as unknown as string[][])[0][0]).toBe(`https://x.supabase.co/rest/v1/player_looks?select=owner_id,worn&owner_id=in.(${U1})`);
   });
 
-  it('publishes a change once, for guests too, and tries again after a failure', async () => {
-    vi.stubEnv('VITE_SUPABASE_URL', 'https://looks.supabase.co');
-    vi.stubEnv('VITE_SUPABASE_KEY', 'pk');
-    const posts: { owner_id: string; worn: object }[] = [];
-    let status = 404; // before the SQL is run
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      if (url.includes('/auth/v1/signup')) return new Response(JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_in: 3600, user: { id: U1 } }));
-      if (status < 300) posts.push(JSON.parse(init.body as string));
-      return new Response(null, { status });
-    });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await publishLooks(null); // a guest wearing nothing
-    expect(warn).not.toHaveBeenCalled();
+  it('has a change to send once', () => {
+    expect(looksToSend(U1)).toBeNull(); // a player wearing nothing
     updateCosmetics((w) => { w.owned.push(trail.id); w.equipped.trail = trail.id; });
-    await publishLooks(null);
-    expect(warn).toHaveBeenCalledTimes(1);
-    status = 201;
-    await publishLooks(null);
-    await publishLooks(null);
-    expect(posts).toEqual([{ owner_id: U1, worn: { trail: trail.id } }]);
+    expect(looksToSend(U1)).toEqual({ trail: trail.id });
+    expect(looksToSend(U1)).toEqual({ trail: trail.id }); // not sent yet
+    looksSent(U1, { trail: trail.id });
+    expect(looksToSend(U1)).toBeNull();
     updateCosmetics((w) => { delete w.equipped.trail; });
-    await publishLooks(null);
-    expect(posts[1]).toEqual({ owner_id: U1, worn: {} });
-    await publishLooks('someone-else'); // the session moved on to another account
-    expect(posts).toHaveLength(2);
-    warn.mockRestore();
+    expect(looksToSend(U1)).toEqual({});
+    looksSent(U1, {});
+    expect(looksToSend(U1)).toBeNull();
   });
 });

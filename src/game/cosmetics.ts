@@ -15,7 +15,7 @@ const KEY = COSMETICS_KEY;
  * (a run or a day pays only when it ends), so old ones can go. Every other key (mastery, ...) is kept for good,
  * because mastery rewards are re-checked from XP and would pay again without their key.
  */
-const MAX_KEYS = 400;
+const MAX_KEYS = 2000; // well over what the server pays while a run ticket lasts (server/tickets.ts), so no run pays twice
 const EPHEMERAL_KEY = /^(run|daily):/;
 export const DEVICE_KEY = 'backpack-battler:device:v1';
 
@@ -177,11 +177,6 @@ function claim(s: CosmeticState, key: string | undefined): boolean {
   return true;
 }
 
-/** A grant made on this device, for the server wallet's queue (game/serverWallet.ts). */
-export type GrantEvent = { t: 'earn'; key?: string; n: number; reason: string } | { t: 'grant'; id: string; key?: string };
-let grantHook: ((e: GrantEvent) => void) | null = null;
-export const setGrantHook = (fn: typeof grantHook) => { grantHook = fn; };
-
 export const stardust = () => loadCosmetics().stardust;
 export const owns = (id: string) => loadCosmetics().owned.includes(id);
 
@@ -195,7 +190,6 @@ export function addStardust(n: number, reason: string, key?: string): number {
   const dev = deviceId();
   s.earnedBy[dev] = (s.earnedBy[dev] ?? 0) + amount;
   save(settle(s));
-  grantHook?.({ t: 'earn', key, n: amount, reason });
   if (typeof console !== 'undefined' && (import.meta as { env?: { DEV?: boolean } }).env?.DEV) console.debug(`[stardust] +${amount} ${reason}`);
   return s.stardust;
 }
@@ -208,7 +202,6 @@ export function grantCosmetic(id: string, key?: string): boolean {
   s.owned.push(id);
   s.unseen.push(id);
   save(s);
-  grantHook?.({ t: 'grant', id, key });
   return true;
 }
 

@@ -12,16 +12,15 @@
  * with that account's, so one player's progress never leaks into another's account. A device that never synced
  * (the anonymous player making an account, or signing in for the first time) merges its progress into the account.
  *
- * Where the project runs the server wallet (serverWallet.ts), Stardust, owned cosmetics and the season pass belong
- * to the server instead: this sync still carries what is worn and mastery, and hands the rest to walletSync.
+ * Where the project runs the server wallet (serverWallet.ts), Stardust, owned cosmetics, mastery and the season pass
+ * belong to the server instead: this sync still carries what is worn, and hands the rest to walletSync.
  */
 import { emptyCosmetics, loadCosmetics, mergeCosmetics, onCosmeticsChange, parseCosmetics, storeCosmetics, type CosmeticState } from './cosmetics';
 import { loadMastery, mergeMastery, onMasteryChange, parseMastery, payMasteryRewards, storeMastery, type MasteryState } from './mastery';
 import { loadStats } from './playerStats';
 import { emptySeason, loadSeasonSave, mergeSeason, onSeasonChange, parseSeasonSave, storeSeasonSave, type SeasonSave } from './seasonPass';
 import { accounts } from './accounts';
-import { publishLooks } from './ghostLooks';
-import { walletSync, walletTied } from './serverWallet';
+import { guestSync, walletSync, walletTied } from './serverWallet';
 import { supabaseAuth, supabaseConfig, supabaseRest } from './supabaseStore';
 
 const META_KEY = 'backpack-battler:cloud-save:v1';
@@ -132,7 +131,8 @@ async function syncOnce(): Promise<SyncResult> {
   let account: string | null;
   try { account = await b.account(); } catch { return 'offline'; }
   if (!account) {
-    void publishLooks(null);
+    syncing = true;
+    try { await guestSync(); } finally { syncing = false; }
     return 'signed-out';
   }
   let remote: CloudDoc | null;
@@ -158,6 +158,7 @@ async function syncOnce(): Promise<SyncResult> {
         // The server keeps this wallet: the account save's copy of it is only an old picture.
         cosmetics = { ...cosmetics, earnedBy: mine.earnedBy, spentBy: mine.spentBy, owned: mine.owned, keys: mine.keys, unseen: mine.unseen };
         season = loadSeasonSave();
+        mastery = loadMastery();
       }
     } else {
       cosmetics = loadCosmetics();
@@ -175,8 +176,6 @@ async function syncOnce(): Promise<SyncResult> {
     const wallet = await walletSync(account);
     const merged = docOf(loadCosmetics(), loadMastery(), loadSeasonSave());
     if (!remote || !sameState(merged, remote)) await b.save(account, merged);
-    // What is worn also goes to a public row, for this player's ghosts (Roger, Dec 23).
-    void publishLooks(account);
     if (!sameState(merged, localBefore)) for (const fn of syncListeners) fn();
     return wallet === 'offline' ? 'offline' : 'synced';
   } catch (e) {

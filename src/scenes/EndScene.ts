@@ -13,6 +13,7 @@ import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun, stardust } from '../game/cosmetics';
+import { runCounts, sendRun } from '../game/serverWallet';
 import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
@@ -81,6 +82,8 @@ export class EndScene extends Phaser.Scene {
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
   private gain: MasteryGain | null = null;
   private season: RunSeason | null = null;
+  /** The run that just ended can't be checked by the server (started offline without a ticket), so it earned nothing. */
+  private uncounted = false;
 
   constructor() {
     super('end');
@@ -101,6 +104,7 @@ export class EndScene extends Phaser.Scene {
     this.backTo = data?.backTo ?? null;
     this.gain = null;
     this.season = null;
+    this.uncounted = false;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
       this.past = false;
@@ -124,13 +128,15 @@ export class EndScene extends Phaser.Scene {
       saveRun(run);
       this.viewing = justFinished = summarize(run);
       // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
-      this.gain = recordMasteryRun(this.viewing);
+      const counts = runCounts(run);
+      this.uncounted = !counts;
+      this.gain = counts ? recordMasteryRun(this.viewing) : null;
       payMasteryRewards();
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
-      stardustPaid = payRun(this.viewing.runId, run.wins);
+      stardustPaid = counts ? payRun(this.viewing.runId, run.wins) : 0;
       // Season pass: the run's season points and missions, once per run.
-      this.season = seasonFinished({ runId: this.viewing.runId, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily });
+      this.season = counts ? seasonFinished({ runId: this.viewing.runId, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily }) : null;
       postChallengeResult(run);
       // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
       if (run.daily) {
@@ -138,6 +144,8 @@ export class EndScene extends Phaser.Scene {
         finishDaily(run);
         stardustPaid += Math.max(0, stardust() - before);
       }
+      // All of that is this device's own count. The server plays the run again and its count is the one that stays.
+      sendRun(run);
       this.doomPending = doomDue(run);
       // One arrival per screen: Doom first, Searra the run after (searraDue checks).
       this.searraPending = !this.doomPending && searraDue(run);
@@ -208,6 +216,7 @@ export class EndScene extends Phaser.Scene {
       if (this.season) text(this, W - 24, 50, `+${this.season.pts} season points`, 17, '#ffb070', { fontStyle: 'bold' }).setOrigin(1, 0);
       icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
     }
+    if (!this.past && this.uncounted) text(this, W - 24, 22, 'Started offline: no rewards', 17, '#a59fc0').setOrigin(1, 0);
     if (r.challenge) {
       const c = r.challenge;
       fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);

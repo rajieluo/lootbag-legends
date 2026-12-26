@@ -336,7 +336,7 @@ describe('daily opponents from the regular pool', () => {
     expect(url).toContain('data->daily=is.null');
     expect(url).toContain('done=is.true');
     expect(url).toContain('source=eq.player');
-    expect(url).toContain(`updated_at=lt.${encodeURIComponent(new Date(BEFORE).toISOString())}`);
+    expect(url).toContain(`checked_at=lt.${encodeURIComponent(new Date(BEFORE).toISOString())}`);
     expect(url).toContain('limit=150');
     expect(url).toContain('&champion=in.(brakka,lyra)&');
   });

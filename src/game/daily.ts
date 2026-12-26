@@ -75,7 +75,12 @@ export const TWIST_BY_ID = Object.fromEntries(TWISTS.map((t) => [t.id, t])) as R
  * verify. If this ships later than the date, move it to the day after the deploy.
  */
 export const DAILY_ANGLES_FROM = '2026-12-23';
-export const dailyStartRule = (day: string): StartRule => (day >= DAILY_ANGLES_FROM ? 2 : 1);
+/**
+ * First day dailies fight on portable maths (rule 3, sim/pmath.ts). Earlier days keep the browser's maths, so their
+ * leaderboards still verify. If this ships later than the date, move it to the day after the deploy.
+ */
+export const DAILY_PORTABLE_FROM = '2026-12-28';
+export const dailyStartRule = (day: string): StartRule => (day >= DAILY_PORTABLE_FROM ? 3 : day >= DAILY_ANGLES_FROM ? 2 : 1);
 
 /** What a daily run carries in its RunState and its uploaded ghost row. */
 export interface DailyTag {

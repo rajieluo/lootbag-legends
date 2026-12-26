@@ -43,8 +43,50 @@ jobs:
         with:
           path: site
 
-  deploy:
+  # The wallet function pays runs by playing them again with the game's own rules, so it goes out before the site does.
+  server:
     needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the engines branch
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT: ${{ vars.SUPABASE_PROJECT || 'vprvhfsccbtbsuyuowda' }}
+      KEY: ${{ vars.VITE_SUPABASE_KEY || 'sb_publishable_VK2iPnpY9P5FI7WM7B54RA_2UqWnaDN' }}
+    steps:
+      - name: Check the Supabase setup
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Add the repository secret SUPABASE_ACCESS_TOKEN (README, Server wallet), then run this again."
+            exit 1
+          fi
+          if ! curl -sf -o /dev/null "https://$PROJECT.supabase.co/rest/v1/ghost_runs?select=checked_at&limit=1" -H "apikey: $KEY"; then
+            echo "::error::Run supabase/migrations/0011_checked_runs.sql in the Supabase SQL Editor, then run this again."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The rules of recent versions stay on the `engines` branch, so a run is checked with the ones it was played on.
+      - name: Build the wallet function
+        run: |
+          git fetch --depth 1 origin engines && git worktree add ../engines FETCH_HEAD || mkdir ../engines
+          node tools/build-wallet.mjs ../engines
+      - name: Keep this version's rules
+        run: |
+          remote=$(git config --get remote.origin.url)
+          auth=$(git config --get http.https://github.com/.extraheader)
+          cp -r ../engines /tmp/engines && cd /tmp/engines && rm -rf .git && git init -q -b engines
+          git add . && git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Rules of the recent versions"
+          git -c http.https://github.com/.extraheader="$auth" push -f "$remote" engines
+      - name: Deploy the wallet function
+        run: npx --yes supabase@3.8.0 functions deploy wallet --remote=$PROJECT --use-api --yes
+
+  deploy:
+    needs: [build, server]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

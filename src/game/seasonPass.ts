@@ -284,11 +284,6 @@ function event(s: Season, st: PassState, kind: MissionKind, amount: number, wins
 }
 
 interface RunLike { runId: string; championId: string; wins: number; tutorial?: unknown; daily?: unknown }
-/** Play counted on this device, for the server wallet's queue (game/serverWallet.ts). */
-export type SeasonEvent = { t: 'fought' | 'finished'; run: { runId: string; championId: string; wins: number; daily: boolean }; won?: boolean };
-let seasonHook: ((e: SeasonEvent) => void) | null = null;
-export const setSeasonHook = (fn: typeof seasonHook) => { seasonHook = fn; };
-const slim = (run: RunLike) => ({ runId: run.runId, championId: run.championId, wins: run.wins, daily: !!run.daily });
 /** What a run earned on the pass. */
 export interface RunSeason { pts: number; missions: string[]; from: number; tier: number; season: number }
 
@@ -311,7 +306,6 @@ export function seasonFought(run: RunLike, won: boolean): string[] {
   }
   if (paid > 0) addPoints(l.st, 0);
   save(l.store);
-  seasonHook?.({ t: 'fought', run: slim(run), won });
   return done;
 }
 
@@ -333,7 +327,6 @@ export function seasonFinished(run: RunLike): RunSeason | null {
   if (run.daily) pts += event(s, st, 'daily', 1, 0, missions);
   addPoints(st, play);
   save(store);
-  seasonHook?.({ t: 'finished', run: slim(run) });
   return { pts, missions, from, tier: tierOf(st.pts), season: s.n };
 }
 

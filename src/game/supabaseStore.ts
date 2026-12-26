@@ -268,13 +268,13 @@ export async function fetchDailyEntries(cfg: SupabaseConfig, day: string, f: typ
 
 /**
  * Candidates for a day's daily opponents (dailyFoes.ts): regular player runs from the current item set
- * that were finished before `before`, newest first. Finished runs never change, so every device reads
+ * that the server had checked before `before`, newest first. Checked runs never change, so every device reads
  * the same list all day. `champions` limits it to their runs. Public reads, like share links.
  */
 export async function fetchFoeRuns(cfg: SupabaseConfig, before: number, limit: number, champions?: string[], f: typeof fetch = fetch): Promise<GhostRun[]> {
   const at = encodeURIComponent(new Date(before).toISOString());
   const who = champions?.length ? `&champion=in.(${champions.map(encodeURIComponent).join(',')})` : '';
-  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true${who}&updated_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
+  const q = `select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&source=eq.player&done=is.true${who}&checked_at=lt.${at}&order=updated_at.desc,run_id.asc&limit=${limit | 0}`;
   const res = await f(`${cfg.url}/rest/v1/${TABLE}?${q}`, { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` } });
   if (!res.ok) throw new Error(`daily opponents: ${res.status}`);
   const rows: { data: GhostRun }[] = await res.json();
@@ -290,9 +290,9 @@ export async function supabaseBackend(cfg: SupabaseConfig): Promise<GhostBackend
     // A getter: signing in to an account switches the user id.
     get ownerId() { return auth.userId; },
     async load() {
-      // Only runs from the current item set (older builds are kept for analytics but not fought).
+      // Only runs the server has checked (supabase/migrations/0011_checked_runs.sql), from the current item set (older builds are kept for analytics but not fought).
       // Daily challenge runs (data.daily set) are never ghosts, so they don't take up pool slots.
-      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
+      const res = await rest(`${TABLE}?select=data&build=gte.${encodeURIComponent(POOL_MIN_BUILD)}&data->daily=is.null&checked_at=not.is.null&order=updated_at.desc&limit=${LOAD_LIMIT}`);
       const rows: { data: GhostRun }[] = await res.json();
       return rows.map((r) => r.data);
     },

@@ -3,7 +3,8 @@
 --
 -- Set up, in this order:
 --   1. Run this file once in Supabase after 0005: SQL Editor > New query > paste > Run. Safe to re-run.
---   2. Deploy the function: Edge Functions > Deploy a new function > Via Editor, name it `wallet`, paste the whole
+--   2. (Since Dec 26 GitHub deploys the function with every release: .github/workflows/deploy.yml, README. By hand:)
+--      Deploy the function: Edge Functions > Deploy a new function > Via Editor, name it `wallet`, paste the whole
 --      of supabase/functions/wallet/index.ts over the sample and press Deploy. Leave "Verify JWT" on.
 --      (With the Supabase CLI instead: supabase functions deploy wallet)
 -- Until step 2 is done the game keeps saving the way it did before (player_saves), so the order of step 2 and the

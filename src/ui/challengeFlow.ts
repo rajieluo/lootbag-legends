@@ -7,7 +7,8 @@ import type Phaser from 'phaser';
 import { CHAMPION_LIST, CHAMPIONS } from '../data';
 import { accounts } from '../game/accounts';
 import { newChallenge } from '../game/challenge';
-import { newRun, saveRun, type RunState } from '../game/run';
+import { takeTicket, sendRun } from '../game/serverWallet';
+import { loadChallengeRun, newRun, saveRun, type RunState } from '../game/run';
 import { session } from '../game/session';
 import { getPlayerName } from '../game/playerName';
 import { FONT } from './theme';
@@ -86,7 +87,8 @@ export async function startChallenge(scene: Phaser.Scene, ownerId: string): Prom
   play.onclick = () => {
     close();
     try { localStorage.setItem(PICK_KEY, picked); } catch { /* ignore */ }
-    const run = newRun(undefined, picked);
+    sendRun(loadChallengeRun()); // dropped: its fights still count toward missions
+    const run = newRun(undefined, picked, { ticket: takeTicket() });
     run.challenge = challenge;
     saveRun(run); // replaces an unfinished challenge run, never the normal one
     session.run = run;

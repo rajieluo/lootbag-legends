@@ -37,14 +37,14 @@ describe('starting heading', () => {
 });
 
 describe('starting angle rule of recorded fights', () => {
-  it('new fights record rule 2, which replays and long links keep', () => {
+  it('new fights record the current rule, which replays and long links keep', () => {
     const run = newRun(4242, 'brakka');
     const s = fight(run, false);
     applyResult(run, s);
     const rec = run.history[0];
     expect(rec.startRule).toBe(START_RULE);
     const got = decodeReplay(encodeReplay(rec, rec.seed!))!;
-    expect(got.rec.startRule).toBe(2);
+    expect(got.rec.startRule).toBe(START_RULE);
     expect(replaySetup(got.rec, '')!.setup.result.duration).toBe(s.result.duration);
   });
   it('fights recorded before the rule existed replay with rule 1', () => {

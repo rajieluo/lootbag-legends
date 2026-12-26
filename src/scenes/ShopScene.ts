@@ -4,14 +4,14 @@ import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } fr
 import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, takeUpgrade, toggleLock, winStreak, type Where,
   canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
 import { session } from '../game/session';
 import { drawItem, inlineItems, itemIcon, outlineCells } from '../ui/itemView';
 import { SKILL_ICON, scalingTag, showSkillInfo, upgradedLabel } from '../ui/skillInfo';
-import { needsUpgradePick, pickUpgrade, upgradeChoices } from '../game/upgrades';
+import { needsUpgradePick, upgradeChoices } from '../game/upgrades';
 import { isRecommendedItem, showBuildInfo } from '../ui/buildInfo';
 import { drawShapeFit, recipesUsing, resultCard, showRecipesFor } from '../ui/recipeView';
 import { C, H, INK, RARITY_COLOR, RARITY_FILL, W, button, floatText, hex, text } from '../ui/theme';
@@ -143,7 +143,7 @@ export class ShopScene extends Phaser.Scene {
       const z = this.add.zone(PX + 24, y, PW - 48, CH).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         sfx.play('click');
-        pickUpgrade(run.championId, run.round, run.board, pick);
+        takeUpgrade(run, pick);
         root.destroy();
         floatText(this, W / 2, PY + 200, `✦ ${name} upgraded`, '#fde68a', 30);
         this.commit();

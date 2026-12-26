@@ -46,6 +46,7 @@ import { seasonView } from '../game/seasonPass';
 import { champMastery, loadMastery, masteryTitle, payMasteryRewards, ownFrame, portraitFrame, totalXp, type MasteryState } from '../game/mastery';
 import { drawBar, levelLabel, masteryCrest, xpLine } from '../ui/masteryView';
 import { loadCosmetics } from '../game/cosmetics';
+import { sendRun, takeTicket } from '../game/serverWallet';
 import { frameImage } from '../ui/cosmeticFx';
 
 /** A run opened from a share link (`?r=`) is shown once, before the menu, on the first visit. */
@@ -276,7 +277,8 @@ export class MenuScene extends Phaser.Scene {
     const half = (FULL - GAP) / 2;
     const startNew = () => {
       // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
-      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY, startXp: totalXp() });
+      sendRun(saved); // dropped: its fights still count toward missions
+      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY, startXp: totalXp(), ticket: TEST_LEGENDARY ? null : takeTicket() });
       saveRun(session.run);
       this.scene.start('shop');
     };
