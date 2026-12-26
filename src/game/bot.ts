@@ -2,6 +2,7 @@ import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDe
 import { RECOMMENDED } from '../data/recommended';
 import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
+import { plog } from '../sim/pmath';
 import { bestSpot, cellsOf, findBagSpot, findSpot, type Board, type Placed } from './grid';
 import { incomeFor, rarityOdds, withoutOwnedLegendaries, tierWeights, START_GOLD, SHOP_SIZE } from './run';
 
@@ -131,7 +132,7 @@ export function itemFit(championId: string, id: string): number {
 
 /** Diminishing returns: each stat's value bends over after about this many units, so bots spread across their stats. */
 const STAT_SOFTCAP = 3;
-const bend = (units: number) => STAT_SOFTCAP * Math.log(1 + units / STAT_SOFTCAP);
+const bend = (units: number) => STAT_SOFTCAP * plog(1 + units / STAT_SOFTCAP);
 
 /** Value of a whole set of items to a champion: each weighted stat with diminishing returns, plus kit-item bonuses. */
 /** True when `id` is a Unique item already among `ids`: a second copy would do nothing. */

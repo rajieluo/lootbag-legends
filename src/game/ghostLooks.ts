@@ -4,7 +4,8 @@
  *
  * Equipped cosmetics live on the player's device and in their private account save, so each player also publishes one
  * public row with just the equipped ids (player_looks, supabase/migrations/0008_player_looks.sql), guests included.
- * cloudSave.ts sends it whenever the equipped set may have changed; the ghost pool reads it by owner id. Looks only.
+ * It goes up with the wallet when the equipped set changed, and since Dec 26 the server writes the row, after checking
+ * the player owns what is in it. The ghost pool reads it by owner id. Looks only.
  */
 import { CHAMPIONS } from '../data';
 import { cosmeticById, type CosmeticDef } from '../data/cosmetics';
@@ -12,7 +13,6 @@ import { MASTERY_FRAMES } from '../data/masteryCosmetics';
 import { wornGear, type GearDef } from '../data/gear';
 import { equipped, loadCosmetics } from './cosmetics';
 import { loadMastery, portraitFrame } from './mastery';
-import { supabaseAuth, supabaseConfig, supabaseRest } from './supabaseStore';
 
 /**
  * Equipped ids by slot, with the wallet's own keys: "trail", "frame" (the shop frame every champion wears),
@@ -62,28 +62,18 @@ export function looksFrom(worn: Worn | undefined, championId: string): Looks {
 const SENT_KEY = 'backpack-battler:looks-sent:v1';
 
 /**
- * Publishes what this player wears if it changed since this device last sent it. `account` is the signed-in account
- * the device has just synced with, or null for a guest. Never throws: a failed send is tried again at the next sync.
+ * What this player wears, if it changed since this device last sent it, else null. It goes up with the wallet
+ * (serverWallet.ts): the server keeps only what the player owns and publishes that.
  */
-export async function publishLooks(account: string | null): Promise<void> {
-  const cfg = supabaseConfig();
-  if (!cfg) return;
-  try {
-    const auth = supabaseAuth(cfg);
-    await auth.token();
-    const id = auth.userId;
-    if (!id || (account && account !== id)) return;
-    const worn = myWorn();
-    const sent = localStorage.getItem(SENT_KEY), now = `${id}|${JSON.stringify(worn)}`;
-    // A guest who never wore anything needs no row.
-    if (sent === now || (!sent && !account && !Object.keys(worn).length)) return;
-    await supabaseRest(auth)('player_looks?on_conflict=owner_id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ owner_id: id, worn }),
-    });
-    localStorage.setItem(SENT_KEY, now);
-  } catch (e) {
-    console.warn('[looks] not published', e);
-  }
+export function looksToSend(id: string): Worn | null {
+  const worn = myWorn();
+  let sent: string | null = null;
+  try { sent = localStorage.getItem(SENT_KEY); } catch { /* blocked */ }
+  // A player who never wore anything needs no row.
+  if (sent === looksKey(id, worn) || (!sent && !Object.keys(worn).length)) return null;
+  return worn;
+}
+const looksKey = (id: string, worn: Worn) => `${id}|${JSON.stringify(worn)}`;
+export function looksSent(id: string, worn: Worn): void {
+  try { localStorage.setItem(SENT_KEY, looksKey(id, worn)); } catch { /* blocked: sent again next time */ }
 }

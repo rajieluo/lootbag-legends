@@ -1,6 +1,7 @@
 import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef, type PlantDef, type Stats } from '../data';
 import { neighbours, areAdjacent, size, BOARD_W, BOARD_H, type Board, type Placed, type Upgrade } from '../game/grid';
 import { Rng } from './rng';
+import { PORTABLE, type FightMath } from './pmath';
 
 /** Max random turn (radians) when a ball bounces off a wall. */
 export const WALL_JITTER = 0.35;
@@ -746,9 +747,16 @@ export const START_BAN = (15 * Math.PI) / 180;
  * rule it was fought with (RoundRecord.startRule, dailyStartRule).
  * 1: melee never within START_BAN of horizontal; ranged (projectile autos) never within START_BAN of vertical.
  * 2 (Roger, Dec 22): also melee never within START_BAN of vertical, and ranged never within START_BAN of a diagonal.
+ * 3 (Dec 26): the angles of rule 2, and the fight runs on portable maths (sim/pmath.ts), so every browser and the
+ *   server get the same result.
  */
-export type StartRule = 1 | 2;
-export const START_RULE: StartRule = 2;
+export type StartRule = 1 | 2 | 3;
+export const START_RULE: StartRule = 3;
+/** A stored or shared rule number; anything unknown is rule 1, what fights without one used. */
+export const startRuleFrom = (v: unknown): StartRule => (Number(v) === 3 ? 3 : Number(v) === 2 ? 2 : 1);
+
+/** The maths of the fight being simulated: the browser's own up to rule 2, portable from rule 3. */
+let M: FightMath = Math;
 
 /** Rule 2's allowed headings in degrees, [from, to]. */
 const MELEE_ARCS = [[15, 75], [105, 165], [195, 255], [285, 345]];
@@ -787,12 +795,12 @@ export function openHeading(f: { x: number; y: number; radius: number }, ux: num
     if (cy < -1e-9) r = Math.min(r, (f.radius - f.y) / cy);
     return Math.max(0, r);
   };
-  const base = Math.atan2(uy, ux);
+  const base = M.atan2(uy, ux);
   let best: [number, number] = [ux, uy], score = -Infinity;
   for (let k = -8; k <= 8; k++) {
     const a = base + (k * Math.PI) / 16;
-    const cx = Math.cos(a), cy = Math.sin(a);
-    const s = Math.min(want, room(cx, cy)) + 0.3 * want * Math.cos(a - base);
+    const cx = M.cos(a), cy = M.sin(a);
+    const s = Math.min(want, room(cx, cy)) + 0.3 * want * M.cos(a - base);
     if (s > score + 1e-9) { score = s; best = [cx, cy]; }
   }
   return best;
@@ -804,6 +812,7 @@ export function openHeading(f: { x: number; y: number; radius: number }, ux: num
  * (a skill needs enough mana and must be off cooldown). The ultimate fires on its own condition.
  */
 export function simulate(a: FighterInput, b: FighterInput, seed: number, startRule: StartRule = START_RULE): BattleResult {
+  M = startRule >= 3 ? PORTABLE : Math;
   const rng = new Rng(seed);
   const F: [FighterRt, FighterRt] = [buildFighter(a), buildFighter(b)];
   const events: BattleEvent[] = [];
@@ -815,8 +824,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     f.x = side === 0 ? r + 60 : ARENA.w - r - 60;
     f.y = side === 0 ? ARENA.h - r - 60 : r + 60;
     const ang = startAngle(!!f.champ.auto?.projectile, rng.next(), startRule);
-    f.vx = Math.cos(ang) * f.speed;
-    f.vy = Math.sin(ang) * f.speed;
+    f.vx = M.cos(ang) * f.speed;
+    f.vy = M.sin(ang) * f.speed;
     // Grown plants take their places (spread out a little, so their first shots don't all land at once).
     f.plants = f.items.filter((i) => !!i.def.plant).map((it, k) => {
       const [x, y] = plantSpot(it.p, side);
@@ -824,13 +833,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     });
     // Bolt starts at Tilly's side, toward the middle of the arena.
     if (f.pet) {
-      f.pet.ang = Math.atan2(ARENA.h / 2 - f.y, ARENA.w / 2 - f.x);
+      f.pet.ang = M.atan2(ARENA.h / 2 - f.y, ARENA.w / 2 - f.x);
       const d = f.radius + f.champ.pet!.orbit;
-      f.pet.x = f.x + Math.cos(f.pet.ang) * d;
-      f.pet.y = f.y + Math.sin(f.pet.ang) * d;
+      f.pet.x = f.x + M.cos(f.pet.ang) * d;
+      f.pet.y = f.y + M.sin(f.pet.ang) * d;
     }
   }
-  const gap = () => Math.hypot(F[0].x - F[1].x, F[0].y - F[1].y) - F[0].radius - F[1].radius;
+  const gap = () => M.hypot(F[0].x - F[1].x, F[0].y - F[1].y) - F[0].radius - F[1].radius;
 
   /** Stonewall boulders: static obstacles. Champions bounce off them; they stop the other side's projectiles. */
   /** `sturdy` boulders (Worldspine Core) never break from projectiles; `bounce` overrides the skill's bounce damage. */
@@ -862,7 +871,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       }
       const foe = F[1 - k.side];
       if (foe.hp <= 0 || t <= foe.stasisUntil) continue;
-      if (Math.hypot(foe.x - k.x, foe.y - k.y) > foe.radius + k.r) continue;
+      if (M.hypot(foe.x - k.x, foe.y - k.y) > foe.radius + k.r) continue;
       const root = F[k.side].snareTrap?.root ?? 0;
       // Snaring resets Piercing Arrow and lines it up next, empowered (Roger).
       const own = F[k.side];
@@ -904,9 +913,9 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     // Blast Powder Barrel: Big Boom's mines roll off away from the enemy and bounce around the arena.
     if (armed && tr.look === 'mine' && f.bouncingMines) {
       const foe = F[1 - side];
-      const a = Math.atan2(m.y - foe.y, m.x - foe.x);
-      m.vx = Math.cos(a) * f.bouncingMines.speed;
-      m.vy = Math.sin(a) * f.bouncingMines.speed;
+      const a = M.atan2(m.y - foe.y, m.x - foe.x);
+      m.vx = M.cos(a) * f.bouncingMines.speed;
+      m.vy = M.sin(a) * f.bouncingMines.speed;
     }
     mines.push(m);
     events.push({ t, kind: 'mine', side, id: m.id, x: Math.round(m.x), y: Math.round(m.y), r: m.r, look: m.look });
@@ -924,14 +933,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       if (t < m.armAt - 1e-9) continue;
       const foe = F[1 - m.side];
       if (foe.hp <= 0 || F[m.side].hp <= 0 || t <= foe.itemStasisUntil) continue;
-      if (Math.hypot(foe.x - m.x, foe.y - m.y) > foe.radius + m.r) continue;
+      if (M.hypot(foe.x - m.x, foe.y - m.y) > foe.radius + m.r) continue;
       removeMine(m, t, 'boom');
       m.land(t);
       // Blast Powder Barrel: a bouncing mine blasts the enemy away from it.
       const bm = F[m.side].bouncingMines;
       if (bm && m.vx !== undefined && foe.hp > 0 && t > foe.itemStasisUntil) {
         const dx = foe.x - m.x, dy = foe.y - m.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = M.hypot(dx, dy) || 1;
         const kb = bm.knock.speed * (foe.champ.body.radius / foe.radius);
         foe.vx = (dx / d) * kb;
         foe.vy = (dy / d) * kb;
@@ -964,14 +973,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const bd = f.champ.blades;
     if (!bd || n <= 0) return;
     for (let i = 0; i < n; i++) {
-      const base = Math.atan2(foe.y - f.y, foe.x - f.x);
+      const base = M.atan2(foe.y - f.y, foe.x - f.x);
       const a = base + (rng.next() - 0.5) * 1.2;
       const d = foe.radius + bd.past[0] + rng.next() * (bd.past[1] - bd.past[0]);
       const m = 14;
       blades.push({
         id: bladeIds++, side, flying: false, hit: false, since: 0,
-        x: Math.min(ARENA.w - m, Math.max(m, foe.x + Math.cos(a) * d)),
-        y: Math.min(ARENA.h - m, Math.max(m, foe.y + Math.sin(a) * d)),
+        x: Math.min(ARENA.w - m, Math.max(m, foe.x + M.cos(a) * d)),
+        y: Math.min(ARENA.h - m, Math.max(m, foe.y + M.sin(a) * d)),
       });
       const grounded = blades.filter((b) => b.side === side && !b.flying);
       if (grounded.length > (f.bladeSheath?.max ?? bd.max)) blades = blades.filter((b) => b !== grounded[0]);
@@ -985,7 +994,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       if (ult.kind !== 'recall') continue;
       for (const b of blades.filter((q) => q.side === side && q.flying)) {
         const dx = f.x - b.x, dy = f.y - b.y;
-        const d = Math.hypot(dx, dy);
+        const d = M.hypot(dx, dy);
         const step = ult.speed * TICK;
         const len = Math.min(step, d);
         const ex = b.x + (dx / (d || 1)) * len, ey = b.y + (dy / (d || 1)) * len;
@@ -1065,7 +1074,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
   const starPos = (o: Galaxy, i: number, t: number): [number, number] => {
     const a = (i / o.alive.length) * 2 * Math.PI + o.spin * (t - o.start);
     const rr = i % 2 ? o.ring * GALAXY_INNER : o.ring;
-    return [o.x + Math.cos(a) * rr, o.y + Math.sin(a) * rr];
+    return [o.x + M.cos(a) * rr, o.y + M.sin(a) * rr];
   };
   const stepOrreries = (t: number) => {
     for (const o of [...galaxies]) {
@@ -1076,13 +1085,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       const f = F[o.side], foe = F[1 - o.side];
       if (foe.hp <= 0 || f.hp <= 0) continue;
       // The centre drifts toward the enemy at `creep` units/s, carrying the spinning stars with it.
-      const dx = foe.x - o.x, dy = foe.y - o.y, d = Math.hypot(dx, dy), step = Math.min(d, o.creep * (t - o.movedAt));
+      const dx = foe.x - o.x, dy = foe.y - o.y, d = M.hypot(dx, dy), step = Math.min(d, o.creep * (t - o.movedAt));
       o.movedAt = t;
       if (d > 1e-6 && step > 0) { o.x += (dx / d) * step; o.y += (dy / d) * step; }
       o.alive.forEach((alive, i) => {
         if (!alive) return;
         const [x, y] = starPos(o, i, t);
-        if (Math.hypot(foe.x - x, foe.y - y) > foe.radius + o.starR) return;
+        if (M.hypot(foe.x - x, foe.y - y) > foe.radius + o.starR) return;
         o.alive[i] = false;
         const crit = ultCrit(f);
         const dmg = Math.round((o.dmg.base + o.dmg.ap * f.ap) * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
@@ -1106,10 +1115,10 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
   /** Is `side`'s enemy standing in one of `side`'s Runic Snares? */
   const inField = (side: Side) => {
     const foe = F[1 - side];
-    return fields.some((z) => z.side === side && Math.hypot(foe.x - z.x, foe.y - z.y) <= z.r);
+    return fields.some((z) => z.side === side && M.hypot(foe.x - z.x, foe.y - z.y) <= z.r);
   };
   const touchesBurner = (z: Burner, foe: FighterRt) =>
-    z.kind === 'pool' ? Math.hypot(foe.x - z.x0, foe.y - z.y0) <= z.r + foe.radius : segmentHitsCircle(z.x0, z.y0, z.x1, z.y1, foe.x, foe.y, foe.radius + z.r);
+    z.kind === 'pool' ? M.hypot(foe.x - z.x0, foe.y - z.y0) <= z.r + foe.radius : segmentHitsCircle(z.x0, z.y0, z.x1, z.y1, foe.x, foe.y, foe.radius + z.r);
   /** Doom Mark: `side`'s enemy is standing in one of `side`'s zones. */
   const inDoomZone = (side: Side) => {
     const foe = F[1 - side];
@@ -1145,7 +1154,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       const f = F[side], foe = F[1 - side];
       if (f.hp <= 0 || foe.hp <= 0) continue;
       for (const z of fields.filter((q) => q.side === side)) {
-        const d = Math.hypot(foe.x - z.x, foe.y - z.y);
+        const d = M.hypot(foe.x - z.x, foe.y - z.y);
         if (d > z.r) { z.inside = false; continue; }
         // Snare+ (Roger): only the enemy's first step into each field gets the tug.
         if (!z.inside) { if (!z.caught) z.pullUntil = t + FIELD_PULL_TIME; z.inside = true; }
@@ -1188,7 +1197,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const f = F[side], foe = F[1 - side];
     const ult = f.champ.ult;
     if (ult.kind !== 'orbital' || f.hp <= 0) return;
-    const hit = foe.hp > 0 && t > foe.itemStasisUntil && Math.hypot(foe.x - x, foe.y - y) <= r + foe.radius;
+    const hit = foe.hp > 0 && t > foe.itemStasisUntil && M.hypot(foe.x - x, foe.y - y) <= r + foe.radius;
     events.push({ t, kind: 'orbital', side, x: Math.round(x), y: Math.round(y), r, hit });
     if (hit) {
       const crit = ultCrit(f);
@@ -1315,7 +1324,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         // Dragon form: a fire trail follows just behind her as she moves (never under her, Roger).
         const ult = f.champ.ult;
         if (ult.kind === 'dragon' && t <= f.dragonUntil && !f.charge && f.hp > 0) {
-          const v = Math.hypot(f.vx, f.vy);
+          const v = M.hypot(f.vx, f.vy);
           if (v > 1) {
             const back = f.radius + ult.walkTrail * 0.6;
             ignite(side, t, f.x - (f.vx / v) * back, f.y - (f.vy / v) * back, ult.walkTrail);
@@ -1350,7 +1359,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const side = F.indexOf(f) as Side;
     for (const k of [...rocks]) {
       const dx = f.x - k.x, dy = f.y - k.y;
-      const d = Math.hypot(dx, dy);
+      const d = M.hypot(dx, dy);
       const overlap = f.radius + k.r - d;
       if (overlap <= 0) continue;
       // Exactly on the centre (rare): push straight up.
@@ -1362,7 +1371,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       // Like a wall: a shove ends when it slams into the boulder, and the ball rebounds at its normal speed.
       if (t <= f.knockUntil) {
         f.knockUntil = t;
-        const v = Math.hypot(f.vx, f.vy) || 1;
+        const v = M.hypot(f.vx, f.vy) || 1;
         f.vx = (f.vx / v) * f.speed;
         f.vy = (f.vy / v) * f.speed;
       }
@@ -1399,7 +1408,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         const x0 = f.x, y0 = f.y;
         // Dragonborn (Roger: the ult never misses): until it catches the enemy, the charge steers straight at it.
         if (c.home && !c.hit && !c.carrying) {
-          const dx = foe.x - f.x, dy = foe.y - f.y, d = Math.hypot(dx, dy) || 1;
+          const dx = foe.x - f.x, dy = foe.y - f.y, d = M.hypot(dx, dy) || 1;
           c.vx = (dx / d) * c.home.speed;
           c.vy = (dy / d) * c.home.speed;
           c.home.travelled += c.home.speed * TICK;
@@ -1415,7 +1424,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         // Dragonborn drive (Roger): the caught enemy is carried just in front of her for the rest of the charge,
         // then pinned where it ends (a wall stops it early).
         if (c.carrying) {
-          const v = Math.hypot(c.vx, c.vy) || 1;
+          const v = M.hypot(c.vx, c.vy) || 1;
           const gap = foe.radius + r + 2;
           const fx = f.x + (c.vx / v) * gap, fy = f.y + (c.vy / v) * gap;
           const rr = foe.radius;
@@ -1434,7 +1443,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           }
         } else if (!c.hit && f.hp > 0 && !(c.home && (t <= foe.stasisUntil || foe.hp <= 0)) && segmentHitsCircle(x0, y0, f.x, f.y, foe.x, foe.y, foe.radius + r)) {
           c.hit = true;
-          const v = Math.hypot(c.vx, c.vy) || 1;
+          const v = M.hypot(c.vx, c.vy) || 1;
           // A homing charge drives the enemy for what is left of its distance (a short shove at least).
           if (c.home) c.until = t + Math.max(0.15, (c.home.distance - c.home.travelled) / c.home.speed);
           if (c.drive && t > foe.stasisUntil && foe.hp > 0) {
@@ -1449,7 +1458,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           }
           // Dragonborn: the charge stops at the enemy, pinning it just in front of her.
           if (c.stop) {
-            const v = Math.hypot(c.vx, c.vy) || 1;
+            const v = M.hypot(c.vx, c.vy) || 1;
             f.x = Math.min(ARENA.w - r, Math.max(r, foe.x - (c.vx / v) * (foe.radius + r + 2)));
             f.y = Math.min(ARENA.h - r, Math.max(r, foe.y - (c.vy / v) * (foe.radius + r + 2)));
             stopped = true;
@@ -1458,8 +1467,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           checkSaves((1 - side) as Side, t);
           checkSaves(side, t);
         }
-        while (Math.hypot(f.x - c.lastX, f.y - c.lastY) >= c.every) {
-          const k = c.every / Math.hypot(f.x - c.lastX, f.y - c.lastY);
+        while (M.hypot(f.x - c.lastX, f.y - c.lastY) >= c.every) {
+          const k = c.every / M.hypot(f.x - c.lastX, f.y - c.lastY);
           c.lastX += (f.x - c.lastX) * k;
           c.lastY += (f.y - c.lastY) * k;
           dropBladeAt(side, c.lastX, c.lastY);
@@ -1470,7 +1479,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         if (chasing) continue;
         if (wall || stopped || t >= c.until - 1e-9) {
           // Back to bouncing at normal speed, same heading.
-          const v = Math.hypot(c.vx, c.vy) || 1;
+          const v = M.hypot(c.vx, c.vy) || 1;
           f.vx = (c.vx / v) * f.speed;
           f.vy = (c.vy / v) * f.speed;
           f.charge = null;
@@ -1489,12 +1498,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       const sp = knocked ? f.knockSpeed * Math.max(0.2, (f.knockUntil - t) / f.knockDur) : f.speed * (frozen ? 0 : tarred * scorched);
       if (sp > 0) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = M.hypot(dx, dy) || 1;
         // Taunted: charge straight at the taunter.
         const taunted = !knocked && t < f.tauntUntil;
         const c = knocked ? 0 : taunted ? 1e6 : f.champ.body.chase * TICK * 4;
         let vx = f.vx + (dx / d) * sp * c, vy = f.vy + (dy / d) * sp * c;
-        const v = Math.hypot(vx, vy) || 1;
+        const v = M.hypot(vx, vy) || 1;
         f.vx = (vx / v) * sp;
         f.vy = (vy / v) * sp;
         f.x += f.vx * TICK;
@@ -1516,13 +1525,13 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           f.wallStun = 0;
         }
         f.knockUntil = t;
-        const v = Math.hypot(f.vx, f.vy) || 1;
+        const v = M.hypot(f.vx, f.vy) || 1;
         f.vx = (f.vx / v) * f.speed;
         f.vy = (f.vy / v) * f.speed;
       }
       if (hitWall && sp > 0) {
         const a = (rng.next() - 0.5) * WALL_JITTER;
-        const c = Math.cos(a), s = Math.sin(a);
+        const c = M.cos(a), s = M.sin(a);
         [f.vx, f.vy] = [f.vx * c - f.vy * s, f.vx * s + f.vy * c];
       }
     }
@@ -1530,7 +1539,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (clones.length) for (const f of F) bounceOffClones(f, t);
     const [A, B] = F;
     const dx = B.x - A.x, dy = B.y - A.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = M.hypot(dx, dy) || 1;
     const overlap = A.radius + B.radius - d;
     // A Blade Step charge passes straight through the other ball.
     if (overlap > 0 && !A.charge && !B.charge) {
@@ -1561,7 +1570,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       // Gear Toss: on its way to Bolt, then it bends off him toward the enemy.
       if (q.via) {
         const [vx, vy] = q.via();
-        const d = Math.hypot(vx - q.x, vy - q.y);
+        const d = M.hypot(vx - q.x, vy - q.y);
         const step = q.speed * TICK;
         if (d <= step) { q.x = vx; q.y = vy; q.via = undefined; }
         else { q.x += ((vx - q.x) / d) * step; q.y += ((vy - q.y) / d) * step; }
@@ -1569,7 +1578,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         continue;
       }
       const dx = target.x - q.x, dy = target.y - q.y;
-      const d = Math.hypot(dx, dy);
+      const d = M.hypot(dx, dy);
       const step = q.speed * TICK;
       // The path this tick: up to the target's edge if it lands, else one step.
       const len = Math.min(step, Math.max(0, d - target.radius));
@@ -1681,7 +1690,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     for (const c of [...clones]) {
       if (c.side === side) continue;
       const dx = f.x - c.x, dy = f.y - c.y;
-      const d = Math.hypot(dx, dy);
+      const d = M.hypot(dx, dy);
       const overlap = f.radius + c.r - d;
       if (overlap <= 0) continue;
       // Thousand Hairs (Roger, Dec 22): a clone the enemy touches bounces it back, then vanishes, so the ring can't trap it
@@ -1696,7 +1705,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       if (dot < 0) { f.vx -= 2 * dot * nx; f.vy -= 2 * dot * ny; }
       if (t <= f.knockUntil) {
         f.knockUntil = t;
-        const v = Math.hypot(f.vx, f.vy) || 1;
+        const v = M.hypot(f.vx, f.vy) || 1;
         f.vx = (f.vx / v) * f.speed;
         f.vy = (f.vy / v) * f.speed;
       }
@@ -1714,7 +1723,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const f = F[side], foe = F[1 - side];
     const r = rk.radius * (1 + rk.growthSize * f.growth);
     let dx = foe.x - f.x, dy = foe.y - f.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = M.hypot(dx, dy) || 1;
     dx /= d; dy /= d;
     const off = f.radius + r + 6;
     // Always leave a lane wide enough for either ball between the boulder and every wall, so nobody gets wedged
@@ -1731,8 +1740,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         // Anywhere in the arena; a boulder too close to a wall for a ball to slip past is pushed flush against it.
         const snap = (v: number, max: number) => (v - r < 2 * ball + 4 ? r : max - v - r < 2 * ball + 4 ? max - r : v);
         const cx = snap(r + rng.next() * (ARENA.w - 2 * r), ARENA.w), cy = snap(r + rng.next() * (ARENA.h - 2 * r), ARENA.h);
-        const clearOfBalls = F.every((b) => Math.hypot(b.x - cx, b.y - cy) >= b.radius + r + ball * 1.2);
-        const clearOfRocks = rocks.every((k) => Math.hypot(k.x - cx, k.y - cy) >= k.r + r + 2 * ball + 4);
+        const clearOfBalls = F.every((b) => M.hypot(b.x - cx, b.y - cy) >= b.radius + r + ball * 1.2);
+        const clearOfRocks = rocks.every((k) => M.hypot(k.x - cx, k.y - cy) >= k.r + r + 2 * ball + 4);
         if (clearOfBalls && clearOfRocks) { x = cx; y = cy; found = true; }
       }
       if (!found) return false;
@@ -1745,7 +1754,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     rocks.push(k);
     events.push({ t, kind: 'rock', side, id: k.id, x: Math.round(x), y: Math.round(y), r: round1(r) });
     // Did it land on (or right next to) the enemy?
-    return Math.hypot(foe.x - x, foe.y - y) - foe.radius - r <= rk.impact;
+    return M.hypot(foe.x - x, foe.y - y) - foe.radius - r <= rk.impact;
   };
 
   const snapshots: Snapshot[] = [];
@@ -1925,7 +1934,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     let bent = false;
     if (auto?.projectile && pet && pd && (pet.mode === 'orbit' || pet.mode === 'park')) {
       const foe = F[1 - side];
-      const toPet = Math.hypot(pet.x - f.x, pet.y - f.y), toFoe = Math.hypot(foe.x - f.x, foe.y - f.y);
+      const toPet = M.hypot(pet.x - f.x, pet.y - f.y), toFoe = M.hypot(foe.x - f.x, foe.y - f.y);
       if (toPet < toFoe && segmentHitsCircle(f.x, f.y, foe.x, foe.y, pet.x, pet.y, pd.bend + PET_R)) {
         const amped = Math.round(dmg * (1 + pd.bendAmp));
         launch(side, auto.projectile.speed, 3, (t2) => landAuto(side, t2, amped, crit, !!auto.magic), undefined, () => [pet.x, pet.y]);
@@ -2039,7 +2048,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       for (const pl of f.plants) {
         const every = pl.plant.thorn?.every ?? pl.plant.spore?.every;
         if (!every || t < pl.nextAt - 1e-9 || t <= foe.veilUntil) continue;
-        const d = Math.hypot(foe.x - pl.x, foe.y - pl.y) - foe.radius;
+        const d = M.hypot(foe.x - pl.x, foe.y - pl.y) - foe.radius;
         if (pl.plant.thorn && d <= pl.plant.thorn.range) {
           pl.nextAt = t + every;
           const th = pl.plant.thorn;
@@ -2119,7 +2128,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (f.hp <= 0 || foe.hp <= 0) { f.leech = null; return; }
     if (t > foe.stasisUntil && !foe.charge && !f.charge) {
       const dx = f.x - foe.x, dy = f.y - foe.y;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = M.hypot(dx, dy) || 1;
       const step = Math.min(l.pull * TICK, Math.max(0, d - f.radius - foe.radius - 2));
       foe.x = Math.min(ARENA.w - foe.radius, Math.max(foe.radius, foe.x + (dx / d) * step));
       foe.y = Math.min(ARENA.h - foe.radius, Math.max(foe.radius, foe.y + (dy / d) * step));
@@ -2141,17 +2150,17 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
   /** Where Bolt belongs at Tilly's side, on his circle around her, at angle `ang`. */
   const petHome = (f: FighterRt, ang: number): [number, number] => {
     const d = f.radius + f.champ.pet!.orbit;
-    return [f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d];
+    return [f.x + M.cos(ang) * d, f.y + M.sin(ang) * d];
   };
   /** Where Bolt runs when parked: a circle of radius park around his Fetch! spot (kept inside the walls), at angle `ang`. */
   const parkPoint = (f: FighterRt, ang: number): [number, number] => {
     const pet = f.pet!, r = f.champ.pet!.park, m = PET_R + 4;
-    return [Math.min(ARENA.w - m, Math.max(m, pet.spot!.x + Math.cos(ang) * r)), Math.min(ARENA.h - m, Math.max(m, pet.spot!.y + Math.sin(ang) * r))];
+    return [Math.min(ARENA.w - m, Math.max(m, pet.spot!.x + M.cos(ang) * r)), Math.min(ARENA.h - m, Math.max(m, pet.spot!.y + M.sin(ang) * r))];
   };
   /** Is the enemy's body within `r` of Bolt (he is in one piece)? */
   // Where Fetch! sends Bolt: just past the enemy, on the line from him through it.
   const fetchSpot = (px: number, py: number, foe: FighterRt, past: number) => {
-    const dx = foe.x - px, dy = foe.y - py, d = Math.hypot(dx, dy) || 1, m = PET_R + 4, k = foe.radius + PET_R + past;
+    const dx = foe.x - px, dy = foe.y - py, d = M.hypot(dx, dy) || 1, m = PET_R + 4, k = foe.radius + PET_R + past;
     return { x: Math.min(ARENA.w - m, Math.max(m, foe.x + (dx / d) * k)), y: Math.min(ARENA.h - m, Math.max(m, foe.y + (dy / d) * k)) };
   };
   const fetchShield = (f: FighterRt) => {
@@ -2172,7 +2181,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (t < pet.nipAt - 1e-9 || foe.hp <= 0 || f.hp <= 0 || t <= foe.stasisUntil) return;
     const touch = from
       ? segmentHitsCircle(from[0], from[1], pet.x, pet.y, foe.x, foe.y, foe.radius + PET_R)
-      : Math.hypot(foe.x - pet.x, foe.y - pet.y) <= foe.radius + PET_R;
+      : M.hypot(foe.x - pet.x, foe.y - pet.y) <= foe.radius + PET_R;
     if (!touch) return;
     pet.nipAt = t + pd.nip.every;
     const dmg = Math.round((pd.nip.base + pd.nip.ap * f.ap) * magicMult(f, foe));
@@ -2183,7 +2192,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     checkSaves(side, t);
   };
   const nearPet = (f: FighterRt, foe: FighterRt, r: number) =>
-    !!f.pet && f.pet.mode !== 'broken' && Math.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
+    !!f.pet && f.pet.mode !== 'broken' && M.hypot(foe.x - f.pet.x, foe.y - f.pet.y) - foe.radius <= r;
   /** Send Bolt running home to Tilly (bringing `shield`, if any). */
   const runHome = (f: FighterRt, shield?: number) => {
     const pet = f.pet!;
@@ -2215,7 +2224,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         // Tilly picks up any part she touches; each one cuts the rebuild.
         const ult = f.champ.ult;
         for (const p of [...pet.parts]) {
-          if (f.hp <= 0 || Math.hypot(p.x - f.x, p.y - f.y) > f.radius + PART_REACH) continue;
+          if (f.hp <= 0 || M.hypot(p.x - f.x, p.y - f.y) > f.radius + PART_REACH) continue;
           pet.parts = pet.parts.filter((q) => q !== p);
           if (ult.kind === 'overwind') pet.rebuildAt -= ult.perPart;
           if (f.spareParts) f.mana = Math.min(f.champ.mana.max, f.mana + f.spareParts.mana);
@@ -2225,7 +2234,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           pet.mode = 'orbit';
           pet.parts = [];
           pet.spot = null;
-          pet.ang = Math.atan2(foe.y - f.y, foe.x - f.x);
+          pet.ang = M.atan2(foe.y - f.y, foe.x - f.x);
           [pet.x, pet.y] = petHome(f, pet.ang);
           events.push({ t, kind: 'bolt', side, what: 'rebuilt', x: Math.round(pet.x), y: Math.round(pet.y) });
         }
@@ -2239,11 +2248,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       }
       // Parked (Roger, Dec 22): he runs circles around the spot Fetch! sent him to.
       // Tilly walks into his circle: she scoops him up there and then, shield and all (Roger, Dec 22).
-      if (pet.mode === 'park' && pet.spot && f.hp > 0 && Math.hypot(f.x - pet.spot.x, f.y - pet.spot.y) <= pd.park + f.radius) {
+      if (pet.mode === 'park' && pet.spot && f.hp > 0 && M.hypot(f.x - pet.spot.x, f.y - pet.spot.y) <= pd.park + f.radius) {
         pet.spot = null;
         pet.run = null;
         pet.mode = 'orbit';
-        pet.ang = Math.atan2(pet.y - f.y, pet.x - f.x);
+        pet.ang = M.atan2(pet.y - f.y, pet.x - f.x);
         [pet.x, pet.y] = petHome(f, pet.ang);
         const sh = fetchShield(f);
         if (sh > 0) {
@@ -2266,14 +2275,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       }
       if (pet.mode === 'park' || !pet.run) continue;
       const run = pet.run;
-      if (run.to === 'home') [run.x, run.y] = petHome(f, Math.atan2(pet.y - f.y, pet.x - f.x));
+      if (run.to === 'home') [run.x, run.y] = petHome(f, M.atan2(pet.y - f.y, pet.x - f.x));
       // Out to his spot: he heads for the nearest point of his circle around it.
       // Fetch! tracks the enemy until he has run through it, so he no longer misses a target that moved; his spot ends up just past it.
       if (run.fetch && !run.fetch.hit && foe.hp > 0 && pet.spot) pet.spot = fetchSpot(pet.x, pet.y, foe, run.fetch.past);
-      if (run.to === 'spot' && pet.spot) [run.x, run.y] = parkPoint(f, Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x));
+      if (run.to === 'spot' && pet.spot) [run.x, run.y] = parkPoint(f, M.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x));
       const x0 = pet.x, y0 = pet.y;
       const dx = run.x - pet.x, dy = run.y - pet.y;
-      const d = Math.hypot(dx, dy);
+      const d = M.hypot(dx, dy);
       const step = run.speed * TICK;
       const ux = dx / (d || 1), uy = dy / (d || 1);
       const reach = d;
@@ -2296,11 +2305,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       if (run.to === 'spot') {
         pet.mode = 'park';
         pet.parkedAt = t;
-        if (pet.spot) pet.ang = Math.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x);
+        if (pet.spot) pet.ang = M.atan2(pet.y - pet.spot.y, pet.x - pet.spot.x);
         pet.run = null;
       } else {
         pet.mode = 'orbit';
-        pet.ang = Math.atan2(pet.y - f.y, pet.x - f.x);
+        pet.ang = M.atan2(pet.y - f.y, pet.x - f.x);
         pet.run = null;
         if (run.shield && f.hp > 0) {
           addShield(f, run.shield);
@@ -2376,7 +2385,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     // Quickdraw's tumble: dash away from the enemy to keep the distance.
     if (sk.dash) {
       const dx = f.x - foe.x, dy = f.y - foe.y;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = M.hypot(dx, dy) || 1;
       let [ux, uy] = [dx / d, dy / d];
       // Slide Deck (Rex): never ride into a wall. Of the headings within 90° of straight away, take the one with the most room.
       if (sk.dash.smart) [ux, uy] = openHeading(f, ux, uy, 200);
@@ -2454,14 +2463,14 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       // Fury Wing: fire breath on a half circle in front of her; an enemy already burning gets a second stack.
       if (sk.cleave && f.champ.scorch) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = M.hypot(dx, dy) || 1;
         if (t > guardUntil && burnStacks((1 - side) as Side, t) > 0) foe.fireUntil2 = t + f.champ.scorch.breathDuration;
         ignite(side, t, f.x, f.y, f.radius + sk.cleave.breath, { nx: dx / d, ny: dy / d });
       }
       const knock = sk.knockback ?? sk.cleave?.knock;
       if (knock && t > guardUntil) {
         const dx = foe.x - f.x, dy = foe.y - f.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = M.hypot(dx, dy) || 1;
         // Bigger bodies are heavier: a grown Pebble is shoved less far.
         const kb = knock.speed * (foe.champ.body.radius / foe.radius);
         foe.vx = (dx / d) * kb;
@@ -2510,7 +2519,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       land(t);
       if (!guarded && !shielded && foe.hp > 0) {
         const dx = pet.x - foe.x, dy = pet.y - foe.y;
-        const d = Math.hypot(dx, dy);
+        const d = M.hypot(dx, dy);
         // Pulled toward him (never past him: the pull fades out as it reaches him).
         const sp = rt.pull.speed * (foe.champ.body.radius / foe.radius);
         const dur = Math.min(rt.pull.duration, Math.max(0, d - foe.radius - PET_R) / Math.max(1, sp));
@@ -2535,7 +2544,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (sk.flameWave) {
       const fw = sk.flameWave;
       const dx = foe.x - f.x, dy = foe.y - f.y;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = M.hypot(dx, dy) || 1;
       const ux = dx / d, uy = dy / d;
       waves.push({ side, x: f.x + ux * f.radius, y: f.y + uy * f.radius, ux, uy, half: fw.width / 2, depth: fw.depth, speed: fw.speed, left: fw.distance, hit: false, land });
       return;
@@ -2543,11 +2552,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     // Doom Laser (Hektor): a warning line from the enemy along (roughly) its heading, then the beam.
     if (sk.beam) {
       const bm = sk.beam;
-      const heading = Math.hypot(foe.vx, foe.vy) > 1 ? Math.atan2(foe.vy, foe.vx) : rng.next() * 2 * Math.PI;
+      const heading = M.hypot(foe.vx, foe.vy) > 1 ? M.atan2(foe.vy, foe.vx) : rng.next() * 2 * Math.PI;
       const a = heading + (rng.next() * 2 - 1) * bm.spread;
       // Starts a little behind the enemy so a turn or a bounce doesn't slip off the end (Roger: it should land).
-      const x0 = Math.min(ARENA.w, Math.max(0, foe.x - Math.cos(a) * bm.back)), y0 = Math.min(ARENA.h, Math.max(0, foe.y - Math.sin(a) * bm.back));
-      const x1 = Math.min(ARENA.w, Math.max(0, foe.x + Math.cos(a) * bm.length)), y1 = Math.min(ARENA.h, Math.max(0, foe.y + Math.sin(a) * bm.length));
+      const x0 = Math.min(ARENA.w, Math.max(0, foe.x - M.cos(a) * bm.back)), y0 = Math.min(ARENA.h, Math.max(0, foe.y - M.sin(a) * bm.back));
+      const x1 = Math.min(ARENA.w, Math.max(0, foe.x + M.cos(a) * bm.length)), y1 = Math.min(ARENA.h, Math.max(0, foe.y + M.sin(a) * bm.length));
       const upg = f.up.has(slot === 0 ? 'a1' : 'a2');
       beams.push({
         side, x0, y0, x1, y1, fireAt: t + bm.delay, shots: 1, firedAt: -Infinity, land, wall: upg,
@@ -2562,7 +2571,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       // Each Runic Snare lasts until the next one replaces it (Roger).
       fields = fields.filter((z) => z.side !== side);
       // It lands a little ahead of the enemy along its path, so the enemy walks through more of it (Roger).
-      const sp = Math.hypot(foe.vx, foe.vy);
+      const sp = M.hypot(foe.vx, foe.vy);
       const lead = sp > 1 ? fd.lead ?? 0 : 0;
       // ...and never pokes into a wall: the whole circle stays inside the arena (Roger).
       const fx = Math.max(fd.radius, Math.min(ARENA.w - fd.radius, foe.x + (foe.vx / Math.max(sp, 1)) * lead));
@@ -2587,7 +2596,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     if (sk.dashThrough) {
       const ds = sk.dashThrough;
       const dx = foe.x - f.x, dy = foe.y - f.y;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = M.hypot(dx, dy) || 1;
       const ux = dx / d, uy = dy / d;
       const travel = d + foe.radius + f.radius + ds.past;
       const dur = travel / ds.speed;
@@ -2619,8 +2628,8 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
       const ct = sk.cloneThrust;
       // Each extra clone thrusts for less (Roger, Dec 22): nearest first at `mult`, then each one `falloff` times the one before.
       const near = clones
-        .filter((k) => k.side === side && Math.hypot(foe.x - k.x, foe.y - k.y) - foe.radius - k.r <= ct.range)
-        .sort((a, b) => Math.hypot(foe.x - a.x, foe.y - a.y) - Math.hypot(foe.x - b.x, foe.y - b.y));
+        .filter((k) => k.side === side && M.hypot(foe.x - k.x, foe.y - k.y) - foe.radius - k.r <= ct.range)
+        .sort((a, b) => M.hypot(foe.x - a.x, foe.y - a.y) - M.hypot(foe.x - b.x, foe.y - b.y));
       near.forEach((c, i) => cloneThrust(c, Math.round(dmg * ct.mult * ct.falloff ** i), t, 'skill', 'Clone Thrust'));
       return;
     }
@@ -2677,7 +2686,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     }
     const foe = F[1 - side];
     let dx = foe.x - f.x, dy = foe.y - f.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = M.hypot(dx, dy) || 1;
     dx /= d; dy /= d;
     const reach = foe.radius + f.radius + 6;
     f.x = Math.min(ARENA.w - f.radius, Math.max(f.radius, foe.x + dx * reach));
@@ -2706,7 +2715,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     // Keep the new, bigger body inside the walls.
     f.x = Math.min(ARENA.w - f.radius, Math.max(f.radius, f.x));
     f.y = Math.min(ARENA.h - f.radius, Math.max(f.radius, f.y));
-    const v = Math.hypot(f.vx, f.vy);
+    const v = M.hypot(f.vx, f.vy);
     if (v > 0 && t > f.knockUntil) {
       f.vx = (f.vx / v) * f.speed;
       f.vy = (f.vy / v) * f.speed;
@@ -2965,12 +2974,12 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           events.push({ t, kind: 'ult', side, amount: ult.count });
           // Spread out (Roger, Dec 22): the ring sits well clear of the enemy, with room to move before it hits a clone.
           const dist = foe.radius + f.champ.body.radius + ult.spread;
-          const a0 = Math.atan2(f.y - foe.y, f.x - foe.x) + Math.PI / ult.count;
+          const a0 = M.atan2(f.y - foe.y, f.x - foe.x) + Math.PI / ult.count;
           const crit = ultCrit(f);
           const amount = Math.round((ult.damage.base + ult.damage.ad * f.ad) * (crit ? f.skillCritMult : 1));
           for (let k = 0; k < ult.count; k++) {
             const a = a0 + (k * 2 * Math.PI) / ult.count;
-            const c = dropClone(side, foe.x + Math.cos(a) * dist, foe.y + Math.sin(a) * dist, t, true, f.circletCap !== null ? Infinity : ult.life);
+            const c = dropClone(side, foe.x + M.cos(a) * dist, foe.y + M.sin(a) * dist, t, true, f.circletCap !== null ? Infinity : ult.life);
             if (c) cloneThrust(c, amount, t, 'ult', ult.name);
           }
           checkSaves(foeSide, t);
@@ -2982,7 +2991,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           const pet = f.pet, foe = F[foeSide];
           events.push({ t, kind: 'ult', side, amount: ult.parts });
           events.push({ t, kind: 'bolt', side, what: 'burst', x: Math.round(pet.x), y: Math.round(pet.y) });
-          if (foe.hp > 0 && Math.hypot(foe.x - pet.x, foe.y - pet.y) - foe.radius <= ult.radius) {
+          if (foe.hp > 0 && M.hypot(foe.x - pet.x, foe.y - pet.y) - foe.radius <= ult.radius) {
             const crit = ultCrit(f);
             const dmg = Math.round((ult.damage.base + ult.damage.ap * f.ap) * magicMult(f, foe) * (crit ? f.skillCritMult : 1));
             const { blocked } = takeDamage(foe, dmg, t, true, 'ult');
@@ -2997,7 +3006,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           pet.parts = Array.from({ length: count }, (_, n) => {
             const a = a0 + ((n + 0.25 + rng.next() * 0.5) / count) * 2 * Math.PI;
             const r = ult.scatter[0] + rng.next() * (ult.scatter[1] - ult.scatter[0]);
-            return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + Math.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + Math.sin(a) * r)) };
+            return { x: Math.min(ARENA.w - m, Math.max(m, pet.x + M.cos(a) * r)), y: Math.min(ARENA.h - m, Math.max(m, pet.y + M.sin(a) * r)) };
           });
           // Spare Parts Kit: the burst also shields her like Bolt's homecoming (hers to keep, he is in pieces).
           if (f.spareParts?.shield && f.hp > 0) {
@@ -3036,7 +3045,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           const reachBonus = f.champ.skills.find((s) => s.flameWave)?.flameWave?.ultReach ?? 0;
           if (reachBonus > 0) for (const w of waves) if (w.side === side && !w.hit) w.left += reachBonus;
           const dx = foe.x - f.x, dy = foe.y - f.y;
-          const d = Math.hypot(dx, dy) || 1;
+          const d = M.hypot(dx, dy) || 1;
           const ux = dx / d, uy = dy / d;
           const dur = ult.distance / ult.speed;
           // Where the charge would end if it misses: along its line, stopped by a wall.
@@ -3079,7 +3088,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
         if (o && f.hp > 0) {
           // It always charges up and only ever drifts after the enemy (Roger: a Runic Snare never re-centres it); slowed enemies just can't outrun it.
           const dx = foe.x - o.x, dy = foe.y - o.y;
-          const d = Math.hypot(dx, dy);
+          const d = M.hypot(dx, dy);
           const step = Math.min(d, ult.follow * TICK);
           if (d > 1e-6) { o.x += (dx / d) * step; o.y += (dy / d) * step; }
           if (t >= o.lockAt - 1e-9) orbitalStrike(side, t, o.x, o.y);
@@ -3160,7 +3169,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
           let caught = false;
           for (const m of mines.filter((q) => q.side === side && q.look === 'mine')) {
             removeMine(m, t, 'big');
-            if (foe.hp > 0 && t > foe.itemStasisUntil && Math.hypot(foe.x - m.x, foe.y - m.y) <= ult.blast + foe.radius) {
+            if (foe.hp > 0 && t > foe.itemStasisUntil && M.hypot(foe.x - m.x, foe.y - m.y) <= ult.blast + foe.radius) {
               m.land(t, ult.mult, 'ult', ult.name);
               caught = true;
             }
@@ -3178,7 +3187,7 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
             for (let n = 0; n < ult.reseed; n++) {
               const a = a0 + (n / ult.reseed) * 2 * Math.PI;
               const d = foe.radius + ult.ring;
-              castSkill(side, slot as 0 | 1, f.champ.skills[slot], t, { x: foe.x + Math.cos(a) * d, y: foe.y + Math.sin(a) * d });
+              castSkill(side, slot as 0 | 1, f.champ.skills[slot], t, { x: foe.x + M.cos(a) * d, y: foe.y + M.sin(a) * d });
             }
           }
         }
@@ -3299,20 +3308,20 @@ export function orbitSweepHits(
   length: number,
 ): boolean {
   const dx = foe.x - f.x, dy = foe.y - f.y;
-  const d = Math.hypot(dx, dy);
+  const d = M.hypot(dx, dy);
   if (d - foe.radius > f.radius + length) return false;
   const TAU = 2 * Math.PI;
   // Half the angle the enemy body covers as seen from the centre (all of it when they overlap).
-  const hw = d <= foe.radius ? Math.PI : Math.asin(Math.min(1, foe.radius / d));
-  const start = (((Math.atan2(dy, dx) - hw - a0) % TAU) + TAU) % TAU;
+  const hw = d <= foe.radius ? Math.PI : M.asin(Math.min(1, foe.radius / d));
+  const start = (((M.atan2(dy, dx) - hw - a0) % TAU) + TAU) % TAU;
   return start <= a1 - a0 || start + 2 * hw >= TAU;
 }
 
 /** The ends of a tangent rod (OrbitDef.tangent) on body `f` at angle `ang`, `half` long each way from where it meets the body. */
 export function tangentRod(f: { x: number; y: number; radius?: number; r?: number }, ang: number, half: number): [number, number, number, number] {
   const R = f.radius ?? f.r ?? 0;
-  const px = f.x + Math.cos(ang) * R, py = f.y + Math.sin(ang) * R;
-  const tx = -Math.sin(ang) * half, ty = Math.cos(ang) * half;
+  const px = f.x + M.cos(ang) * R, py = f.y + M.sin(ang) * R;
+  const tx = -M.sin(ang) * half, ty = M.cos(ang) * half;
   return [px - tx, py - ty, px + tx, py + ty];
 }
 
@@ -3342,9 +3351,9 @@ export function weaponEnd(
   orbit: { ends?: number; tangent?: boolean },
 ): 0 | 1 {
   if ((orbit.ends ?? 1) < 2) return 0;
-  const x = Math.atan2(foe.y - f.y, foe.x - f.x) - ang;
+  const x = M.atan2(foe.y - f.y, foe.x - f.x) - ang;
   // A tangent rod's two halves lie either side of the grip; a staff through the body points each end the opposite way.
-  return (orbit.tangent ? Math.sin(x) : Math.cos(x)) >= 0 ? 0 : 1;
+  return (orbit.tangent ? M.sin(x) : M.cos(x)) >= 0 ? 0 : 1;
 }
 
 /** orbitSweepHits for a weapon with `ends` evenly spaced ends (a staff through the body has 2). */
@@ -3370,6 +3379,6 @@ export function segmentHitsCircle(x0: number, y0: number, x1: number, y1: number
   const vx = x1 - x0, vy = y1 - y0;
   const l2 = vx * vx + vy * vy;
   const u = l2 > 0 ? Math.max(0, Math.min(1, ((cx - x0) * vx + (cy - y0) * vy) / l2)) : 0;
-  return Math.hypot(x0 + vx * u - cx, y0 + vy * u - cy) <= r;
+  return M.hypot(x0 + vx * u - cx, y0 + vy * u - cy) <= r;
 }
 

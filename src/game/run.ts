@@ -1,7 +1,7 @@
 import { BAG_BY_ID, CHAMPIONS, ITEMS, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
-import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot } from './grid';
+import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot, type Upgrade } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, keepOneConsumable, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
@@ -9,7 +9,8 @@ import { damageProfile, type DamageProfile } from '../sim/damageProfile';
 import { challengeOpponent, cleanChallengeRuns, type ChallengeState } from './challenge';
 import { TUTORIAL_CHAMPION, TUTORIAL_GOLD, TUTORIAL_SEED, TUTORIAL_TARGET, tutorialBoard, tutorialEnemy, tutorialShop, type TutorialState } from './tutorial';
 import { matchLog } from './matchLog';
-import { grantUpgrades } from './upgrades';
+import { grantUpgrades, needsUpgradePick, pickUpgrade } from './upgrades';
+import { ENGINE, buyEntry, whereEntry, type LogEntry } from './runLog';
 import { ORCHARD_APPLES, SALE_MIN_PRICE, TWIST_NERF_FROM, dailyCanFace, dailyStartRule, streakBounty, headStartItem, slamParts, type DailyTag } from './daily';
 import { FOE_ONE_CONSUMABLE_FROM, FOE_WHOLE_FROM, dailyFoe, type DailyFoe } from './dailyFoes';
 
@@ -73,6 +74,13 @@ export interface RunState {
   challenge?: ChallengeState;
   /** Fragile daily twist: items sold this run, never offered again. */
   gone?: string[];
+  /** The server's ticket for this run (serverWallet.ts): it fixed the seed, and the run can earn Stardust. */
+  ticket?: string;
+  /** Everything the player did, in order, so the server can play the run again (runLog.ts). Absent in runs from before Dec 26. */
+  log?: LogEntry[];
+  /** The rules version the log starts on, and the one its end was played on. */
+  startEngine?: string;
+  engine?: string;
 }
 
 /** One fight of a run, kept for the run history on the end screen. Fields after `ghost` are absent in older saves. */
@@ -150,11 +158,19 @@ export const shopPrice = (run: Pick<RunState, 'daily'>, defId: string) => {
 /** Lucky Shop daily twist: Rare and Epic offers twice as likely. */
 const luckyOdds = (odds: Record<Rarity, number>): Record<Rarity, number> => ({ ...odds, Rare: odds.Rare * 2, Epic: odds.Epic * 2 });
 
-export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag; startXp?: number } = {}): RunState {
+/** A seed handed out by the server, so a player can't pick a lucky one (src/server/tickets.ts). */
+export interface RunTicket { runId: string; seed: number; token: string }
+
+/** Adds a move to the run's log. */
+const note = (run: RunState, ...entry: LogEntry) => { run.log?.push(entry); };
+
+export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag; startXp?: number; ticket?: RunTicket | null } = {}): RunState {
+  if (opts.ticket) seed = opts.ticket.seed;
   const run: RunState = {
     version: 1, seed, championId, round: 1, gold: startGold(opts.daily), lives: START_LIVES, wins: 0,
     board: { bags: [], items: [] }, bench: [], shop: Array.from({ length: SHOP_SIZE }, () => ({ defId: null, locked: false })),
-    rerolls: 0, uidCounter: 1, history: [], runId: newRunId(seed),
+    rerolls: 0, uidCounter: 1, history: [], runId: opts.ticket?.runId ?? newRunId(seed), log: [], startEngine: ENGINE, engine: ENGINE,
+    ...(opts.ticket?.token ? { ticket: opts.ticket.token } : {}),
     ...(opts.startXp !== undefined ? { startXp: opts.startXp } : {}),
   };
   // Head Start daily twist: one finished item instead of the starter parts (storage if it doesn't fit the bag).
@@ -184,6 +200,7 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
 export function newTutorialRun(): RunState {
   const run = newRun(TUTORIAL_SEED, TUTORIAL_CHAMPION);
   run.tutorial = { acked: [] };
+  delete run.log;
   run.uidCounter = 1;
   run.board = tutorialBoard(() => nextUid(run));
   run.gold = TUTORIAL_GOLD[1];
@@ -345,12 +362,15 @@ export function reroll(run: RunState): boolean {
   run.gold -= cost;
   run.rerolls++;
   rollShop(run);
+  note(run, 'R');
   return true;
 }
 
 export function toggleLock(run: RunState, idx: number): void {
   const o = run.shop[idx];
-  if (o.defId) o.locked = !o.locked;
+  if (!o.defId) return;
+  o.locked = !o.locked;
+  note(run, 'l', idx);
 }
 
 /** Buys an offer. Puts it straight into the backpack if there's room, else into storage. */
@@ -368,6 +388,7 @@ export function buy(run: RunState, idx: number): { ok: boolean; reason?: string 
   else run.bench.push({ uid, defId: def.id, rot: 0 });
   o.defId = null;
   o.locked = false;
+  note(run, 'b', idx);
   return { ok: true };
 }
 
@@ -400,6 +421,7 @@ export function sell(run: RunState, uid: number): boolean {
   // Fragile daily twist: a sold item never shows up in the shop again (bags still do).
   if (run.daily?.twist === 'fragile' && getDef(f.p.defId).kind === 'item' && !(run.gone ??= []).includes(f.p.defId)) run.gone.push(f.p.defId);
   remove(run, uid);
+  note(run, 's', uid);
   return true;
 }
 
@@ -421,6 +443,12 @@ export function canMove(run: RunState, uid: number, to: Where): boolean {
 }
 
 export function move(run: RunState, uid: number, to: Where): boolean {
+  const ok = moveTo(run, uid, to);
+  if (ok) note(run, 'm', uid, ...whereEntry(to));
+  return ok;
+}
+
+function moveTo(run: RunState, uid: number, to: Where): boolean {
   if (!canMove(run, uid, to)) return false;
   const f = find(run, uid)!;
   const def = getDef(f.p.defId);
@@ -443,6 +471,12 @@ export function move(run: RunState, uid: number, to: Where): boolean {
  * around its centre and nudges to a nearby spot if needed; if no turn fits, it tries the next ones.
  */
 export function rotate(run: RunState, uid: number): boolean {
+  const ok = turn(run, uid);
+  if (ok) note(run, 'r', uid);
+  return ok;
+}
+
+function turn(run: RunState, uid: number): boolean {
   const f = find(run, uid);
   if (!f) return false;
   if (f.at === 'bench') {
@@ -459,9 +493,17 @@ export function rotate(run: RunState, uid: number): boolean {
     const tries: [number, number][] = [
       [Math.floor(cx), Math.floor(cy)], [Math.ceil(cx), Math.ceil(cy)], [Math.floor(cx), Math.ceil(cy)], [Math.ceil(cx), Math.floor(cy)], [x, y],
     ];
-    for (const [tx, ty] of tries) if (move(run, uid, { where: 'board', x: tx, y: ty, rot })) return true;
+    for (const [tx, ty] of tries) if (moveTo(run, uid, { where: 'board', x: tx, y: ty, rot })) return true;
   }
   return false;
+}
+
+/** Hektor's upgrade pick. */
+export function takeUpgrade(run: RunState, pick: Upgrade): boolean {
+  if (!needsUpgradePick(run.championId, run.round, run.board) || run.board.upgrades?.includes(pick)) return false;
+  pickUpgrade(run.championId, run.round, run.board, pick);
+  note(run, 'u', pick);
+  return true;
 }
 
 /** One slot of this round's opponent pool, as the shop shows it. */
@@ -612,11 +654,21 @@ export interface BattleSetup {
   doom?: { tier: 4 | 5 | 6; round: number; boss?: 'searra' };
 }
 
+/** An opponent settled beforehand: the server playing a logged run again (src/server/engine.ts). `g` null = a bot. */
+export interface KnownOpponent { g: GhostOpponent | null; championId: string; board: Board; name: string }
+
+/** The bot a run meets this round, playing `championId`. */
+export function knownBot(run: RunState, championId: string): KnownOpponent {
+  const seed = hashSeed(run.seed, 'enemy', run.round, run.history.length);
+  const bot = botBoard(run.round, seed, undefined, championId, botPersona(seed));
+  return { g: null, championId, board: bot.board, name: bot.name };
+}
+
 /**
  * Ends the shop phase: finds an opponent and runs the fight.
  * Recipes no longer merge on their own here (Roger); the player combines by dragging one part onto the other.
  */
-export function fight(run: RunState, useGhosts = true): BattleSetup {
+export function fight(run: RunState, useGhosts = true, known?: KnownOpponent): BattleSetup {
   // Buy Now, Pay Later: the debt grows by its interest when the fight starts.
   const interest = debtInterest(run.gold);
   run.gold -= interest;
@@ -627,14 +679,15 @@ export function fight(run: RunState, useGhosts = true): BattleSetup {
   // Tutorial: a fixed opponent, never a recorded player.
   // Challenge: one of the challenged profile's saved runs at this round (bot only if none can field a board).
   const lastGhost = run.history[run.history.length - 1]?.ghost;
-  const ch = run.challenge ? challengeOpponent(run.challenge, run.seed, run.round, lastGhost) : null;
-  const scripted = run.tutorial ? tutorialEnemy(run.round) : ch ? { name: ch.name, board: ch.board, championId: ch.championId } : null;
+  const ch = run.challenge && !known ? challengeOpponent(run.challenge, run.seed, run.round, lastGhost) : null;
+  const scripted = known ? null : run.tutorial ? tutorialEnemy(run.round) : ch ? { name: ch.name, board: ch.board, championId: ch.championId } : null;
   // Daily: the day's fixed opponent (a regular player's board from the day's lineup, else the day's bot).
-  const m = scripted ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run) : null;
-  const picked = scripted ? null : slotOpponent(run, m, m ? m.slot : 0);
+  const m = scripted || known ? null : run.daily ? matchupFor(run) : useGhosts && !run.challenge ? ghosts.matchup(run) : null;
+  const picked = scripted ? null : known ?? slotOpponent(run, m, m ? m.slot : 0);
   const g = ch ?? picked?.g ?? null;
   const enemyChampion = scripted ? scripted.championId : picked!.championId;
   const enemy = scripted ? { name: scripted.name, board: scripted.board } : { name: picked!.name, board: picked!.board };
+  note(run, 'f', g?.runId ?? 0, enemyChampion);
   const playerBoard: Board = structuredClone(run.board);
   const seed = battleSeed(run.seed, run.round);
   const startRule = run.daily ? dailyStartRule(run.daily.day) : START_RULE;
@@ -695,8 +748,10 @@ function recap(setup: BattleSetup): Pick<RoundRecord, 'hp' | 'maxHp' | 'taken' |
   };
 }
 
-export function applyResult(run: RunState, setup: BattleSetup): void {
+/** `record` false: played again by the server, so it is no new ghost. */
+export function applyResult(run: RunState, setup: BattleSetup, record = true): void {
   const won = setup.result.winner === 0;
+  note(run, 'a', won ? 1 : 0);
   const before = { wins: run.wins, lives: run.lives };
   if (won) run.wins++;
   else run.lives--;
@@ -716,7 +771,7 @@ export function applyResult(run: RunState, setup: BattleSetup): void {
   // Test runs (Legendary from round 1) stay out of the pool so they never face real players.
   // Tutorial runs too: scripted, so they'd only pollute the pool.
   // Challenge runs too: they never met the normal pool.
-  if (!run.test && !run.tutorial && !run.challenge) ghosts.record(run, run.round, setup.playerBoard, won, before, matchLog(setup));
+  if (record && !run.test && !run.tutorial && !run.challenge) ghosts.record(run, run.round, setup.playerBoard, won, before, matchLog(setup));
   // Demo and Close (Rex): the item he threw is gone from the run and pays its sell value. His ghost keeps it (the board
   // recorded above is from before the fight).
   const demo = setup.result.events.find((e) => e.kind === 'demo' && e.side === 0);
@@ -770,6 +825,32 @@ export function loadChallengeRun(): RunState | null {
   run.challenge.runs = cleanChallengeRuns(run.challenge.runs);
   return run.challenge.runs.length ? run : null;
 }
+/**
+ * Brings a saved run up to the current items and rules. If it was played on other rules until now, the log says where
+ * they changed.
+ */
+export function updateRun(run: RunState, engine = ENGINE): RunState {
+  // Items merged into others (Seedstone -> Garnet Shard) keep working in old saves.
+  for (const p of [...run.board.items, ...run.bench]) p.defId = migrateId(p.defId);
+  for (const o of run.shop) if (o.defId) o.defId = migrateId(o.defId);
+  // Items removed from the game (Rally Banner) are refunded and dropped; offers for them empty out.
+  const keep = (p: { defId: string }) => {
+    const refund = REMOVED_IDS[p.defId];
+    if (refund === undefined) return true;
+    run.gold += refund;
+    return false;
+  };
+  run.board.items = run.board.items.filter(keep);
+  run.bench = run.bench.filter(keep);
+  for (const o of run.shop) if (o.defId && REMOVED_IDS[o.defId] !== undefined) o.defId = null;
+  if (run.target) run.target = migrateId(run.target);
+  if (run.target && !RECIPES.some((r) => r.result === run.target)) run.target = undefined;
+  if (run.log && run.engine !== engine) {
+    run.log.push(['e', engine]);
+    run.engine = engine;
+  }
+  return run;
+}
 export function loadRun(key = SAVE_KEY): RunState | null {
   try {
     const raw = localStorage.getItem(key);
@@ -777,22 +858,7 @@ export function loadRun(key = SAVE_KEY): RunState | null {
     const run = JSON.parse(raw) as RunState;
     if (run.version !== 1) return null;
     run.runId ??= newRunId(run.seed);
-    // Items merged into others (Seedstone -> Garnet Shard) keep working in old saves.
-    for (const p of [...run.board.items, ...run.bench]) p.defId = migrateId(p.defId);
-    for (const o of run.shop) if (o.defId) o.defId = migrateId(o.defId);
-    // Items removed from the game (Rally Banner) are refunded and dropped; offers for them empty out.
-    const keep = (p: { defId: string }) => {
-      const refund = REMOVED_IDS[p.defId];
-      if (refund === undefined) return true;
-      run.gold += refund;
-      return false;
-    };
-    run.board.items = run.board.items.filter(keep);
-    run.bench = run.bench.filter(keep);
-    for (const o of run.shop) if (o.defId && REMOVED_IDS[o.defId] !== undefined) o.defId = null;
-    if (run.target) run.target = migrateId(run.target);
-    if (run.target && !RECIPES.some((r) => r.result === run.target)) run.target = undefined;
-    return run;
+    return updateRun(run);
   } catch {
     return null;
   }
@@ -814,6 +880,7 @@ export function combineOnto(run: RunState, uid: number, targetUid: number): { ok
   run.board.items = run.board.items.filter((i) => i.uid !== uid);
   run.bench = run.bench.filter((i) => i.uid !== uid);
   combineInto(run, targetUid, result, prefer);
+  note(run, 'c', uid, targetUid);
   return { ok: true, result, bonus: slamBonus(run) };
 }
 
@@ -880,5 +947,6 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   run.gold -= price;
   o.defId = null;
   o.locked = false;
+  note(run, 't', idx, ...buyEntry(to));
   return { ok: true, result, ...(result ? { bonus: slamBonus(run) } : {}) };
 }

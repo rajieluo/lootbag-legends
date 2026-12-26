@@ -11,7 +11,8 @@ import { MASTERY_TIERS, masteryFramesOf, type MasteryFrame } from '../data/maste
 import type { CosmeticDef } from '../data/cosmetics';
 import { addStardust, deviceId, equipped, loadCosmetics, stardust, updateCosmetics } from './cosmetics';
 
-const KEY = 'backpack-battler:mastery:v1';
+export const MASTERY_KEY = 'backpack-battler:mastery:v1';
+const KEY = MASTERY_KEY;
 const MAX_COUNTED = 50;
 
 export const XP_PER_WIN = 20;

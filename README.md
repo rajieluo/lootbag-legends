@@ -130,7 +130,7 @@ Fights recorded before match logging (Dec 2026) still get rows, with the match c
 Run `supabase/migrations/0009_ghost_results.sql` once in the SQL Editor (after 0008). It keeps one small row per fight
 against another player's ghost, filled by a trigger when the fighter's run is saved, and adds past fights once. The
 game asks `my_ghosts()` for the "Your ghosts" screen: win % per past run, latest fights, and the Stardust ghost wins pay
-(3 each, up to 30 a day, collected from the next UTC day; numbers in `src/game/ghostResults.ts`). Until the file is run,
+(3 each, up to 30 a day, for fights the server has checked, collected from the next UTC day; numbers in `src/game/ghostResults.ts`). Until the file is run,
 the screen says the results couldn't be loaded and nothing else changes.
 
 ### Accounts and challenges
@@ -154,14 +154,27 @@ at that round, and beats the profile with more wins than the runs' average.
   through it. The reset link comes back to the game, which asks for a new password.
 - Creating an account upgrades the player's anonymous user in place, so their runs keep the same owner.
 - Code: `src/game/accounts.ts`, `src/game/challenge.ts`, `src/ui/accountPanel.ts`, `src/ui/challengeFlow.ts`.
-- **Account sync** (Roger, Dec 13): Stardust, owned/equipped cosmetics and champion mastery follow a signed-in
+- **Server wallet** (Roger, Dec 21; runs checked since Dec 26): Stardust, owned cosmetics, champion mastery and the season
+  pass are kept by the `wallet` Edge Function, for guests too, and nobody can write them from the game. A run starts
+  from a seed the server signed, the game logs every move (`src/game/runLog.ts`), and when the run ends the server plays
+  it again with the same rules (`src/server/engine.ts`, `referee.ts`) and pays what it really won. Only checked runs
+  become opponents for others. A run started offline with no seed left earns nothing.
+  - **SQL**: `0006_player_wallets.sql`, then `0011_checked_runs.sql` (after 0008, 0009 and 0010), each once.
+  - **Deploys**: `.github/workflows/deploy.yml` deploys the function before the site on every merge. It needs one
+    repository secret, `SUPABASE_ACCESS_TOKEN` (Supabase > Account > Access Tokens; GitHub > Settings > Secrets and
+    variables > Actions). The rules of the last two weeks' versions are kept on the `engines` branch and go into the
+    function, so a balance patch never costs anyone the run they were playing.
+  - **Limits**: 40 paid runs a day, 3 of them "Beat my profile" (`src/server/walletRules.ts`). Refused runs and why are
+    in the table `wallet_refusals`: `select reason, count(*) from wallet_refusals group by 1 order by 2 desc;`
+- **Account sync** (Roger, Dec 13; with the server wallet it carries only what is worn): Stardust, owned/equipped cosmetics and champion mastery follow a signed-in
   player to every device. Run `supabase/migrations/0005_player_saves.sql` once (table `player_saves`, one
   private row per account). Each device keeps its own copy (offline and signed-out play work as before) and
   every sync merges it with the account's: Stardust and XP are counted per device so nothing counts twice,
   cosmetics and one-time grant keys are joined, the newer equipped set wins. Signing in to a different account
   swaps in that account's progress instead of merging. Code: `src/game/cloudSave.ts`.
 - **Ghosts wear their owner's cosmetics** (Roger, Dec 23): run `supabase/migrations/0008_player_looks.sql` once (table
-  `player_looks`). Each player, guests included, publishes one public row with only the ids they have equipped, and a
+  `player_looks`). Each player, guests included, has one public row with only the ids they have equipped, written by the
+  wallet function for things they own, and a
   ghost fight shows what that ghost's owner wears now, however old the run is. Until the SQL is run, ghosts keep the
   plain look. Code: `src/game/ghostLooks.ts`.
 

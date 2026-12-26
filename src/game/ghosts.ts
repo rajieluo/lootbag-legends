@@ -187,7 +187,7 @@ export function keepOneConsumable(board: Board): Board {
 }
 
 const strip = (p: Placed) => ({ defId: p.defId, x: p.x, y: p.y, rot: p.rot });
-const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...(b.upgrades?.length ? { upgrades: [...b.upgrades] } : {}) }) as Board;
+export const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...(b.upgrades?.length ? { upgrades: [...b.upgrades] } : {}) }) as Board;
 
 export const newRunId = (seed: number) => `${Date.now().toString(36)}-${(seed >>> 0).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 
@@ -251,6 +251,8 @@ export class GhostPool {
   private backend: GhostBackend = memoryBackend();
   private saving = new Map<string, Promise<void>>();
   private dirty = new Set<string>();
+  /** Runs recorded this session that the server hasn't checked yet. Not fought where it checks runs: it knows only checked ones. */
+  private unchecked = new Set<string>();
   /** Runs first recorded this session that may already be stored (continued after a reload): merged before the first save. */
   private unmerged = new Set<string>();
   loaded = false;
@@ -285,6 +287,7 @@ export class GhostPool {
       const list = await this.backend.load();
       let rejected = 0;
       for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build) && !r.daily) {
+        this.unchecked.delete(r.runId);
         const mine = this.runs.get(r.runId);
         // Keep our own newer in-memory copy.
         if (mine && mine.updatedAt > r.updatedAt) continue;
@@ -487,6 +490,7 @@ export class GhostPool {
     const name = safeName(this.playerName());
     if (name) g.playerName = name; else delete g.playerName;
     if (run.wins >= 10 || run.lives <= 0) { g.done = true; g.finalWins = run.wins; }
+    this.unchecked.add(g.runId);
     void this.flush(g.runId);
   }
 
@@ -545,7 +549,7 @@ export class GhostPool {
     const lastGhost = run.history[run.history.length - 1]?.ghost;
     const keep = boardShare(run);
     const pool = this.all()
-      .filter((r) => !r.daily && r.runId !== run.runId && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && (keep >= 1 || !isTooStrong(r, run.round, keep)) && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && r.runId !== run.runId && !(this.kind === 'supabase' && this.unchecked.has(r.runId)) && r.runId !== lastGhost && r.rounds[key] && !isLuckyStart(r, run.round) && (keep >= 1 || !isTooStrong(r, run.round, keep)) && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)
@@ -555,22 +559,7 @@ export class GhostPool {
 
   /** The opponent a pool ghost plays at the run's round, or null if its board is empty after repair. */
   opponent(run: RunState, chosen: GhostRun): GhostOpponent | null {
-    const snap = chosen.rounds[String(run.round)];
-    let restored: ReturnType<typeof restoreBoard>;
-    try {
-      restored = restoreBoard(snap.board);
-    } catch (e) {
-      // Never let one bad ghost break the shop or the fight: that slot becomes a bot.
-      console.warn('[ghosts] unusable ghost', chosen.runId, e);
-      return null;
-    }
-    const { dropped } = restored;
-    const board = keepOneConsumable(restored.board);
-    if (!board.bags.length) return null;
-    return {
-      runId: chosen.runId, ownerId: chosen.ownerId, championId: chosen.championId, board, dropped,
-      name: this.nameOf(chosen), wins: snap.wins, lives: snap.lives,
-    };
+    return ghostAt(chosen, run.round, this.nameOf(chosen));
   }
 
   /**
@@ -582,6 +571,24 @@ export class GhostPool {
     if (slot >= pool.length) return null; // a bot slot
     return this.opponent(run, pool[slot]);
   }
+}
+
+/** A recorded run as the opponent it is at `round`, or null if its board there is missing or empty after repair. */
+export function ghostAt(chosen: GhostRun, round: number, name: string): GhostOpponent | null {
+  const snap = chosen.rounds[String(round)];
+  if (!snap) return null;
+  let restored: ReturnType<typeof restoreBoard>;
+  try {
+    restored = restoreBoard(snap.board);
+  } catch (e) {
+    // Never let one bad ghost break the shop or the fight: that slot becomes a bot.
+    console.warn('[ghosts] unusable ghost', chosen.runId, e);
+    return null;
+  }
+  const { dropped } = restored;
+  const board = keepOneConsumable(restored.board);
+  if (!board.bags.length) return null;
+  return { runId: chosen.runId, ownerId: chosen.ownerId, championId: chosen.championId, board, dropped, name, wins: snap.wins, lives: snap.lives };
 }
 
 /** Adds the rounds of `history` (with boards) that `g` doesn't have, with the record going into each fight. */

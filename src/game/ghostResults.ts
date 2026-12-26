@@ -11,6 +11,7 @@
  */
 import { addStardust, loadCosmetics } from './cosmetics';
 import { dayKey, prevDay } from './daily';
+import { sendGhostClaim } from './serverWallet';
 import { safeName } from './playerName';
 import { supabaseAuth, supabaseConfig, supabaseRest } from './supabaseStore';
 
@@ -106,6 +107,7 @@ export const winsToday = (r: GhostResults) => r.days.find((d) => d.day === r.tod
 export function collectGhostReward(r: GhostResults): number {
   const due = ghostReward(r);
   for (const d of due.days) addStardust(dayStardust(d.wins), 'ghost wins', ghostRewardKey(r.ownerId, d.day));
+  if (due.days.length) sendGhostClaim();
   return due.stardust;
 }
 
