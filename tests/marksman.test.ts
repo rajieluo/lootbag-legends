@@ -55,13 +55,15 @@ describe('Wren Woodcrest (marksman)', () => {
   });
 
   it('Volley charges from mana spent and basic attacks, and its arrows count as ultimate damage', () => {
-    // Bot boards are random, so use the first of a few seeded fights that lasts long enough for a Volley.
-    const fights = Array.from({ length: 20 }, (_, i) => 4 + 10 * i).map((s) => simulate(wren(s, 10), brakka(s + 1, 10), s + 2));
-    const r = fights.find((f) => f.events.some((e) => e.kind === 'ult' && e.side === 0 && f.duration > e.t + 2)) ?? fights[0];
-    const ults = r.events.filter((e) => e.kind === 'ult' && e.side === 0);
-    expect(ults.length).toBeGreaterThan(0);
+    // Lightly armed Wren against a sturdy Brakka, so fights last long enough for a whole Volley to land.
+    let u = 1;
+    const sturdy = starterBoard(() => u++, 'brakka');
+    sturdy.items = ['ogre_sash', 'chain_hauberk'].map((defId, i) => ({ uid: 200 + i, defId, x: 40 + i * 4, y: 40, rot: 0 }));
+    const fights = Array.from({ length: 10 }, (_, s) => simulate({ name: 'w', championId: 'wren', round: 10, board: only('hunters_recurve') }, { name: 'b', championId: 'brakka', round: 10, board: sturdy }, s));
+    const r = fights.find((f) => f.events.some((e) => e.kind === 'ult' && e.side === 0 && f.duration > e.t + 2))!;
+    expect(r).toBeDefined();
     const arrows = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Volley');
-    if (r.duration > ults[0].t + 2 && WREN.ult.kind === 'volley') expect(arrows.length).toBeGreaterThanOrEqual(WREN.ult.arrows);
+    expect(arrows.length).toBeGreaterThanOrEqual(WREN.ult.kind === 'volley' ? WREN.ult.arrows : 0);
     expect(r.totals[0].dealt.ult).toBeGreaterThan(0);
   });
 

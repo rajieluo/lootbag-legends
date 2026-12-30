@@ -143,7 +143,8 @@ describe('Burdock, the Seedkeeper', () => {
     expect(cast).toMatchObject({ duration: 1 });
     const hits = r.events.filter((e) => e.kind === 'hit' && e.side === 0 && e.skill === 'Leechvine' && e.t > cast.t && e.t <= cast.t + 1.01);
     expect(hits).toHaveLength(4);
-    expect(r.totals[0].healed.lifesteal).toBeGreaterThan(0);
+    expect(r.totals[0].healed.abilities).toBeGreaterThan(0);
+    expect(r.totals[0].healed.lifesteal).toBe(0);
     // Snarevine: half a second (two hits) longer.
     const r2 = duel(board([['snarevine', 2, 1]]));
     expect(r2.events.find((e) => e.kind === 'leech' && e.side === 0)).toMatchObject({ duration: 1.5 });

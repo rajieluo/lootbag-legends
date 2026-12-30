@@ -161,9 +161,10 @@ describe('share run', () => {
 
   it('fetches one run by id with the public key', async () => {
     let url = '';
-    const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ data: { runId: 'abc' } }] }; }) as any;
+    const f = (async (u: string) => { url = u; return { ok: true, json: async () => [{ run_id: 'abc-1', owner_id: 'u1', data: { runId: 'abc', ownerId: 'u2' } }] }; }) as any;
     const g = await fetchRun({ url: 'https://x.supabase.co', key: 'k' }, 'abc-1', f);
-    expect(url).toBe('https://x.supabase.co/rest/v1/ghost_runs?select=data&run_id=eq.abc-1&limit=1');
-    expect(g?.runId).toBe('abc');
+    expect(url).toBe('https://x.supabase.co/rest/v1/ghost_runs?select=run_id,owner_id,data&run_id=eq.abc-1&limit=1');
+    // The database's id and owner win over the ones inside the upload.
+    expect(g).toMatchObject({ runId: 'abc-1', ownerId: 'u1' });
   });
 });

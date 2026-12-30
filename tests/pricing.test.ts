@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RECIPES, craftCost, priceOf } from '../src/data';
+import { RECIPES, craftCost, priceOf, sellValue } from '../src/data';
 
 describe('built item pricing', () => {
   it('buying a built item costs more than crafting it from its parts', () => {
@@ -23,5 +23,12 @@ describe('merged items', () => {
     expect(ITEM_BY_ID['seedstone']).toBeUndefined();
     expect(migrateId('torn_chapter')).toBe('primer_tome'); // merged into Primer Tome (Dec 1)
     expect(R.find((r) => r.result === 'war_hammer')).toMatchObject({ a: 'garnet_shard', b: 'wooden_sword' });
+  });
+});
+
+describe('Lucky Coin price', () => {
+  it('costs 5 and still sells for 3 (Roger)', () => {
+    expect(priceOf('lucky_coin')).toBe(5);
+    expect(sellValue('lucky_coin')).toBe(3);
   });
 });

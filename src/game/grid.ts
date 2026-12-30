@@ -106,6 +106,22 @@ export function canPlaceBag(board: Board, p: Omit<Placed, 'uid'>, ignoreUid?: nu
   );
 }
 
+/**
+ * The bags of a stored board that can be placed, in an order where each one touches those before it. A board keeps
+ * its bags in the order they were bought, so a bag that was moved later can be listed before the one it now touches;
+ * placing them strictly in that order would lose it and every item on it. Bags already in a good order keep it.
+ */
+export function connectBags(bags: Placed[]): Placed[] {
+  const placed: Placed[] = [];
+  let left = bags;
+  for (;;) {
+    const next = left.find((b) => canPlaceBag({ bags: placed, items: [] }, b));
+    if (!next) return placed;
+    placed.push(next);
+    left = left.filter((b) => b !== next);
+  }
+}
+
 /** Items sitting on a bag (any cell overlapping). */
 export function itemsOnBag(board: Board, bag: Placed): Placed[] {
   const bc = new Set(cellsOf(bag).map((c) => key(...c)));

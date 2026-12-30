@@ -4,24 +4,34 @@ import { isOver, runWon, saveRun, type RoundRecord } from '../game/run';
 import { drawableBoard, loadPastRuns, rememberRun, summarize, type PastRun } from '../game/runHistory';
 import type { Board } from '../game/grid';
 import { BOSS_ROUNDS, isGauntlet } from '../game/gauntlet';
-import { miniBoard } from '../ui/miniBoard';
+import { buildTipDue } from '../game/buildTip';
 import { session } from '../game/session';
 import { champIcon } from '../ui/championView';
+import { wakeRendering } from '../ui/frameRate';
 import { BoardTips } from '../ui/itemTooltip';
+import { buildLink, showBuildTip } from '../ui/buildInfo';
+import { miniBoard } from '../ui/miniBoard';
 import { C, H, W, button, fitText, floatText, hex, text } from '../ui/theme';
 import { tipLink } from '../ui/tipJar';
 import { payRun, stardust } from '../game/cosmetics';
+import { runCounts, sendRun } from '../game/serverWallet';
+import { seasonFinished, type RunSeason } from '../game/seasonPass';
 import '../game/dailyRewards';
 import { icon } from '../ui/icons';
 import { sfx, voice } from '../audio/sfx';
+import { music } from '../audio/music';
+import { searraBattle, searraDue, searraTier } from '../game/searraEvent';
+import { searraArrival } from '../ui/searraArrival';
 import { DOOM_ID, DOOM_LINE, bigItemCount, doomBattle, doomDue, doomTier, finalBoard } from '../game/doomEvent';
 import { AccountError, accounts, ghostFromPastRun } from '../game/accounts';
 import { askRunName, openAccountPanel } from '../ui/accountPanel';
 import { postChallengeResult, startChallenge } from '../ui/challengeFlow';
-import { getPlayerName } from '../game/playerName';
+import { getPlayerName, safeName } from '../game/playerName';
 import { clearShareFromUrl, sharedFromGhost, shareText, shareUrl, shortShareUrl, type SharedRun } from '../game/shareRun';
 import { ghosts } from '../game/ghosts';
-import { fetchRun, supabaseConfig } from '../game/supabaseStore';
+import { knownGhostResults, loadGhostResults, winPct } from '../game/ghostResults';
+import type { GhostRun } from '../game/ghosts';
+import { fetchNames, fetchRun, supabaseConfig } from '../game/supabaseStore';
 import { payMasteryRewards, recordMasteryRun, type MasteryGain } from '../game/mastery';
 import { masteryStrip } from '../ui/masteryView';
 import { canNativeShare, copyText, nativeShare, showCopyBox } from '../ui/shareText';
@@ -35,6 +45,8 @@ export type EndData = {
 };
 
 const ROW_H = 54;
+/** Build guide link on a lost run, between the history and the bottom buttons. */
+const LINK_Y = 1093;
 /** Save to profile button, right of the mastery XP bar under the title. */
 const SAVE_W = 230, SAVE_X = W - 135, SAVE_LEFT = SAVE_X - SAVE_W / 2;
 /** The run that just ended, so "Back" from an older run returns to it. */
@@ -66,10 +78,15 @@ export class EndScene extends Phaser.Scene {
   private loadingId: string | null = null;
   /** Doom arrives on this screen (game/doomEvent.ts): the run just ended and Hektor is still locked. */
   private doomPending = false;
+  /** Searra arrives on this screen (game/searraEvent.ts): this was the run that unlocks her. */
+  private searraPending = false;
   /** Opened from a daily leaderboard: its day, for the Back button. */
   private backTo: string | null = null;
   /** Mastery XP the run that just ended earned (null when browsing, or already counted). */
   private gain: MasteryGain | null = null;
+  private season: RunSeason | null = null;
+  /** The run that just ended can't be checked by the server (started offline without a ticket), so it earned nothing. */
+  private uncounted = false;
 
   constructor() {
     super('end');
@@ -86,8 +103,11 @@ export class EndScene extends Phaser.Scene {
     this.shared = null;
     this.loadingId = null;
     this.doomPending = false;
+    this.searraPending = false;
     this.backTo = data?.backTo ?? null;
     this.gain = null;
+    this.season = null;
+    this.uncounted = false;
     // Back from Doom's fight: the run that just ended, as it was (no sound, nothing recorded again).
     if (data?.afterDoom && justFinished) {
       this.past = false;
@@ -111,12 +131,16 @@ export class EndScene extends Phaser.Scene {
       saveRun(run);
       this.viewing = justFinished = summarize(run);
       // Mastery first: on its first use it is seeded from lifetime stats, which must not include this run yet.
-      this.gain = recordMasteryRun(this.viewing);
+      const counts = runCounts(run);
+      this.uncounted = !counts;
+      this.gain = counts ? recordMasteryRun(this.viewing) : null;
       payMasteryRewards();
       rememberRun(this.viewing);
       // Stardust for the run (cosmetics, Roger Dec 12); paid once per run id.
       // Gauntlet: the full-run bonus is for clearing all three bosses, not for 10 wins.
-      stardustPaid = payRun(this.viewing.runId, run.wins, isGauntlet(run) ? (runWon(run) ? 0 : Infinity) : undefined);
+      stardustPaid = counts ? payRun(this.viewing.runId, run.wins, isGauntlet(run) ? (runWon(run) ? 0 : Infinity) : undefined) : 0;
+      // Season pass: the run's season points and missions, once per run.
+      this.season = counts ? seasonFinished({ runId: this.viewing.runId, championId: run.championId, wins: run.wins, tutorial: run.tutorial, daily: run.daily }) : null;
       postChallengeResult(run);
       // Daily challenge: remembered for the day (one try), streak, and its own Stardust on top (shown in the same total).
       if (run.daily) {
@@ -124,8 +148,15 @@ export class EndScene extends Phaser.Scene {
         finishDaily(run);
         stardustPaid += Math.max(0, stardust() - before);
       }
-      sfx.play(runWon(run) ? 'runWon' : 'runLost');
+      // All of that is this device's own count. The server plays the run again and its count is the one that stays.
+      sendRun(run);
       this.doomPending = doomDue(run);
+      // One arrival per screen: Doom first, Searra the run after (searraDue checks).
+      this.searraPending = !this.doomPending && searraDue(run);
+      // The run's tune plays on the results (create), after Doom's or Searra's fight when one of them turns up.
+      music.rewind('victory');
+      music.rewind('lost');
+      if (this.doomPending || this.searraPending) sfx.play(runWon(run) ? 'runWon' : 'runLost');
       return;
     }
     if (data?.past) {
@@ -142,6 +173,9 @@ export class EndScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor(C.bg);
+    const tune = this.doomPending || this.searraPending ? null : this.viewing && runWon(this.viewing) ? 'victory' : 'lost';
+    music.play(this.loadingId || this.past ? 'menu' : tune);
+    if (!this.past) music.next({ ready: ['menu'] });
     if (this.loadingId) return this.loadShared(this.loadingId);
     const r = this.viewing;
     if (!r) {
@@ -191,8 +225,10 @@ export class EndScene extends Phaser.Scene {
     if (!this.past && stardustPaid > 0) {
       // Top right corner: the right side under the title is taken by Save to profile.
       const t = text(this, W - 24, 22, `+${stardustPaid} Stardust`, 22, '#e8c170', { fontStyle: 'bold' }).setOrigin(1, 0);
+      if (this.season) text(this, W - 24, 50, `+${this.season.pts} season points`, 17, '#ffb070', { fontStyle: 'bold' }).setOrigin(1, 0);
       icon(this, t.x - t.width - 18, 22 + t.height / 2, 'stardust', 24, 0xbfa8ff);
     }
+    if (!this.past && this.uncounted) text(this, W - 24, 22, 'Started offline: no rewards', 17, '#a59fc0').setOrigin(1, 0);
     if (r.challenge) {
       const c = r.challenge;
       fitText(text(this, 190, 200, `🎯 ${c.beat ? 'Beat' : 'Lost to'} ${c.ownerName} · ${r.wins} vs ${c.target}`, 20, c.beat ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }), 270);
@@ -213,7 +249,23 @@ export class EndScene extends Phaser.Scene {
       button(this, W - 290, 278, 210, 56, this.past ? '🔎 Last fight' : '🔎 Final fight', () => this.showRound(last), { size: 22, fill: C.buttonHi });
       button(this, W - 115, 278, 120, 56, '📤 Share', () => this.showShare(), { size: 22, fill: 0x166534 });
     }
-    this.drawRounds(r.history);
+    // A lost run gets a quiet link to builds that work for this champion (Roger, Dec 24); long histories tighten to make room.
+    const champ = !this.past && !won ? CHAMPIONS[r.championId] : undefined;
+    this.drawRounds(r.history, true, champ ? LINK_Y - 26 : undefined);
+    if (champ) buildLink(this, champ, W / 2, LINK_Y);
+    // The first lost run also gets a one-time tip about it, a moment after the results and never on top of an open
+    // round or list. With Doom or Searra arriving it waits for the results after their fight.
+    if (champ && !this.doomPending && !this.searraPending && buildTipDue(r)) {
+      const tip = this.time.addEvent({
+        delay: 1200, loop: true,
+        callback: () => {
+          if (this.overlay) return;
+          tip.remove();
+          if (buildTipDue(r)) showBuildTip(this, champ, W / 2, LINK_Y);
+          wakeRendering();
+        },
+      });
+    }
     if (this.browse) this.showPastRuns();
 
     const by = H - 110;
@@ -244,6 +296,18 @@ export class EndScene extends Phaser.Scene {
       tipLink(this, W / 2, H - 30, '☕ Enjoyed the run? Tip me on Ko-fi');
     }
     if (this.doomPending) this.doomArrives();
+    else if (this.searraPending) {
+      // Searra's arrival (ui/searraArrival.ts); her fight comes back to these results like Doom's.
+      const run = session.run!, board = finalBoard(run);
+      searraArrival(this, {
+        depth: 70,
+        detail: `She brings ${searraTier(board)} Epic/Legendary items. Your final board had ${bigItemCount(board)}.`,
+        onFight: () => {
+          session.battle = searraBattle(run);
+          this.scene.start('battle', {}); // always with data: Phaser would reuse a replay's
+        },
+      });
+    }
   }
 
   /** Save this run to your account profile (Roger, Dec 3), so players who challenge you fight it. */
@@ -425,7 +489,12 @@ export class EndScene extends Phaser.Scene {
     // The game the link came from may be on another page (the prototype): only the hosted game has the pool.
     const local = ghosts.get(id);
     if (!cfg && !local) return fail('Shared runs open on the hosted game.');
-    (cfg ? fetchRun(cfg, id).then((g) => g ?? local ?? null) : Promise.resolve(local ?? null))
+    // The player's current name, if they changed it since this run (the stored one if that can't be read).
+    const named = async (g: GhostRun | null) => {
+      const now = cfg && g?.ownerId ? safeName((await fetchNames(cfg, [g.ownerId]).catch((): Record<string, string> => ({})))[g.ownerId]) : '';
+      return g && now ? { ...g, playerName: now } : g;
+    };
+    (cfg ? fetchRun(cfg, id).then((g) => named(g ?? local ?? null)) : Promise.resolve(local ?? null))
       .then((g) => {
         const shared = g && sharedFromGhost(g);
         if (!shared) return fail('This run wasn\'t found. It may not have finished uploading.');
@@ -434,12 +503,13 @@ export class EndScene extends Phaser.Scene {
       .catch(() => fail('Check your connection and try again.'));
   }
 
-  private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true) {
-    // A long Gauntlet needs slightly shorter rows to clear the buttons.
-    const rowH = Math.min(ROW_H, Math.floor(790 / Math.max(1, history.length)));
+  /** One row per round from LIST_Y down; rows get shorter when the list would pass `bottom`. */
+  private drawRounds(history: RoundRecord[], tappable: boolean | ((i: number) => boolean) = true, bottom = Infinity) {
+    const n = Math.max(1, history.length);
+    const rowH = Math.min(ROW_H, Math.floor((bottom - LIST_Y - 10) / n));
     const duo = new Set(history.map((h) => h.champions?.[0]).filter(Boolean)).size > 1;
     const g = this.add.graphics();
-    const h = Math.max(1, history.length) * rowH + 20;
+    const h = n * rowH + 20;
     g.fillStyle(C.panel, 1).fillRoundedRect(40, LIST_Y - 10, W - 80, h, 18);
     if (!history.length) text(this, W / 2, LIST_Y + 17, 'No fights recorded.', 22, '#a59fc0').setOrigin(0.5);
     history.forEach((rec, i) => {
@@ -633,6 +703,21 @@ export class EndScene extends Phaser.Scene {
       // Share any past run straight from the list (Roger, Dec 4).
       if (r.history.length) o.add(button(this, W - 124, y + (rowH - 10) / 2, 120, 52, '📤 Share', () => this.showShare(r, () => this.showPastRuns()), { size: 20, fill: 0x166534 }));
     });
+    // How each run does as a ghost (Roger, Dec 24): its win % against other players, once someone has fought it.
+    const records = this.add.container(0, 0);
+    o.add(records);
+    const showRecords = () => {
+      if (!records.scene) return;
+      records.removeAll(true);
+      const by = new Map(knownGhostResults()?.runs.map((g) => [g.runId, g]));
+      runs.forEach((r, i) => {
+        const g = by.get(r.runId);
+        if (g) records.add(text(this, W - 200, 220 + i * rowH + 44, `👻 ${winPct(g)}%`, 18, winPct(g) >= 50 ? '#86efac' : '#fca5a5', { fontStyle: 'bold' }).setOrigin(1, 0));
+      });
+      wakeRendering();
+    };
+    showRecords();
+    if (runs.length) void loadGhostResults().then(showRecords);
     if (!runs.length) o.add(text(this, W / 2, 400, 'No finished runs yet.', 22, '#a59fc0').setOrigin(0.5));
     o.add(button(this, W / 2, H - 150, 260, 76, 'Close', () => this.closeOverlay(), { size: 24, fill: C.buttonHi }));
   }

@@ -30,7 +30,7 @@ describe('supabase backend', () => {
       calls.push({ url, init });
       if (url.includes('/auth/v1/signup')) return new Response(JSON.stringify({ access_token: 'jwt', refresh_token: 'rt', expires_in: 3600, user: { id: 'u1' } }));
       if (init.method === 'POST') return new Response(null, { status: 201 });
-      return new Response(JSON.stringify([{ data: run }]));
+      return new Response(JSON.stringify([{ run_id: 'r1', owner_id: 'u1', data: { ...run, runId: 'other', ownerId: 'u2' } }]));
     });
     const be = await supabaseBackend({ url: 'https://x.supabase.co', key: 'pk' });
     expect(be.kind).toBe('supabase');
@@ -40,7 +40,8 @@ describe('supabase backend', () => {
     expect(post.init.headers.Authorization).toBe('Bearer jwt');
     expect(post.init.headers.Prefer).toContain('merge-duplicates');
     expect(JSON.parse(post.init.body).owner_id).toBe('u1');
-    expect(await be.load()).toEqual([run]);
+    // Under the id and owner the database checked, whatever the upload says.
+    expect(await be.load()).toEqual([{ ...run, ownerId: 'u1' }]);
     // Session is reused on the next boot (no second sign-up).
     await supabaseBackend({ url: 'https://x.supabase.co', key: 'pk' });
     expect(calls.filter((c) => c.url.includes('signup'))).toHaveLength(1);

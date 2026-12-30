@@ -1,45 +1,52 @@
 /**
- * Mastery-only cosmetics (Roger, Dec 12): earned through champion mastery (game/mastery.ts), never sold.
- * Frames are shared: the first champion to reach the level unlocks them. Drawn by the cosmetics renderer from a style
- * and colours, so they need no art. (A per-champion trail at mastery 5 was removed, Roger Dec 12.)
+ * Mastery frames (Roger, Dec 12; per champion since Dec 21): every champion has its own bronze, silver and gold
+ * frame, in its colour and hung with its own emblem. A champion's frames are earned by its own mastery level and only
+ * that champion wears them. They are never sold, and nothing is granted or stored: having one simply follows from the
+ * champion's XP (game/mastery.ts). Drawn in code (ui/cosmeticFx.ts, arena3d/looks.ts), so they need no art.
  */
-import type { CosmeticDef, FrameStyle } from './cosmetics';
+import { CHAMPION_LIST } from './champions';
+import type { CosmeticDef } from './cosmetics';
 
-/** Mastery levels that unlock the shared frames. */
-export const MASTERY_FRAMES: Record<number, { id: string; label: string }> = {
-  3: { id: 'mastery_frame_bronze', label: 'Bronze frame' },
-  7: { id: 'mastery_frame_silver', label: 'Silver frame' },
-  10: { id: 'mastery_frame_gold', label: 'Champion border, gold frame + Master title' },
-};
+export type MasteryTier = 'bronze' | 'silver' | 'gold';
+/** The little emblem on a champion's frames. */
+export type Emblem = 'shield' | 'star' | 'rock' | 'arrow' | 'fangs' | 'bomb' | 'sword' | 'reticle' | 'flame' | 'coin' | 'leaf' | 'gem';
 
-const FRAME_LOOK: Record<string, { name: string; style: FrameStyle; color: number; color2: number }> = {
-  mastery_frame_bronze: { name: 'Bronze Mastery Frame', style: 'ring', color: 0xcd7f45, color2: 0x7a4422 },
-  mastery_frame_silver: { name: 'Silver Mastery Frame', style: 'runes', color: 0xd8dee9, color2: 0x7d8799 },
-  mastery_frame_gold: { name: 'Gold Mastery Frame', style: 'runes', color: 0xfbbf24, color2: 0xb45309 },
-};
+/** A mastery frame: a frame that belongs to one champion. */
+export interface MasteryFrame extends CosmeticDef { champion: string; tier: MasteryTier; level: number; emblem: Emblem }
 
-export const MASTERY_COSMETICS: CosmeticDef[] = [
-  ...Object.entries(MASTERY_FRAMES).map(([level, f]) => ({
-    id: f.id,
-    type: 'frame' as const,
-    ...FRAME_LOOK[f.id],
-    blurb: `Earned by reaching mastery ${level} with any champion.`,
-    unlock: `Any champion mastery ${level}`,
-  })),
+export const MASTERY_TIERS: { tier: MasteryTier; name: string; level: number; label: string; metal: number }[] = [
+  { tier: 'bronze', name: 'Bronze', level: 3, label: 'Bronze frame', metal: 0xcd7f45 },
+  { tier: 'silver', name: 'Silver', level: 7, label: 'Silver frame', metal: 0xd8dee9 },
+  { tier: 'gold', name: 'Gold', level: 10, label: 'Gold frame + Master title', metal: 0xfbbf24 },
 ];
 
-/**
- * Champion border (Roger, Dec 12): at mastery 10 a champion gets its own border in its colours, shown round its
- * portrait on the home screen and round your token and HUD portrait in its fights. An equipped frame takes its place.
- * Not in the shop or the Cosmetics screen: it comes with the level.
- */
-const BORDER_COLOR: Record<string, number> = {
-  brakka: 0xd2553f, lyra: 0x8b7bff, pebble: 0x7cc8e8, wren: 0xff8fb3, kesh: 0xbb6ae6, fizzwick: 0x6f9bff,
-  varro: 0x7ba3cf, hektor: 0x34b3a2, searra: 0xff8a3d, rex: 0x5ee896, burdock: 0x9bd35f,
+const LOOK: Record<string, { color: number; emblem: Emblem }> = {
+  brakka: { color: 0xd2553f, emblem: 'shield' },
+  lyra: { color: 0x8b7bff, emblem: 'star' },
+  pebble: { color: 0x7cc8e8, emblem: 'rock' },
+  wren: { color: 0xff8fb3, emblem: 'arrow' },
+  kesh: { color: 0xbb6ae6, emblem: 'fangs' },
+  fizzwick: { color: 0x6f9bff, emblem: 'bomb' },
+  varro: { color: 0x7ba3cf, emblem: 'sword' },
+  hektor: { color: 0x34b3a2, emblem: 'reticle' },
+  searra: { color: 0xff8a3d, emblem: 'flame' },
+  rex: { color: 0x5ee896, emblem: 'coin' },
+  burdock: { color: 0x9bd35f, emblem: 'leaf' },
+  sage: { color: 0xfbbf24, emblem: 'gem' },
+  tilly: { color: 0xe0a84a, emblem: 'gem' },
 };
-export function championBorder(championId: string): CosmeticDef {
-  return {
-    id: `mastery_border_${championId}`, type: 'frame', name: 'Mastery Border', blurb: 'Mastery 10 with this champion.',
-    unlock: 'Mastery 10', style: 'runes', color: BORDER_COLOR[championId] ?? 0xe8c170, color2: 0xfbbf24,
-  };
-}
+/** A champion added later has frames at once: gems, until it gets a line above. */
+const PLAIN = { color: 0xe8c170, emblem: 'gem' as const };
+
+export const MASTERY_FRAMES: MasteryFrame[] = CHAMPION_LIST.flatMap((c) => {
+  const look = LOOK[c.id] ?? PLAIN;
+  const short = c.name.split(' ')[0];
+  return MASTERY_TIERS.map((t): MasteryFrame => ({
+    id: `mastery_${t.tier}_${c.id}`, type: 'frame', style: 'mastery', name: `${short} ${t.name}`,
+    blurb: `Only ${short} wears it.`, unlock: `${short} mastery ${t.level}`,
+    color: look.color, color2: t.metal, emblem: look.emblem, champion: c.id, tier: t.tier, level: t.level,
+  }));
+});
+
+/** A champion's own frames: bronze, silver, gold. */
+export const masteryFramesOf = (championId: string) => MASTERY_FRAMES.filter((f) => f.champion === championId);

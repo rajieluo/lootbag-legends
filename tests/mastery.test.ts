@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { rememberRun, type PastRun } from '../src/game/runHistory';
-import { portraitFrame, LEVEL_XP, MAX_LEVEL, XP_PER_STAR, champMastery, levelOf, loadMastery, payMasteryRewards, recordMasteryRun, rewardFor, runXp } from '../src/game/mastery';
-import { cosmeticById } from '../src/data/cosmetics';
-import { MASTERY_COSMETICS } from '../src/data/masteryCosmetics';
+import { ownFrame, portraitFrame, wearFrame, LEVEL_XP, MAX_LEVEL, XP_PER_STAR, champMastery, levelOf, loadMastery, payMasteryRewards, recordMasteryRun, rewardFor, runXp } from '../src/game/mastery';
+import { COSMETICS, cosmeticById } from '../src/data/cosmetics';
+import { MASTERY_FRAMES, masteryFramesOf } from '../src/data/masteryCosmetics';
 import { CHAMPION_LIST } from '../src/data';
-import { equip, grantCosmetic, owns, stardust } from '../src/game/cosmetics';
+import { emptyCosmetics, equip, grantCosmetic, loadCosmetics, mergeCosmetics, stardust } from '../src/game/cosmetics';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -52,34 +52,67 @@ describe('champion mastery', () => {
     expect(champMastery(loadMastery(), 'brakka').total).toBe(315 + 105 + 145);
   });
 
-  it('pays Stardust and cosmetics once per level', () => {
+  it('pays Stardust once per level, and marks a new frame as new', () => {
     for (let i = 0; i < 9; i++) recordMasteryRun(run('wren', 5)); // 1125 XP: level 5
     expect(champMastery(loadMastery(), 'wren').level).toBe(5);
     const paid = payMasteryRewards();
     expect(paid).toBe(5 * (2 + 3 + 4 + 5));
-    expect(owns('mastery_frame_bronze')).toBe(true);
-    expect(owns('mastery_trail_wren')).toBe(false); // trail reward removed (Roger, Dec 12)
-    expect(owns('mastery_frame_silver')).toBe(false);
+    expect(loadCosmetics().unseen).toEqual(['mastery_bronze_wren']);
+    expect(mergeCosmetics(loadCosmetics(), emptyCosmetics()).unseen).toEqual(['mastery_bronze_wren']); // account sync keeps the dot
     expect(payMasteryRewards()).toBe(0);
+    expect(loadCosmetics().unseen).toHaveLength(1);
     expect(stardust()).toBe(paid);
   });
 
-  it('every mastery cosmetic is in the catalog, granted only, for every champion', () => {
-    for (const c of MASTERY_COSMETICS) {
-      expect(cosmeticById(c.id)).toBeDefined();
-      expect(c.price).toBeUndefined();
-      expect(c.unlock).toBeTruthy();
+  it('gives every champion its own three frames, never sold and not in the shop list', () => {
+    for (const ch of CHAMPION_LIST) {
+      expect(masteryFramesOf(ch.id).map((f) => f.level)).toEqual([3, 7, 10]);
+      for (const f of masteryFramesOf(ch.id)) expect(rewardFor(ch.id, f.level).frame).toBe(f);
     }
-    for (const ch of CHAMPION_LIST) expect(cosmeticById(`mastery_trail_${ch.id}`)).toBeUndefined();
-    for (let l = 2; l <= 12; l++) for (const id of rewardFor('lyra', l).cosmetics) expect(cosmeticById(id)).toBeDefined();
+    for (const f of MASTERY_FRAMES) {
+      expect(cosmeticById(f.id)).toBe(f);
+      expect(f.price).toBeUndefined();
+      expect(COSMETICS).not.toContain(f);
+    }
+    // Every champion's frames look different.
+    expect(new Set(MASTERY_FRAMES.filter((f) => f.tier === 'gold').map((f) => `${f.emblem}${f.color}`)).size).toBe(CHAMPION_LIST.length);
   });
 
-  it('gives a level 10 champion its own border, unless a frame is equipped', () => {
-    for (let i = 0; i < 26; i++) recordMasteryRun(run('kesh', 5)); // 3250 XP: level 10
-    expect(portraitFrame('lyra')).toBeUndefined();
-    expect(portraitFrame('kesh')?.id).toBe('mastery_border_kesh');
+  const level = (id: string, runs: number) => { for (let i = 0; i < runs; i++) recordMasteryRun(run(id, 5)); };
+  const frame = (id: string) => portraitFrame(id)?.id;
+
+  it('a champion wears the best frame it has earned, and only its own', () => {
+    level('wren', 9); // level 5
+    level('kesh', 26); // level 10
+    expect(frame('wren')).toBe('mastery_bronze_wren');
+    expect(frame('kesh')).toBe('mastery_gold_kesh');
+    expect(frame('lyra')).toBeUndefined();
+    expect(wearFrame('lyra', cosmeticById('mastery_gold_kesh')!)).toBe(false);
+    expect(wearFrame('wren', cosmeticById('mastery_gold_wren')!)).toBe(false); // not earned yet
+  });
+
+  it('a frame picked for a champion beats the shop frame the others wear', () => {
+    level('kesh', 26);
+    level('wren', 9);
     grantCosmetic('frame_gilded');
     equip('frame_gilded');
-    expect(portraitFrame('kesh')?.id).toBe('frame_gilded');
+    expect(frame('kesh')).toBe('frame_gilded');
+    expect(wearFrame('kesh', cosmeticById('mastery_silver_kesh')!)).toBe(true);
+    expect([frame('kesh'), frame('wren'), frame('lyra')]).toEqual(['mastery_silver_kesh', 'frame_gilded', 'frame_gilded']);
+    expect(ownFrame('wren')?.id).toBe('mastery_bronze_wren');
+    // Off this champion only.
+    wearFrame('kesh', null);
+    expect([frame('kesh'), frame('wren')]).toEqual([undefined, 'frame_gilded']);
+    // A shop frame goes back on this champion too, and comes off everywhere.
+    wearFrame('kesh', cosmeticById('frame_gilded')!);
+    expect(frame('kesh')).toBe('frame_gilded');
+    wearFrame('kesh', null);
+    expect([frame('kesh'), frame('wren'), frame('lyra')]).toEqual([undefined, 'mastery_bronze_wren', undefined]);
+  });
+
+  it('an old shared mastery frame gives way to the champion\'s own', () => {
+    level('kesh', 26);
+    store.set('backpack-battler:cosmetics:v1', JSON.stringify({ ...emptyCosmetics(), owned: ['mastery_frame_gold'], equipped: { frame: 'mastery_frame_gold' } }));
+    expect([frame('kesh'), frame('lyra')]).toEqual(['mastery_gold_kesh', undefined]);
   });
 });

@@ -9,14 +9,16 @@
  * repaired on load: unknown ids are dropped, items whose shape no longer fits are moved to the
  * nearest free spot or dropped, and the dropped names are kept so the fight screen can say so.
  */
-import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, migrateId } from '../data';
+import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, isConsumable, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
-import { canPlaceBag, canPlaceItem, findSpot, normRot, type Board, type Placed } from './grid';
+import type { StartRule } from '../sim/combat';
+import { canPlaceBag, canPlaceItem, connectBags, findSpot, normRot, type Board, type Placed } from './grid';
 import type { RoundRecord, RunState } from './run';
 import { getPlayerName, safeName } from './playerName';
 import type { MatchLog } from './matchLog';
 import { ghostRoundProblem } from './ghostCheck';
+import { KEEP, gearCap, gearScore, keepFor } from './gearScore';
 import type { DailyTag } from './daily';
 
 export const GHOST_VERSION = 1;
@@ -63,7 +65,7 @@ export interface GhostRun {
   /** Set when the run is shared (Roger, Dec 4): the opponent's board in the last fight, for short links. */
   final?: { enemyBoard: Board };
   /** Sent replays (Roger, Dec 5), by round: the opponent's board in that fight, for short replay links. */
-  replays?: Record<string, { enemyBoard: Board; names?: [string, string] }>;
+  replays?: Record<string, { enemyBoard: Board; names?: [string, string]; startRule?: StartRule }>;
   /** Daily challenge runs (Roger, Dec 12): the day and twist. Never fought as ghosts; read for the day's leaderboard. */
   daily?: DailyTag;
   /** Gauntlet runs (Roger, Dec 2): their own pool, only ever matched against other Gauntlet runs. Absent for normal runs. */
@@ -78,12 +80,14 @@ export interface GhostBackend {
   ownerId?: string | null;
   /** Display names for owner ids (resolved on demand, never stored). */
   names?(ids: string[]): Promise<Record<string, string>>;
+  /** What these players have equipped now, by owner id (Supabase; ghostLooks.ts). */
+  looks?(ids: string[]): Promise<Record<string, Record<string, string>>>;
   /** One stored run by id (Supabase), for runs from earlier sessions that aren't in the loaded pool. */
   fetchOne?(runId: string): Promise<GhostRun | null>;
   /** The day's daily challenge entries, light rows without boards (leaderboard). */
   dailyEntries?(day: string): Promise<DailyEntry[]>;
-  /** Regular runs finished before `before` (ms), newest first, up to `limit`: candidates for a day's daily opponents (dailyFoes.ts). */
-  foeRuns?(before: number, limit: number): Promise<GhostRun[]>;
+  /** Regular runs finished before `before` (ms), newest first, up to `limit`, of `champions` only if given: candidates for a day's daily opponents (dailyFoes.ts). */
+  foeRuns?(before: number, limit: number, champions?: string[]): Promise<GhostRun[]>;
 }
 
 /** One player's daily run as the leaderboard lists it. */
@@ -100,6 +104,8 @@ export interface DailyEntry {
 
 export interface GhostOpponent {
   runId: string;
+  /** Whose run it is: the fight shows what they wear now. */
+  ownerId?: string | null;
   championId: string;
   board: Board;
   name: string;
@@ -134,19 +140,24 @@ export function cleanBoard(raw: unknown): Board | null {
   return { bags, items, ...(ups.length ? { upgrades: ups } : {}) } as Board;
 }
 
-/** Rebuilds a stored board against the current item data. */
-export function restoreBoard(raw: Board): { board: Board; dropped: string[] } {
+/**
+ * Rebuilds a stored board against the current item data. `storedOrder` places the bags strictly in the order they
+ * were stored, which loses some of them (see connectBags): only for dailies that were already played that way.
+ */
+export function restoreBoard(raw: Board, storedOrder = false): { board: Board; dropped: string[] } {
   const board: Board = { bags: [], items: [] };
   const stored = cleanBoard(raw);
   if (!stored) return { board, dropped: [] };
   const dropped: string[] = [];
   let uid = 1;
-  for (const b of stored.bags) {
-    if (!BAG_BY_ID[b.defId]) { dropped.push(b.defId); continue; }
-    const p = { defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) };
+  const known = stored.bags.filter((b) => BAG_BY_ID[b.defId]).map((b) => ({ uid: 0, defId: b.defId, x: b.x | 0, y: b.y | 0, rot: normRot(b.rot) }));
+  dropped.push(...stored.bags.filter((b) => !BAG_BY_ID[b.defId]).map((b) => b.defId));
+  const order = storedOrder ? known : connectBags(known);
+  for (const p of order) {
     if (canPlaceBag(board, p)) board.bags.push({ ...p, uid: uid++ });
-    else dropped.push(b.defId);
+    else dropped.push(p.defId);
   }
+  dropped.push(...known.filter((p) => !order.includes(p)).map((p) => p.defId));
   const moved: string[] = [];
   for (const raw of stored.items) {
     const it = { ...raw, defId: migrateId(raw.defId) };
@@ -166,23 +177,84 @@ export function restoreBoard(raw: Board): { board: Board; dropped: string[] } {
   return { board, dropped: dropped.map((id) => ITEM_BY_ID[id]?.name ?? BAG_BY_ID[id]?.name ?? id) };
 }
 
+/**
+ * The board a ghost fights with: only its first consumable (Potion or Food) stays (Roger, Dec 24). The same board if it
+ * has one or none. The recorded run keeps them all.
+ */
+export function keepOneConsumable(board: Board): Board {
+  const used = (p: Placed) => isConsumable(migrateId(p.defId));
+  const first = board.items.find(used);
+  const items = board.items.filter((p) => p === first || !used(p));
+  return items.length === board.items.length ? board : { ...board, items };
+}
+
 const strip = (p: Placed) => ({ defId: p.defId, x: p.x, y: p.y, rot: p.rot });
-const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...(b.upgrades?.length ? { upgrades: [...b.upgrades] } : {}) }) as Board;
+export const snapshotBoard = (b: Board): Board => ({ bags: b.bags.map(strip), items: b.items.map(strip), ...(b.upgrades?.length ? { upgrades: [...b.upgrades] } : {}) }) as Board;
 
 export const newRunId = (seed: number) => `${Date.now().toString(36)}-${(seed >>> 0).toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 const NAME_FALLBACK = 'A player';
+/** Rounds in which a board with a purple (Epic) or better item is too lucky to be an opponent (Roger, Dec 22). */
+export const LUCKY_START_UNTIL = 2;
+/**
+ * True when a run's board at `round` is a rare lucky start: a purple or better on round 1 or 2. Those boards are
+ * still recorded (sharing, replays) but never fought; the run's other rounds stay in the pool.
+ */
+export function isLuckyStart(r: GhostRun, round: number): boolean {
+  if (round > LUCKY_START_UNTIL) return false;
+  return !!r.rounds[String(round)]?.board?.items?.some((i) => {
+    const rarity = ITEM_BY_ID[migrateId(i.defId)]?.rarity;
+    return rarity === 'Epic' || rarity === 'Legendary';
+  });
+}
+
+const gearScores = new WeakMap<GhostRound, number>();
+/**
+ * True when a run's board at `round` is above the gear score cap that lets `keep` of the round's boards through (gearScore.ts; Roger, Dec 24: players were
+ * frustrated by opponents with insane builds). Like lucky starts, it is still recorded but never fought.
+ */
+export const isTooStrong = (r: GhostRun, round: number, keep = KEEP): boolean => recordedGear(r, round) > gearCap(round, keep);
+
+/** Gear score of a run's board at `round` as it would be fought, with one consumable (-Infinity without a board). The shop redraws on every move, so each board is scored once. */
+export function recordedGear(r: GhostRun, round: number): number {
+  const g = r.rounds[String(round)];
+  if (!g?.board?.items) return -Infinity;
+  let score = gearScores.get(g);
+  if (score === undefined) gearScores.set(g, score = gearScore(r.championId, round, keepOneConsumable(g.board)));
+  return score;
+}
+
+/** A player on this long a win streak, with at most this many losses in the run, can meet boards over the cap (Roger, Dec 24). */
+export const HOT_STREAK = 3;
+export const HOT_MAX_LOSSES = 1;
+export const isOnFire = (run: RunState): boolean =>
+  run.history.length >= HOT_STREAK && run.history.slice(-HOT_STREAK).every((h) => h.won) && run.history.filter((h) => !h.won).length <= HOT_MAX_LOSSES;
+
+/**
+ * Share of the round's recorded boards this player can meet. New players (little mastery XP when the run started) get
+ * the weaker ones, more of them as they gain XP (Roger, Dec 24). A hot streak lifts the limit one step: a new
+ * player to the normal cap, everyone else to no cap.
+ */
+export function boardShare(run: RunState): number {
+  const base = run.startXp === undefined ? KEEP : keepFor(run.startXp);
+  if (!isOnFire(run)) return base;
+  return base < KEEP ? KEEP : 1;
+}
+
 /** Opponent slots per round: the closest ghosts, topped up with bots. */
 export const POOL_SIZE = 6;
 
 export class GhostPool {
   private runs = new Map<string, GhostRun>();
   private names = new Map<string, string>();
+  private looks = new Map<string, Record<string, string>>();
   /** Name saved with runs recorded from now on (the menu's name; tests swap it). */
   playerName: () => string = getPlayerName;
   private backend: GhostBackend = memoryBackend();
   private saving = new Map<string, Promise<void>>();
   private dirty = new Set<string>();
+  /** Runs recorded this session that the server hasn't checked yet. Not fought where it checks runs: it knows only checked ones. */
+  private unchecked = new Set<string>();
   /** Runs first recorded this session that may already be stored (continued after a reload): merged before the first save. */
   private unmerged = new Set<string>();
   loaded = false;
@@ -223,6 +295,7 @@ export class GhostPool {
       const list = await this.backend.load();
       let rejected = 0;
       for (const r of list) if (isGhostRun(r) && isCurrentBuild(r.build) && !r.daily) {
+        this.unchecked.delete(r.runId);
         const mine = this.runs.get(r.runId);
         // Keep our own newer in-memory copy.
         if (mine && mine.updatedAt > r.updatedAt) continue;
@@ -233,15 +306,16 @@ export class GhostPool {
       }
       if (rejected) console.info(`[ghosts] skipped ${rejected} impossible ghost round(s)`);
       this.loaded = true;
-      await this.resolveNames();
+      await this.resolveNames(this.all().map((r) => r.ownerId));
     } catch (e) {
       console.warn('[ghosts] load failed', e);
     }
   }
 
-  private async resolveNames() {
+  /** Looks up these players' current names (asked again each time: a player can change theirs). */
+  private async resolveNames(owners: (string | null | undefined)[]) {
     if (!this.backend.names) return;
-    const ids = [...new Set(this.all().map((r) => r.ownerId).filter((x): x is string => !!x && !this.names.has(x)))];
+    const ids = [...new Set(owners.filter((x): x is string => !!x))];
     if (!ids.length) return;
     try {
       const got = await this.backend.names(ids);
@@ -249,10 +323,33 @@ export class GhostPool {
     } catch { /* names are cosmetic */ }
   }
 
-  /** The ghost's chosen name (offensive names are hidden), else the player's profile name (prototype), else "A player". */
+  /**
+   * Asks what these players wear now. The shop does this for the round's possible opponents, so their current looks
+   * are here by the time a fight starts; until then (or offline) wornBy() has the last ones known.
+   */
+  async refreshLooks(owners: (string | null | undefined)[]): Promise<void> {
+    const ids = [...new Set(owners.filter((x): x is string => !!x))];
+    if (!this.backend.looks || !ids.length) return;
+    try {
+      const got = await this.backend.looks(ids);
+      for (const id of ids) if (got[id]) this.looks.set(id, got[id]);
+    } catch { /* looks are cosmetic: the ghost shows its plain champion */ }
+  }
+
+  /** What a player has equipped, as last asked (ghostLooks.ts reads it), or undefined if unknown. */
+  wornBy(ownerId: string | null | undefined): Record<string, string> | undefined {
+    return ownerId ? this.looks.get(ownerId) : undefined;
+  }
+
+  /**
+   * The player's name, else "A player" (offensive names are hidden). On Supabase the account's current name wins over
+   * the one stored with the run, so a renamed player's old runs follow (Roger, Dec 22). In the prototype the stored
+   * name wins over the claude.ai profile name.
+   */
   nameOf(r: GhostRun): string {
     if (r.source === 'seed') return 'Seeded run';
-    return safeName(r.playerName) || safeName(r.ownerId && this.names.get(r.ownerId)) || NAME_FALLBACK;
+    const stored = safeName(r.playerName), current = safeName(r.ownerId && this.names.get(r.ownerId));
+    return (this.backend.kind === 'supabase' ? current || stored : stored || current) || NAME_FALLBACK;
   }
 
   /** A recorded run by id (this session's own runs and loaded ghosts). */
@@ -294,7 +391,7 @@ export class GhostPool {
    * link can replay it. Resolves true once saved to Supabase; false otherwise (the caller then makes
    * a link that carries everything). Runs from earlier visits are fetched first.
    */
-  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string]): Promise<boolean> {
+  async storeReplay(runId: string, round: number, enemyBoard: Board, names?: [string, string], startRule?: StartRule): Promise<boolean> {
     if (this.backend.kind !== 'supabase') return false;
     let g = this.runs.get(runId);
     try {
@@ -306,7 +403,7 @@ export class GhostPool {
       if (!g || !g.rounds[String(round)]) return false;
       // Only this player's own runs can be written (the database checks the owner too).
       if (g.ownerId && this.backend.ownerId && g.ownerId !== this.backend.ownerId) return false;
-      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}) };
+      (g.replays ??= {})[String(round)] = { enemyBoard: snapshotBoard(enemyBoard), ...(names ? { names } : {}), ...(startRule ? { startRule } : {}) };
       await this.saving.get(runId);
       await this.backend.save(structuredClone(g));
       return true;
@@ -326,16 +423,23 @@ export class GhostPool {
     const seen = new Set(list.map((e) => e.runId));
     for (const r of this.runs.values()) if (r.daily?.day === day && !seen.has(r.runId)) list.push(entryOf(r));
     // Our own run: the in-memory copy is newest.
-    return list.map((e) => (this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)!) : e));
+    list = list.map((e) => (this.runs.get(e.runId)?.daily ? entryOf(this.runs.get(e.runId)!) : e));
+    if (this.backend.kind !== 'supabase') return list;
+    await this.resolveNames(list.map((e) => e.ownerId));
+    return list.map((e) => ({ ...e, name: safeName(e.ownerId && this.names.get(e.ownerId)) || e.name }));
   }
 
   /**
    * Candidate runs for a day's daily opponents (dailyFoes.ts), or null if they can't be read right now.
    * Backends that can't query by time (the artifact's shared db) offer the loaded pool instead.
    */
-  async dailyFoeRuns(before: number, limit: number): Promise<GhostRun[] | null> {
+  async dailyFoeRuns(before: number, limit: number, champions?: string[]): Promise<GhostRun[] | null> {
     try {
-      if (this.backend.foeRuns) return await this.backend.foeRuns(before, limit);
+      if (this.backend.foeRuns) {
+        const runs = await this.backend.foeRuns(before, limit, champions);
+        await this.resolveNames(runs.map((r) => r.ownerId));
+        return runs;
+      }
       if (this.backend.kind === 'memory' && !this.loaded) return null;
       return this.backend.kind === 'local' ? await this.backend.load() : this.all();
     } catch (e) {
@@ -395,6 +499,7 @@ export class GhostPool {
     const name = safeName(this.playerName());
     if (name) g.playerName = name; else delete g.playerName;
     if (over) { g.done = true; g.finalWins = run.wins; }
+    this.unchecked.add(g.runId);
     void this.flush(g.runId);
   }
 
@@ -439,7 +544,8 @@ export class GhostPool {
    * This round's opponent pool: up to POOL_SIZE ghosts at this round with the closest record (never
    * the current run, never the previous round's ghost), plus which of the POOL_SIZE slots the fight
    * will use. Slots past the ghosts are bots. Ghosts of unreleased champions only count on devices
-   * that unlocked that champion (Roger, Dec 4). Seeded by the run, so the shop can show the same pool
+   * that unlocked that champion (Roger, Dec 4), and lucky starts (isLuckyStart) and boards over the gear
+   * score cap (isTooStrong; how high it is depends on the player, boardShare) are left out. Seeded by the run, so the shop can show the same pool
    * the fight draws from (as long as no new ghosts arrive in between).
    */
   matchup(run: RunState, opts: { salt?: number; avoid?: string[] } = {}): { ghosts: GhostRun[]; slot: number } {
@@ -452,10 +558,11 @@ export class GhostPool {
       return Math.abs(s.wins - run.wins) + 0.5 * Math.abs(s.lives - run.lives);
     };
     const lastGhost = run.history[run.history.length - 1]?.ghost;
+    const keep = boardShare(run);
     const pool = this.all()
       // Gauntlet runs only meet Gauntlet runs, normal runs only normal ones.
       .filter((r) => (r.mode ?? null) === (run.mode ?? null))
-      .filter((r) => !r.daily && !own(r) && r.runId !== lastGhost && !opts.avoid?.includes(r.runId) && r.rounds[key] && CHAMPIONS[r.championId] && canFace(r.championId))
+      .filter((r) => !r.daily && !own(r) && !(this.kind === 'supabase' && this.unchecked.has(r.runId)) && r.runId !== lastGhost && !opts.avoid?.includes(r.runId) && r.rounds[key] && !isLuckyStart(r, run.round) && (keep >= 1 || !isTooStrong(r, run.round, keep)) && CHAMPIONS[r.championId] && canFace(r.championId))
       .map((r) => ({ r, d: recDiff(r), tie: rng.next() }))
       .sort((x, y) => x.d - y.d || x.tie - y.tie)
       .slice(0, POOL_SIZE)
@@ -465,21 +572,7 @@ export class GhostPool {
 
   /** The opponent a pool ghost plays at the run's round, or null if its board is empty after repair. */
   opponent(run: RunState, chosen: GhostRun): GhostOpponent | null {
-    const snap = chosen.rounds[String(run.round)];
-    let restored: ReturnType<typeof restoreBoard>;
-    try {
-      restored = restoreBoard(snap.board);
-    } catch (e) {
-      // Never let one bad ghost break the shop or the fight: that slot becomes a bot.
-      console.warn('[ghosts] unusable ghost', chosen.runId, e);
-      return null;
-    }
-    const { board, dropped } = restored;
-    if (!board.bags.length) return null;
-    return {
-      runId: chosen.runId, championId: chosen.championId, board, dropped,
-      name: this.nameOf(chosen), wins: snap.wins, lives: snap.lives,
-    };
+    return ghostAt(chosen, run.round, this.nameOf(chosen));
   }
 
   /**
@@ -491,6 +584,24 @@ export class GhostPool {
     if (slot >= pool.length) return null; // a bot slot
     return this.opponent(run, pool[slot]);
   }
+}
+
+/** A recorded run as the opponent it is at `round`, or null if its board there is missing or empty after repair. */
+export function ghostAt(chosen: GhostRun, round: number, name: string): GhostOpponent | null {
+  const snap = chosen.rounds[String(round)];
+  if (!snap) return null;
+  let restored: ReturnType<typeof restoreBoard>;
+  try {
+    restored = restoreBoard(snap.board);
+  } catch (e) {
+    // Never let one bad ghost break the shop or the fight: that slot becomes a bot.
+    console.warn('[ghosts] unusable ghost', chosen.runId, e);
+    return null;
+  }
+  const { dropped } = restored;
+  const board = keepOneConsumable(restored.board);
+  if (!board.bags.length) return null;
+  return { runId: chosen.runId, ownerId: chosen.ownerId, championId: chosen.championId, board, dropped, name, wins: snap.wins, lives: snap.lives };
 }
 
 /** Adds the rounds of `history` (with boards) that `g` doesn't have, with the record going into each fight. */

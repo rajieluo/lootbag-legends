@@ -108,7 +108,7 @@ export function fireball(g: G, x: number, y: number, ang: number, t: number, n: 
   }
 }
 
-/** Hektor's Field Shot: a spinning cyan core in two orbiting arcs, dragging a crackle of lightning. */
+/** Hektor's Snare Shot: a spinning cyan core in two orbiting arcs, dragging a crackle of lightning. */
 export function fieldShot(g: G, x: number, y: number, ang: number, t: number) {
   const at = frame(x, y, ang);
   g.fillStyle(0x22d3ee, 0.2 + 0.1 * Math.sin(t * 25)).fillCircle(x, y, 24);
@@ -616,4 +616,40 @@ export function dealClosed(scene: Phaser.Scene, pos: () => P, R: number) {
       coin(g, x + Math.cos(ai) * d, y + Math.sin(ai) * d - 40 * Math.sin(Math.PI * k), 10, Math.abs(Math.cos(k * 10 + i)) * 0.8 + 0.2, a);
     }
   }, 'Linear');
+}
+
+// ---------- Tilly and Bolt ----------
+
+/** A brass cog: `teeth` square teeth round a disc with a hole, turned by `turn`. Used for Tilly's gears and Bolt's parts. */
+export function gear(g: G, x: number, y: number, r: number, turn: number, fill: number, dark: number, teeth = 8) {
+  const pts: P[] = [];
+  for (let k = 0; k < teeth * 4; k++) {
+    const a = turn + (k * TAU) / (teeth * 4);
+    const out = k % 4 === 1 || k % 4 === 2;
+    pts.push({ x: x + Math.cos(a) * r * (out ? 1.3 : 1), y: y + Math.sin(a) * r * (out ? 1.3 : 1) });
+  }
+  g.fillStyle(fill, 1).fillPoints(poly(pts), true);
+  g.lineStyle(1.5, dark, 1).strokePoints(poly(pts), true, true);
+  g.fillStyle(dark, 1).fillCircle(x, y, r * 0.35);
+}
+
+/** Rattle: Bolt shakes, and jagged brass rings snap out to the burst's edge, with springs and screws flung outward. */
+export function rattleBurst(scene: Phaser.Scene, x: number, y: number, R: number) {
+  const turn = Math.random() * TAU;
+  play(scene, 9, 450, (k, g) => {
+    const a = 1 - k;
+    for (const [rr, w, col] of [[R * k, 5, 0xfcd34d], [R * k * 0.72, 3, 0xd4a64a]] as const) {
+      const pts: P[] = [];
+      for (let i = 0; i < 28; i++) {
+        const ai = turn + (i * TAU) / 28, j = i % 2 ? 0.9 : 1;
+        pts.push({ x: x + Math.cos(ai) * rr * j, y: y + Math.sin(ai) * rr * j });
+      }
+      g.lineStyle(w, col, a).strokePoints(poly(pts), true, true);
+    }
+    g.fillStyle(0xfcd34d, 0.12 * a).fillCircle(x, y, R * k);
+    for (let i = 0; i < 6; i++) {
+      const ai = turn + (i * TAU) / 6, d = R * (0.2 + 0.75 * k);
+      gear(g, x + Math.cos(ai) * d, y + Math.sin(ai) * d, 5, k * 9 + i, 0xd4a64a, 0x7c5a1e, 6);
+    }
+  });
 }

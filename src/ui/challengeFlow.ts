@@ -7,7 +7,8 @@ import type Phaser from 'phaser';
 import { CHAMPION_LIST, CHAMPIONS } from '../data';
 import { accounts } from '../game/accounts';
 import { newChallenge } from '../game/challenge';
-import { newRun, saveRun, type RunState } from '../game/run';
+import { takeTicket, sendRun } from '../game/serverWallet';
+import { loadChallengeRun, newRun, saveRun, type RunState } from '../game/run';
 import { session } from '../game/session';
 import { getPlayerName } from '../game/playerName';
 import { FONT } from './theme';
@@ -46,7 +47,8 @@ export async function startChallenge(scene: Phaser.Scene, ownerId: string): Prom
     profile = await (await accounts())?.profile(ownerId) ?? null;
   } catch (e) { console.warn('[challenge]', e); }
   if (!back.isConnected) return;
-  if (!profile || !profile.ghosts.length) {
+  const challenge = profile && newChallenge(profile.owner.id, profile.owner.username, profile.ghosts.map((g) => ({ ...g.run, savedName: g.name })));
+  if (!profile || !challenge?.runs.length) {
     box.replaceChildren(el('div', 'font-size:20px;font-weight:bold;', '🎯 Challenge'),
       el('div', 'color:#a59fc0;line-height:1.4;', profile ? `${profile.owner.username} has no saved runs right now.` : "Couldn't find this challenge. The player may have removed it, or you're offline."),
       closeBtn);
@@ -54,14 +56,13 @@ export async function startChallenge(scene: Phaser.Scene, ownerId: string): Prom
     return;
   }
   const { owner, ghosts } = profile;
-  const challenge = newChallenge(owner.id, owner.username, ghosts.map((g) => ({ ...g.run, savedName: g.name })));
   let picked = (() => { try { return localStorage.getItem(PICK_KEY) ?? CHAMPION_LIST[0].id; } catch { return CHAMPION_LIST[0].id; } })();
   if (!CHAMPIONS[picked]) picked = CHAMPION_LIST[0].id;
 
   box.replaceChildren();
   box.append(el('div', 'font-size:22px;font-weight:bold;', `🎯 Beat ${owner.username}'s profile`));
   box.append(el('div', 'color:#c9c2e6;line-height:1.4;font-size:16px;',
-    `Play a full run. Every round you fight one of ${owner.username}'s ${ghosts.length} saved ${ghosts.length === 1 ? 'run' : 'runs'} at that round. `
+    `Play a full run. Every round you fight one of ${owner.username}'s ${challenge.runs.length} saved ${challenge.runs.length === 1 ? 'run' : 'runs'} at that round. `
     + `Finish with more than ${challenge.target} wins (their average) to beat the profile.`));
   const list = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:14px;color:#a59fc0;');
   for (const g of ghosts) list.append(el('div', '', `👻 ${g.name} · ${CHAMPIONS[g.championId]?.name.split(' ')[0] ?? g.championId} · 🏆 ${g.wins}`));
@@ -86,7 +87,8 @@ export async function startChallenge(scene: Phaser.Scene, ownerId: string): Prom
   play.onclick = () => {
     close();
     try { localStorage.setItem(PICK_KEY, picked); } catch { /* ignore */ }
-    const run = newRun(undefined, picked);
+    sendRun(loadChallengeRun()); // dropped: its fights still count toward missions
+    const run = newRun(undefined, picked, { ticket: takeTicket() });
     run.challenge = challenge;
     saveRun(run); // replaces an unfinished challenge run, never the normal one
     session.run = run;

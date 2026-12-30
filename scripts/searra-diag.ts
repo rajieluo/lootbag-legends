@@ -13,7 +13,7 @@ for (const foe of foes) for (let i = 0; i < N; i++) {
     if (x.kind === 'hit' && x.side === 0) { const k = x.skill ?? 'auto'; dmg[k] = (dmg[k] ?? 0) + x.amount - x.blocked; if (k === 'Dragonborn') pins++; }
     if (x.kind === 'ult' && x.side === 0) ults++;
   }
-  heal += r.totals[0].healed.items + r.totals[0].healed.regen + r.totals[0].healed.lifesteal;
+  heal += r.totals[0].healed.abilities + r.totals[0].healed.regen + r.totals[0].healed.lifesteal;
 }
 const tot = Object.values(dmg).reduce((a, b) => a + b, 0);
 console.log(Object.entries(dmg).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round((100 * v) / tot)}%`).join(' | '));

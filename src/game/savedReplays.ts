@@ -44,10 +44,10 @@ export const isSaved = (id: string) => loadSavedReplays().some((r) => r.id === i
 /** Keeps a fight (once per id); the oldest drops off past MAX_SAVED. Returns false if storage is unavailable. */
 export function saveReplay(rec: RoundRecord, runId: string | undefined, playerName = ''): boolean {
   const id = replayId(runId, rec);
-  const { round, won, enemy, ghost, champions, duration, board, enemyBoard, seed } = rec;
+  const { round, won, enemy, ghost, champions, duration, board, enemyBoard, seed, startRule } = rec;
   const entry: SavedReplay = {
     id, savedAt: Date.now(), ...(runId ? { runId } : {}), ...(playerName ? { playerName } : {}),
-    rec: { round, won, enemy, ...(ghost ? { ghost } : {}), champions, ...(duration !== undefined ? { duration } : {}), board, enemyBoard, ...(seed !== undefined ? { seed } : {}) },
+    rec: { round, won, enemy, ...(ghost ? { ghost } : {}), champions, ...(duration !== undefined ? { duration } : {}), board, enemyBoard, ...(seed !== undefined ? { seed } : {}), ...(startRule ? { startRule } : {}) },
   };
   return write([entry, ...loadSavedReplays().filter((r) => r.id !== id)].slice(0, MAX_SAVED));
 }

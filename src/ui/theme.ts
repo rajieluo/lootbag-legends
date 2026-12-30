@@ -21,6 +21,7 @@ export const C = {
   hp: 0xe5484d,
   armor: 0x94a3b8,
   shield: 0x60a5fa,
+  shieldBar: 0xe0f2fe, // on the HP bar: paler than the blue mana bar right under it
   button: 0x2c2556,
   buttonHi: 0x3d3478,
   accent: 0xe8c170,

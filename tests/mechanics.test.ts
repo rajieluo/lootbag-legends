@@ -18,7 +18,7 @@ describe('new mechanics', () => {
       const w = r.winner;
       const T = r.totals[w];
       const last = r.snapshots[r.snapshots.length - 1];
-      const healed = T!.healed.regen + T!.healed.lifesteal + T!.healed.items + T!.healed.revive;
+      const healed = T!.healed.regen + T!.healed.lifesteal + T!.healed.abilities + T!.healed.items + T!.healed.revive;
       const lost = T!.taken.enemy + T!.taken.fatigue - T!.absorbed - healed;
       expect(Math.abs(last.maxHp[w] - last.hp[w] - lost)).toBeLessThanOrEqual(1);
       if (w === 0) expect(T!.healed.regen).toBeGreaterThan(0);
@@ -54,6 +54,23 @@ describe('new mechanics', () => {
     const gale2: Placed = { uid: 3, defId: 'ga_sword', x: 2, y: 0, rot: 0 };
     const r = simulate(f([angel]), f([gale, gale2]), 4);
     expect(r.events.filter((e) => e.kind === 'revive' && e.side === 0)).toHaveLength(1);
+  });
+
+  it("Angel's Bargain revives at 30% HP, but never above 75 (Roger, Dec 23)", () => {
+    const angel: Placed = { uid: 1, defId: 'angels_bargain', x: 0, y: 0, rot: 0 };
+    const edge: Placed = { uid: 2, defId: 'boundless_edge', x: 0, y: 0, rot: 0 };
+    const revive = (round: number) => {
+      const r = simulate({ ...f([angel]), round }, { ...f([edge]), round }, 4);
+      const e = r.events.find((x) => x.kind === 'revive' && x.side === 0);
+      if (!e || e.kind !== 'revive') throw new Error('no revive');
+      return { hp: e.amount, share: r.snapshots[0].maxHp[0] * 0.3 };
+    };
+    const early = revive(1);
+    expect(early.share).toBeLessThan(75);
+    expect(early.hp).toBe(Math.round(early.share));
+    const late = revive(25);
+    expect(late.share).toBeGreaterThan(75);
+    expect(late.hp).toBe(75);
   });
 
   it('Stillstone Hourglass makes you invulnerable but you keep fighting', () => {

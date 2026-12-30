@@ -21,13 +21,27 @@ export function arenaFor(seed: number | undefined): ArenaId | null {
   }
   const mine = equipped('floor')?.arena;
   if (isArenaId(mine)) return mine;
-  const POOL = [...FREE, ...pooledFloors().map((d) => d.arena).filter(isArenaId)];
+  return pick([...FREE, ...pooledFloors().map((d) => d.arena).filter(isArenaId)], seed);
+}
+
+function pick<T>(POOL: T[], seed: number | undefined): T {
   if (seed === undefined) return POOL[Math.floor(Math.random() * POOL.length)];
   // Mix the bits first: fight seeds of neighbouring rounds can be close together.
   let h = (seed ^ 0x9e3779b9) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return POOL[((h ^ (h >>> 16)) >>> 0) % POOL.length];
+}
+
+/**
+ * The arena a 3D fight is staged in: the equipped floor's arena id, else one from the same rotation as the 2D floor
+ * (the plain floor's turn goes to the seed's standard arena). Arenas that only exist in 3D (a season's) count too;
+ * a floor with no 3D arena yet leaves the choice to the seed (arena3d/looks.ts).
+ */
+export function arena3dFor(seed: number | undefined): string | null {
+  const mine = equipped('floor')?.arena;
+  if (mine) return mine;
+  return pick<string | null | undefined>([...FREE, ...pooledFloors().map((d) => d.arena)], seed) ?? null;
 }
 
 /** Rasterises the floors (src/art/arenaArt.ts) into one texture each in the background; fights use the plain floor until then. */

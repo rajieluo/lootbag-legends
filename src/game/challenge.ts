@@ -8,7 +8,9 @@
  * toward lifetime stats (like the tutorial), but they are kept in Past runs.
  */
 import type { GhostRun } from './ghosts';
-import { restoreBoard } from './ghosts';
+import { cleanBoard, isGhostRun, keepOneConsumable, restoreBoard } from './ghosts';
+import { CHAMPIONS } from '../data';
+import { WINS_TO_WIN } from './run';
 import { safeName } from './playerName';
 import { Rng, hashSeed } from '../sim/rng';
 import type { Board } from './grid';
@@ -25,15 +27,37 @@ export interface ChallengeState {
   posted?: boolean;
 }
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * A profile's saved runs in the shape the game expects. They are other players' uploads, and one malformed run used
+ * to crash the challenge (Roger, Dec 26 security review): rounds without a usable board, and runs with none, are left out.
+ */
+export function cleanChallengeRuns(runs: ChallengeState['runs']): ChallengeState['runs'] {
+  const out: ChallengeState['runs'] = [];
+  for (const r of Array.isArray(runs) ? runs : []) {
+    // Daily runs (twist bonuses) are never opponents outside the daily (Roger, Dec 13).
+    if (!isGhostRun(r) || r.daily || !Object.prototype.hasOwnProperty.call(CHAMPIONS, r.championId)) continue;
+    const rounds: GhostRun['rounds'] = {};
+    for (const [key, g] of Object.entries(r.rounds)) {
+      const board = /^[1-9]\d?$/.test(key) && g && typeof g === 'object' && isNum(g.wins) && isNum(g.lives) ? cleanBoard(g.board) : null;
+      if (board?.bags.length) rounds[key] = { ...g, board };
+    }
+    if (!Object.keys(rounds).length) continue;
+    out.push({ ...r, rounds, finalWins: isNum(r.finalWins) ? Math.max(0, Math.min(WINS_TO_WIN, r.finalWins)) : 0 });
+  }
+  return out;
+}
+
 export function newChallenge(ownerId: string, ownerName: string, runs: (GhostRun & { savedName?: string })[]): ChallengeState {
-  // Daily runs (twist bonuses) are never opponents outside the daily (Roger, Dec 13).
-  runs = runs.filter((r) => !r.daily);
+  runs = cleanChallengeRuns(runs);
   const target = runs.length ? runs.reduce((s, r) => s + (r.finalWins ?? 0), 0) / runs.length : 0;
   return { ownerId, ownerName: safeName(ownerName) || 'A player', runs, target: Math.round(target * 10) / 10 };
 }
 
 export interface ChallengeOpponent {
   runId: string;
+  ownerId: string;
   championId: string;
   board: Board;
   dropped: string[];
@@ -63,9 +87,10 @@ export function challengeOpponent(c: ChallengeState, seed: number, round: number
   }
   const snap = chosen?.rounds[snapKey];
   if (!chosen || !snap) return null;
-  const { board, dropped } = restoreBoard(snap.board);
+  const { board: whole, dropped } = restoreBoard(snap.board);
+  const board = keepOneConsumable(whole);
   if (!board.bags.length) return null;
-  return { runId: chosen.runId, championId: chosen.championId, board, dropped, name: c.ownerName, wins: snap.wins, lives: snap.lives };
+  return { runId: chosen.runId, ownerId: c.ownerId, championId: chosen.championId, board, dropped, name: c.ownerName, wins: snap.wins, lives: snap.lives };
 }
 
 /** True when a finished run beat the profile. */

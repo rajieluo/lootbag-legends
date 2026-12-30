@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { CosmeticDef } from '../data/cosmetics';
+import type { Emblem, MasteryFrame } from '../data/masteryCosmetics';
 import { paintedTexture, rgba } from './paint';
 
 /**
@@ -10,6 +11,86 @@ import { paintedTexture, rgba } from './paint';
 /** Frame textures are this many px square; the portrait hole in the middle is FRAME_HOLE px across. */
 const FRAME_PX = 256;
 const FRAME_HOLE = 196;
+
+/**
+ * A champion's mastery emblem, `r` px to its edge, drawn round (0, 0) with its top pointing away from the portrait.
+ * Filled in the champion's colour and edged in the frame's metal.
+ */
+function paintEmblem(ctx: CanvasRenderingContext2D, emblem: Emblem, r: number, color: number, metal: number) {
+  const ink = '#1a1430', light = rgba(lighten(color)), body = rgba(color), rim = rgba(metal);
+  ctx.save();
+  ctx.scale(r / 10, r / 10); // the shapes below are drawn for a radius of 10
+  ctx.lineJoin = ctx.lineCap = 'round';
+  /** Fills a shape with a dark outer edge and a metal rim, so it reads on any background. */
+  const shape = (path: () => void, fill = body, edge = rim) => {
+    ctx.beginPath(); path();
+    ctx.strokeStyle = ink; ctx.lineWidth = 4.4; ctx.stroke();
+    ctx.strokeStyle = edge; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.fillStyle = fill; ctx.fill();
+  };
+  const poly = (...p: number[]) => () => { for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); };
+  const dot = (x: number, y: number, q: number, fill: string) => { ctx.beginPath(); ctx.arc(x, y, q, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill(); };
+  const line = (w: number, col: string, ...p: number[]) => { ctx.beginPath(); for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
+  switch (emblem) {
+    case 'shield':
+      shape(() => { ctx.moveTo(-8, -8); ctx.quadraticCurveTo(0, -5, 8, -8); ctx.quadraticCurveTo(9, 4, 0, 10); ctx.quadraticCurveTo(-9, 4, -8, -8); });
+      line(2, light, 0, -5, 0, 6); line(2, light, -5, -1, 5, -1);
+      break;
+    case 'star':
+      shape(poly(...Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, d = i % 2 ? 3.6 : 10.5; return [Math.cos(a) * d, Math.sin(a) * d]; }).flat()));
+      dot(0, 0, 2.2, '#ffffff');
+      break;
+    case 'rock':
+      shape(poly(-9, 3, -6, -6, 1, -9, 8, -4, 9, 4, 3, 8, -5, 8));
+      ctx.fillStyle = light; ctx.beginPath(); poly(-6, -5, 1, -8, 3, -2, -3, 1)(); ctx.fill();
+      break;
+    case 'arrow':
+      line(5, ink, 0, 10, 0, 0); line(2.4, rim, 0, 10, 0, 0);
+      shape(poly(0, -11, 8, 4, 0, 0.5, -8, 4));
+      line(1.6, light, 0, -8, 0, -1);
+      break;
+    case 'fangs':
+      for (const s of [-1, 1]) shape(() => { ctx.moveTo(s * 9, 7); ctx.quadraticCurveTo(s * 11, -3, s * 3, -10); ctx.quadraticCurveTo(s * 4.5, -1, s * 1.5, 7); ctx.closePath(); });
+      break;
+    case 'bomb':
+      line(4.6, ink, 2, -5, 5, -9); line(2.2, rim, 2, -5, 5, -9);
+      shape(() => ctx.arc(-1, 2.5, 7, 0, Math.PI * 2));
+      dot(-3.5, 0, 2, light); dot(6, -9.5, 2.8, '#ffb347'); dot(6, -9.5, 1.3, '#fff3c4');
+      break;
+    case 'sword':
+      shape(poly(0, -13, 3.2, -8, 3.2, 3, -3.2, 3, -3.2, -8), light);
+      shape(poly(-7.5, 3, 7.5, 3, 7.5, 5, -7.5, 5));
+      shape(poly(-1.2, 5, 1.2, 5, 1.2, 10, -1.2, 10));
+      break;
+    case 'reticle':
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = ink; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 5.4; ctx.stroke(); ctx.strokeStyle = body; ctx.lineWidth = 2.8; ctx.stroke();
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; line(2.4, rim, Math.cos(a) * 4.5, Math.sin(a) * 4.5, Math.cos(a) * 10.5, Math.sin(a) * 10.5); }
+      dot(0, 0, 2.2, light);
+      break;
+    case 'flame':
+      shape(() => { ctx.moveTo(1, -12); ctx.quadraticCurveTo(9, -3, 7.5, 4); ctx.quadraticCurveTo(5, 10, 0, 10); ctx.quadraticCurveTo(-7, 10, -7.5, 3); ctx.quadraticCurveTo(-7, -2, -3.5, -5); ctx.quadraticCurveTo(-2, -2, -1, -2); ctx.quadraticCurveTo(2, -6, 1, -12); });
+      ctx.beginPath(); ctx.moveTo(1, -3); ctx.quadraticCurveTo(5, 4, 0, 8); ctx.quadraticCurveTo(-5, 5, 1, -3); ctx.fillStyle = '#fff3c4'; ctx.fill();
+      break;
+    case 'coin':
+      shape(() => ctx.arc(0, 0, 8.5, 0, Math.PI * 2));
+      ctx.beginPath(); ctx.moveTo(3.4, -3.4); ctx.bezierCurveTo(-1, -6.5, -6, -1.6, 0, 0); ctx.bezierCurveTo(6, 1.6, 1, 6.5, -3.4, 3.4);
+      ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+      line(1.8, ink, 0, -6.4, 0, 6.4);
+      break;
+    case 'leaf':
+      line(4.6, ink, 0, 10, 0, 1); line(2.2, rim, 0, 10, 0, 1);
+      for (const s of [-1, 1]) {
+        shape(() => { ctx.moveTo(0, 3); ctx.quadraticCurveTo(s * 1, -8, s * 10, -9); ctx.quadraticCurveTo(s * 11, 2, 0, 3); });
+        line(1.3, light, s * 2, 0.5, s * 7, -6);
+      }
+      break;
+    default:
+      shape(poly(0, -10, 7.5, 0, 0, 10, -7.5, 0));
+      ctx.fillStyle = light; ctx.beginPath(); poly(0, -8, 0, 0, -5.5, 0)(); ctx.fill();
+  }
+  ctx.restore();
+}
 
 function framePaint(def: CosmeticDef) {
   const c1 = def.color ?? 0xe8c170, c2 = def.color2 ?? 0x8a6420;
@@ -29,6 +110,44 @@ function framePaint(def: CosmeticDef) {
       return g;
     };
     switch (def.style) {
+      case 'mastery': {
+        // A champion's own frame: a metal band inlaid with its colour, with one emblem on bronze, four on silver and
+        // eight on a wider, glowing gold.
+        const { emblem, tier } = def as MasteryFrame;
+        const gold = tier === 'gold', w = gold ? 15 : tier === 'silver' ? 13 : 11, dark = shade(c2, 0.45);
+        if (tier !== 'bronze') {
+          const shine = ctx.createRadialGradient(m, m, inner, m, m, m);
+          shine.addColorStop(0, rgba(c1, gold ? 0.75 : 0.4));
+          shine.addColorStop(1, rgba(c1, 0));
+          band(inner, m, shine);
+        }
+        band(inner - 2, inner + w + 1.5, rgba(0x1a1430));
+        const metal = ctx.createLinearGradient(0, 0, FRAME_PX, FRAME_PX);
+        for (const [at, col] of [[0.1, lighten(c2)], [0.32, c2], [0.5, dark], [0.68, c2], [0.9, lighten(c2)]] as const) metal.addColorStop(at, rgba(col));
+        band(inner - 1, inner + w, metal);
+        band(inner + w * 0.4, inner + w * 0.62, rgba(c1));
+        const at = (a: number, r: number, paint: () => void) => {
+          ctx.save();
+          ctx.translate(m + Math.cos(a) * r, m + Math.sin(a) * r);
+          ctx.rotate(a + Math.PI / 2);
+          paint();
+          ctx.restore();
+        };
+        // Rivets between the emblems.
+        const n = gold ? 8 : tier === 'silver' ? 4 : 1, rivets = gold ? 8 : 12;
+        for (let i = 0; i < rivets; i++) {
+          at(((i + 0.5) / rivets) * Math.PI * 2 - Math.PI / 2, inner + w / 2, () => {
+            ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+            ctx.fillStyle = rgba(lighten(c2)); ctx.fill();
+            ctx.strokeStyle = rgba(dark); ctx.lineWidth = 1.4; ctx.stroke();
+          });
+        }
+        for (let i = 0; i < n; i++) {
+          const r = gold && i % 2 ? 10 : 14;
+          at((i / n) * Math.PI * 2 - Math.PI / 2, inner + 12, () => paintEmblem(ctx, emblem, r, c1, c2));
+        }
+        break;
+      }
       case 'runes': {
         const glow = ctx.createRadialGradient(m, m, inner, m, m, m);
         glow.addColorStop(0, rgba(c1, 0.45));
@@ -107,6 +226,7 @@ function framePaint(def: CosmeticDef) {
         band(inner - 1, inner + 3, rgba(c2));
         break;
       }
+      case 'forge':
       case 'flames': {
         // Tongues of fire licking outward from a hot band, long and short in turn.
         const heat = ctx.createRadialGradient(m, m, inner, m, m, m);
@@ -194,7 +314,7 @@ function framePaint(def: CosmeticDef) {
 }
 
 /**
- * A frame around a round portrait centred on (x, y) whose picture is `d` px across. With `spin`, runic frames turn slowly.
+ * A frame around a round portrait centred on (x, y) whose picture is `d` px across. With `spin`, runic and gold mastery frames turn slowly.
  * Returns the image (or null for no frame); add it to a container yourself if the portrait lives in one.
  */
 export function frameImage(scene: Phaser.Scene, x: number, y: number, d: number, def: CosmeticDef | undefined, spin = false): Phaser.GameObjects.Image | null {
@@ -203,7 +323,7 @@ export function frameImage(scene: Phaser.Scene, x: number, y: number, d: number,
   const img = scene.add.image(x, y, key);
   sizeFrame(img, d);
   // Only where the screen is animating anyway (fights): an endless tween would keep still screens awake.
-  if (spin && def.style === 'runes') scene.tweens.add({ targets: img, angle: 360, duration: 24000, repeat: -1 });
+  if (spin && (def.style === 'runes' || (def as MasteryFrame).tier === 'gold')) scene.tweens.add({ targets: img, angle: 360, duration: 24000, repeat: -1 });
   return img;
 }
 
@@ -282,6 +402,9 @@ function particleTex(scene: Phaser.Scene, def: CosmeticDef): string {
     }
   });
 }
+
+/** A colour darkened to `k` of itself. */
+const shade = (c: number, k: number) => (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);
 
 /** Halfway from a colour to white (a ribbon's bright core). */
 const lighten = (c: number) => (((((c >> 16) & 255) + 255) >> 1) << 16) | (((((c >> 8) & 255) + 255) >> 1) << 8) | (((c & 255) + 255) >> 1);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { COSMETICS, runStardust } from '../src/data/cosmetics';
-import { addStardust, buy, emptyCosmetics, equip, equipped, grantCosmetic, inFloorPool, loadCosmetics, mergeCosmetics, owns, parseCosmetics, payRun, pooledFloors, setInFloorPool, stardust } from '../src/game/cosmetics';
+import { ARENAS_3D, COSMETICS, runStardust, shownInShop } from '../src/data/cosmetics';
+import { addStardust, buy, emptyCosmetics, equip, equipped, grantCosmetic, inFloorPool, loadCosmetics, markSeen, mergeCosmetics, owns, parseCosmetics, payRun, pooledFloors, setInFloorPool, stardust } from '../src/game/cosmetics';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -55,6 +55,27 @@ describe('cosmetics', () => {
     expect(equip('trail_embers')).toBe(false); // not owned
   });
 
+  it('leaves floors without a 3D arena out of the shop in 3D mode (Roger, Dec 21)', async () => {
+    const floors = COSMETICS.filter((c) => c.type === 'floor');
+    expect(floors.every((d) => shownInShop(d, false))).toBe(true);
+    const shown = floors.filter((d) => shownInShop(d, true)).map((d) => d.arena);
+    expect(shown).toEqual(expect.arrayContaining(['forge', 'frost', 'hall', 'foundry']));
+    for (const flat of ['reef', 'vault', 'astral']) expect(shown).not.toContain(flat);
+    expect(COSMETICS.filter((c) => c.type !== 'floor').every((d) => shownInShop(d, true))).toBe(true);
+    // The list matches the arenas the 3D fight really has.
+    const { ARENA } = await import('../src/arena3d/looks');
+    expect(Object.keys(ARENA).sort()).toEqual([...ARENAS_3D].sort());
+  });
+
+  it('clears the new dots of one section only', () => {
+    grantCosmetic('frame_runic');
+    grantCosmetic('trail_embers');
+    markSeen((id) => id.startsWith('frame'));
+    expect(loadCosmetics().unseen).toEqual(['trail_embers']);
+    markSeen();
+    expect(loadCosmetics().unseen).toEqual([]);
+  });
+
   it('survives junk in storage', () => {
     store.set('backpack-battler:cosmetics:v1', '{"version":1,"stardust":-5,"owned":"x"}');
     expect(loadCosmetics()).toMatchObject({ stardust: 0, owned: [] });
@@ -66,7 +87,8 @@ describe('cosmetics', () => {
 describe('cosmetic floors', () => {
   it('every sold floor is a drawable arena that is not in the free rotation', async () => {
     const { ALL_ARENA_IDS, ARENA_IDS, arenaSvg, isArenaId } = await import('../src/art/arenaArt');
-    const floors = COSMETICS.filter((c) => c.type === 'floor');
+    // (a season's arena has no price of its own and no 2D floor: it only exists in 3D fights)
+    const floors = COSMETICS.filter((c) => c.type === 'floor' && c.price !== undefined);
     expect(floors.length).toBe(6);
     for (const f of floors) {
       expect(isArenaId(f.arena)).toBe(true);

@@ -36,8 +36,8 @@ describe('dev unlock for unreleased champions', () => {
     expect(own.every((i) => isItemVisible(i))).toBe(true);
   });
 
-  it('Searra is unreleased; codes ignore case and outer spaces', () => {
-    expect(isReleased('searra')).toBe(false);
+  it('Rex is unreleased; codes ignore case and outer spaces', () => {
+    expect(isReleased('rex')).toBe(false);
     expect(devCodeHash(' TestCode ')).toBe(devCodeHash('testcode'));
     expect(devCodeHash('testcode2')).not.toBe(devCodeHash('testcode'));
   });
@@ -64,7 +64,7 @@ describe('dev unlock for unreleased champions', () => {
 
   it('released champions are unaffected and bots only play released champions', () => {
     for (const c of CHAMPION_LIST) if (c.id !== ID && !(c.id in UNRELEASED)) expect(isUnlocked(c.id)).toBe(true);
-    // Unreleased champions (Searra) are never bots.
-    for (let s = 0; s < 300; s++) expect(botChampion(s)).not.toBe('searra');
+    // Unreleased champions (Rex, Burdock) are never bots.
+    for (let s = 0; s < 300; s++) expect(['rex', 'burdock']).not.toContain(botChampion(s));
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Recorded voice clips. Drop audio files into the repo's top-level `voice/` folder, named
  * <championId>-<lineNumber>.<ext> (lineNumber counts from 1 in the order of voiceLines.ts, e.g.
- * lyra-1.mp3 = Lyra's first ult line). `rex-close-<n>` are Rex's execute lines; `doom-1` is Hektor's
+ * lyra-1.mp3 = Lyra's first ult line). `rex-close-<n>` are Rex's execute lines; `<id>-pick|win|ko-<n>` are the pick, win and knockout lines; `doom-1` is Hektor's
  * "I. Am. Doom." from the Doom event.
  * The build embeds every file it finds (the game ships as one HTML file), so the clip follows the
  * line's position, not its text: editing a line's words keeps its clip until a new file replaces it.
@@ -22,6 +22,7 @@ export function clipSlots(): Record<string, string> {
   for (const [champ, v] of Object.entries(ULT_VOICE)) {
     v.lines.forEach((line, i) => { slots[`${champ}-${i + 1}`] = line; });
     v.close?.forEach((line, i) => { slots[`${champ}-close-${i + 1}`] = line; });
+    for (const set of ['pick', 'win', 'ko'] as const) v[set]?.forEach((line, i) => { slots[`${champ}-${set}-${i + 1}`] = line; });
   }
   slots['doom-1'] = DOOM_LINE;
   return slots;

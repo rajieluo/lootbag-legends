@@ -68,7 +68,10 @@ export const doomTier = (board: Board | undefined): 4 | 5 | 6 => Math.max(4, Mat
  * Doom's board: four backpacks and three pouches fill the whole 9x6 grid (a boss gets the full vault), and the items
  * are packed with a small backtracking search, largest first.
  */
-export function doomBoard(tier: 4 | 5 | 6): Board {
+export const doomBoard = (tier: 4 | 5 | 6): Board => bossBoard(`doom${tier}`, DOOM_PRESETS[tier], DOOM_CONSUMABLES);
+
+/** A boss's full-vault board holding `ids` and then the 1x1 `consumables`, with all three upgrades (Searra's arrival uses it too). */
+export function bossBoard(cacheKey: string, ids: string[], consumables: string[]): Board {
   let uid = 1;
   const bags: Placed[] = [
     { uid: uid++, defId: 'backpack', x: 0, y: 0, rot: 0 },
@@ -79,11 +82,10 @@ export function doomBoard(tier: 4 | 5 | 6): Board {
     { uid: uid++, defId: 'pouch', x: 8, y: 2, rot: 0 },
     { uid: uid++, defId: 'pouch', x: 8, y: 4, rot: 0 },
   ];
-  const hit = boardCache.get(tier);
+  const hit = boardCache.get(cacheKey);
   if (hit) return structuredClone(hit);
   // Exact cover with holes: walk the cells in reading order; each free cell is either the first cell of one of the
   // remaining items or left empty (as many empties as the items leave over). Fast even for six awkward Epics.
-  const ids = DOOM_PRESETS[tier];
   const used = new Set<string>();
   const placed: Placed[] = [];
   const free = (x: number, y: number) => x >= 0 && y >= 0 && x < BOARD_W && y < BOARD_H && !used.has(`${x},${y}`);
@@ -116,20 +118,20 @@ export function doomBoard(tier: 4 | 5 | 6): Board {
     return holes > 0 && go(pos + 1, holes - 1);
   };
   const spare = BOARD_W * BOARD_H - ids.reduce((n, id) => n + cellCount(id), 0);
-  if (!go(0, spare)) throw new Error(`Doom tier ${tier} items don't fit the board`);
+  if (!go(0, spare)) throw new Error(`${cacheKey}: the items don't fit the board`);
   // The 1x1 consumables go in the first free cells afterwards (packing them in the search above is far slower).
-  DOOM_CONSUMABLES.forEach((defId, k) => {
+  consumables.forEach((defId, k) => {
     const pos = [...Array(BOARD_W * BOARD_H).keys()].find((i) => !used.has(`${i % BOARD_W},${Math.floor(i / BOARD_W)}`));
-    if (pos === undefined) throw new Error(`No room for Doom's ${defId}`);
+    if (pos === undefined) throw new Error(`${cacheKey}: no room for ${defId}`);
     const x = pos % BOARD_W, y = Math.floor(pos / BOARD_W);
     used.add(`${x},${y}`);
     placed.push({ defId, x, y, rot: 0, uid: 200 + k });
   });
   const board: Board = { bags, items: placed, upgrades: ['a1', 'a2', 'ult'] };
-  boardCache.set(tier, board);
+  boardCache.set(cacheKey, board);
   return structuredClone(board);
 }
-const boardCache = new Map<number, Board>();
+const boardCache = new Map<string, Board>();
 
 /** The board the player ends the run with: the last fight's board (consumables included), else the current one. */
 export const finalBoard = (run: RunState): Board => structuredClone(run.history[run.history.length - 1]?.board ?? run.board);

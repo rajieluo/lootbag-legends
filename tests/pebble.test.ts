@@ -32,6 +32,19 @@ describe('Pebble (growing juggernaut)', () => {
     expect(end.size[1]).toBe(first.size[1]);
   });
 
+  it('counts Landslide healing as abilities, not potions', () => {
+    const board = starterBoard(((u) => () => u++)(1), 'pebble');
+    let healed = 0;
+    for (let s = 0; s < 10; s++) {
+      const r = simulate({ name: 'p', championId: 'pebble', round: 10, board }, brakka(s + 50, 3), s);
+      const ults = r.events.reduce((n, e) => n + (e.kind === 'ult' && e.side === 0 ? e.amount : 0), 0);
+      expect(Math.abs(r.totals[0].healed.abilities - ults)).toBeLessThanOrEqual(3);
+      expect(r.totals[0].healed.items).toBe(0);
+      healed += r.totals[0].healed.abilities;
+    }
+    expect(healed).toBeGreaterThan(0);
+  });
+
   it('Landslide charges from mana spent, adds its stacks and heals', () => {
     let found = false;
     for (let s = 0; s < 20 && !found; s++) {

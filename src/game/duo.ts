@@ -176,7 +176,7 @@ export function duoFight(run: DuoRun, fighter?: string): BattleSetup {
   }
   const id = turnChampion(run);
   showChampion(run, id);
-  return fight(run, true, { salt: duoSlotOf(run, id), avoid: run.duo.avoid ?? [], });
+  return fight(run, true, undefined, { salt: duoSlotOf(run, id), avoid: run.duo.avoid ?? [] });
 }
 
 /**

@@ -54,8 +54,8 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(walls).toBeGreaterThan(0);
   });
 
-  it('Slow Field slows the enemy and primes a stronger basic attack; Field+ pulls it toward the centre', () => {
-    // Same seeds, with and without Field+: the pull keeps the enemy closer to each field's centre.
+  it('Runic Snare slows the enemy and primes a stronger basic attack; Snare+ pulls it toward the centre', () => {
+    // Same seeds, with and without Snare+: the pull keeps the enemy closer to each field's centre.
     let caught = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const r = simulate(fighter('hektor'), fighter('pebble'), seed);
@@ -77,7 +77,7 @@ describe('Hektor Van Doom, the Doomcaller', () => {
     expect(spread(['a2'])).toBeLessThan(spread([]) * 0.95);
   });
 
-  it('Orbital Laser: a circle follows the enemy and always counts down before it strikes, even on a Slow Field (Roger)', () => {
+  it('Orbital Laser: a circle follows the enemy and always counts down before it strikes, even on a Runic Snare (Roger)', () => {
     let strikes = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const r = simulate(fighter('hektor', ['big_staff'], 8), fighter('brakka', [], 8), seed);
@@ -151,7 +151,7 @@ describe('Hektor burns and Wardveil (Roger)', () => {
   });
 });
 
-describe('Hektor upgrades (Roger: three picks, after rounds 4, 7 and 10, from Laser+, Field+ and Orbital+)', () => {
+describe('Hektor upgrades (Roger: three picks, after rounds 4, 7 and 10, from Laser+, Snare+ and Orbital+)', () => {
   it('upgradesFor follows the rounds', () => {
     expect(upgradesFor('hektor', 4, ['a2'])).toEqual([]);
     expect(upgradesFor('hektor', 5, ['ult'])).toEqual(['ult']);
@@ -198,7 +198,7 @@ describe('Hektor upgrades (Roger: three picks, after rounds 4, 7 and 10, from La
   });
 });
 
-describe('Slow Field placement (Roger)', () => {
+describe('Runic Snare placement (Roger)', () => {
   it('lands ahead of the enemy and never pokes into a wall', () => {
     let fields = 0;
     for (let seed = 1; seed <= 15; seed++) {
@@ -216,7 +216,7 @@ describe('Slow Field placement (Roger)', () => {
   });
 });
 
-describe('Orbital Laser waits for a Slow Field (Roger)', () => {
+describe('Orbital Laser waits for a Runic Snare (Roger)', () => {
   const run = () => {
     let together = 0, ults = 0, hits = 0, strikes = 0;
     for (const foe of ['brakka', 'wren', 'kesh', 'lyra']) for (let seed = 1; seed <= 15; seed++) {
@@ -229,7 +229,7 @@ describe('Orbital Laser waits for a Slow Field (Roger)', () => {
     }
     return { together: together / ults, hit: hits / strikes };
   };
-  it('a full charge holds for a Slow Field that is almost ready, so more strikes start on a fresh field', () => {
+  it('a full charge holds for a Runic Snare that is almost ready, so more strikes start on a fresh field', () => {
     const ult = CHAMPIONS.hektor.ult as { waitForField?: number };
     const wait = ult.waitForField;
     expect(wait).toBe(1.5);
