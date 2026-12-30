@@ -19,8 +19,8 @@ export const baseId = (id: string): string => { const i = id.indexOf('@'); retur
 export const copiesOf = (id: string): number => { const i = id.indexOf('@'); return i < 0 ? 1 : Number(id.slice(i + 1)); };
 export const stackId = (base: string, copies: number): string => (copies > 1 ? `${base}@${copies}` : base);
 
-/** Legendaries are one per run and plants are grown, so neither stacks. */
-export const canStack = (d: ItemDef): boolean => d.rarity !== 'Legendary' && !d.family && !d.retired;
+/** Legendaries are one per run and plants are grown, so neither stacks. The Damage Switcher only switches, so a second copy would add nothing. */
+export const canStack = (d: ItemDef): boolean => d.rarity !== 'Legendary' && !d.family && !d.retired && !d.swapDamage;
 
 /** Stats the fight only uses in whole points, so a stack shows and gives whole points. */
 const WHOLE = new Set<keyof Stats>(['hp', 'armor', 'mr', 'mana', 'haste', 'ap']);

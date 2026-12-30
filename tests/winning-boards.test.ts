@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAMPIONS, ITEM_BY_ID } from '../src/data';
+import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID } from '../src/data';
 import { WINNING_BOARDS } from '../src/data/winningBoards';
 import { restoreBoard } from '../src/game/ghosts';
 import { isReleased } from '../src/data/release';
@@ -7,7 +7,7 @@ import { isReleased } from '../src/data/release';
 // If one of these fails after an item change, rerun scripts/winning-boards.ts to pick boards that still work.
 describe('winning boards in the build guide', () => {
   it('every released champion has one to three', () => {
-    for (const id of Object.keys(CHAMPIONS).filter(isReleased)) {
+    for (const id of CHAMPION_LIST.map((c) => c.id).filter(isReleased)) {
       expect(WINNING_BOARDS[id]?.length, id).toBeGreaterThan(0);
       expect(WINNING_BOARDS[id].length, id).toBeLessThanOrEqual(3);
     }

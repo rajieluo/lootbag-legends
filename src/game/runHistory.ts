@@ -22,6 +22,11 @@ export interface PastRun {
   daily?: string;
   /** A "Beat my profile" challenge run: whose profile, the wins to beat, and whether it was beaten. */
   challenge?: { ownerId: string; ownerName: string; target: number; beat: boolean };
+  /** Gauntlet runs: the mode, bosses beaten and the duo's second champion. Absent for normal runs. Left out of lifetime stats. */
+  mode?: 'gauntlet';
+  bosses?: number;
+  /** Duo Gauntlet: both champions in pick order (championId is the first). */
+  duo?: [string, string];
 }
 
 export function summarize(run: RunState, endedAt = Date.now()): PastRun {
@@ -30,6 +35,8 @@ export function summarize(run: RunState, endedAt = Date.now()): PastRun {
     runId: run.runId ?? `local-${run.seed}`, championId: run.championId, wins: run.wins, lives: run.lives, endedAt, history: run.history,
     ...(c ? { challenge: { ownerId: c.ownerId, ownerName: c.ownerName, target: c.target, beat: beatsProfile(c, run.wins) } } : {}),
     ...(run.daily ? { daily: run.daily.day } : {}),
+    ...(run.mode ? { mode: run.mode, bosses: run.bosses ?? 0 } : {}),
+    ...(run.duo ? { duo: [...run.duo.order] as [string, string], championId: run.duo.order[0] } : {}),
   };
 }
 

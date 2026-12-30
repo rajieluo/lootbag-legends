@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHAMPION_LIST, ITEMS, UNRELEASED, devCodeHash, isReleased } from '../src/data';
-import { isItemVisible, isUnlocked, playableChampions, tryDevCode } from '../src/game/devUnlock';
+import { CHAMPION_LIST, FEATURE_CODES, ITEMS, UNRELEASED, devCodeHash, isReleased } from '../src/data';
+import { gauntletUnlocked, isItemVisible, isUnlocked, playableChampions, tryDevCode } from '../src/game/devUnlock';
 import { GhostPool, type GhostRun } from '../src/game/ghosts';
 import { newRun } from '../src/game/run';
 import { botChampion } from '../src/game/bot';
@@ -66,5 +66,22 @@ describe('dev unlock for unreleased champions', () => {
     for (const c of CHAMPION_LIST) if (c.id !== ID && !(c.id in UNRELEASED)) expect(isUnlocked(c.id)).toBe(true);
     // Unreleased champions (Rex, Burdock) are never bots.
     for (let s = 0; s < 300; s++) expect(['rex', 'burdock']).not.toContain(botChampion(s));
+  });
+});
+
+describe('Duo Gauntlet code lock (Roger, Dec 30)', () => {
+  it('is locked until its code is entered, and hides the Gauntlet-only items meanwhile', () => {
+    const real = FEATURE_CODES.gauntlet;
+    FEATURE_CODES.gauntlet = devCodeHash('testmode');
+    const potion = ITEMS.find((i) => i.gauntletOnly)!;
+    expect(gauntletUnlocked()).toBe(false);
+    expect(isItemVisible(potion)).toBe(false);
+    const r = tryDevCode(' TestMode ');
+    expect(r).toMatchObject({ championId: 'gauntlet', unlocked: true, feature: true });
+    expect(gauntletUnlocked()).toBe(true);
+    expect(isItemVisible(potion)).toBe(true);
+    expect(tryDevCode('testmode')?.unlocked).toBe(false);
+    expect(gauntletUnlocked()).toBe(false);
+    FEATURE_CODES.gauntlet = real;
   });
 });

@@ -28,6 +28,15 @@ export const UNLOCK_CODES: Record<string, string> = {
   searra: '82413835', // released Dec 21 (Roger)
 };
 
+/**
+ * Modes still in testing (Roger, Dec 30): hidden on live until their code is entered as the player name, like a
+ * champion's. The Duo Gauntlet's card, screen and Gauntlet-only items show only on devices that entered its code.
+ * To release a mode, delete its line.
+ */
+export const FEATURE_CODES: Record<string, string> = {
+  gauntlet: '48a162f4',
+};
+
 /** FNV-1a (32-bit) of the lowercased code, as 8 hex digits. */
 export function devCodeHash(code: string): string {
   let h = 0x811c9dc5;

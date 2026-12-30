@@ -7,6 +7,7 @@ import { BattleScene } from './scenes/BattleScene';
 import { EndScene } from './scenes/EndScene';
 import { DailyScene } from './scenes/DailyScene';
 import { CosmeticsScene } from './scenes/CosmeticsScene';
+import { GauntletScene } from './scenes/GauntletScene';
 import { OutfitsScene } from './scenes/OutfitsScene';
 import { SeasonScene } from './scenes/SeasonScene';
 import { C, H, W } from './ui/theme';
@@ -50,7 +51,7 @@ void loadFonts().then(() => {
     transparent: arena3dEnabled(),
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: W, height: H },
     resolution: Math.min(window.devicePixelRatio || 1, 2),
-    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene, OutfitsScene, SeasonScene],
+    scene: [MenuScene, ShopScene, RecipesScene, IndexScene, BattleScene, EndScene, CosmeticsScene, DailyScene, OutfitsScene, SeasonScene, GauntletScene],
     // Two touches are tracked so a second-finger tap can rotate a dragged item; ui/singleTouch.ts
     // keeps the second finger away from everything else (one interaction at a time).
     input: { activePointers: 2 },

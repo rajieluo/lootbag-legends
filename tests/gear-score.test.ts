@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAMPIONS, ITEMS, ITEM_BY_ID } from '../src/data';
+import { CHAMPION_LIST, ITEMS, ITEM_BY_ID } from '../src/data';
 import data from '../src/data/gearScore.json';
 import { botBoard } from '../src/game/bot';
 import { KEEP, KEEPS, KEEP_NEW, NEW_UNTIL_XP, gearCap, gearScore, keepFor } from '../src/game/gearScore';
@@ -29,12 +29,12 @@ describe('gear score', () => {
     expect(data.base).toHaveLength(14);
     for (const c of data.caps[KEEPS.indexOf(KEEP)]) { expect(c).toBeGreaterThan(50); expect(c).toBeLessThan(90); }
     expect(gearCap(20)).toBe(gearCap(14));
-    for (const id of Object.keys(CHAMPIONS)) expect(data.champions, id).toHaveProperty(id);
+    for (const id of CHAMPION_LIST.map((c) => c.id)) expect(data.champions, id).toHaveProperty(id);
     for (const id of Object.keys(data.items)) expect(ITEM_BY_ID, id).toHaveProperty(id);
   });
 
   it('never rules out a starting board, and scores items the fit has not seen by their price', () => {
-    for (const id of Object.keys(CHAMPIONS)) expect(gearScore(id, 1, newRun(3, id).board), id).toBeLessThan(gearCap(1));
+    for (const id of CHAMPION_LIST.map((c) => c.id)) expect(gearScore(id, 1, newRun(3, id).board), id).toBeLessThan(gearCap(1));
     for (const i of ITEMS) expect(Number.isFinite(gearScore('lyra', ROUND, { ...weak, items: [{ uid: 1, defId: i.id, x: 0, y: 0, rot: 0 }] })), i.id).toBe(true);
   });
 
