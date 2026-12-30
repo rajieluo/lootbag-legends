@@ -68,6 +68,14 @@ const HERO_Y = 372, HERO_H = 260, PORTRAIT = 208, INFO_X = EDGE + 26 + PORTRAIT 
 const ROSTER_Y = 688, ROSTER_D = 72, ROSTER_PITCH = 90, PLAY_Y = 790, ROW_Y = 901, NAV_Y = 1001, NAV_H = 84, FIGHTS_Y = 1077, FIGHTS_W = 240;
 /** Test runs (Roger): `?legendary` in the URL starts new runs with the champion's Legendary in storage (never recorded as a ghost). */
 const TEST_LEGENDARY = import.meta.env.VITE_LEGENDARY_TEST === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('legendary'));
+/**
+ * Stacking experiment (data/stacks.ts, Roger Dec 30): `?stacking` starts new runs where two of the same item stack;
+ * `?stacking=3` lets two stacks stack once more. Test runs: no ghosts, no Stardust.
+ */
+const STACKING = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('stacking');
+  return v === null ? undefined : v === '3' ? 4 : 2;
+})();
 
 const shortName = (c: ChampionDef) => c.name.split(' ')[0];
 /** Shrinks a text to at most `maxW` wide. */
@@ -279,7 +287,7 @@ export class MenuScene extends Phaser.Scene {
     const startNew = () => {
       // Test run (Roger): open the game with ?legendary to start with your champion's Legendary in storage.
       sendRun(saved); // dropped: its fights still count toward missions
-      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY, startXp: totalXp(), ticket: TEST_LEGENDARY ? null : takeTicket() });
+      session.run = newRun(undefined, this.picked, { legendary: TEST_LEGENDARY, stacking: STACKING, startXp: totalXp(), ticket: TEST_LEGENDARY || STACKING ? null : takeTicket() });
       saveRun(session.run);
       this.scene.start('shop');
     };

@@ -1,4 +1,4 @@
-import { ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
+import { baseId, comboFor, copiesOf, ITEMS, ITEM_BY_ID, RARITY_MIN_ROUND, RECIPES, priceOf, sellValue, getDef, CHAMPIONS, CHAMPION_LIST, isReleased, type Rarity, type Stats } from '../data';
 import { RECOMMENDED } from '../data/recommended';
 import { botPickOrder, upgradesFor } from './upgrades';
 import { Rng } from '../sim/rng';
@@ -119,7 +119,7 @@ export function itemFit(championId: string, id: string): number {
   const d = ITEM_BY_ID[id];
   const w = botStatWeights(championId);
   let fit = statFit(championId, id);
-  if (RECOMMENDED[championId]?.item === id) fit += 1.5;
+  if (RECOMMENDED[championId]?.item === baseId(id)) fit += 1.5;
   if (d?.champion === championId) fit += 1.5;
   // Plants are the gardener's kit: never sold off as filler.
   if (d?.family) fit += 3;
@@ -136,7 +136,7 @@ const bend = (units: number) => STAT_SOFTCAP * plog(1 + units / STAT_SOFTCAP);
 
 /** Value of a whole set of items to a champion: each weighted stat with diminishing returns, plus kit-item bonuses. */
 /** True when `id` is a Unique item already among `ids`: a second copy would do nothing. */
-export const dupUnique = (id: string, ids: string[]) => !!ITEM_BY_ID[id]?.unique && ids.includes(id);
+export const dupUnique = (id: string, ids: string[]) => !!ITEM_BY_ID[id]?.unique && ids.some((o) => baseId(o) === baseId(id));
 
 export function buildValue(championId: string, ids: string[]): number {
   const w = botStatWeights(championId);
@@ -276,8 +276,10 @@ const combinesWith = (id: string, owned: string[]): string | null => {
  * Plays the shop round by round like a player: it picks one or two finished items that suit its
  * champion's stats, buys their parts when the shop offers them, combines them, and spends what is
  * left on items that still fit its stats. It earns `budgetMult` of a player's income.
+ * `stacking` (data/stacks.ts, experiment): most copies it may stack. It stacks twins once its backpack is full, and then
+ * also builds finished items it already has a second time to stack them.
  */
-export function botBoard(round: number, seed: number, budgetMult = botStrength(round), championId = 'brakka', persona: BotPersona = 'focused'): { name: string; board: Board } {
+export function botBoard(round: number, seed: number, budgetMult = botStrength(round), championId = 'brakka', persona: BotPersona = 'focused', stacking = 1): { name: string; board: Board } {
   const opportunist = persona === 'opportunistic';
   const rng = new Rng(seed);
   let uid = 1;
@@ -287,6 +289,8 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   let gold = 0;
 
   const goals: string[] = [];
+  /** Goals that are a second copy of an item on the board, to stack. */
+  const secondCopies = new Set<string>();
   const tried = new Set<string>();
   const addGoal = () => {
     const g = pickGoal(rng, championId, tried, [...board.items.map((i) => i.defId), ...goals]);
@@ -306,7 +310,21 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   /** Gold left to finish every goal with what is on the board. */
   const planCost = (ids: string[]) => {
     const have = counts(ids);
+    for (const id of secondCopies) if (have.has(id)) have.set(id, have.get(id)! - 1);
     return goals.reduce((s, g) => s + costToFinish(g, have), 0);
+  };
+
+  /** Stacks the best pair of twins the plan doesn't need, freeing the space of one. */
+  const stackTwins = (only?: string): boolean => {
+    if (stacking <= 1) return false;
+    const keep = planned();
+    const twins = board.items.filter((a) => (!only || a.defId === only) && !(keep.has(a.defId) && !goals.includes(a.defId))
+      && comboFor(a.defId, a.defId, stacking) && board.items.some((b) => b !== a && b.defId === a.defId));
+    const a = twins.sort((p, q) => fit(q.defId) - fit(p.defId))[0];
+    if (!a) return false;
+    const b = board.items.find((o) => o !== a && o.defId === a.defId)!;
+    board.items = board.items.filter((i) => i !== b).map((i) => (i === a ? { ...a, defId: comboFor(a.defId, a.defId, stacking)!.result } : i));
+    return true;
   };
 
   /** Makes room for an item: buys a bag if needed, or sells the least useful off-plan item. */
@@ -322,6 +340,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       gold -= bp;
       s = spot();
     }
+    while (!s && stackTwins()) s = spot();
     if (s) return s;
     const keep = planned();
     const junk = board.items.filter((i) => !keep.has(i.defId) && fit(i.defId) < fit(defId)).sort((a, b) => fit(a.defId) - fit(b.defId))[0];
@@ -341,7 +360,7 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       for (const r of RECIPES) {
         const a = board.items.find((i) => i.defId === r.a);
         const b = a && board.items.find((i) => i.defId === r.b && i !== a);
-        if (!a || !b || !ITEM_BY_ID[r.result] || dupUnique(r.result, board.items.map((i) => i.defId))) continue;
+        if (!a || !b || !ITEM_BY_ID[r.result] || (stacking <= 1 && dupUnique(r.result, board.items.map((i) => i.defId)))) continue;
         if (!keep.has(r.result) && !opportunist) {
           const ids = board.items.map((i) => i.defId);
           const rest = board.items.filter((i) => i !== a && i !== b).map((i) => i.defId);
@@ -350,6 +369,13 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
         const freed = new Set([...cellsOf(a), ...cellsOf(b)].map(([x, y]) => `${x},${y}`));
         const before = board.items;
         board.items = board.items.filter((i) => i !== a && i !== b);
+        // Second copy of a finished item: straight onto the first.
+        const twin = stacking > 1 && ITEM_BY_ID[r.result].rarity === 'Epic' ? board.items.find((i) => i.defId === r.result) : undefined;
+        if (twin) {
+          twin.defId = comboFor(r.result, r.result, stacking)!.result;
+          again = true;
+          break;
+        }
         const s = place(r.result, 0, freed);
         if (!s) {
           board.items = before;
@@ -361,7 +387,22 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
       }
     }
     // A finished goal makes room for the next one.
-    for (let k = goals.length - 1; k >= 0; k--) if (board.items.some((i) => i.defId === goals[k])) goals.splice(k, 1);
+    // (A goal for a second copy stays until the item is stacked: finishing it does that.)
+    for (let k = goals.length - 1; k >= 0; k--) if (board.items.some((i) => i.defId === goals[k]) && !secondCopies.has(goals[k])) goals.splice(k, 1);
+    for (const id of [...secondCopies]) if (!board.items.some((i) => i.defId === id)) {
+      secondCopies.delete(id);
+      const k = goals.indexOf(id);
+      if (k >= 0) goals.splice(k, 1);
+    }
+    // Stacking: finished items worth a second copy become goals again once the bag is nearly full.
+    if (stacking > 1 && goals.length < 2 && !findSpot(board, 'ga_sword')) {
+      const again = board.items.filter((i) => ITEM_BY_ID[i.defId].rarity === 'Epic' && copiesOf(i.defId) === 1 && RECIPE_OF.has(i.defId) && !goals.includes(i.defId))
+        .sort((p, q) => fit(q.defId) - fit(p.defId))[0];
+      if (again) {
+        goals.push(again.defId);
+        secondCopies.add(again.defId);
+      }
+    }
     while (goals.length < 2 && tried.size < goalOptions(championId).length) {
       const n = goals.length;
       addGoal();
@@ -372,6 +413,13 @@ export function botBoard(round: number, seed: number, budgetMult = botStrength(r
   const buy = (id: string) => {
     const price = priceOf(id);
     if (price > gold) return false;
+    // No free spot, but a twin to stack it on (and not a part the plan needs).
+    const twin = stacking > 1 && !findSpot(board, id) && !planned().has(id) ? board.items.find((i) => i.defId === id && comboFor(id, id, stacking)) : undefined;
+    if (twin) {
+      twin.defId = comboFor(id, id, stacking)!.result;
+      gold -= price;
+      return true;
+    }
     const s = place(id, price);
     if (!s) return false;
     board.items.push({ ...s, uid: nextUid() });

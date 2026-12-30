@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
-import { BAGS, ITEMS } from '../data';
+import { BAGS, ITEMS, baseId } from '../data';
 import { shapeCells, size } from '../game/grid';
 import { artSvg } from '../art/itemArt';
 
 /** Pixels per backpack cell for the rasterised item art (cells are 72 px at up to 2x resolution). */
 const PX = 128;
-export const artKey = (id: string) => `art:${id}`;
+/** A stack shows its item's picture. */
+export const artKey = (id: string) => `art:${baseId(id)}`;
 
 /**
  * Rasterises the placeholder SVG art (src/art/itemArt.ts) into Phaser textures in the background.

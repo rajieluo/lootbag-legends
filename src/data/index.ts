@@ -2,6 +2,7 @@ import { ITEM_BY_ID, RECIPES } from './items';
 import { BAG_BY_ID } from './bags';
 import type { BagDef, ItemDef } from './types';
 import { PRICE } from './types';
+import { baseId, copiesOf } from './stacks';
 
 export type AnyDef = ItemDef | BagDef;
 
@@ -24,6 +25,7 @@ const craftMemo = new Map<string, number | null>();
 
 /** Gold to get this item by buying its parts and combining them (cheapest way for each part), or null if it has no recipe. */
 export function craftCost(id: string): number | null {
+  if (copiesOf(id) > 1) return cheapest(baseId(id)) * copiesOf(id);
   if (craftMemo.has(id)) return craftMemo.get(id)!;
   const r = RECIPES.find((x) => x.result === id);
   const v = r ? cheapest(r.a) + cheapest(r.b) : null;
@@ -42,6 +44,8 @@ function cheapest(id: string): number {
  * so crafting is always cheaper than buying the finished item.
  */
 export function priceOf(id: string): number {
+  // A stack is worth its copies.
+  if (copiesOf(id) > 1) return priceOf(baseId(id)) * copiesOf(id);
   const m = priceMemo.get(id);
   if (m !== undefined) return m;
   const base = basePrice(id);
@@ -52,6 +56,7 @@ export function priceOf(id: string): number {
 }
 
 export function sellValue(id: string): number {
+  if (copiesOf(id) > 1) return sellValue(baseId(id)) * copiesOf(id);
   const d = getDef(id);
   if (d.kind === 'item' && d.sell !== undefined) return d.sell;
   return Math.max(1, Math.floor(priceOf(id) / 2));
@@ -59,6 +64,7 @@ export function sellValue(id: string): number {
 
 export * from './types';
 export * from './items';
+export * from './stacks';
 export * from './bags';
 export * from './plants';
 export * from './champions';

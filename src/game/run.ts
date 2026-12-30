@@ -1,7 +1,7 @@
-import { BAG_BY_ID, CHAMPIONS, ITEMS, PRICE, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
+import { comboFor, type Combo, BAG_BY_ID, CHAMPIONS, ITEMS, PRICE, RECIPES, REMOVED_IDS, RARITY_MIN_ROUND, isConsumable, migrateId, getDef, priceOf, sellValue, craftCost, ITEM_BY_ID, type ItemDef, type Rarity } from '../data';
 import { Rng, hashSeed } from '../sim/rng';
 import { START_RULE, simulate, type BattleResult, type StartRule } from '../sim/combat';
-import { bestSpot, cellsOf, recipeFor, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot, type Upgrade } from './grid';
+import { bestSpot, cellsOf, canPlaceBag, canPlaceItem, findBagSpot, findSpot, itemsOnBag, size, type Board, type Placed, type Rot, type Upgrade } from './grid';
 import { botBoard, botChampion, botPersona, itemPoolFor, starterBoard, growPlants, rollSeed } from './bot';
 import { POOL_SIZE, ghosts, keepOneConsumable, newRunId, restoreBoard, type GhostOpponent, type GhostRun } from './ghosts';
 import { canFace } from './devUnlock';
@@ -66,6 +66,8 @@ export interface RunState {
   test?: boolean;
   /** The player's mastery XP (all champions) when the run started: new players meet easier boards. Absent in older saves, dailies and challenges. */
   startXp?: number;
+  /** Stacking experiment (data/stacks.ts): most copies in one stack. Absent = off. Set on test runs only. */
+  stacking?: number;
   /** Item the player is building toward (see game/target.ts); its missing parts are highlighted in the shop. */
   target?: string;
   /** Gauntlet run (Duo Gauntlet: 18 rounds, two champions, bosses at 6/12/18; see game/gauntlet.ts). Absent for a normal run. */
@@ -183,7 +185,7 @@ export interface RunTicket { runId: string; seed: number; token: string }
 /** Adds a move to the run's log. */
 const note = (run: RunState, ...entry: LogEntry) => { run.log?.push(entry); };
 
-export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag; mode?: 'gauntlet'; day?: string; startXp?: number; ticket?: RunTicket | null } = {}): RunState {
+export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'brakka', opts: { legendary?: boolean; daily?: DailyTag; mode?: 'gauntlet'; day?: string; startXp?: number; ticket?: RunTicket | null; stacking?: number } = {}): RunState {
   if (opts.ticket) seed = opts.ticket.seed;
   const run: RunState = {
     version: 1, seed, championId, round: 1, gold: startGold(opts.daily), lives: START_LIVES, wins: 0,
@@ -209,6 +211,11 @@ export function newRun(seed = (Math.random() * 2 ** 32) >>> 0, championId = 'bra
     run.bench.push({ uid: nextUid(run), defId: leg.id, rot: 0 });
     // A free Satchel too, so the 2x3 fits next to the starting bag.
     run.bench.push({ uid: nextUid(run), defId: 'satchel', rot: 0 });
+  }
+  // Stacking test run: never recorded as a ghost, and earns nothing.
+  if (opts.stacking && opts.stacking > 1) {
+    run.test = true;
+    run.stacking = opts.stacking;
   }
   if (opts.daily) {
     run.daily = { day: opts.daily.day, twist: opts.daily.twist };
@@ -645,7 +652,7 @@ export function slotOpponent(run: RunState, m: { ghosts: GhostRun[] } | null, sl
   const enemySeed = salt ? hashSeed(run.seed, 'enemy', run.round, run.history.length, salt) : hashSeed(run.seed, 'enemy', run.round, run.history.length);
   const g = m && slot < m.ghosts.length ? ghosts.opponent(run, m.ghosts[slot]) : null;
   const championId = g ? g.championId : m && slot >= m.ghosts.length ? botSlotChampion(run, slot, salt) : botChampion(enemySeed, faceFilter(run));
-  const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed));
+  const bot = g ? null : botBoard(run.round, enemySeed, undefined, championId, botPersona(enemySeed), run.stacking);
   return { g, championId, board: g ? g.board : bot!.board, name: g ? g.name : bot!.name };
 }
 
@@ -960,20 +967,30 @@ export function loadRun(key = SAVE_KEY): RunState | null {
  * Onto a backpack item: the finished item takes the target's spot (or the nearest place it fits), else goes to storage.
  * Onto a storage item: the finished item stays in storage, in the target's slot (Roger).
  */
-export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; result?: string; bonus?: string } {
+export function combineOnto(run: RunState, uid: number, targetUid: number): { ok: boolean; reason?: string; result?: string; bonus?: string; refund?: string[] } {
   if (uid === targetUid) return { ok: false };
   const src = find(run, uid);
   const target = find(run, targetUid);
   if (!src || src.at === 'bag' || !target || target.at === 'bag') return { ok: false };
-  const result = recipeFor(src.p.defId, target.p.defId);
-  if (!result) return { ok: false };
+  const combo = comboIn(run, src.p.defId, target.p.defId);
+  if (!combo) return { ok: false };
   const prefer = src.at === 'item' && target.at === 'item' ? cellsOf(src.p as Placed) : [];
+  const before = { items: run.board.items, bench: run.bench, uids: run.uidCounter };
   run.board.items = run.board.items.filter((i) => i.uid !== uid);
   run.bench = run.bench.filter((i) => i.uid !== uid);
-  combineInto(run, targetUid, result, prefer);
+  if (!combineInto(run, targetUid, combo, prefer)) {
+    run.board.items = before.items;
+    run.bench = before.bench;
+    run.uidCounter = before.uids;
+    return { ok: false, reason: NO_ROOM_FOR_SPARE };
+  }
   note(run, 'c', uid, targetUid);
-  return { ok: true, result, bonus: slamBonus(run) };
+  return { ok: true, result: combo.result, bonus: slamBonus(run), ...(combo.refund.length ? { refund: combo.refund } : {}) };
 }
+
+const NO_ROOM_FOR_SPARE = 'No room for the spare copy';
+/** What two items make in this run. */
+export const comboIn = (run: Pick<RunState, 'stacking'>, a: string, b: string): Combo | null => comboFor(a, b, run.stacking);
 
 /**
  * Slamming daily twist: every second combine (Roger, Dec 17) drops a random part into storage (or the backpack if storage is
@@ -996,8 +1013,28 @@ function slamBonus(run: RunState): string | undefined {
   return defId;
 }
 
-/** Replaces `targetUid` with the recipe `result`: in its storage slot, or at its backpack spot (storage if nothing fits). */
-function combineInto(run: RunState, targetUid: number, result: string, extraPrefer: [number, number][] = []) {
+/**
+ * Replaces `targetUid` with the combo's result: in its storage slot, or at its backpack spot (storage if nothing fits).
+ * Spare copies go to storage, or the backpack if storage is full. False, with nothing changed, if a spare has no room.
+ */
+function combineInto(run: RunState, targetUid: number, { result, refund }: Combo, extraPrefer: [number, number][] = []): boolean {
+  const before = { items: [...run.board.items], bench: [...run.bench], uids: run.uidCounter };
+  putResult(run, targetUid, result, extraPrefer);
+  for (const defId of refund) {
+    const spot = run.bench.length < BENCH_SIZE ? null : findSpot(run.board, defId);
+    if (spot) run.board.items.push({ ...spot, uid: nextUid(run) });
+    else if (run.bench.length < BENCH_SIZE) run.bench.push({ uid: nextUid(run), defId, rot: 0 });
+    else {
+      run.board.items = before.items;
+      run.bench = before.bench;
+      run.uidCounter = before.uids;
+      return false;
+    }
+  }
+  return true;
+}
+
+function putResult(run: RunState, targetUid: number, result: string, extraPrefer: [number, number][]) {
   const idx = run.bench.findIndex((i) => i.uid === targetUid);
   if (idx >= 0) {
     run.bench[idx] = { uid: nextUid(run), defId: result, rot: 0 };
@@ -1014,18 +1051,18 @@ function combineInto(run: RunState, targetUid: number, result: string, extraPref
 export type BuyTarget = Where | { combine: number };
 
 /** Drag-to-buy: buy shop offer `idx` straight into a backpack spot, storage (bags too, to place later), or onto a recipe partner. */
-export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string; bonus?: string } {
+export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean; reason?: string; result?: string; bonus?: string; refund?: string[] } {
   const o = run.shop[idx];
   if (!o?.defId) return { ok: false, reason: 'Sold out' };
   const price = shopPrice(run, o.defId);
   if (!canAfford(run, price)) return { ok: false, reason: run.gold < 0 ? 'In debt' : 'Not enough gold' };
   const def = getDef(o.defId);
-  let result: string | undefined;
+  let combo: Combo | null = null;
   if ('combine' in to) {
     const target = run.board.items.find((i) => i.uid === to.combine) ?? run.bench.find((i) => i.uid === to.combine);
-    result = (target && def.kind === 'item' && recipeFor(def.id, target.defId)) || undefined;
-    if (!target || !result) return { ok: false, reason: "Those don't combine" };
-    combineInto(run, target.uid, result);
+    combo = target && def.kind === 'item' ? comboIn(run, def.id, target.defId) : null;
+    if (!target || !combo) return { ok: false, reason: "Those don't combine" };
+    if (!combineInto(run, target.uid, combo)) return { ok: false, reason: NO_ROOM_FOR_SPARE };
   } else if (to.where === 'bench') {
     if (run.bench.length >= BENCH_SIZE) return { ok: false, reason: 'Storage is full' };
     run.bench.push({ uid: nextUid(run), defId: def.id, rot: to.rot ?? 0 });
@@ -1039,7 +1076,7 @@ export function buyTo(run: RunState, idx: number, to: BuyTarget): { ok: boolean;
   o.defId = null;
   o.locked = false;
   note(run, 't', idx, ...buyEntry(to));
-  return { ok: true, result, ...(result ? { bonus: slamBonus(run) } : {}) };
+  return { ok: true, result: combo?.result, ...(combo ? { bonus: slamBonus(run) } : {}), ...(combo?.refund.length ? { refund: combo.refund } : {}) };
 }
 
 /**

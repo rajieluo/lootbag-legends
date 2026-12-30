@@ -15,7 +15,7 @@
  *   hash of its id, then x, y and rotation digits. Decoded against today's catalog; unknown pieces
  *   are dropped, so the link stays short and renamed items still show (old ids hash to the new item).
  */
-import { BAGS, BAG_BY_ID, CHAMPIONS, ITEMS, RENAMED_IDS } from '../data';
+import { ITEM_BY_ID, baseId, copiesOf, stackId, BAGS, BAG_BY_ID, CHAMPIONS, ITEMS, RENAMED_IDS } from '../data';
 import type { Board, Placed, Rot } from './grid';
 import { START_LIVES, WINS_TO_WIN, type RoundRecord } from './run';
 import type { PastRun } from './runHistory';
@@ -58,7 +58,7 @@ export function encodeBoard(b: Board | undefined): string {
   if (!b) return '';
   return [...(b.bags ?? []), ...(b.items ?? [])]
     .filter((p) => p.x >= 0 && p.x < 10 && p.y >= 0 && p.y < 10)
-    .map((p) => idHash(p.defId) + p.x + p.y + ((p.rot ?? 0) & 3)).join('');
+    .map((p) => idHash(baseId(p.defId)) + p.x + p.y + (((p.rot ?? 0) & 3) + 4 * Math.log2(copiesOf(p.defId))).toString(36)).join('');
 }
 
 export function decodeBoard(code: string | undefined): Board | undefined {
@@ -67,7 +67,9 @@ export function decodeBoard(code: string | undefined): Board | undefined {
   for (let i = 0, uid = 1; i < code.length; i += 6) {
     const id = idFromHash(code.slice(i, i + 3));
     if (!id) continue;
-    const p: Placed = { uid: uid++, defId: id, x: +code[i + 3], y: +code[i + 4], rot: (+code[i + 5] & 3) as Rot };
+    // Last character: the turn, plus 4 for each step of stacking (data/stacks.ts).
+    const last = parseInt(code[i + 5], 36), stack = stackId(id, 2 ** (last >> 2));
+    const p: Placed = { uid: uid++, defId: ITEM_BY_ID[stack] ? stack : id, x: +code[i + 3], y: +code[i + 4], rot: (last & 3) as Rot };
     (BAG_BY_ID[id] ? board.bags : board.items).push(p);
   }
   return board.bags.length || board.items.length ? board : undefined;

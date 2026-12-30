@@ -1,4 +1,4 @@
-import { ITEM_BY_ID, CHAMPIONS, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef, type PlantDef, type Stats } from '../data';
+import { ITEM_BY_ID, CHAMPIONS, baseId, copiesOf, priceOf, sellValue, isConsumable, type ItemDef, type ChampionDef, type SkillDef, type PlantDef, type Stats } from '../data';
 import { neighbours, areAdjacent, size, BOARD_W, BOARD_H, type Board, type Placed, type Upgrade } from '../game/grid';
 import { Rng } from './rng';
 import { PORTABLE, type FightMath } from './pmath';
@@ -534,8 +534,10 @@ function buildFighter(f: FighterInput): FighterRt {
   const champ = CHAMPIONS[f.championId];
   // Unique items (Wizard's Overhat): only the first copy counts; extra copies add no stats or effects.
   const seenUnique = new Set<string>();
-  const items: ItemRt[] = f.board.items
-    .filter((p) => !ITEM_BY_ID[p.defId]?.unique || (!seenUnique.has(p.defId) && !!seenUnique.add(p.defId)))
+  // Where only one copy counts, the biggest stack does.
+  const placed = f.board.items.some((p) => copiesOf(p.defId) > 1) ? [...f.board.items].sort((a, b) => copiesOf(b.defId) - copiesOf(a.defId)) : f.board.items;
+  const items: ItemRt[] = placed
+    .filter((p) => !ITEM_BY_ID[p.defId]?.unique || (!seenUnique.has(baseId(p.defId)) && !!seenUnique.add(baseId(p.defId))))
     .map((p) => ({ p, def: ITEM_BY_ID[p.defId], cd: 0, armorMult: champ.armorMult, used: false, power: 1 }));
   // Plants: booster plants (Mirror Orchid, Worldtree Sapling) strengthen the passives of other plants; boosters are never boosted.
   for (const it of items) {
@@ -604,11 +606,11 @@ function buildFighter(f: FighterInput): FighterRt {
   // Frostwaltz Fan without a different ability crit item (Boundless Orb, Boundless Edge): lower crit damage, even with Specter Waltz.
   const abilityCrit = items.filter((i) => i.def.skillCrit);
   const alone = abilityCrit[0]?.def.skillCritMultAlone;
-  if (alone && abilityCrit.every((i) => i.def.id === abilityCrit[0].def.id)) st.skillCritMult = alone;
+  if (alone && abilityCrit.every((i) => baseId(i.def.id) === baseId(abilityCrit[0].def.id))) st.skillCritMult = alone;
   st.ap = Math.round(st.ap);
   // Arsenal (Varrie): AD for each different Weapon in the bag.
   if (champ.arsenal) {
-    const kinds = new Set(items.filter((i) => i.def.tags.includes('Weapon')).map((i) => i.def.id)).size;
+    const kinds = new Set(items.filter((i) => i.def.tags.includes('Weapon')).map((i) => baseId(i.def.id))).size;
     st.ad += champ.arsenal.adPer * Math.min(champ.arsenal.max ?? Infinity, kinds);
   }
   // Clockwork Colossus: armor plates (they fall off during the fight).
@@ -2744,11 +2746,11 @@ export function simulate(a: FighterInput, b: FighterInput, seed: number, startRu
     const ult = f.champ.ult;
     if (ult.kind !== 'demo') return;
     const RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
-    const pool = f.items.filter((i) => i.def.id !== LUCKY_COIN && i.def.rarity !== 'Legendary' && !isConsumable(i.def.id));
+    const pool = f.items.filter((i) => baseId(i.def.id) !== LUCKY_COIN && i.def.rarity !== 'Legendary' && !isConsumable(i.def.id));
     const low = Math.min(...pool.map((i) => RANK[i.def.rarity]));
     const ties = pool.filter((i) => RANK[i.def.rarity] === low);
     const it = ties.length ? ties[Math.floor(rng.next() * ties.length)] : null;
-    const coins = Math.min(ult.execute.maxCoins, f.items.filter((i) => i.def.id === LUCKY_COIN).length);
+    const coins = Math.min(ult.execute.maxCoins, f.items.filter((i) => baseId(i.def.id) === LUCKY_COIN).reduce((n, i) => n + copiesOf(i.def.id), 0));
     events.push({ t, kind: 'ult', side, amount: coins });
     events.push({ t, kind: 'demo', side, item: it?.def.id ?? null, uid: it?.p.uid ?? -1, gold: it ? sellValue(it.def.id) : 0 });
     const crit = ultCrit(f);
