@@ -9,7 +9,7 @@
  * between LEAD + `intro` and `loop` seconds later, inside that padding, so the silence audio encoders add never lands on the join.
  */
 import { loadDailyRun } from '../game/dailyStore';
-import { WINS_TO_WIN, isOver, loadRun, type RunState } from '../game/run';
+import { isOver, runWon, loadRun, type RunState } from '../game/run';
 import { session } from '../game/session';
 import { sfx } from './sfx';
 
@@ -60,7 +60,7 @@ export const fatigueMood = (round: number): Mood => (['fatigue1', 'fatigue2'] as
 
 /** Music by scene. `battle` picks for itself (by round, and again at fatigue). `end` picks for itself (EndScene.create): past runs keep the menu music, a won run has the victory tune. */
 export const SCENE_MOOD: Record<string, Mood | null | (() => Mood)> = {
-  menu: 'menu', index: 'menu', cosmetics: 'menu', outfits: 'menu', season: 'menu', daily: 'menu',
+  menu: 'menu', index: 'menu', cosmetics: 'menu', outfits: 'menu', season: 'menu', daily: 'menu', gauntlet: 'menu',
   shop: () => bagMood(), recipes: () => bagMood(),
 };
 
@@ -75,8 +75,8 @@ const nextFromMenu = (saved: RunState | null): UpNext => {
 /** From the bag screen: this round's fight, then its result jingles and fatigue song. */
 export const nextFromBag = (round: number): UpNext => ({ ready: [fightMood(round)], later: ['roundWon', 'roundLost', fatigueMood(round)] });
 /** Once a fight's result is counted: the results screen's tune, or the next round's bag screen. */
-export const nextFromResult = (run: Pick<RunState, 'wins' | 'lives' | 'round'>): Mood =>
-  run.wins >= WINS_TO_WIN ? 'victory' : isOver(run as RunState) ? 'lost' : bagMood(run.round);
+export const nextFromResult = (run: Pick<RunState, 'wins' | 'lives' | 'round'> & Partial<Pick<RunState, 'mode' | 'history'>>): Mood =>
+  !isOver(run as RunState) ? bagMood(run.round) : runWon({ mode: run.mode, wins: run.wins, history: run.history ?? [] }) ? 'victory' : 'lost';
 
 /** What to get ready when a scene opens. Fights and the results screen say so themselves; screens left out keep what the one before asked for. */
 const SCENE_NEXT: Record<string, () => UpNext> = {

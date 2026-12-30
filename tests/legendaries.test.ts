@@ -28,11 +28,11 @@ const LEGENDARY: Record<string, string> = {
 };
 /** Champions whose Legendary isn't designed yet. */
 const PENDING = new Set<string>([]);
-const WITH_LEGENDARY = Object.keys(CHAMPIONS).filter((id) => !PENDING.has(id));
+const WITH_LEGENDARY = CHAMPION_LIST.map((c) => c.id).filter((id) => !PENDING.has(id));
 
 describe('Legendary items: one per champion', () => {
   it('every champion has exactly one Legendary, locked to it, shop only, 15 gold, a plain 2x3 (Roger)', () => {
-    for (const id of Object.keys(CHAMPIONS)) if (PENDING.has(id)) expect(ITEMS.some((i) => i.rarity === 'Legendary' && i.champion === id), id).toBe(false);
+    for (const id of CHAMPION_LIST.map((c) => c.id)) if (PENDING.has(id)) expect(ITEMS.some((i) => i.rarity === 'Legendary' && i.champion === id), id).toBe(false);
     for (const id of WITH_LEGENDARY) {
       // Seeds and sprouts are growth stages of the same Legendary plant (Burdock), not Legendaries of their own.
       const own = ITEMS.filter((i) => i.rarity === 'Legendary' && i.champion === id && !i.growsInto);

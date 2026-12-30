@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CHAMPIONS } from '../data';
-import { playableChampions } from '../game/devUnlock';
+import { gauntletUnlocked, playableChampions } from '../game/devUnlock';
 import { GAUNTLET_SAVE_KEY, loadRun, saveRun } from '../game/run';
 import { BOSS_ROUNDS, GAUNTLET_LIVES, GAUNTLET_ROUNDS, bossShortName, dailyBosses, dayKey } from '../game/gauntlet';
 import { isDuo, newDuoRun } from '../game/duo';
@@ -31,6 +31,8 @@ export class GauntletScene extends Phaser.Scene {
   }
 
   create() {
+    // Locked on live until its code is entered (Roger, Dec 30).
+    if (!gauntletUnlocked()) { this.scene.start('menu'); return; }
     this.cameras.main.setBackgroundColor(C.bg);
     this.draw();
   }

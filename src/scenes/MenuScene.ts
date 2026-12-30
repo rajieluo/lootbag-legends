@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CHAMPIONS, CHAMPION_LIST, ITEM_BY_ID, isReleased, type ChampionDef } from '../data';
 import { TWIST_BY_ID, dailyFor, untilNext } from '../game/daily';
 import { dailyStreak, loadDailyRun, resultFor } from '../game/dailyStore';
-import { devUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
+import { devUnlocked, gauntletUnlocked, lockedChampions, playableChampions } from '../game/devUnlock';
 import { GAUNTLET_SAVE_KEY, loadRun, newRun, newTutorialRun, saveRun } from '../game/run';
 import { isDuo } from '../game/duo';
 import { SEARRA_ID, searraRunsLeft } from '../game/searraEvent';
@@ -299,13 +299,19 @@ export class MenuScene extends Phaser.Scene {
         session.run = saved;
         this.scene.start('shop');
       });
-      // Three across: New run, Daily and the Gauntlet (Roger, Dec 15).
+      if (!gauntletUnlocked()) {
+        button(this, EDGE + half / 2, ROW_Y + this.below, half, 72, 'New run', startNew, { display: true });
+        this.dailyCard(W - EDGE - half / 2, half);
+        return;
+      }
+      // Three across: New run, Daily and the Gauntlet (Roger, Dec 15). Only where its code was entered (Roger, Dec 30).
       const third = (FULL - 2 * GAP) / 3;
       button(this, EDGE + third / 2, ROW_Y + this.below, third, 72, 'New run', startNew, { display: true });
       this.dailyCard(W / 2, third);
       this.gauntletCard(W - EDGE - third / 2, third);
     } else {
       this.newRunSub = big('New run', '', startNew);
+      if (!gauntletUnlocked()) { this.dailyCard(W / 2, FULL); return; }
       this.dailyCard(EDGE + half / 2, half);
       this.gauntletCard(W - EDGE - half / 2, half);
     }

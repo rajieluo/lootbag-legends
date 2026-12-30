@@ -725,7 +725,6 @@ export function fight(run: RunState, useGhosts = true, known?: KnownOpponent, du
       battleSeed(run.seed, run.round),
       START_RULE,
     );
-    note(run, 'f', 0, boss.championId);
     return { enemyName: bossName(boss), enemySource: 'boss', boss: boss.id, champions: [run.championId, boss.championId], enemyBoard, playerBoard, result, seed: battleSeed(run.seed, run.round), startRule: START_RULE, ...(interest ? { interest } : {}), merged: [] };
   }
   // Async PvP: fight another player's board from this round if one is recorded, else a bot.

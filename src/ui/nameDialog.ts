@@ -86,7 +86,9 @@ export function askPlayerName(opts: { first?: boolean } = {}): Promise<string | 
         markNameAsked();
         input.value = getPlayerName();
         title.textContent = `🧪 ${dev.name} ${dev.unlocked ? 'unlocked' : 'locked again'} on this device`;
-        hint.textContent = dev.unlocked
+        hint.textContent = dev.feature
+          ? dev.unlocked ? 'Dev unlock: it shows on the home screen. Enter the code again to hide it.' : 'It is hidden again until it is released.'
+          : dev.unlocked
           ? 'Dev unlock: your runs with this champion are recorded, but only meet players who unlocked it too. Enter the code again to lock it.'
           : 'This champion is hidden again until it is released.';
         update();

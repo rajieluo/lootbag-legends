@@ -4,7 +4,7 @@
  * Unlocked champions show in the picker with a 🧪 tag; their runs are recorded as usual, but only
  * devices that have unlocked the champion are ever matched against them (see GhostPool.matchup).
  */
-import { CHAMPION_LIST, UNLOCK_CODES, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
+import { CHAMPION_LIST, FEATURE_CODES, UNLOCK_CODES, UNRELEASED, devCodeHash, isReleased, type ChampionDef } from '../data';
 import { DOOM_ID, doomLocked } from './doomEvent';
 import { SEARRA_ID, searraLocked } from './searraLock';
 
@@ -51,7 +51,11 @@ export const canFace = (championId: string) => isPlayable(championId);
  * May this player see the item (Roger, Dec 13)? Items tied to a champion they can't pick yet (unreleased champions'
  * Legendaries and seeds, Hektor's before Doom) stay out of the Item index and recipe popups until it is unlocked.
  */
-export const isItemVisible = (def: { champion?: string } | undefined) => !def?.champion || isPlayable(def.champion);
+export const isItemVisible = (def: { champion?: string; gauntletOnly?: boolean } | undefined) =>
+  (!def?.champion || isPlayable(def.champion)) && (!def?.gauntletOnly || gauntletUnlocked());
+
+/** May this device play the Duo Gauntlet (Roger, Dec 30: locked on live behind a code until it is released)? */
+export const gauntletUnlocked = () => !('gauntlet' in FEATURE_CODES) || load().includes('gauntlet');
 
 /** Champions in the picker: released ones plus this device's dev unlocks. */
 export const playableChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isPlayable(c.id));
@@ -63,11 +67,18 @@ export const lockedChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => 
 export const releasedChampions = (): ChampionDef[] => CHAMPION_LIST.filter((c) => isReleased(c.id));
 
 /**
- * If the text is an unreleased (or in-game-unlocked) champion's code, toggles that champion's unlock and says what
- * happened; otherwise null (it's an ordinary name).
+ * If the text is an unreleased (or in-game-unlocked) champion's code, or a mode's (FEATURE_CODES), toggles that unlock
+ * and says what happened; otherwise null (it's an ordinary name). `feature` is set for a mode.
  */
-export function tryDevCode(raw: string): { championId: string; name: string; unlocked: boolean } | null {
+export function tryDevCode(raw: string): { championId: string; name: string; unlocked: boolean; feature?: boolean } | null {
   const h = devCodeHash(raw);
+  const feature = Object.keys(FEATURE_CODES).find((k) => FEATURE_CODES[k] === h);
+  if (feature) {
+    const ids = load();
+    const unlocked = !ids.includes(feature);
+    save(unlocked ? [...ids, feature] : ids.filter((x) => x !== feature));
+    return { championId: feature, name: feature === 'gauntlet' ? 'Duo Gauntlet' : feature, unlocked, feature: true };
+  }
   const codes = { ...UNLOCK_CODES, ...UNRELEASED };
   const id = Object.keys(codes).find((k) => codes[k] === h);
   if (!id) return null;
