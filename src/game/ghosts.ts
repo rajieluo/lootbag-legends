@@ -9,7 +9,7 @@
  * repaired on load: unknown ids are dropped, items whose shape no longer fits are moved to the
  * nearest free spot or dropped, and the dropped names are kept so the fight screen can say so.
  */
-import { BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, isConsumable, migrateId } from '../data';
+import { copiesOf, BAG_BY_ID, CHAMPIONS, ITEM_BY_ID, isConsumable, migrateId } from '../data';
 import { canFace } from './devUnlock';
 import { Rng, hashSeed } from '../sim/rng';
 import type { StartRule } from '../sim/combat';
@@ -159,7 +159,8 @@ export function restoreBoard(raw: Board, storedOrder = false): { board: Board; d
   const moved: string[] = [];
   for (const raw of stored.items) {
     const it = { ...raw, defId: migrateId(raw.defId) };
-    if (!ITEM_BY_ID[it.defId]) { dropped.push(it.defId); continue; }
+    // Stacks (stacks.ts) are an experiment: no recorded board can have one yet.
+    if (!ITEM_BY_ID[it.defId] || copiesOf(it.defId) > 1) { dropped.push(it.defId); continue; }
     const p = { defId: it.defId, x: it.x | 0, y: it.y | 0, rot: normRot(it.rot) };
     if (canPlaceItem(board, p)) board.items.push({ ...p, uid: uid++ });
     else moved.push(it.defId);

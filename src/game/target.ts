@@ -1,4 +1,4 @@
-import { RECIPES } from '../data';
+import { RECIPES, baseId, copiesOf } from '../data';
 import type { RunState } from './run';
 
 /**
@@ -34,7 +34,8 @@ export const canTarget = (id: string) => !!recipeOf(id);
 
 /** Works out which owned items count toward `target` and which parts are still needed. */
 export function planFor(target: string, owned: { uid: number; defId: string }[]): TargetPlan {
-  const pool = [...owned];
+  // A stack covers as many parts as it has copies: the spare ones come back when it is combined.
+  const pool = owned.flatMap((p) => Array.from({ length: copiesOf(p.defId) }, () => ({ uid: p.uid, defId: baseId(p.defId) })));
   const uids = new Set<number>();
   const want = new Set<string>();
   const missing: string[] = [];

@@ -1,10 +1,10 @@
 import { bakedTexture, freezeStaticGraphics } from '../ui/cachedGraphics';
 import Phaser from 'phaser';
-import { getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
-import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, recipeFor, neighbours, pendingMerges, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
+import { STACK_POWER, baseId, copiesOf, getDef, priceOf, craftCost, CHAMPIONS, ITEM_BY_ID, RECIPES } from '../data';
+import { BOARD_H, BOARD_W, canPlaceBag, canPlaceItem, cellsOf, neighbours, pendingCombos, shapeOf, size, shapeCells, cellCount, type Placed, type Rot } from '../game/grid';
 import { computeStats } from '../sim/combat';
 import {
-  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, takeUpgrade, toggleLock, winStreak, type Where,
+  BENCH_SIZE, rerollCost, sellPrice, shopPrice, WINS_TO_WIN, buy, opponentPool, type PoolSlot, canMove, buyTo, canSell, comboIn, combineOnto, fight, find, move, reroll, rotate, saveRun, sell, takeUpgrade, toggleLock, winStreak, type Where,
   canAfford, debtInterest,
 } from '../game/run';
 import { streakBadge } from '../ui/streakBadge';
@@ -206,6 +206,11 @@ export class ShopScene extends Phaser.Scene {
       const d = text(this, hx, 60, `Daily #${dailyNumber(run.daily.day)}${tw ? ` · ${tw.icon} ${tw.name}` : ''}`, 15, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
       L(r); L(d);
       hx += Math.max(r.width, d.width) + 20;
+    } else if (run.stacking) {
+      const r = text(this, hx, 28, `Round ${run.round}`, 26, '#f3efe0', { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      const d = text(this, hx, 60, 'Stacking test', 15, INK.gold, { fontStyle: 'bold' }).setOrigin(0, 0.5);
+      L(r); L(d);
+      hx += Math.max(r.width, d.width) + 20;
     } else stat(text(this, 0, 0, `Round ${run.round}`, 28, '#f3efe0', { fontStyle: 'bold' }), 24);
     // Buy Now, Pay Later (Rex): debt shows red, with the interest due when you fight.
     stat(text(this, 0, 0, `🪙 ${run.gold}`, 26, run.gold < 0 ? '#f87171' : hex(C.gold), { fontStyle: 'bold' }), run.gold < 0 ? 6 : 20);
@@ -251,7 +256,7 @@ export class ShopScene extends Phaser.Scene {
       }
       card.add(text(this, CARD_W / 2, 104, def.name, 17, '#f3efe0', { align: 'center', wordWrap: { width: CARD_W - 12 } }).setOrigin(0.5));
       const { w, h } = size(def.id, 0);
-      card.add(text(this, CARD_W / 2, 136, SHAPES[def.id] ? `${cellCount(def.id)} cells, odd shape` : `${w}×${h}${def.kind === 'bag' ? ' bag' : ''}`, 15, SHAPES[def.id] ? '#fde68a' : '#a59fc0').setOrigin(0.5));
+      card.add(text(this, CARD_W / 2, 136, shapeOf(def.id) ? `${cellCount(def.id)} cells, odd shape` : `${w}×${h}${def.kind === 'bag' ? ' bag' : ''}`, 15, shapeOf(def.id) ? '#fde68a' : '#a59fc0').setOrigin(0.5));
       card.add(text(this, 12, CARD_H - 30, `🪙 ${price}`, 20, afford ? hex(C.gold) : '#8a6d2a', { fontStyle: 'bold' }));
       // Built items cost more here than their parts do: show the crafting price as a reminder.
       const craft = craftCost(def.id);
@@ -297,7 +302,7 @@ export class ShopScene extends Phaser.Scene {
     }, { size: 21 }).setEnabled(run.gold >= cost);
     L(rr);
     if (plan) this.renderTarget(plan, 190, SHOP_BOTTOM - 27, W - 16 - 190, 54);
-    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine. 📖 → 🎯 to pick an item to build.', 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
+    else L(text(this, 190, SHOP_BOTTOM, 'Drag a card into your bag or storage to buy it. 🔒 keeps it. Tap an item (or right-click while dragging) to rotate. Drop a part on its partner to combine' + (run.stacking ? ', or on its twin to stack them.' : '. 📖 → 🎯 to pick an item to build.'), 16, '#a59fc0', { wordWrap: { width: 510 } }).setOrigin(0, 0.5));
 
     // ---- board ----
     // Static grids are baked into images once: a live Graphics is re-traced every frame (this one was the
@@ -306,7 +311,7 @@ export class ShopScene extends Phaser.Scene {
       for (let y = 0; y < BOARD_H; y++)
         for (let x = 0; x < BOARD_W; x++) bg.fillStyle(C.slot, 1).fillRoundedRect(x * CELL + 2, y * CELL + 2, CELL - 4, CELL - 4, 8);
     })).setOrigin(0));
-    const merges = pendingMerges(run.board);
+    const merges = pendingCombos(run.board, run.stacking ?? 1);
     const mergeUids = new Set(merges.flatMap((m) => [m.a.uid, m.b.uid]));
     const selPlaced = this.selected !== null ? run.board.items.find((i) => i.uid === this.selected) : undefined;
     const nearUids = new Set(selPlaced ? neighbours(run.board, selPlaced).map((n) => n.uid) : []);
@@ -343,7 +348,7 @@ export class ShopScene extends Phaser.Scene {
       }
     })).setOrigin(0));
     // ✨ on storage items whose recipe partner is also in storage.
-    const benchPairs = new Set(run.bench.filter((a) => run.bench.some((b) => b.uid !== a.uid && recipeFor(a.defId, b.defId))).map((a) => a.uid));
+    const benchPairs = new Set(run.bench.filter((a) => run.bench.some((b) => b.uid !== a.uid && comboIn(run, a.defId, b.defId))).map((a) => a.uid));
     run.bench.forEach((it, i) => {
       const { w, h } = size(it.defId, it.rot);
       const cell = Math.min((SLOT - 6) / w, (SLOT - 6) / h);
@@ -512,7 +517,7 @@ export class ShopScene extends Phaser.Scene {
     if (title.getData('w') > titleMax) title.setScale(titleMax / title.getData('w'));
     L(title);
     const tags = def.kind === 'bag' ? 'Bag' : `${def.rarity} · ${def.tags.join(', ')}`
-      + (isRecommendedItem(run.championId, defId) ? `  ·  ⭐ Recommended for ${CHAMPIONS[run.championId].name.split(' ')[0]}` : '');
+      + (isRecommendedItem(run.championId, baseId(defId)) ? `  ·  ⭐ Recommended for ${CHAMPIONS[run.championId].name.split(' ')[0]}` : '');
     const tagText = text(this, 36, BTN_Y + BTN_H / 2 + 6, tags, 17, color, { wordWrap: { width: W - 72 } });
     L(tagText);
     const descTop = tagText.y + tagText.height + 6;
@@ -669,7 +674,10 @@ export class ShopScene extends Phaser.Scene {
       else if (target && 'combine' in target) {
         const r = combineOnto(this.run, uid, target.combine);
         sfx.play(r.ok ? 'combine' : 'deny');
-        if (r.ok) this.time.delayedCall(0, () => this.combinedText(r.result!, r.bonus));
+        this.time.delayedCall(0, () => {
+          if (r.ok) this.combinedText(r.result!, r.bonus, r.refund);
+          else if (r.reason) floatText(this, p.x, p.y - 30, r.reason, '#fca5a5', 22);
+        });
       } else sfx.play(target && move(this.run, uid, target) ? 'place' : 'deny');
       this.time.delayedCall(0, () => {
         this.dragging = false;
@@ -690,22 +698,22 @@ export class ShopScene extends Phaser.Scene {
     return this.combineTargetFor(f.p.defId, p, uid);
   }
 
-  private combineTargetFor(defId: string, p: Phaser.Input.Pointer, exclude = -1): { item: { uid: number; defId: string }; result: string; slot?: number } | null {
+  private combineTargetFor(defId: string, p: Phaser.Input.Pointer, exclude = -1): { item: { uid: number; defId: string }; result: string; refund: string[]; slot?: number } | null {
     if (p.y <= SHOP_BOTTOM + 20) return null;
     if (p.y >= BENCH_Y - 30) {
       // A storage item under the pointer (Roger: storage items combine too).
       const slot = this.benchSlotAt(p);
       const item = slot === null ? undefined : this.run.bench[slot];
       if (!item || item.uid === exclude) return null;
-      const result = recipeFor(defId, item.defId);
-      return result ? { item, result, slot: slot! } : null;
+      const c = comboIn(this.run, defId, item.defId);
+      return c ? { item, ...c, slot: slot! } : null;
     }
     const cx = Math.floor((p.x - BX) / CELL);
     const cy = Math.floor((p.y - BY) / CELL);
     const item = this.run.board.items.find((i) => i.uid !== exclude && cellsOf(i).some(([x, y]) => x === cx && y === cy));
     if (!item) return null;
-    const result = recipeFor(defId, item.defId);
-    return result ? { item, result } : null;
+    const c = comboIn(this.run, defId, item.defId);
+    return c ? { item, ...c } : null;
   }
 
   /** Storage slot index under the pointer, if any. */
@@ -764,7 +772,7 @@ export class ShopScene extends Phaser.Scene {
         // Too expensive: still show what it would make, in red, and say why it can't be bought (Roger).
         const afford = canAfford(run(), shopPrice(run(), defId));
         const name = getDef(tgt.result).name;
-        this.glowTarget(tgt, afford ? `✨ Drop to buy and combine into ${name}` : `${run().gold < 0 ? "In debt: can't" : 'Not enough gold to'} buy and make ${name}`, tgt.result, !afford);
+        this.glowTarget(tgt, afford ? `✨ Drop to buy and ${verbFor(tgt.result, defId)} ${name}${refundNote(tgt.refund)}` : `${run().gold < 0 ? "In debt: can't" : 'Not enough gold to'} buy and make ${name}`, tgt.result, !afford);
         return;
       }
       if (p.y >= BENCH_Y - 30 || p.y <= SHOP_BOTTOM + 20) return;
@@ -808,13 +816,14 @@ export class ShopScene extends Phaser.Scene {
       this.selectedOffer = null;
       this.commit();
       if (!r.ok) floatText(this, p.x, p.y - 30, r.reason ?? '', '#fca5a5', 22);
-      else if (r.result) this.combinedText(r.result, r.bonus);
+      else if (r.result) this.combinedText(r.result, r.bonus, r.refund);
     });
   }
 
   /** "✨ Item!" over the backpack after a combine, and the free part under it on a Slamming daily. */
-  private combinedText(result: string, bonus?: string) {
+  private combinedText(result: string, bonus?: string, refund?: string[]) {
     floatText(this, W / 2, BY - 20, `✨ ${getDef(result).name}!`, '#fde68a', 32);
+    if (refund?.length) floatText(this, W / 2, BY + 18, `↩ ${refund.map((id) => getDef(id).name).join(', ')} back`, '#a7f3d0', 26);
     if (bonus) floatText(this, W / 2, BY + 18, `🔨 Free ${getDef(bonus).name}`, '#a7f3d0', 26);
   }
 
@@ -822,7 +831,7 @@ export class ShopScene extends Phaser.Scene {
   private recipeStrip(defId: string, y: number) {
     const L = (o: Phaser.GameObjects.GameObject) => this.layer.add(o);
     const uses = recipesUsing(defId);
-    const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId));
+    const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => baseId(i.defId)));
     const left = 36, right = W - 36, hgt = 48;
     const bg = this.add.graphics();
     bg.fillStyle(0x2a2440, 1).fillRoundedRect(left - 8, y - 4, right - left + 16, hgt + 8, 10);
@@ -889,7 +898,7 @@ export class ShopScene extends Phaser.Scene {
     const maxW = w - X - 20;
     if (line.getData('w') > maxW) line.setScale(maxW / line.getData('w')).setY(y + (h - 34 * line.scale) / 2);
     L(line);
-    const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => i.defId));
+    const owned = new Set([...this.run.board.items, ...this.run.bench].map((i) => baseId(i.defId)));
     const z = this.add.zone(x, y, w - X, h).setOrigin(0).setInteractive({ useHandCursor: true });
     z.on('pointerup', () => {
       const run = this.run;
@@ -971,7 +980,7 @@ export class ShopScene extends Phaser.Scene {
     const tgt = this.combineTarget(uid, p);
     if (tgt) {
       // Dropping on a recipe partner (backpack or storage) combines them.
-      this.glowTarget(tgt, `✨ Drop to combine into ${getDef(tgt.result).name}`, tgt.result);
+      this.glowTarget(tgt, `✨ Drop to ${verbFor(tgt.result, f.p.defId)} ${getDef(tgt.result).name}${refundNote(tgt.refund)}`, tgt.result);
       return;
     }
     if (p.y >= BENCH_Y - 30) return;
@@ -993,10 +1002,18 @@ export class ShopScene extends Phaser.Scene {
   }
 }
 
+/** "stack into" for two of the same item, else "combine into". */
+const verbFor = (result: string, part: string) => (baseId(result) === baseId(part) ? 'stack into' : 'combine into');
+/** Stacking: which spare copies a mixed combine gives back. */
+const refundNote = (refund: string[]) => (refund.length ? ` (${refund.map((id) => getDef(id).name).join(', ')} back)` : '');
+
 /** One line about where an item fits in the recipe trees. */
 function recipeInfo(id: string): string | null {
+  const copies = copiesOf(id);
+  if (copies > 1) id = baseId(id);
   const name = (x: string) => ITEM_BY_ID[x].name;
   const made = RECIPES.find((r) => r.result === id);
+  if (made && copies > 1) return `✨ ${copies} stacked in the space of one: ${STACK_POWER ** Math.log2(copies)}x as strong`;
   if (made) {
     const craft = craftCost(id)!;
     const save = priceOf(id) - craft;

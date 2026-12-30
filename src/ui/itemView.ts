@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
-import { getDef } from '../data';
-import { SHAPES } from '../data';
-import { shapeCells, size, type Cell, type Rot } from '../game/grid';
+import { copiesOf, getDef } from '../data';
+import { shapeCells, shapeOf, size, type Cell, type Rot } from '../game/grid';
 import { C, RARITY_COLOR, RARITY_FILL, text } from './theme';
 import { artKey } from './artTextures';
 import { bakedTexture } from './cachedGraphics';
@@ -23,8 +22,8 @@ export function drawItem(scene: Phaser.Scene, defId: string, rot: Rot, cell: num
   const pad = Math.max(2, cell * 0.06);
   // The tile itself is painted once per item/turn/size into a shared texture: a live Graphics is
   // re-traced every frame, and a full shop screen had dozens of them.
-  const tile = (paint: (g: Phaser.GameObjects.Graphics) => void) =>
-    scene.add.image(0, 0, bakedTexture(scene, `item-tile:${defId}:${rot}:${cell.toFixed(2)}`, Math.ceil(pw), Math.ceil(ph), paint)).setOrigin(0);
+  const tile = (paint: (g: Phaser.GameObjects.Graphics) => void, layer = 'item-tile') =>
+    scene.add.image(0, 0, bakedTexture(scene, `${layer}:${defId}:${rot}:${cell.toFixed(2)}`, Math.ceil(pw), Math.ceil(ph), paint)).setOrigin(0);
   if (def.kind === 'bag') {
     c.add(tile((g) => {
       for (let y = 0; y < h; y++)
@@ -39,7 +38,7 @@ export function drawItem(scene: Phaser.Scene, defId: string, rot: Rot, cell: num
       const t = text(scene, pw - pad * 2, ph - pad * 2, def.icon, cell * 0.28).setOrigin(1, 1).setAlpha(0.8);
       c.add(t);
     }
-  } else if (SHAPES[defId]) {
+  } else if (shapeOf(defId)) {
     // Irregular shape: fill each cell, then outline only the outer edges so it reads as one piece.
     const cells = shapeCells(defId, rot);
     c.add(tile((g) => {
@@ -69,6 +68,14 @@ export function drawItem(scene: Phaser.Scene, defId: string, rot: Rot, cell: num
     const icon = artImage(scene, defId, rot, cell, pw, ph) ?? text(scene, pw / 2, ph / 2, def.icon, Math.min(pw, ph) * 0.55).setOrigin(0.5);
     c.add(icon);
     if (opts.badge) c.add(text(scene, pw - pad, pad, opts.badge, cell * 0.3).setOrigin(1, 0));
+  }
+  if (copiesOf(defId) > 1) {
+    // Stacked (data/stacks.ts): a second gold outline and a ×2 tag on the item's lowest, rightmost cell.
+    const cells = shapeCells(defId, rot);
+    c.add(tile((g) => outlineCells(g, cells, cell, pad * 2.2, Math.max(2, cell * 0.04), C.gold), 'stack-ring'));
+    const [bx, by] = [...cells].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+    const tag = text(scene, (bx + 1) * cell - pad, (by + 1) * cell - pad, `×${copiesOf(defId)}`, Math.max(9, cell * 0.28), '#1c1829', { fontStyle: 'bold', backgroundColor: '#fbbf24', padding: { x: Math.max(2, cell * 0.06), y: 1 } }).setOrigin(1, 1);
+    c.add(tag);
   }
   // No setSize: containers with a size get a centred input origin, which breaks top-left hit areas.
   c.setData('pw', pw).setData('ph', ph);

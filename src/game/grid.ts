@@ -1,4 +1,4 @@
-import { getDef, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
+import { baseId, comboFor, getDef, ITEM_BY_ID, RECIPES, SHAPES } from '../data';
 
 export const BOARD_W = 9;
 export const BOARD_H = 6;
@@ -31,9 +31,12 @@ export interface Board {
 export type Cell = [number, number];
 const key = (x: number, y: number) => `${x},${y}`;
 
+/** The item's irregular shape, if it has one. A stack has its item's shape. */
+export const shapeOf = (defId: string): string[] | undefined => SHAPES[baseId(defId)];
+
 /** Bounding box of an item or bag, in cells. */
 export function size(defId: string, rot: Rot): { w: number; h: number } {
-  const shape = SHAPES[defId];
+  const shape = shapeOf(defId);
   const d = getDef(defId);
   const w0 = shape ? Math.max(...shape.map((r) => r.length)) : d.w;
   const h0 = shape ? shape.length : d.h;
@@ -46,7 +49,7 @@ export function shapeCells(defId: string, rot: Rot): Cell[] {
   const k = `${defId}:${rot}`;
   const hit = shapeCache.get(k);
   if (hit) return hit;
-  const shape = SHAPES[defId];
+  const shape = shapeOf(defId);
   const out: Cell[] = [];
   if (shape) {
     let cells: Cell[] = [];
@@ -181,6 +184,23 @@ export function bestSpot(board: Board, defId: string, preferCells: Set<string>):
 /** The recipe result for two item ids, in either order. */
 export function recipeFor(a: string, b: string): string | null {
   return RECIPES.find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a))?.result ?? null;
+}
+
+/** Adjacent pairs on the board that combine, stacks included; each item used at most once. */
+export function pendingCombos(board: Board, maxCopies: number): PendingMerge[] {
+  if (maxCopies <= 1) return pendingMerges(board);
+  const used = new Set<number>();
+  const out: PendingMerge[] = [];
+  board.items.forEach((a, i) => {
+    for (const b of board.items.slice(i + 1)) {
+      if (used.has(a.uid) || used.has(b.uid)) continue;
+      const c = comboFor(a.defId, b.defId, maxCopies);
+      if (!c || !areAdjacent(a, b)) continue;
+      used.add(a.uid).add(b.uid);
+      out.push({ a, b, result: c.result });
+    }
+  });
+  return out;
 }
 
 export interface PendingMerge {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { getDef, ITEM_BY_ID, RECIPES, craftCost, priceOf } from '../data';
+import { baseId, getDef, ITEM_BY_ID, RECIPES, craftCost, priceOf } from '../data';
 import { cellCount, size } from '../game/grid';
 import { drawItem, inlineItems } from './itemView';
 import { C, H, RARITY_COLOR, W, button, hex, text } from './theme';
@@ -13,7 +13,8 @@ export interface TargetHook {
 }
 
 /** Recipes that use `id` as a part (Roger: tap a component to plan what it builds into). */
-export function recipesUsing(id: string) {
+export function recipesUsing(stack: string) {
+  const id = baseId(stack); // a stack builds into the same items
   return RECIPES.filter((r) => (r.a === id || r.b === id) && isItemVisible(ITEM_BY_ID[r.result])).map((r) => ({ partner: r.a === id ? r.b : r.a, result: r.result }));
 }
 
@@ -51,7 +52,10 @@ export function resultCard(scene: Phaser.Scene, resultId: string, x: number, y: 
 }
 
 /** Does `id` have any recipe to show (made from something, or builds into something)? */
-export const hasRecipes = (id: string) => RECIPES.some((r) => r.result === id || r.a === id || r.b === id);
+export const hasRecipes = (stack: string) => {
+  const id = baseId(stack);
+  return RECIPES.some((r) => r.result === id || r.a === id || r.b === id);
+};
 
 /** Full-screen recipe view for `id`: what it is made from, and everything it builds into with the partner part.
  *  Basic items also list the next tier (Roger): under each blue, the purples it builds into and their partner.
@@ -59,6 +63,8 @@ export const hasRecipes = (id: string) => RECIPES.some((r) => r.result === id ||
 export function showRecipesFor(scene: Phaser.Scene, id: string, owned: Set<string>, depth = 60, target?: TargetHook): Phaser.GameObjects.Container {
   const root = scene.add.container(0, 0).setDepth(depth).setName('popup');
   root.add(scene.add.rectangle(0, 0, W, H, 0x000000, 0.65).setOrigin(0).setInteractive().on('pointerup', () => root.destroy()));
+  id = baseId(id);
+  owned = new Set([...owned].map(baseId));
   let body: Phaser.GameObjects.Container | null = null;
   // Tapping an item just swaps what the popup shows (Roger: no Back button, no history).
   const show = (cur: string) => {
